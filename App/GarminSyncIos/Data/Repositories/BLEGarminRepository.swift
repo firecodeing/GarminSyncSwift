@@ -117,12 +117,13 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
     }
 
     func disconnect() {
-        if let device = connectedDeviceSubject.value {
-            central?.disconnect(DiscoveredGarminDevice(identifier: device.id, name: device.name, rssi: device.rssi))
+        guard let device = connectedDeviceSubject.value else {
+            connectedDeviceSubject.send(nil)
+            connectionStateSubject.send(.disconnected)
+            resetSync()
+            return
         }
-        connectedDeviceSubject.send(nil)
-        connectionStateSubject.send(.disconnected)
-        resetSync()
+        central?.disconnect(DiscoveredGarminDevice(identifier: device.id, name: device.name, rssi: device.rssi))
     }
 
     func requestFileList() {

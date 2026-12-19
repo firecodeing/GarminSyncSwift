@@ -1,17 +1,21 @@
 import Combine
 
-@MainActor
-protocol DashboardStateUseCase {
-    var connectionState: AnyPublisher<GarminConnectionState, Never> { get }
-    var connectedDevice: AnyPublisher<GarminDevice?, Never> { get }
-    var errorMessage: AnyPublisher<String?, Never> { get }
-    var syncState: AnyPublisher<GarminSyncState, Never> { get }
-    var discoveredFiles: AnyPublisher<[GarminSyncFile], Never> { get }
-    var downloadProgress: AnyPublisher<DownloadProgress?, Never> { get }
+struct DashboardStateSnapshot {
+    let connectionState: AnyPublisher<GarminConnectionState, Never>
+    let connectedDevice: AnyPublisher<GarminDevice?, Never>
+    let errorMessage: AnyPublisher<String?, Never>
+    let syncState: AnyPublisher<GarminSyncState, Never>
+    let discoveredFiles: AnyPublisher<[GarminSyncFile], Never>
+    let downloadProgress: AnyPublisher<DownloadProgress?, Never>
 }
 
 @MainActor
-struct DashboardStateUseCaseImpl: DashboardStateUseCase {
+protocol DashboardStateUseCaseProtocol {
+    func execute() -> DashboardStateSnapshot
+}
+
+@MainActor
+struct DashboardStateUsecase: DashboardStateUseCaseProtocol {
     private let deviceRepository: GarminDeviceRepository
     private let fileSyncRepository: GarminFileSyncRepository
 
@@ -20,27 +24,14 @@ struct DashboardStateUseCaseImpl: DashboardStateUseCase {
         self.fileSyncRepository = fileSyncRepository
     }
 
-    var connectionState: AnyPublisher<GarminConnectionState, Never> {
-        deviceRepository.connectionState
-    }
-
-    var connectedDevice: AnyPublisher<GarminDevice?, Never> {
-        deviceRepository.connectedDevice
-    }
-
-    var errorMessage: AnyPublisher<String?, Never> {
-        deviceRepository.errorMessage
-    }
-
-    var syncState: AnyPublisher<GarminSyncState, Never> {
-        fileSyncRepository.syncState
-    }
-
-    var discoveredFiles: AnyPublisher<[GarminSyncFile], Never> {
-        fileSyncRepository.discoveredFiles
-    }
-
-    var downloadProgress: AnyPublisher<DownloadProgress?, Never> {
-        fileSyncRepository.downloadProgress
+    func execute() -> DashboardStateSnapshot {
+        DashboardStateSnapshot(
+            connectionState: deviceRepository.connectionState,
+            connectedDevice: deviceRepository.connectedDevice,
+            errorMessage: deviceRepository.errorMessage,
+            syncState: fileSyncRepository.syncState,
+            discoveredFiles: fileSyncRepository.discoveredFiles,
+            downloadProgress: fileSyncRepository.downloadProgress
+        )
     }
 }

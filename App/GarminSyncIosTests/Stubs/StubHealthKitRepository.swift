@@ -1,4 +1,5 @@
 import Foundation
+import GarminCore
 @testable import GarminSyncIos
 
 final class StubHealthKitRepository: HealthKitRepository, @unchecked Sendable {
@@ -43,6 +44,13 @@ final class StubHealthKitRepository: HealthKitRepository, @unchecked Sendable {
         remDuration: TimeInterval,
         awakeDuration: TimeInterval
     ) async throws {
+        exportSleepSessionCallCount += 1
+        if shouldThrowError {
+            throw StubError.testError
+        }
+    }
+
+    func exportSleepSession(_ session: FitSleepSession) async throws {
         exportSleepSessionCallCount += 1
         if shouldThrowError {
             throw StubError.testError

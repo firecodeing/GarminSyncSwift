@@ -10,35 +10,36 @@ final class DashboardViewModel: ObservableObject {
     @Published var downloadProgress: DownloadProgress?
     @Published var errorMessage: String?
 
-    private let stateUseCase: DashboardStateUseCase
+    private let stateUseCase: DashboardStateUseCaseProtocol
     private let disconnectUseCase: DisconnectGarminDeviceUseCase
     private let requestFileListUseCase: RequestGarminFileListUseCase
     private var cancellables: Set<AnyCancellable> = []
 
     init(
-        stateUseCase: DashboardStateUseCase,
+        stateUseCase: DashboardStateUseCaseProtocol,
         disconnectUseCase: DisconnectGarminDeviceUseCase,
         requestFileListUseCase: RequestGarminFileListUseCase
     ) {
         self.stateUseCase = stateUseCase
         self.disconnectUseCase = disconnectUseCase
         self.requestFileListUseCase = requestFileListUseCase
-        stateUseCase.connectionState.sink { [weak self] value in
+        let state = stateUseCase.execute()
+        state.connectionState.sink { [weak self] value in
             self?.connectionState = value
         }.store(in: &cancellables)
-        stateUseCase.connectedDevice.sink { [weak self] value in
+        state.connectedDevice.sink { [weak self] value in
             self?.connectedDevice = value
         }.store(in: &cancellables)
-        stateUseCase.errorMessage.sink { [weak self] value in
+        state.errorMessage.sink { [weak self] value in
             self?.errorMessage = value
         }.store(in: &cancellables)
-        stateUseCase.syncState.sink { [weak self] value in
+        state.syncState.sink { [weak self] value in
             self?.syncState = value
         }.store(in: &cancellables)
-        stateUseCase.discoveredFiles.sink { [weak self] value in
+        state.discoveredFiles.sink { [weak self] value in
             self?.discoveredFiles = value
         }.store(in: &cancellables)
-        stateUseCase.downloadProgress.sink { [weak self] value in
+        state.downloadProgress.sink { [weak self] value in
             self?.downloadProgress = value
         }.store(in: &cancellables)
     }

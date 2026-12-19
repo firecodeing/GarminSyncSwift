@@ -284,9 +284,9 @@ The iOS app follows clean architecture with three layers:
 Each use case follows the **single responsibility principle**:
 
 - **Does one thing.** A use case performs exactly one action or query.
-- **Only `execute()`.** Action use cases expose a single public method
-  `execute()` (optionally `async throws`). They have no other public
-  methods or properties.
+- **Only `execute()`.** A use case exposes a single public method
+  `execute()`. It may take parameters and return a value (optionally
+  `async throws`). It has no other public methods or stored properties.
 - **Can compose other use cases.** A use case may inject other use cases
   as dependencies, enabling composition (e.g., a `SyncDevice` use case
   that composes `ConnectGarminDevice` and `RequestGarminFileList`).
@@ -295,13 +295,13 @@ Two kinds of use cases exist:
 
 | Kind | Interface | Example |
 |---|---|---|
-| **Action** | `execute()` or `execute(to:)` | `StartScanning`, `ConnectGarminDevice`, `RequestGarminFileList` |
-| **Query** | Read-only publisher properties | `ScanStateUseCase`, `DashboardStateUseCase` |
+| **Action** | `execute(...)` — may take parameters, may be `async throws` | `StartScanning`, `ConnectGarminDevice`, `RequestGarminFileList` |
+| **Query** | `execute() -> State` — returns a struct of publishers | `ScanStateUseCase`, `DashboardStateUseCase` |
 
 Action use cases take their dependencies (repository, parameters) via
-`init`; `execute()` performs the action. Query use cases expose
-`AnyPublisher` properties that View models subscribe to — they do not
-perform actions but provide state.
+`init` or `execute()`; `execute()` performs the action. Query use cases
+return a state struct whose publishers the View model subscribes to —
+they do not perform actions but provide state.
 
 ## Testing
 

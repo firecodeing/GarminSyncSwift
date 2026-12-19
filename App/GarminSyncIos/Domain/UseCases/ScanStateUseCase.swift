@@ -1,34 +1,31 @@
 import Combine
 
-@MainActor
-protocol ScanStateUseCase {
-    var bluetoothState: AnyPublisher<BluetoothState, Never> { get }
-    var isScanning: AnyPublisher<Bool, Never> { get }
-    var discoveredDevices: AnyPublisher<[GarminDevice], Never> { get }
-    var errorMessage: AnyPublisher<String?, Never> { get }
+struct ScanStateSnapshot {
+    let bluetoothState: AnyPublisher<BluetoothState, Never>
+    let isScanning: AnyPublisher<Bool, Never>
+    let discoveredDevices: AnyPublisher<[GarminDevice], Never>
+    let errorMessage: AnyPublisher<String?, Never>
 }
 
 @MainActor
-struct ScanStateUseCaseImpl: ScanStateUseCase {
+protocol ScanStateUseCaseProtocol {
+    func execute() -> ScanStateSnapshot
+}
+
+@MainActor
+struct ScanStateUsecase: ScanStateUseCaseProtocol {
     private let repository: GarminDeviceRepository
 
     init(repository: GarminDeviceRepository) {
         self.repository = repository
     }
 
-    var bluetoothState: AnyPublisher<BluetoothState, Never> {
-        repository.bluetoothState
-    }
-
-    var isScanning: AnyPublisher<Bool, Never> {
-        repository.isScanning
-    }
-
-    var discoveredDevices: AnyPublisher<[GarminDevice], Never> {
-        repository.discoveredDevices
-    }
-
-    var errorMessage: AnyPublisher<String?, Never> {
-        repository.errorMessage
+    func execute() -> ScanStateSnapshot {
+        ScanStateSnapshot(
+            bluetoothState: repository.bluetoothState,
+            isScanning: repository.isScanning,
+            discoveredDevices: repository.discoveredDevices,
+            errorMessage: repository.errorMessage
+        )
     }
 }

@@ -32,8 +32,8 @@ struct GarminSyncIosApp: App {
         let disconnectUseCase = DisconnectGarminDevice(repository: bleRepository)
         let fileListUseCase = RequestGarminFileList(repository: fileSyncService)
 
-        let scanStateUseCase = ScanStateUseCaseImpl(repository: bleRepository)
-        let dashboardStateUseCase = DashboardStateUseCaseImpl(
+        let scanStateUseCase = ScanStateUsecase(repository: bleRepository)
+        let dashboardStateUseCase = DashboardStateUsecase(
             deviceRepository: bleRepository,
             fileSyncRepository: fileSyncService
         )

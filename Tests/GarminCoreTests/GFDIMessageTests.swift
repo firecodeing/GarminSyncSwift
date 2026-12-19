@@ -14,7 +14,8 @@ struct GFDIMessageTests {
         while index < hex.endIndex {
             let next = hex.index(index, offsetBy: 2)
             guard let byte = UInt8(hex[index..<next], radix: 16) else {
-                preconditionFailure("Invalid hex byte in test fixture")
+                Issue.record("Invalid hex byte in test fixture")
+                return data
             }
             data.append(byte)
             index = next

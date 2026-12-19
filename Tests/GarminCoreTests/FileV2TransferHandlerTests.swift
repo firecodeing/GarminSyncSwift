@@ -8,6 +8,10 @@ import Foundation
 import Testing
 @testable import GarminCore
 
+// Fixture UUID strings are compile-time constants; force unwraps of them are
+// allowed (see docs/ARCHITECTURE.md, Testing).
+// swiftlint:disable force_unwrapping
+
 private final class TransferMockTransport: CommunicatorTransport {
     var written: [[UInt8]] = []
 
@@ -20,15 +24,8 @@ private final class TransferMockTransport: CommunicatorTransport {
 
 @Suite("File v2 transfer handler")
 struct FileV2TransferHandlerTests {
-    private let receive = Self.uuid("6A4E2810-667B-11E3-949A-0800200C9A66")
-    private let transmit = Self.uuid("6A4E2820-667B-11E3-949A-0800200C9A66")
-
-    private static func uuid(_ string: String) -> UUID {
-        guard let uuid = UUID(uuidString: string) else {
-            preconditionFailure("Invalid UUID fixture: \(string)")
-        }
-        return uuid
-    }
+    private let receive = UUID(uuidString: "6A4E2810-667B-11E3-949A-0800200C9A66")!
+    private let transmit = UUID(uuidString: "6A4E2820-667B-11E3-949A-0800200C9A66")!
 
     private func makeCommunicator() -> (CommunicatorV2, TransferMockTransport) {
         let transport = TransferMockTransport()

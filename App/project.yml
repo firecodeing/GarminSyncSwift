@@ -32,6 +32,8 @@ targets:
         INFOPLIST_KEY_UIBackgroundModes:
           - bluetooth-central
           - fetch
+        INFOPLIST_KEY_BGTaskSchedulerPermittedIdentifiers:
+          - com.garminsync.GarminSyncIos.backgroundSync
         TARGETED_DEVICE_FAMILY: 1,2
         SWIFT_EMIT_LOC_STRINGS: YES
         SWIFT_VERSION: 6.0

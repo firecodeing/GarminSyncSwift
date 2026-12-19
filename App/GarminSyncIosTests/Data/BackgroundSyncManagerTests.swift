@@ -1,4 +1,5 @@
 import BackgroundTasks
+import BLEKit
 import Foundation
 import Testing
 @testable import GarminSyncIos

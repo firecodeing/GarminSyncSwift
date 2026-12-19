@@ -39,9 +39,16 @@ private final class RecordingCallback: CommunicatorServiceCallback {
 
 @Suite("Communicator v2")
 struct CommunicatorV2Tests {
-    private let receive = UUID(uuidString: "6A4E2810-667B-11E3-949A-0800200C9A66")!
-    private let transmit = UUID(uuidString: "6A4E2820-667B-11E3-949A-0800200C9A66")!
+    private let receive = Self.uuid("6A4E2810-667B-11E3-949A-0800200C9A66")
+    private let transmit = Self.uuid("6A4E2820-667B-11E3-949A-0800200C9A66")
     private let clientIDBytes: [UInt8] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+
+    private static func uuid(_ string: String) -> UUID {
+        guard let uuid = UUID(uuidString: string) else {
+            preconditionFailure("Invalid UUID fixture: \(string)")
+        }
+        return uuid
+    }
 
     private func registerResponsePacket(_ service: CommunicatorService, status: UInt8 = 0, handle: UInt8) -> [UInt8] {
         var writer = MessageWriter()
@@ -91,7 +98,7 @@ struct CommunicatorV2Tests {
         let transport = MockTransport()
         let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
         let started = communicator.start(discovered: DiscoveredMLCharacteristics(
-            notifiable: [UUID(uuidString: "6A4E2811-667B-11E3-949A-0800200C9A66")!],
+            notifiable: [Self.uuid("6A4E2811-667B-11E3-949A-0800200C9A66")],
             writable: []
         ))
         #expect(!started)
@@ -217,7 +224,7 @@ struct CommunicatorV2Tests {
         let transport = MockTransport()
         let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
         communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
-        let other = UUID(uuidString: "6A4E2811-667B-11E3-949A-0800200C9A66")!
+        let other = Self.uuid("6A4E2811-667B-11E3-949A-0800200C9A66")
         #expect(!communicator.didReceive(from: other, closeAllResponsePacket()))
         #expect(!communicator.didReceive(from: receive, []))
     }

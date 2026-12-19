@@ -20,8 +20,15 @@ private final class TransferMockTransport: CommunicatorTransport {
 
 @Suite("File v2 transfer handler")
 struct FileV2TransferHandlerTests {
-    private let receive = UUID(uuidString: "6A4E2810-667B-11E3-949A-0800200C9A66")!
-    private let transmit = UUID(uuidString: "6A4E2820-667B-11E3-949A-0800200C9A66")!
+    private let receive = Self.uuid("6A4E2810-667B-11E3-949A-0800200C9A66")
+    private let transmit = Self.uuid("6A4E2820-667B-11E3-949A-0800200C9A66")
+
+    private static func uuid(_ string: String) -> UUID {
+        guard let uuid = UUID(uuidString: string) else {
+            preconditionFailure("Invalid UUID fixture: \(string)")
+        }
+        return uuid
+    }
 
     private func makeCommunicator() -> (CommunicatorV2, TransferMockTransport) {
         let transport = TransferMockTransport()
@@ -167,10 +174,13 @@ struct FileV2TransferHandlerTests {
         var destination = [UInt8](repeating: 0, count: destinationSize)
         let encodedSize = data.withUnsafeBufferPointer { source in
             destination.withUnsafeMutableBufferPointer { destinationBuffer in
-                compression_encode_buffer(
-                    destinationBuffer.baseAddress!,
+                guard let destinationBase = destinationBuffer.baseAddress, let sourceBase = source.baseAddress else {
+                    return 0
+                }
+                return compression_encode_buffer(
+                    destinationBase,
                     destinationSize,
-                    source.baseAddress!,
+                    sourceBase,
                     data.count,
                     nil,
                     COMPRESSION_ZLIB

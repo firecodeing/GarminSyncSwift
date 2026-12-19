@@ -23,6 +23,13 @@ struct GarminMLCharacteristicsTests {
         "6A4E2824-667B-11E3-949A-0800200C9A66",
     ]
 
+    private static func uuid(_ string: String) -> UUID {
+        guard let uuid = UUID(uuidString: string) else {
+            preconditionFailure("Invalid UUID fixture: \(string)")
+        }
+        return uuid
+    }
+
     @Test
     func canonicalUUIDs() {
         #expect(GarminML.service.uuidString == "6A4E2800-667B-11E3-949A-0800200C9A66")
@@ -33,8 +40,8 @@ struct GarminMLCharacteristicsTests {
     @Test
     func selectsFirstMatchingPair() {
         let discovered = DiscoveredMLCharacteristics(
-            notifiable: [UUID(uuidString: receiveUUIDs[0])!, UUID(uuidString: receiveUUIDs[1])!],
-            writable: [UUID(uuidString: transmitUUIDs[0])!, UUID(uuidString: transmitUUIDs[1])!]
+            notifiable: [Self.uuid(receiveUUIDs[0]), Self.uuid(receiveUUIDs[1])],
+            writable: [Self.uuid(transmitUUIDs[0]), Self.uuid(transmitUUIDs[1])]
         )
         let pair = discovered.selectPair()
         #expect(pair?.receive == UUID(uuidString: receiveUUIDs[0]))
@@ -44,8 +51,8 @@ struct GarminMLCharacteristicsTests {
     @Test
     func selectsPairWithoutGap() {
         let discovered = DiscoveredMLCharacteristics(
-            notifiable: [UUID(uuidString: receiveUUIDs[2])!],
-            writable: [UUID(uuidString: transmitUUIDs[2])!]
+            notifiable: [Self.uuid(receiveUUIDs[2])],
+            writable: [Self.uuid(transmitUUIDs[2])]
         )
         let pair = discovered.selectPair()
         #expect(pair?.receive == UUID(uuidString: receiveUUIDs[2]))
@@ -54,16 +61,16 @@ struct GarminMLCharacteristicsTests {
 
     @Test
     func fallsBackToSingleBidirectionalCharacteristic() {
-        let uuid = UUID(uuidString: receiveUUIDs[3])!
-        let discovered = DiscoveredMLCharacteristics(notifiable: [uuid], writable: [uuid])
+        let selected = Self.uuid(receiveUUIDs[3])
+        let discovered = DiscoveredMLCharacteristics(notifiable: [selected], writable: [selected])
         let pair = discovered.selectPair()
-        #expect(pair?.receive == uuid)
-        #expect(pair?.transmit == uuid)
+        #expect(pair?.receive == selected)
+        #expect(pair?.transmit == selected)
     }
 
     @Test
     func returnsNilWhenNoUsableCharacteristic() {
-        let receive = UUID(uuidString: receiveUUIDs[0])!
+        let receive = Self.uuid(receiveUUIDs[0])
         let unrelated = UUID()
         #expect(DiscoveredMLCharacteristics(notifiable: [receive], writable: [unrelated]).selectPair() == nil)
         #expect(DiscoveredMLCharacteristics(notifiable: [], writable: []).selectPair() == nil)

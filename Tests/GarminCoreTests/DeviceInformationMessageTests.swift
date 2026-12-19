@@ -13,13 +13,17 @@ struct DeviceInformationMessageTests {
         var index = hex.startIndex
         while index < hex.endIndex {
             let next = hex.index(index, offsetBy: 2)
-            data.append(UInt8(hex[index..<next], radix: 16)!)
+            guard let byte = UInt8(hex[index..<next], radix: 16) else {
+                preconditionFailure("Invalid hex byte in test fixture")
+            }
+            data.append(byte)
             index = next
         }
         return data
     }
 
-    private let capturedDeviceInformation = "2C00A0139600310F684C1BCA840508020B496E7374696E637420325308496E7374696E6374023253000004B8"
+    private let capturedDeviceInformation = "2C00A0139600310F684C1BCA840508020B496E7374696E63742032530849"
+        + "6E7374696E6374023253000004B8"
 
     @Test
     func parsesCapturedInstinct2SPacket() throws {

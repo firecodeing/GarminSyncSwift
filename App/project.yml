@@ -25,7 +25,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.garminsync.GarminSyncIos
-        INFOPLIST_FILE: GarminSyncIos/Info.plist
+        INFOPLIST_FILE: GarminSyncIos/Resources/Info.plist
         TARGETED_DEVICE_FAMILY: 1,2
         SWIFT_EMIT_LOC_STRINGS: YES
         SWIFT_VERSION: 6.0

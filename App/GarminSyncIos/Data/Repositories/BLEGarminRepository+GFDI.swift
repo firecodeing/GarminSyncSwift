@@ -35,16 +35,13 @@ extension BLEGarminRepository {
     }
 
     func handleGFIDPacket(_ packet: [UInt8]) {
-        print("DEBUG: handleGFIDPacket — \(packet.count) bytes")
         guard communicator != nil else { return }
         guard let message = try? GFDIParser.parseIncoming(packet) else { return }
         if let ack = message.ackBytestream {
             communicator?.sendMessage(ack)
         }
         guard let protobuf = message as? ProtobufMessage else { return }
-        print("DEBUG: ProtobufMessage requestId=\(protobuf.requestId) isComplete=\(protobuf.isComplete)")
         guard let smart = reassembleProtobuf(protobuf) else { return }
-        print("DEBUG: smart parsed, hasFileAccessService=\(smart.hasFileAccessService)")
         guard smart.hasFileAccessService else { return }
         let service = smart.fileAccessService
         collectDiscoveredFiles(from: service)
@@ -77,11 +74,7 @@ extension BLEGarminRepository {
     }
 
     func sendSmart(_ smart: GDI_Proto_Smart_Smart) {
-        guard let communicator else {
-            print("DEBUG: sendSmart — no communicator")
-            return
-        }
-        print("DEBUG: sendSmart — hasGFDIHandle=\(communicator.hasGFDIHandle)")
+        guard let communicator else { return }
         do {
             let data = try smart.serializedData()
             let message = ProtobufMessage(
@@ -93,9 +86,7 @@ extension BLEGarminRepository {
             )
             nextRequestId &+= 1
             communicator.sendMessage(message.packet)
-            print("DEBUG: sendSmart — sent requestId=\(message.requestId), \(data.count) bytes")
         } catch {
-            print("DEBUG: sendSmart — encode error: \(error)")
             syncStateSubject.send(.failed("Could not encode request"))
         }
     }

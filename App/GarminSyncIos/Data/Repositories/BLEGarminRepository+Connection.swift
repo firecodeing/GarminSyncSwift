@@ -25,7 +25,6 @@ extension BLEGarminRepository {
         communicatorReady = false
         communicator.onGFDIReady = { [weak self] in
             Task { @MainActor in
-                print("DEBUG: onGFDIReady fired")
                 self?.communicatorReady = true
                 self?.sendPendingFileListRequest()
             }

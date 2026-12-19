@@ -4,7 +4,6 @@ import GarminProtobuf
 
 extension BLEGarminRepository {
     func requestFileList() {
-        print("DEBUG: requestFileList called")
         fileSyncHandler.resetPagination()
         incomingChunks = [:]
         pendingPullItems = []
@@ -15,10 +14,6 @@ extension BLEGarminRepository {
     }
 
     func sendPendingFileListRequest() {
-        print(
-            "DEBUG: sendPendingFileListRequest — pending=\(pendingFileListRequest) "
-                + "ready=\(communicatorReady) hasHandle=\(communicator?.hasGFDIHandle ?? false)"
-        )
         guard pendingFileListRequest, communicatorReady, communicator?.hasGFDIHandle == true else { return }
         discoveredFilesSubject.send([])
         syncStateSubject.send(.requestingFileList)
@@ -88,7 +83,6 @@ extension BLEGarminRepository {
         guard fileType == .monitorA || fileType == .monitorDaily || fileType == .monitor else { return }
         let parser = FitMonitoringParser()
         guard (try? parser.parse(result.data)) != nil else { return }
-        print("Parsed \(parser.samples.count) monitoring samples from \(typeName)")
     }
 
     func collectDiscoveredFiles(from service: GDI_Proto_FileAccess_Service) {

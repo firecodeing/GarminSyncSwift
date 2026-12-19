@@ -24,6 +24,7 @@ public final class GarminBLECentral: NSObject {
     private let central: CBCentralManager
     private let onGFDIPacket: ([UInt8]) -> Void
     private var connections: [UUID: GarminPeripheralConnection] = [:]
+    private var peripherals: [UUID: CBPeripheral] = [:]
     private var connecting: Set<UUID> = []
     private var intentionalDisconnects: Set<UUID> = []
     private var desiredConnections: Set<UUID> = []
@@ -76,7 +77,11 @@ public final class GarminBLECentral: NSObject {
     public func connect(withIdentifier identifier: UUID) {
         guard central.state == .poweredOn else { return }
         desiredConnections.insert(identifier)
-        if let peripheral = central.retrievePeripherals(withIdentifiers: [identifier]).first {
+        let service = CBUUIDBridge.cbUUID(GarminML.service)
+        let connected = central.retrieveConnectedPeripherals(withServices: [service])
+        let peripheral = connected.first { $0.identifier == identifier }
+            ?? central.retrievePeripherals(withIdentifiers: [identifier]).first
+        if let peripheral {
             attach(peripheral)
         } else {
             pendingIdentifierConnects.insert(identifier)
@@ -99,8 +104,30 @@ public final class GarminBLECentral: NSObject {
     private func attach(_ peripheral: CBPeripheral) {
         let identifier = peripheral.identifier
         guard connections[identifier] == nil, !connecting.contains(identifier) else { return }
+        peripherals[identifier] = peripheral
+        if peripheral.state == .connected {
+            // Already connected at the OS level: didConnect will not fire
+            // again, so set up the connection directly.
+            startConnection(for: peripheral)
+            return
+        }
         connecting.insert(identifier)
         central.connect(peripheral)
+    }
+
+    private func startConnection(for peripheral: CBPeripheral) {
+        reconnectPolicy.reset()
+        let connection = GarminPeripheralConnection(
+            peripheral: peripheral,
+            onGFDIPacket: onGFDIPacket,
+            onReady: { [weak self] ready in
+                guard let self else { return }
+                self.connections[ready.identifier] = ready
+                self.delegate?.garminCentral(self, didConnect: ready)
+            }
+        )
+        connections[peripheral.identifier] = connection
+        connection.start()
     }
 
     private func scheduleReconnect(to peripheral: CBPeripheral) {
@@ -180,18 +207,7 @@ extension GarminBLECentral: @preconcurrency CBCentralManagerDelegate {
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         connecting.remove(peripheral.identifier)
-        reconnectPolicy.reset()
-        let connection = GarminPeripheralConnection(
-            peripheral: peripheral,
-            onGFDIPacket: onGFDIPacket,
-            onReady: { [weak self] ready in
-                guard let self else { return }
-                self.connections[ready.identifier] = ready
-                self.delegate?.garminCentral(self, didConnect: ready)
-            }
-        )
-        connections[peripheral.identifier] = connection
-        connection.start()
+        startConnection(for: peripheral)
     }
 
     public func centralManager(
@@ -200,6 +216,7 @@ extension GarminBLECentral: @preconcurrency CBCentralManagerDelegate {
         error: Error?
     ) {
         connecting.remove(peripheral.identifier)
+        peripherals.removeValue(forKey: peripheral.identifier)
         let device = DiscoveredGarminDevice(peripheral: peripheral, rssi: 0)
         delegate?.garminCentral(self, didFailToConnect: device, error: error)
         if isUnhealthyDisconnect(error) {
@@ -215,6 +232,7 @@ extension GarminBLECentral: @preconcurrency CBCentralManagerDelegate {
         error: Error?
     ) {
         let identifier = peripheral.identifier
+        peripherals.removeValue(forKey: identifier)
         guard let connection = connections.removeValue(forKey: identifier) else { return }
         if intentionalDisconnects.remove(identifier) != nil {
             reconnectPolicy.reset()

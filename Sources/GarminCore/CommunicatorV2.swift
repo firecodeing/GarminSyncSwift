@@ -20,6 +20,8 @@ public final class CommunicatorV2 {
     public private(set) var maxWriteSize: Int
     public private(set) var receiveCharacteristic: UUID?
     public private(set) var transmitCharacteristic: UUID?
+    /// Called when the GFDI service handle is (re)registered and messages can be sent.
+    public var onGFDIReady: (() -> Void)?
 
     private let transport: CommunicatorTransport
     private let onGFDIPacket: ([UInt8]) -> Void
@@ -121,6 +123,9 @@ public final class CommunicatorV2 {
                 serviceByHandle.removeValue(forKey: handle)
                 handleByService.removeValue(forKey: service)
                 transport.write(HandleManagementMessage.closeService(service, handle: handle))
+            }
+            if service == .gfdi {
+                onGFDIReady?()
             }
         case .closeHandleResponse(let service, let handle, _):
             serviceCallbacks[service]?.onClose()

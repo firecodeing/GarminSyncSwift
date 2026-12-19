@@ -2,7 +2,7 @@ name: GarminSyncIos
 options:
   bundleIdPrefix: com.garminsync
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "17.0"
   xcodeVersion: "16.0"
 
 packages:
@@ -28,6 +28,30 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: GarminSync uses Bluetooth to find, connect to, and sync with your Garmin watch.
         TARGETED_DEVICE_FAMILY: 1,2
         SWIFT_EMIT_LOC_STRINGS: YES
         SWIFT_VERSION: 6.0
+      configs:
+        Debug:
+          ENABLE_TESTABILITY: YES
+    scheme:
+      testTargets:
+        - GarminSyncIosTests
+
+  GarminSyncIosTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: GarminSyncIosTests
+    dependencies:
+      - target: GarminSyncIos
+      - package: GarminSync
+        product: GarminCore
+      - package: GarminSync
+        product: GarminProtobuf
+      - package: GarminSync
+        product: BLEKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES

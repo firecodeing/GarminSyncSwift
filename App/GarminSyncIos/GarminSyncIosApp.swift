@@ -5,6 +5,7 @@ import SwiftUI
 struct GarminSyncIosApp: App {
     private let scanViewModel: ScanViewModel
     private let dashboardViewModel: DashboardViewModel
+    private let backgroundSyncManager: BackgroundSyncManager
 
     init() {
         let repository = BLEGarminRepository()
@@ -25,6 +26,8 @@ struct GarminSyncIosApp: App {
             disconnectUseCase: disconnectUseCase,
             requestFileListUseCase: fileListUseCase
         )
+        backgroundSyncManager = BackgroundSyncManager(repository: repository)
+        backgroundSyncManager.scheduleBackgroundSync()
     }
 
     var body: some Scene {

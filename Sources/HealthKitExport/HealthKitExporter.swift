@@ -22,6 +22,17 @@ import HealthKit
 public final class HealthKitExporter: @unchecked Sendable {
     private let healthStore: HKHealthStore
 
+    /// Whether HealthKit operations can be performed. Returns false in the
+    /// simulator and test environments where HealthKit authorization is
+    /// disallowed and raises an uncatchable NSException.
+    public static var isAvailable: Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        let env = ProcessInfo.processInfo.environment
+        if env["SIMULATOR_DEVICE_NAME"] != nil { return false }
+        if env["XCTestConfigurationFilePath"] != nil { return false }
+        return true
+    }
+
     public init(healthStore: HKHealthStore = HKHealthStore()) {
         self.healthStore = healthStore
     }
@@ -41,6 +52,7 @@ public final class HealthKitExporter: @unchecked Sendable {
 
     /// Request HealthKit authorization for all export types.
     public func requestAuthorization() async throws {
+        guard Self.isAvailable else { return }
         try await healthStore.requestAuthorization(toShare: Self.shareTypes, read: [])
     }
 
@@ -51,6 +63,7 @@ public final class HealthKitExporter: @unchecked Sendable {
         startDate: Date,
         endDate: Date?
     ) async throws {
+        guard Self.isAvailable else { return }
         let activityType = Self.workoutActivityType(from: sport)
         let end = endDate ?? startDate
         let hkWorkout = HKWorkout(
@@ -70,6 +83,7 @@ public final class HealthKitExporter: @unchecked Sendable {
         distance: Double?,
         activeTime: Double?
     ) async throws {
+        guard Self.isAvailable else { return }
         if let heartRate, let hrType = HKQuantityType.quantityType(forIdentifier: .heartRate) {
             let quantity = HKQuantity(
                 unit: HKUnit.count().unitDivided(by: HKUnit.minute()),
@@ -109,6 +123,7 @@ public final class HealthKitExporter: @unchecked Sendable {
         remDuration: TimeInterval,
         awakeDuration: TimeInterval
     ) async throws {
+        guard Self.isAvailable else { return }
         guard let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else { return }
         var cursor = startDate
         let stages: [(value: Int, duration: TimeInterval)] = [

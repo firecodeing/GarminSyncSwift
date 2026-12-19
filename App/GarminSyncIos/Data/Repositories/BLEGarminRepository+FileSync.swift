@@ -13,7 +13,7 @@ extension BLEGarminRepository {
     }
 
     func sendPendingFileListRequest() {
-        guard pendingFileListRequest, communicatorReady else { return }
+        guard pendingFileListRequest, communicatorReady, communicator?.hasGFDIHandle == true else { return }
         discoveredFilesSubject.send([])
         syncStateSubject.send(.requestingFileList)
         sendSmart(fileSyncHandler.requestFileList())

@@ -137,6 +137,10 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
     }
 
     func requestFileList() {
+        fileSyncHandler = FileSyncServiceHandler()
+        lastSeenPendingDownloadCount = 0
+        lastSeenAwaitingHandleCount = 0
+        pendingPullItems = []
         pendingFileListRequest = true
         sendPendingFileListRequest()
     }
@@ -158,6 +162,18 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
         discoveredFilesSubject.send([])
         syncStateSubject.send(.requestingFileList)
         sendSmart(fileSyncHandler.requestFileList())
+        scheduleFileListTimeout()
+    }
+
+    private func scheduleFileListTimeout() {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard let self else { return }
+            if case .requestingFileList = syncStateSubject.value {
+                print("File list request timed out, retrying")
+                self.requestFileList()
+            }
+        }
     }
 
     private func sendSmart(_ smart: GDI_Proto_Smart_Smart) {

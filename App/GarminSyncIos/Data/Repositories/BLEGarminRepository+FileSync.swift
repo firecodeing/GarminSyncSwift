@@ -4,6 +4,7 @@ import GarminProtobuf
 
 extension BLEGarminRepository {
     func requestFileList() {
+        print("DEBUG: requestFileList called")
         fileSyncHandler = FileSyncServiceHandler()
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
@@ -13,6 +14,10 @@ extension BLEGarminRepository {
     }
 
     func sendPendingFileListRequest() {
+        print(
+            "DEBUG: sendPendingFileListRequest — pending=\(pendingFileListRequest) "
+                + "ready=\(communicatorReady) hasHandle=\(communicator?.hasGFDIHandle ?? false)"
+        )
         guard pendingFileListRequest, communicatorReady, communicator?.hasGFDIHandle == true else { return }
         discoveredFilesSubject.send([])
         syncStateSubject.send(.requestingFileList)

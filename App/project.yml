@@ -22,10 +22,15 @@ targets:
         product: GarminProtobuf
       - package: GarminSync
         product: BLEKit
+      - package: GarminSync
+        product: Persistence
+      - package: GarminSync
+        product: HealthKitExport
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.garminsync.GarminSyncIos
         INFOPLIST_FILE: GarminSyncIos/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: GarminSyncIos/GarminSyncIos.entitlements
         TARGETED_DEVICE_FAMILY: 1,2
         SWIFT_EMIT_LOC_STRINGS: YES
         SWIFT_VERSION: 6.0
@@ -49,6 +54,10 @@ targets:
         product: GarminProtobuf
       - package: GarminSync
         product: BLEKit
+      - package: GarminSync
+        product: Persistence
+      - package: GarminSync
+        product: HealthKitExport
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

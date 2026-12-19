@@ -7,12 +7,12 @@ final class BackgroundSyncManager {
     static let taskIdentifier = "com.garminsync.GarminSyncIos.backgroundSync"
     private static let lastDeviceIdKey = "lastConnectedDeviceId"
 
-    private let repository: BLEGarminRepository
+    private let repository: GarminDeviceRepository
     private let scheduler: BackgroundTaskSchedulerProtocol
     private var cancellables: Set<AnyCancellable> = []
 
     init(
-        repository: BLEGarminRepository,
+        repository: GarminDeviceRepository,
         scheduler: BackgroundTaskSchedulerProtocol = BGTaskSchedulerWrapper()
     ) {
         self.repository = repository
@@ -68,7 +68,6 @@ final class BackgroundSyncManager {
             .sink { state in
                 timeoutTask.cancel()
                 if state == .connected {
-                    self.repository.requestFileList()
                     task.setTaskCompleted(success: true)
                 } else {
                     task.setTaskCompleted(success: false)

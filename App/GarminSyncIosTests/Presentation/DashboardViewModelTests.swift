@@ -6,7 +6,7 @@ import Testing
 struct DashboardViewModelTests {
     @Test
     func disconnectForwardsToUseCase() {
-        let (sut, _, _, disconnectUseCase, _) = makeViewModel()
+        let (sut, _, disconnectUseCase, _) = makeViewModel()
 
         sut.disconnect()
 
@@ -14,92 +14,64 @@ struct DashboardViewModelTests {
     }
 
     @Test
-    func connectionStateUpdatesFromRepository() {
-        let (sut, deviceRepository, _, _, _) = makeViewModel()
+    func connectionStateUpdatesFromStateUseCase() {
+        let (sut, stateUseCase, _, _) = makeViewModel()
 
-        deviceRepository.connectionStateSubject.send(.reconnecting)
+        stateUseCase.connectionStateSubject.send(.reconnecting)
 
         #expect(sut.connectionState == .reconnecting)
     }
 
     @Test
-    func connectedDeviceUpdatesFromRepository() {
-        let (sut, deviceRepository, _, _, _) = makeViewModel()
+    func connectedDeviceUpdatesFromStateUseCase() {
+        let (sut, stateUseCase, _, _) = makeViewModel()
         let device = GarminDevice(id: UUID(), name: "vívoactive 5")
 
-        deviceRepository.connectedDeviceSubject.send(device)
+        stateUseCase.connectedDeviceSubject.send(device)
 
         #expect(sut.connectedDevice == device)
     }
 
     @Test
-    func syncStateUpdatesFromRepository() {
-        let (sut, _, fileSyncRepository, _, _) = makeViewModel()
+    func syncStateUpdatesFromStateUseCase() {
+        let (sut, stateUseCase, _, _) = makeViewModel()
 
-        fileSyncRepository.syncStateSubject.send(.fileListReceived(2))
+        stateUseCase.syncStateSubject.send(.fileListReceived(2))
 
         #expect(sut.syncState == .fileListReceived(2))
     }
 
     @Test
-    func discoveredFilesUpdatesFromRepository() {
-        let (sut, _, fileSyncRepository, _, _) = makeViewModel()
+    func discoveredFilesUpdatesFromStateUseCase() {
+        let (sut, stateUseCase, _, _) = makeViewModel()
         let files = [GarminSyncFile(name: "Monitoring")]
 
-        fileSyncRepository.discoveredFilesSubject.send(files)
+        stateUseCase.discoveredFilesSubject.send(files)
 
         #expect(sut.discoveredFiles == files)
     }
 
     @Test
-    func requestFileListOnConnectWhenSyncEnabled() {
-        UserDefaults.standard.set(true, forKey: "syncOnConnect")
-        defer { UserDefaults.standard.removeObject(forKey: "syncOnConnect") }
-        let (sut, deviceRepository, _, _, fileListUseCase) = makeViewModel()
+    func syncForwardsToUseCase() {
+        let (sut, _, _, fileListUseCase) = makeViewModel()
 
-        deviceRepository.connectionStateSubject.send(.connected)
+        sut.sync()
 
-        #expect(sut.connectionState == .connected)
         #expect(fileListUseCase.executeCallCount == 1)
     }
 
-    @Test
-    func requestFileListOnConnectWhenSyncDisabled() {
-        UserDefaults.standard.set(false, forKey: "syncOnConnect")
-        defer { UserDefaults.standard.removeObject(forKey: "syncOnConnect") }
-        let (_, deviceRepository, _, _, fileListUseCase) = makeViewModel()
-
-        deviceRepository.connectionStateSubject.send(.connected)
-
-        #expect(fileListUseCase.executeCallCount == 0)
-    }
-
-    @Test
-    func noFileListRequestOnOtherConnectionStates() {
-        let (_, deviceRepository, _, _, fileListUseCase) = makeViewModel()
-
-        deviceRepository.connectionStateSubject.send(.connecting)
-        deviceRepository.connectionStateSubject.send(.reconnecting)
-        deviceRepository.connectionStateSubject.send(.disconnected)
-
-        #expect(fileListUseCase.executeCallCount == 0)
-    }
-
     private func makeViewModel() -> (
-        DashboardViewModel, StubGarminDeviceRepository, StubGarminFileSyncRepository,
+        DashboardViewModel, StubDashboardStateUseCase,
         StubDisconnectGarminDeviceUseCase, StubRequestGarminFileListUseCase
     ) {
-        UserDefaults.standard.removeObject(forKey: "syncOnConnect")
-        let deviceRepository = StubGarminDeviceRepository()
-        let fileSyncRepository = StubGarminFileSyncRepository()
+        let stateUseCase = StubDashboardStateUseCase()
         let disconnectUseCase = StubDisconnectGarminDeviceUseCase()
         let fileListUseCase = StubRequestGarminFileListUseCase()
         let sut = DashboardViewModel(
-            deviceRepository: deviceRepository,
-            fileSyncRepository: fileSyncRepository,
+            stateUseCase: stateUseCase,
             disconnectUseCase: disconnectUseCase,
             requestFileListUseCase: fileListUseCase
         )
-        return (sut, deviceRepository, fileSyncRepository, disconnectUseCase, fileListUseCase)
+        return (sut, stateUseCase, disconnectUseCase, fileListUseCase)
     }
 }

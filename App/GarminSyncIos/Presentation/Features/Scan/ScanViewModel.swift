@@ -7,30 +7,33 @@ final class ScanViewModel: ObservableObject {
     @Published var discoveredDevices: [GarminDevice] = []
     @Published var errorMessage: String?
 
+    private let stateUseCase: ScanStateUseCaseProtocol
     private let startScanningUseCase: StartScanningUseCase
     private let stopScanningUseCase: StopScanningUseCase
     private let connectUseCase: ConnectGarminDeviceUseCase
     private var cancellables: Set<AnyCancellable> = []
 
     init(
-        repository: GarminDeviceRepository,
+        stateUseCase: ScanStateUseCaseProtocol,
         startScanningUseCase: StartScanningUseCase,
         stopScanningUseCase: StopScanningUseCase,
         connectUseCase: ConnectGarminDeviceUseCase
     ) {
+        self.stateUseCase = stateUseCase
         self.startScanningUseCase = startScanningUseCase
         self.stopScanningUseCase = stopScanningUseCase
         self.connectUseCase = connectUseCase
-        repository.bluetoothState.sink { [weak self] value in
+        let state = stateUseCase.execute()
+        state.bluetoothState.sink { [weak self] value in
             self?.bluetoothState = value
         }.store(in: &cancellables)
-        repository.isScanning.sink { [weak self] value in
+        state.isScanning.sink { [weak self] value in
             self?.isScanning = value
         }.store(in: &cancellables)
-        repository.discoveredDevices.sink { [weak self] value in
+        state.discoveredDevices.sink { [weak self] value in
             self?.discoveredDevices = value
         }.store(in: &cancellables)
-        repository.errorMessage.sink { [weak self] value in
+        state.errorMessage.sink { [weak self] value in
             self?.errorMessage = value
         }.store(in: &cancellables)
     }

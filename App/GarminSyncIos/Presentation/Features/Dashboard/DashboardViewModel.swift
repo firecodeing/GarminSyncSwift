@@ -10,37 +10,36 @@ final class DashboardViewModel: ObservableObject {
     @Published var downloadProgress: DownloadProgress?
     @Published var errorMessage: String?
 
+    private let stateUseCase: DashboardStateUseCaseProtocol
     private let disconnectUseCase: DisconnectGarminDeviceUseCase
     private let requestFileListUseCase: RequestGarminFileListUseCase
     private var cancellables: Set<AnyCancellable> = []
 
     init(
-        deviceRepository: GarminDeviceRepository,
-        fileSyncRepository: GarminFileSyncRepository,
+        stateUseCase: DashboardStateUseCaseProtocol,
         disconnectUseCase: DisconnectGarminDeviceUseCase,
         requestFileListUseCase: RequestGarminFileListUseCase
     ) {
+        self.stateUseCase = stateUseCase
         self.disconnectUseCase = disconnectUseCase
         self.requestFileListUseCase = requestFileListUseCase
-        deviceRepository.connectionState.sink { [weak self] value in
+        let state = stateUseCase.execute()
+        state.connectionState.sink { [weak self] value in
             self?.connectionState = value
-            if value == .connected {
-                self?.requestFileListIfEnabled()
-            }
         }.store(in: &cancellables)
-        deviceRepository.connectedDevice.sink { [weak self] value in
+        state.connectedDevice.sink { [weak self] value in
             self?.connectedDevice = value
         }.store(in: &cancellables)
-        deviceRepository.errorMessage.sink { [weak self] value in
+        state.errorMessage.sink { [weak self] value in
             self?.errorMessage = value
         }.store(in: &cancellables)
-        fileSyncRepository.syncState.sink { [weak self] value in
+        state.syncState.sink { [weak self] value in
             self?.syncState = value
         }.store(in: &cancellables)
-        fileSyncRepository.discoveredFiles.sink { [weak self] value in
+        state.discoveredFiles.sink { [weak self] value in
             self?.discoveredFiles = value
         }.store(in: &cancellables)
-        fileSyncRepository.downloadProgress.sink { [weak self] value in
+        state.downloadProgress.sink { [weak self] value in
             self?.downloadProgress = value
         }.store(in: &cancellables)
     }
@@ -60,15 +59,5 @@ final class DashboardViewModel: ObservableObject {
 
     func dismissError() {
         errorMessage = nil
-    }
-
-    private func requestFileListIfEnabled() {
-        guard syncOnConnect else { return }
-        requestFileListUseCase.execute()
-    }
-
-    private var syncOnConnect: Bool {
-        guard UserDefaults.standard.object(forKey: "syncOnConnect") != nil else { return true }
-        return UserDefaults.standard.bool(forKey: "syncOnConnect")
     }
 }

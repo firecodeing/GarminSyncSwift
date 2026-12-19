@@ -34,38 +34,38 @@ struct ScanViewModelTests {
     }
 
     @Test
-    func bluetoothStateUpdatesFromRepository() {
-        let (sut, repository, _, _, _) = makeViewModel()
+    func bluetoothStateUpdatesFromStateUseCase() {
+        let (sut, stateUseCase, _, _, _) = makeViewModel()
 
-        repository.bluetoothStateSubject.send(.poweredOn)
+        stateUseCase.bluetoothStateSubject.send(.poweredOn)
 
         #expect(sut.bluetoothState == .poweredOn)
     }
 
     @Test
-    func isScanningUpdatesFromRepository() {
-        let (sut, repository, _, _, _) = makeViewModel()
+    func isScanningUpdatesFromStateUseCase() {
+        let (sut, stateUseCase, _, _, _) = makeViewModel()
 
-        repository.isScanningSubject.send(true)
+        stateUseCase.isScanningSubject.send(true)
 
         #expect(sut.isScanning)
     }
 
     @Test
-    func discoveredDevicesUpdatesFromRepository() {
-        let (sut, repository, _, _, _) = makeViewModel()
+    func discoveredDevicesUpdatesFromStateUseCase() {
+        let (sut, stateUseCase, _, _, _) = makeViewModel()
         let devices = [GarminDevice(id: UUID(), name: "vívoactive 5", rssi: -50)]
 
-        repository.discoveredDevicesSubject.send(devices)
+        stateUseCase.discoveredDevicesSubject.send(devices)
 
         #expect(sut.discoveredDevices == devices)
     }
 
     @Test
-    func errorMessageUpdatesFromRepositoryAndDismissClears() {
-        let (sut, repository, _, _, _) = makeViewModel()
+    func errorMessageUpdatesFromStateUseCaseAndDismissClears() {
+        let (sut, stateUseCase, _, _, _) = makeViewModel()
 
-        repository.errorMessageSubject.send("Connection failed")
+        stateUseCase.errorMessageSubject.send("Connection failed")
         #expect(sut.errorMessage == "Connection failed")
 
         sut.dismissError()
@@ -73,19 +73,19 @@ struct ScanViewModelTests {
     }
 
     private func makeViewModel() -> (
-        ScanViewModel, StubGarminDeviceRepository, StubStartScanningUseCase,
+        ScanViewModel, StubScanStateUseCase, StubStartScanningUseCase,
         StubStopScanningUseCase, StubConnectGarminDeviceUseCase
     ) {
-        let repository = StubGarminDeviceRepository()
+        let stateUseCase = StubScanStateUseCase()
         let startScanningUseCase = StubStartScanningUseCase()
         let stopScanningUseCase = StubStopScanningUseCase()
         let connectUseCase = StubConnectGarminDeviceUseCase()
         let sut = ScanViewModel(
-            repository: repository,
+            stateUseCase: stateUseCase,
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
             connectUseCase: connectUseCase
         )
-        return (sut, repository, startScanningUseCase, stopScanningUseCase, connectUseCase)
+        return (sut, stateUseCase, startScanningUseCase, stopScanningUseCase, connectUseCase)
     }
 }

@@ -38,3 +38,13 @@ cd App && xcodegen
 
 The app target `GarminSyncIos` (iOS, SwiftUI) depends on the local package
 products `GarminCore`, `GarminProtobuf`, and `BLEKit`.
+
+## Building and testing the iOS app
+
+Prefer the Xcode MCP tools (`mcp_xcode.*`) over `xcodebuild` for building,
+testing, and inspecting the iOS app. The MCP tools integrate with Xcode and
+provide better error reporting and test result parsing. Available tools include
+`mcp_xcode.BuildProject`, `mcp_xcode.RunAllTests`, `mcp_xcode.RunSomeTests`,
+`mcp_xcode.GetBuildLog`, and `mcp_xcode.XcodeListRunDestinations`.
+
+Use `xcodebuild` only as a fallback when the MCP tools are unavailable.

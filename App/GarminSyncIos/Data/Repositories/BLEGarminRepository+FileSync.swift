@@ -14,22 +14,9 @@ extension BLEGarminRepository {
 
     func sendPendingFileListRequest() {
         guard pendingFileListRequest, communicatorReady else { return }
-        pendingFileListRequest = false
         discoveredFilesSubject.send([])
         syncStateSubject.send(.requestingFileList)
         sendSmart(fileSyncHandler.requestFileList())
-        scheduleFileListTimeout()
-    }
-
-    func scheduleFileListTimeout() {
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
-            guard let self else { return }
-            if case .requestingFileList = syncStateSubject.value {
-                print("File list request timed out, retrying")
-                self.requestFileList()
-            }
-        }
     }
 
     func processPendingDownloads() {
@@ -102,6 +89,7 @@ extension BLEGarminRepository {
     func collectDiscoveredFiles(from service: GDI_Proto_FileAccess_Service) {
         var files = discoveredFilesSubject.value
         if service.hasItemListResponse {
+            pendingFileListRequest = false
             for item in service.itemListResponse.items {
                 files.append(GarminSyncFile(name: displayName(for: item)))
             }

@@ -37,7 +37,6 @@ final class BackgroundSyncManager {
 
     func scheduleBackgroundSync() {
         let request = BGAppRefreshTaskRequest(identifier: Self.taskIdentifier)
-        request.earlyBeginDate = Date().addingTimeInterval(15 * 60)
         do {
             try scheduler.submit(request)
         } catch {
@@ -52,14 +51,14 @@ final class BackgroundSyncManager {
     private func handleBackgroundTask(_ task: BGAppRefreshTask) {
         scheduleBackgroundSync()
         guard let deviceId = lastConnectedDeviceId else {
-            task.setTaskCompleted(withSuccess: true)
+            task.setTaskCompleted(success: true)
             return
         }
         let device = GarminDevice(id: deviceId, name: nil)
         repository.connect(to: device)
         let timeoutTask = Task {
             try? await Task.sleep(nanoseconds: 25_000_000_000)
-            task.setTaskCompleted(withSuccess: false)
+            task.setTaskCompleted(success: false)
         }
         let cancellable = repository.connectionState
             .first { $0 == .connected || $0 == .disconnected }
@@ -67,9 +66,9 @@ final class BackgroundSyncManager {
                 timeoutTask.cancel()
                 if state == .connected {
                     self.repository.requestFileList()
-                    task.setTaskCompleted(withSuccess: true)
+                    task.setTaskCompleted(success: true)
                 } else {
-                    task.setTaskCompleted(withSuccess: false)
+                    task.setTaskCompleted(success: false)
                 }
             }
         cancellables.insert(cancellable)

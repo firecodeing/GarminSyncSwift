@@ -60,6 +60,26 @@ struct GFDIMessageTests {
     }
 
     @Test
+    func truncatedPacketWithValidLengthAndCrcThrows() {
+        // 4-byte packet: length + type only, no room for a CRC. The attacker
+        // stores the CRC of the length bytes in the type bytes so the
+        // checksum check passes; the body slice would be packet[4..<2].
+        var four = [UInt8]([0x04, 0x00, 0x00, 0x00])
+        let crc4 = ChecksumCalculator.computeCrc([0x04, 0x00])
+        four[2] = UInt8(truncatingIfNeeded: crc4)
+        four[3] = UInt8(truncatingIfNeeded: crc4 >> 8)
+        #expect(throws: GFDIEnvelopeError.packetTooShort) { try GFDIEnvelope.parse(four) }
+
+        // 5-byte packet: one byte short of a valid empty-body envelope; the
+        // body slice would be packet[4..<3].
+        var five = [UInt8]([0x05, 0x00, 0x88, 0x00, 0x00])
+        let crc5 = ChecksumCalculator.computeCrc([0x05, 0x00, 0x88])
+        five[3] = UInt8(truncatingIfNeeded: crc5)
+        five[4] = UInt8(truncatingIfNeeded: crc5 >> 8)
+        #expect(throws: GFDIEnvelopeError.packetTooShort) { try GFDIEnvelope.parse(five) }
+    }
+
+    @Test
     func invalidLengthThrows() throws {
         var corrupted = bytes(capturedDeviceInformation)
         corrupted[0] = 0x2D

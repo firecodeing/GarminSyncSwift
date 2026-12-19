@@ -31,7 +31,7 @@ public enum GFDIEnvelope {
     }
 
     public static func parse(_ packet: [UInt8]) throws -> (messageType: UInt16, body: [UInt8]) {
-        guard packet.count >= 4 else { throw GFDIEnvelopeError.packetTooShort }
+        guard packet.count >= 6 else { throw GFDIEnvelopeError.packetTooShort }
         let payloadSize = Int(packet[0]) | (Int(packet[1]) << 8)
         guard payloadSize == packet.count else {
             throw GFDIEnvelopeError.invalidLength(expected: payloadSize, actual: packet.count)

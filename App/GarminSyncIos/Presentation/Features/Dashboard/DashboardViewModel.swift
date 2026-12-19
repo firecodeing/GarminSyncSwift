@@ -7,6 +7,7 @@ final class DashboardViewModel: ObservableObject {
     @Published var connectedDevice: GarminDevice?
     @Published var syncState: GarminSyncState = .idle
     @Published var discoveredFiles: [GarminSyncFile] = []
+    @Published var downloadProgress: DownloadProgress?
     @Published var errorMessage: String?
 
     private let disconnectUseCase: DisconnectGarminDeviceUseCase
@@ -38,6 +39,9 @@ final class DashboardViewModel: ObservableObject {
         }.store(in: &cancellables)
         fileSyncRepository.discoveredFiles.sink { [weak self] value in
             self?.discoveredFiles = value
+        }.store(in: &cancellables)
+        fileSyncRepository.downloadProgress.sink { [weak self] value in
+            self?.downloadProgress = value
         }.store(in: &cancellables)
     }
 

@@ -28,6 +28,8 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     public private(set) var completedFiles: [FileV2DownloadedData] = []
     /// Called when the transfer service closes and the file data is ready.
     public var onComplete: ((FileV2DownloadedData) -> Void)?
+    /// Called after each chunk arrives, with the total bytes received so far.
+    public var onProgress: ((Int) -> Void)?
 
     private let communicator: CommunicatorV2
     private var didOverflow = false
@@ -56,6 +58,7 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
             return
         }
         receivedData.append(contentsOf: value)
+        onProgress?(receivedData.count)
     }
 
     public func onClose() {

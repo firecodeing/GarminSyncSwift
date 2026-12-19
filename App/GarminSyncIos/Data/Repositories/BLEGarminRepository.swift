@@ -15,6 +15,7 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
     private let errorMessageSubject = CurrentValueSubject<String?, Never>(nil)
     private let syncStateSubject = CurrentValueSubject<GarminSyncState, Never>(.idle)
     private let discoveredFilesSubject = CurrentValueSubject<[GarminSyncFile], Never>([])
+    private let downloadProgressSubject = CurrentValueSubject<DownloadProgress?, Never>(nil)
 
     var central: GarminBLECentral?
     var communicator: CommunicatorV2?
@@ -100,6 +101,10 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
 
     var discoveredFiles: AnyPublisher<[GarminSyncFile], Never> {
         discoveredFilesSubject.eraseToAnyPublisher()
+    }
+
+    var downloadProgress: AnyPublisher<DownloadProgress?, Never> {
+        downloadProgressSubject.eraseToAnyPublisher()
     }
 
     func startScanning() {
@@ -211,12 +216,26 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
         lastSeenAwaitingHandleCount = fileSyncHandler.awaitingTransferHandles.count
         for handle in newHandles {
             guard communicator != nil, transferHandlers[handle] == nil else { continue }
-            if !pendingPullItems.isEmpty {
-                transferHandleToItem[handle] = pendingPullItems.removeFirst()
+            let item = pendingPullItems.isEmpty ? nil : pendingPullItems.removeFirst()
+            if let item {
+                transferHandleToItem[handle] = item
             }
             let handler = FileV2TransferHandler(communicator: communicator!, transferHandle: handle)
+            let fileName = item.flatMap { displayName(for: $0) } ?? "File"
+            let totalBytes = item?.dataSize == 0 ? nil : Int(item?.dataSize ?? 0)
+            handler.onProgress = { [weak self] received in
+                Task { @MainActor in
+                    guard let totalBytes else { return }
+                    self?.downloadProgressSubject.send(DownloadProgress(
+                        fileName: fileName,
+                        bytesReceived: received,
+                        totalBytes: totalBytes
+                    ))
+                }
+            }
             handler.onComplete = { [weak self] result in
                 Task { @MainActor in
+                    self?.downloadProgressSubject.send(nil)
                     self?.processDownloadedFile(result: result, handle: handle)
                 }
             }
@@ -305,6 +324,7 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
         transferHandleToItem = [:]
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
+        downloadProgressSubject.send(nil)
         syncStateSubject.send(.idle)
         discoveredFilesSubject.send([])
     }

@@ -1,10 +1,3 @@
-//
-//  StubGarminFileSyncRepository.swift
-//  GarminSyncIosTests
-//
-//  Created by buildmachine on 19/12/25.
-//
-
 import Combine
 @testable import GarminSyncIos
 

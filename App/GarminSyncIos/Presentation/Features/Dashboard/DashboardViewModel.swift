@@ -1,10 +1,3 @@
-//
-//  DashboardViewModel.swift
-//  GarminSyncIos
-//
-//  Created by buildmachine on 19/12/25.
-//
-
 import Combine
 import Foundation
 
@@ -16,35 +9,40 @@ final class DashboardViewModel: ObservableObject {
     @Published var discoveredFiles: [GarminSyncFile] = []
     @Published var errorMessage: String?
 
-    private let connectUseCase: ConnectGarminDeviceUseCase
-    private let fileListUseCase: RequestGarminFileListUseCase
+    private let disconnectUseCase: DisconnectGarminDeviceUseCase
+    private let requestFileListUseCase: RequestGarminFileListUseCase
     private var cancellables: Set<AnyCancellable> = []
 
-    init(connectUseCase: ConnectGarminDeviceUseCase, fileListUseCase: RequestGarminFileListUseCase) {
-        self.connectUseCase = connectUseCase
-        self.fileListUseCase = fileListUseCase
-        connectUseCase.connectionState.sink { [weak self] value in
+    init(
+        deviceRepository: GarminDeviceRepository,
+        fileSyncRepository: GarminFileSyncRepository,
+        disconnectUseCase: DisconnectGarminDeviceUseCase,
+        requestFileListUseCase: RequestGarminFileListUseCase
+    ) {
+        self.disconnectUseCase = disconnectUseCase
+        self.requestFileListUseCase = requestFileListUseCase
+        deviceRepository.connectionState.sink { [weak self] value in
             self?.connectionState = value
             if value == .connected {
                 self?.requestFileListIfEnabled()
             }
         }.store(in: &cancellables)
-        connectUseCase.connectedDevice.sink { [weak self] value in
+        deviceRepository.connectedDevice.sink { [weak self] value in
             self?.connectedDevice = value
         }.store(in: &cancellables)
-        connectUseCase.errorMessage.sink { [weak self] value in
+        deviceRepository.errorMessage.sink { [weak self] value in
             self?.errorMessage = value
         }.store(in: &cancellables)
-        fileListUseCase.syncState.sink { [weak self] value in
+        fileSyncRepository.syncState.sink { [weak self] value in
             self?.syncState = value
         }.store(in: &cancellables)
-        fileListUseCase.discoveredFiles.sink { [weak self] value in
+        fileSyncRepository.discoveredFiles.sink { [weak self] value in
             self?.discoveredFiles = value
         }.store(in: &cancellables)
     }
 
     func disconnect() {
-        connectUseCase.disconnect()
+        disconnectUseCase.execute()
     }
 
     func dismissError() {
@@ -53,7 +51,7 @@ final class DashboardViewModel: ObservableObject {
 
     private func requestFileListIfEnabled() {
         guard syncOnConnect else { return }
-        fileListUseCase.requestFileList()
+        requestFileListUseCase.execute()
     }
 
     private var syncOnConnect: Bool {

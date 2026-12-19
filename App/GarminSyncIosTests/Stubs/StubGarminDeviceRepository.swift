@@ -1,20 +1,12 @@
-//
-//  StubGarminDeviceRepository.swift
-//  GarminSyncIosTests
-//
-//  Created by buildmachine on 19/12/25.
-//
-
 import Combine
 @testable import GarminSyncIos
 
 @MainActor
 final class StubGarminDeviceRepository: GarminDeviceRepository {
-    var startCallCount = 0
     var startScanningCallCount = 0
     var stopScanningCallCount = 0
     var connectCallCount = 0
-    var disconnectedCallCount = 0
+    var disconnectCallCount = 0
     var connectedTo: GarminDevice?
 
     let bluetoothStateSubject = PassthroughSubject<BluetoothState, Never>()
@@ -48,10 +40,6 @@ final class StubGarminDeviceRepository: GarminDeviceRepository {
         errorMessageSubject.eraseToAnyPublisher()
     }
 
-    func start() {
-        startCallCount += 1
-    }
-
     func startScanning() {
         startScanningCallCount += 1
     }
@@ -66,6 +54,6 @@ final class StubGarminDeviceRepository: GarminDeviceRepository {
     }
 
     func disconnect() {
-        disconnectedCallCount += 1
+        disconnectCallCount += 1
     }
 }

@@ -1,10 +1,3 @@
-//
-//  GarminDevice.swift
-//  GarminSyncIos
-//
-//  Created by buildmachine on 19/12/25.
-//
-
 import Foundation
 
 struct GarminDevice: Equatable, Hashable {

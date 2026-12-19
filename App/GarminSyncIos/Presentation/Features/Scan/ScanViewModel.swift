@@ -1,10 +1,3 @@
-//
-//  ScanViewModel.swift
-//  GarminSyncIos
-//
-//  Created by buildmachine on 19/12/25.
-//
-
 import Combine
 
 @MainActor
@@ -14,41 +7,44 @@ final class ScanViewModel: ObservableObject {
     @Published var discoveredDevices: [GarminDevice] = []
     @Published var errorMessage: String?
 
-    private let scanUseCase: ScanForGarminDevicesUseCase
+    private let startScanningUseCase: StartScanningUseCase
+    private let stopScanningUseCase: StopScanningUseCase
     private let connectUseCase: ConnectGarminDeviceUseCase
     private var cancellables: Set<AnyCancellable> = []
 
-    init(scanUseCase: ScanForGarminDevicesUseCase, connectUseCase: ConnectGarminDeviceUseCase) {
-        self.scanUseCase = scanUseCase
+    init(
+        repository: GarminDeviceRepository,
+        startScanningUseCase: StartScanningUseCase,
+        stopScanningUseCase: StopScanningUseCase,
+        connectUseCase: ConnectGarminDeviceUseCase
+    ) {
+        self.startScanningUseCase = startScanningUseCase
+        self.stopScanningUseCase = stopScanningUseCase
         self.connectUseCase = connectUseCase
-        scanUseCase.bluetoothState.sink { [weak self] value in
+        repository.bluetoothState.sink { [weak self] value in
             self?.bluetoothState = value
         }.store(in: &cancellables)
-        scanUseCase.isScanning.sink { [weak self] value in
+        repository.isScanning.sink { [weak self] value in
             self?.isScanning = value
         }.store(in: &cancellables)
-        scanUseCase.discoveredDevices.sink { [weak self] value in
+        repository.discoveredDevices.sink { [weak self] value in
             self?.discoveredDevices = value
         }.store(in: &cancellables)
-        connectUseCase.errorMessage.sink { [weak self] value in
+        repository.errorMessage.sink { [weak self] value in
             self?.errorMessage = value
         }.store(in: &cancellables)
     }
 
-    func start() {
-        scanUseCase.start()
-    }
-
     func startScanning() {
-        scanUseCase.startScanning()
+        startScanningUseCase.execute()
     }
 
     func stopScanning() {
-        scanUseCase.stopScanning()
+        stopScanningUseCase.execute()
     }
 
     func connect(to device: GarminDevice) {
-        connectUseCase.connect(to: device)
+        connectUseCase.execute(to: device)
     }
 
     func dismissError() {

@@ -1,10 +1,3 @@
-//
-//  GarminSyncIosApp.swift
-//  GarminSyncIos
-//
-//  Created by buildmachine on 19/12/25.
-//
-
 import SwiftUI
 
 @MainActor
@@ -15,11 +8,23 @@ struct GarminSyncIosApp: App {
 
     init() {
         let repository = BLEGarminRepository()
-        let scanUseCase = ScanForGarminDevices(repository: repository)
+        let startScanningUseCase = StartScanning(repository: repository)
+        let stopScanningUseCase = StopScanning(repository: repository)
         let connectUseCase = ConnectGarminDevice(repository: repository)
+        let disconnectUseCase = DisconnectGarminDevice(repository: repository)
         let fileListUseCase = RequestGarminFileList(repository: repository)
-        scanViewModel = ScanViewModel(scanUseCase: scanUseCase, connectUseCase: connectUseCase)
-        dashboardViewModel = DashboardViewModel(connectUseCase: connectUseCase, fileListUseCase: fileListUseCase)
+        scanViewModel = ScanViewModel(
+            repository: repository,
+            startScanningUseCase: startScanningUseCase,
+            stopScanningUseCase: stopScanningUseCase,
+            connectUseCase: connectUseCase
+        )
+        dashboardViewModel = DashboardViewModel(
+            deviceRepository: repository,
+            fileSyncRepository: repository,
+            disconnectUseCase: disconnectUseCase,
+            requestFileListUseCase: fileListUseCase
+        )
     }
 
     var body: some Scene {

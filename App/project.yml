@@ -46,6 +46,12 @@ targets:
       - path: GarminSyncIosTests
     dependencies:
       - target: GarminSyncIos
+      - package: GarminSync
+        product: GarminCore
+      - package: GarminSync
+        product: GarminProtobuf
+      - package: GarminSync
+        product: BLEKit
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

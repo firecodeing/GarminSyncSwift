@@ -1,10 +1,3 @@
-//
-//  DashboardViewModelTests.swift
-//  GarminSyncIosTests
-//
-//  Created by buildmachine on 19/12/25.
-//
-
 import Foundation
 import Testing
 @testable import GarminSyncIos
@@ -13,47 +6,47 @@ import Testing
 struct DashboardViewModelTests {
     @Test
     func disconnectForwardsToUseCase() {
-        let (sut, connectUseCase, _) = makeViewModel()
+        let (sut, _, _, disconnectUseCase, _) = makeViewModel()
 
         sut.disconnect()
 
-        #expect(connectUseCase.disconnectCallCount == 1)
+        #expect(disconnectUseCase.executeCallCount == 1)
     }
 
     @Test
-    func connectionStateUpdatesFromUseCase() {
-        let (sut, connectUseCase, _) = makeViewModel()
+    func connectionStateUpdatesFromRepository() {
+        let (sut, deviceRepository, _, _, _) = makeViewModel()
 
-        connectUseCase.connectionStateSubject.send(.reconnecting)
+        deviceRepository.connectionStateSubject.send(.reconnecting)
 
         #expect(sut.connectionState == .reconnecting)
     }
 
     @Test
-    func connectedDeviceUpdatesFromUseCase() {
-        let (sut, connectUseCase, _) = makeViewModel()
+    func connectedDeviceUpdatesFromRepository() {
+        let (sut, deviceRepository, _, _, _) = makeViewModel()
         let device = GarminDevice(id: UUID(), name: "vívoactive 5")
 
-        connectUseCase.connectedDeviceSubject.send(device)
+        deviceRepository.connectedDeviceSubject.send(device)
 
         #expect(sut.connectedDevice == device)
     }
 
     @Test
-    func syncStateUpdatesFromUseCase() {
-        let (sut, _, fileListUseCase) = makeViewModel()
+    func syncStateUpdatesFromRepository() {
+        let (sut, _, fileSyncRepository, _, _) = makeViewModel()
 
-        fileListUseCase.syncStateSubject.send(.fileListReceived(2))
+        fileSyncRepository.syncStateSubject.send(.fileListReceived(2))
 
         #expect(sut.syncState == .fileListReceived(2))
     }
 
     @Test
-    func discoveredFilesUpdatesFromUseCase() {
-        let (sut, _, fileListUseCase) = makeViewModel()
+    func discoveredFilesUpdatesFromRepository() {
+        let (sut, _, fileSyncRepository, _, _) = makeViewModel()
         let files = [GarminSyncFile(name: "Monitoring")]
 
-        fileListUseCase.discoveredFilesSubject.send(files)
+        fileSyncRepository.discoveredFilesSubject.send(files)
 
         #expect(sut.discoveredFiles == files)
     }
@@ -62,43 +55,51 @@ struct DashboardViewModelTests {
     func requestFileListOnConnectWhenSyncEnabled() {
         UserDefaults.standard.set(true, forKey: "syncOnConnect")
         defer { UserDefaults.standard.removeObject(forKey: "syncOnConnect") }
-        let (sut, connectUseCase, fileListUseCase) = makeViewModel()
+        let (sut, deviceRepository, _, _, fileListUseCase) = makeViewModel()
 
-        connectUseCase.connectionStateSubject.send(.connected)
+        deviceRepository.connectionStateSubject.send(.connected)
 
         #expect(sut.connectionState == .connected)
-        #expect(fileListUseCase.requestFileListCallCount == 1)
+        #expect(fileListUseCase.executeCallCount == 1)
     }
 
     @Test
     func requestFileListOnConnectWhenSyncDisabled() {
         UserDefaults.standard.set(false, forKey: "syncOnConnect")
         defer { UserDefaults.standard.removeObject(forKey: "syncOnConnect") }
-        let (_, connectUseCase, fileListUseCase) = makeViewModel()
+        let (_, deviceRepository, _, _, fileListUseCase) = makeViewModel()
 
-        connectUseCase.connectionStateSubject.send(.connected)
+        deviceRepository.connectionStateSubject.send(.connected)
 
-        #expect(fileListUseCase.requestFileListCallCount == 0)
+        #expect(fileListUseCase.executeCallCount == 0)
     }
 
     @Test
     func noFileListRequestOnOtherConnectionStates() {
-        let (_, connectUseCase, fileListUseCase) = makeViewModel()
+        let (_, deviceRepository, _, _, fileListUseCase) = makeViewModel()
 
-        connectUseCase.connectionStateSubject.send(.connecting)
-        connectUseCase.connectionStateSubject.send(.reconnecting)
-        connectUseCase.connectionStateSubject.send(.disconnected)
+        deviceRepository.connectionStateSubject.send(.connecting)
+        deviceRepository.connectionStateSubject.send(.reconnecting)
+        deviceRepository.connectionStateSubject.send(.disconnected)
 
-        #expect(fileListUseCase.requestFileListCallCount == 0)
+        #expect(fileListUseCase.executeCallCount == 0)
     }
 
-    private func makeViewModel()
-        -> (DashboardViewModel, StubConnectGarminDeviceUseCase, StubRequestGarminFileListUseCase)
-    {
+    private func makeViewModel() -> (
+        DashboardViewModel, StubGarminDeviceRepository, StubGarminFileSyncRepository,
+        StubDisconnectGarminDeviceUseCase, StubRequestGarminFileListUseCase
+    ) {
         UserDefaults.standard.removeObject(forKey: "syncOnConnect")
-        let connectUseCase = StubConnectGarminDeviceUseCase()
+        let deviceRepository = StubGarminDeviceRepository()
+        let fileSyncRepository = StubGarminFileSyncRepository()
+        let disconnectUseCase = StubDisconnectGarminDeviceUseCase()
         let fileListUseCase = StubRequestGarminFileListUseCase()
-        let sut = DashboardViewModel(connectUseCase: connectUseCase, fileListUseCase: fileListUseCase)
-        return (sut, connectUseCase, fileListUseCase)
+        let sut = DashboardViewModel(
+            deviceRepository: deviceRepository,
+            fileSyncRepository: fileSyncRepository,
+            disconnectUseCase: disconnectUseCase,
+            requestFileListUseCase: fileListUseCase
+        )
+        return (sut, deviceRepository, fileSyncRepository, disconnectUseCase, fileListUseCase)
     }
 }

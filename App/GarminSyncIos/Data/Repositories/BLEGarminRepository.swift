@@ -1,10 +1,3 @@
-//
-//  BLEGarminRepository.swift
-//  GarminSyncIos
-//
-//  Created by buildmachine on 19/12/25.
-//
-
 import BLEKit
 import Combine
 import CoreBluetooth
@@ -23,9 +16,9 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
     private let syncStateSubject = CurrentValueSubject<GarminSyncState, Never>(.idle)
     private let discoveredFilesSubject = CurrentValueSubject<[GarminSyncFile], Never>([])
 
-    private var central: GarminBLECentral?
-    private var communicator: CommunicatorV2?
-    private var communicatorReady = false
+    var central: GarminBLECentral?
+    var communicator: CommunicatorV2?
+    var communicatorReady = false
     private var fileSyncHandler = FileSyncServiceHandler()
     private var incomingChunks: [UInt16: IncomingProtobufChunks] = [:]
     private var nextRequestId: UInt16 = 1
@@ -34,6 +27,16 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
     private struct IncomingProtobufChunks {
         var data = Data()
         var expectedTotal: Int
+    }
+
+    init(createCentral: Bool = true) {
+        if createCentral {
+            central = GarminBLECentral(delegate: self, onGFDIPacket: { [weak self] packet in
+                Task { @MainActor in
+                    self?.handleGFIDPacket(packet)
+                }
+            })
+        }
     }
 
     var bluetoothState: AnyPublisher<BluetoothState, Never> {
@@ -66,15 +69,6 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
 
     var discoveredFiles: AnyPublisher<[GarminSyncFile], Never> {
         discoveredFilesSubject.eraseToAnyPublisher()
-    }
-
-    func start() {
-        guard central == nil else { return }
-        central = GarminBLECentral(delegate: self, onGFDIPacket: { [weak self] packet in
-            Task { @MainActor in
-                self?.handleGFIDPacket(packet)
-            }
-        })
     }
 
     func startScanning() {
@@ -147,7 +141,7 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
         }
     }
 
-    private func handleGFIDPacket(_ packet: [UInt8]) {
+    func handleGFIDPacket(_ packet: [UInt8]) {
         guard communicator != nil else { return }
         guard let message = try? GFDIParser.parseIncoming(packet) else { return }
         if let ack = message.ackBytestream {

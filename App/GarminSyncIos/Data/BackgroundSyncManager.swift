@@ -8,10 +8,13 @@ final class BackgroundSyncManager {
     private static let lastDeviceIdKey = "lastConnectedDeviceId"
 
     private let repository: BLEGarminRepository
-    private let scheduler: BGTaskScheduler
+    private let scheduler: BackgroundTaskSchedulerProtocol
     private var cancellables: Set<AnyCancellable> = []
 
-    init(repository: BLEGarminRepository, scheduler: BGTaskScheduler = .shared) {
+    init(
+        repository: BLEGarminRepository,
+        scheduler: BackgroundTaskSchedulerProtocol = BGTaskSchedulerWrapper()
+    ) {
         self.repository = repository
         self.scheduler = scheduler
         scheduler.register(forTaskWithIdentifier: Self.taskIdentifier, using: nil) { [weak self] task in

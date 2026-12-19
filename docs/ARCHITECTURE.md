@@ -287,6 +287,9 @@ Each use case follows the **single responsibility principle**:
 - **Only `execute()`.** Action use cases expose a single public method
   `execute()` (optionally `async throws`). They have no other public
   methods or properties.
+- **Can compose other use cases.** A use case may inject other use cases
+  as dependencies, enabling composition (e.g., a `SyncDevice` use case
+  that composes `ConnectGarminDevice` and `RequestGarminFileList`).
 
 Two kinds of use cases exist:
 

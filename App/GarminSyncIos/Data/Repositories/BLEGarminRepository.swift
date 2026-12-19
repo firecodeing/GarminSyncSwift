@@ -25,8 +25,34 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
     private var pendingFileListRequest = false
 
     private struct IncomingProtobufChunks {
-        var data = Data()
+        var buffer: [UInt8]
+        var receivedRanges: [(Int, Int)] = []
         var expectedTotal: Int
+
+        init(expectedTotal total: Int) {
+            buffer = Array(repeating: 0, count: total)
+            expectedTotal = total
+        }
+
+        mutating func addChunk(offset: UInt32, data: [UInt8]) {
+            let start = Int(offset)
+            guard start >= 0, start + data.count <= expectedTotal else { return }
+            for (i, byte) in data.enumerated() {
+                buffer[start + i] = byte
+            }
+            receivedRanges.append((start, start + data.count))
+        }
+
+        var isComplete: Bool {
+            guard !receivedRanges.isEmpty else { return false }
+            let sorted = receivedRanges.sorted { $0.0 < $1.0 }
+            var covered = 0
+            for (start, end) in sorted {
+                if start > covered { return false }
+                covered = max(covered, end)
+            }
+            return covered >= expectedTotal
+        }
     }
 
     init(createCentral: Bool = true) {
@@ -165,13 +191,13 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
         }
         var chunks = incomingChunks[protobuf.requestId]
             ?? IncomingProtobufChunks(expectedTotal: Int(protobuf.totalProtobufLength))
-        chunks.data.append(contentsOf: protobuf.messageBytes)
-        guard chunks.data.count >= chunks.expectedTotal else {
+        chunks.addChunk(offset: protobuf.dataOffset, data: protobuf.messageBytes)
+        guard chunks.isComplete else {
             incomingChunks[protobuf.requestId] = chunks
             return nil
         }
         incomingChunks.removeValue(forKey: protobuf.requestId)
-        return parseSmart([UInt8](chunks.data))
+        return parseSmart(chunks.buffer)
     }
 
     private func parseSmart(_ bytes: [UInt8]) -> GDI_Proto_Smart_Smart? {

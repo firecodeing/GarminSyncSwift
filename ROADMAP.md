@@ -59,7 +59,7 @@ scope for the MVP.
       `GarminPeripheralConnection.didDiscoverCharacteristicsFor`
       (`GarminPeripheralTransport` queues writes and honors
       `canSendWriteWithoutResponse` flow control)
-- [ ] GFDI negotiation against a real watch (manual smoke test)
+- [x] GFDI negotiation against a real watch (manual smoke test)
 
 ## Phase 3 — Auth + file sync
 

@@ -23,6 +23,11 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
     private var incomingChunks: [UInt16: IncomingProtobufChunks] = [:]
     private var nextRequestId: UInt16 = 1
     private var pendingFileListRequest = false
+    private var pendingPullItems: [GDI_Proto_FileAccess_ItemReference] = []
+    private var transferHandlers: [UInt32: FileV2TransferHandler] = [:]
+    private var transferHandleToItem: [UInt32: GDI_Proto_FileAccess_ItemReference] = [:]
+    private var lastSeenPendingDownloadCount = 0
+    private var lastSeenAwaitingHandleCount = 0
 
     private struct IncomingProtobufChunks {
         var buffer: [UInt8]
@@ -184,6 +189,61 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
             replySmart.fileAccessService = reply
             sendSmart(replySmart)
         }
+        processPendingDownloads()
+        processAwaitingTransferHandles()
+    }
+
+    private func processPendingDownloads() {
+        guard fileSyncHandler.pendingDownloads.count > lastSeenPendingDownloadCount else { return }
+        let newDownloads = fileSyncHandler.pendingDownloads[lastSeenPendingDownloadCount...]
+        lastSeenPendingDownloadCount = fileSyncHandler.pendingDownloads.count
+        for item in newDownloads {
+            pendingPullItems.append(item)
+            var replySmart = GDI_Proto_Smart_Smart()
+            replySmart.fileAccessService = fileSyncHandler.requestFile(item)
+            sendSmart(replySmart)
+        }
+    }
+
+    private func processAwaitingTransferHandles() {
+        guard fileSyncHandler.awaitingTransferHandles.count > lastSeenAwaitingHandleCount else { return }
+        let newHandles = fileSyncHandler.awaitingTransferHandles[lastSeenAwaitingHandleCount...]
+        lastSeenAwaitingHandleCount = fileSyncHandler.awaitingTransferHandles.count
+        for handle in newHandles {
+            guard communicator != nil, transferHandlers[handle] == nil else { continue }
+            if !pendingPullItems.isEmpty {
+                transferHandleToItem[handle] = pendingPullItems.removeFirst()
+            }
+            let handler = FileV2TransferHandler(communicator: communicator!, transferHandle: handle)
+            handler.onComplete = { [weak self] result in
+                Task { @MainActor in
+                    self?.processDownloadedFile(result: result, handle: handle)
+                }
+            }
+            transferHandlers[handle] = handler
+        }
+    }
+
+    private func processDownloadedFile(result: FileV2DownloadedData, handle: UInt32) {
+        defer {
+            transferHandlers.removeValue(forKey: handle)
+            transferHandleToItem.removeValue(forKey: handle)
+        }
+        guard result.success, !result.data.isEmpty else { return }
+        guard let item = transferHandleToItem[handle], item.hasDataType else { return }
+        let typeName: String?
+        if item.dataType.hasGdxmlString {
+            typeName = item.dataType.gdxmlString
+        } else if item.dataType.hasFormat {
+            typeName = item.dataType.gdxmlStringKey == 3 ? GarminFileType.deviceXml.typeName : nil
+        } else {
+            typeName = nil
+        }
+        guard let typeName, let fileType = GarminFileType.findByTypeName(typeName) else { return }
+        guard fileType == .monitorA || fileType == .monitorDaily || fileType == .monitor else { return }
+        let parser = FitMonitoringParser()
+        guard (try? parser.parse(result.data)) != nil else { return }
+        print("Parsed \(parser.samples.count) monitoring samples from \(typeName)")
     }
 
     private func reassembleProtobuf(_ protobuf: ProtobufMessage) -> GDI_Proto_Smart_Smart? {
@@ -240,6 +300,11 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
         pendingFileListRequest = false
         fileSyncHandler = FileSyncServiceHandler()
         incomingChunks = [:]
+        pendingPullItems = []
+        transferHandlers = [:]
+        transferHandleToItem = [:]
+        lastSeenPendingDownloadCount = 0
+        lastSeenAwaitingHandleCount = 0
         syncStateSubject.send(.idle)
         discoveredFilesSubject.send([])
     }

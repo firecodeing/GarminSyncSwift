@@ -113,7 +113,7 @@ scope for the MVP.
       macOS 14, *)`, so the module compiles empty on Linux and older
       deployment targets
 - [ ] HealthKit export: workouts, heart rate, sleep, steps
-- [ ] Background sync: `bluetooth-central` background mode +
+- [x] Background sync: `bluetooth-central` background mode +
       `BGTaskScheduler`
 
 ## Phase 5 — App UX

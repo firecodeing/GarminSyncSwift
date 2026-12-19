@@ -14,7 +14,7 @@ scope for the MVP.
 - [x] CI (`swift build` / `swift test` on Linux and macOS)
 - [x] AGPL-3.0 license, README, architecture doc
 
-## Phase 1 — Protocol core (offline) 🚧
+## Phase 1 — Protocol core (offline) ✅
 
 - [x] COBS codec (Garmin framing variant) with golden vectors from
       Gadgetbridge's test suite
@@ -23,8 +23,11 @@ scope for the MVP.
 - [x] GFDI message layer: 2-byte little-endian length + payload + CRC
       framing, message dispatch (port of `GFDIMessage`, `MessageReader`/`MessageWriter`,
       `DeviceInformationMessage`, `GenericStatusMessage`, `ProtobufMessage`,
-      `ProtobufStatusMessage`, `UnhandledMessage`; `MessageHandler` chain
-      still pending)
+      `ProtobufStatusMessage`, `UnhandledMessage`) and the `MessageHandler`
+      chain (`MessageHandler` + `MessageHandlerChain`, port of
+      `GarminSupport`'s handler list; wired into the app through
+      `ProtobufMessageHandler`, the port of `ProtocolBufferHandler`'s
+      protobuf slice)
 - [x] GDI protobuf bindings: `Protos/garmin/` subset of Gadgetbridge's
       `GBProtobufGenerator` protos (`gdi_core`, `gdi_smart`, `gdi_device_status`,
       `gdi_file_access`, `gdi_data_transfer`, `gdi_data_types`, `gdi_calendar`),

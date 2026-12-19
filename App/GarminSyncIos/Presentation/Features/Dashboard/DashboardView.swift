@@ -20,12 +20,30 @@ struct DashboardView: View {
             }
             Section("Sync") {
                 statusRow(title: "Status", value: syncStatusText, systemImage: "arrow.triangle.2.circlepath")
+                if let progress = viewModel.downloadProgress {
+                    HStack {
+                        Label(progress.fileName, systemImage: "arrow.down.circle")
+                        Spacer()
+                        Text(
+                            "\(progress.bytesReceived) / \(progress.totalBytes) bytes "
+                                + "(\(Int(progress.fraction * 100))%)"
+                        )
+                        .foregroundStyle(.secondary)
+                    }
+                    ProgressView(value: progress.fraction)
+                }
                 ForEach(Array(viewModel.discoveredFiles.enumerated()), id: \.offset) { _, file in
                     Label(file.name, systemImage: "doc")
                 }
             }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Sync") {
+                    viewModel.sync()
+                }
+                .disabled(viewModel.connectionState != .connected || viewModel.isSyncBusy)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Disconnect", role: .destructive) {
                     viewModel.disconnect()

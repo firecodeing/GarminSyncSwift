@@ -7,6 +7,7 @@ final class StubGarminFileSyncRepository: GarminFileSyncRepository {
 
     let syncStateSubject = PassthroughSubject<GarminSyncState, Never>()
     let discoveredFilesSubject = PassthroughSubject<[GarminSyncFile], Never>()
+    let downloadProgressSubject = PassthroughSubject<DownloadProgress?, Never>()
 
     var syncState: AnyPublisher<GarminSyncState, Never> {
         syncStateSubject.eraseToAnyPublisher()
@@ -14,6 +15,10 @@ final class StubGarminFileSyncRepository: GarminFileSyncRepository {
 
     var discoveredFiles: AnyPublisher<[GarminSyncFile], Never> {
         discoveredFilesSubject.eraseToAnyPublisher()
+    }
+
+    var downloadProgress: AnyPublisher<DownloadProgress?, Never> {
+        downloadProgressSubject.eraseToAnyPublisher()
     }
 
     func requestFileList() {

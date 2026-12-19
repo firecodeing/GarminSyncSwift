@@ -25,13 +25,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.garminsync.GarminSyncIos
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: GarminSync uses Bluetooth to find, connect to, and sync with your Garmin watch.
-        INFOPLIST_KEY_UIBackgroundModes:
-          - bluetooth-central
-          - fetch
+        INFOPLIST_FILE: GarminSyncIos/Resources/Info.plist
         TARGETED_DEVICE_FAMILY: 1,2
         SWIFT_EMIT_LOC_STRINGS: YES
         SWIFT_VERSION: 6.0

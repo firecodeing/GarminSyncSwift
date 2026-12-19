@@ -23,6 +23,11 @@ public final class CommunicatorV2 {
     /// Called when the GFDI service handle is (re)registered and messages can be sent.
     public var onGFDIReady: (() -> Void)?
 
+    /// Whether the GFDI service currently has an allocated handle.
+    public var hasGFDIHandle: Bool {
+        handleByService[.gfdi] != nil
+    }
+
     private let transport: CommunicatorTransport
     private let onGFDIPacket: ([UInt8]) -> Void
     private let cobsCoDec = CobsCoDec()

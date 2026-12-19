@@ -47,8 +47,8 @@ extension BLEGarminRepository {
             let item = pendingPullItems.removeFirst()
             transferHandleToItem[handle] = item
             let handler = FileV2TransferHandler(communicator: communicator!, transferHandle: handle)
-            let fileName = item.flatMap { displayName(for: $0) } ?? "File"
-            let totalBytes = item?.dataSize == 0 ? nil : Int(item?.dataSize ?? 0)
+            let fileName = displayName(for: item)
+            let totalBytes = item.dataSize == 0 ? nil : Int(item.dataSize)
             handler.onProgress = { [weak self] received in
                 Task { @MainActor in
                     guard let totalBytes else { return }

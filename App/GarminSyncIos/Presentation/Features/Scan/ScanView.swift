@@ -9,13 +9,13 @@ import SwiftUI
 
 @MainActor
 struct ScanView: View {
-    @ObservedObject var manager: GarminBLEManager
+    @ObservedObject var viewModel: ScanViewModel
 
     var body: some View {
         Group {
-            if manager.bluetoothState != .poweredOn {
+            if viewModel.bluetoothState != .poweredOn {
                 bluetoothOffContent
-            } else if manager.discoveredDevices.isEmpty {
+            } else if viewModel.discoveredDevices.isEmpty {
                 emptyScanContent
             } else {
                 deviceList
@@ -23,23 +23,35 @@ struct ScanView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(manager.isScanning ? "Stop" : "Scan") {
-                    if manager.isScanning {
-                        manager.stopScanning()
+                Button(viewModel.isScanning ? "Stop" : "Scan") {
+                    if viewModel.isScanning {
+                        viewModel.stopScanning()
                     } else {
-                        manager.startScanning()
+                        viewModel.startScanning()
                     }
                 }
             }
         }
         .task {
-            manager.startScanning()
+            viewModel.startScanning()
         }
-        .onChange(of: manager.bluetoothState) { _, newValue in
+        .onChange(of: viewModel.bluetoothState) { _, newValue in
             if newValue == .poweredOn {
-                manager.startScanning()
+                viewModel.startScanning()
             }
         }
+        .alert("Connection Error", isPresented: errorBinding) {
+            Button("OK") { viewModel.dismissError() }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
+    }
+
+    private var errorBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { if !$0 { viewModel.dismissError() } }
+        )
     }
 
     private var bluetoothOffContent: some View {
@@ -52,10 +64,10 @@ struct ScanView: View {
 
     private var emptyScanContent: some View {
         ContentUnavailableView(
-            manager.isScanning ? "Scanning for Devices" : "No Devices Found",
+            viewModel.isScanning ? "Scanning for Devices" : "No Devices Found",
             systemImage: "figure.walk",
             description: Text(
-                manager.isScanning
+                viewModel.isScanning
                     ? "Keep your Garmin watch nearby."
                     : "Tap Scan to look for Garmin watches."
             )
@@ -63,15 +75,15 @@ struct ScanView: View {
     }
 
     private var deviceList: some View {
-        List(manager.discoveredDevices, id: \.identifier) { device in
+        List(viewModel.discoveredDevices, id: \.id) { device in
             Button {
-                manager.connect(to: device)
+                viewModel.connect(to: device)
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(device.name ?? "Unknown Device")
                             .font(.headline)
-                        Text(device.identifier.uuidString)
+                        Text(device.id.uuidString)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

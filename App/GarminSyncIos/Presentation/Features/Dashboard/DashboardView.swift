@@ -9,16 +9,16 @@ import SwiftUI
 
 @MainActor
 struct DashboardView: View {
-    @ObservedObject var manager: GarminBLEManager
+    @ObservedObject var viewModel: DashboardViewModel
 
     var body: some View {
         List {
             Section("Device") {
                 Label(
-                    manager.connectedDevice?.name ?? "Unknown Device",
+                    viewModel.connectedDevice?.name ?? "Unknown Device",
                     systemImage: "figure.run.circle.fill"
                 )
-                Label(manager.connectedDevice?.identifier.uuidString ?? "—", systemImage: "number")
+                Label(viewModel.connectedDevice?.id.uuidString ?? "—", systemImage: "number")
                 Label(connectionStatus, systemImage: "antenna.radiowaves.left.and.right")
             }
             Section("Status") {
@@ -27,22 +27,34 @@ struct DashboardView: View {
             }
             Section("Sync") {
                 statusRow(title: "Status", value: syncStatusText, systemImage: "arrow.triangle.2.circlepath")
-                ForEach(Array(manager.discoveredFiles.enumerated()), id: \.offset) { _, file in
-                    Label(file, systemImage: "doc")
+                ForEach(Array(viewModel.discoveredFiles.enumerated()), id: \.offset) { _, file in
+                    Label(file.name, systemImage: "doc")
                 }
             }
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Disconnect", role: .destructive) {
-                    manager.disconnect()
+                    viewModel.disconnect()
                 }
             }
         }
+        .alert("Connection Error", isPresented: errorBinding) {
+            Button("OK") { viewModel.dismissError() }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
+    }
+
+    private var errorBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { if !$0 { viewModel.dismissError() } }
+        )
     }
 
     private var connectionStatus: String {
-        switch manager.connectionState {
+        switch viewModel.connectionState {
         case .connected:
             return "Connected"
         case .reconnecting:
@@ -55,7 +67,7 @@ struct DashboardView: View {
     }
 
     private var syncStatusText: String {
-        switch manager.syncState {
+        switch viewModel.syncState {
         case .idle:
             return "Idle"
         case .requestingFileList:

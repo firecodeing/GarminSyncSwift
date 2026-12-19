@@ -49,6 +49,11 @@ final class DashboardViewModel: ObservableObject {
         disconnectUseCase.execute()
     }
 
+    var isSyncBusy: Bool {
+        if case .requestingFileList = syncState { return true }
+        return downloadProgress != nil
+    }
+
     func sync() {
         requestFileListUseCase.execute()
     }

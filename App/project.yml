@@ -32,3 +32,20 @@ targets:
         TARGETED_DEVICE_FAMILY: 1,2
         SWIFT_EMIT_LOC_STRINGS: YES
         SWIFT_VERSION: 6.0
+      configs:
+        Debug:
+          ENABLE_TESTABILITY: YES
+    scheme:
+      testTargets:
+        - GarminSyncIosTests
+
+  GarminSyncIosTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: GarminSyncIosTests
+    dependencies:
+      - target: GarminSyncIos
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES

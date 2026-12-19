@@ -112,6 +112,33 @@ struct FileV2TransferHandlerTests {
         #expect(handler.completedFiles[0].success == false)
     }
 
+    @Test
+    func excessiveDataIsRejected() {
+        let (communicator, _) = makeCommunicator()
+        let handler = FileV2TransferHandler(communicator: communicator, transferHandle: 7)
+        connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
+
+        // Fill the buffer to the handler's 100 MiB cap (maxBufferedDataSize) in 1 MiB chunks.
+        let chunk = [UInt8](repeating: 0x41, count: 1024 * 1024)
+        for _ in 0..<100 {
+            handler.onMessage(chunk)
+        }
+        #expect(handler.receivedData.count == 100 * 1024 * 1024)
+
+        // One byte over the cap drops the buffer and latches the transfer as failed;
+        // further messages are ignored.
+        handler.onMessage([0x42])
+        #expect(handler.receivedData.isEmpty)
+        handler.onMessage(chunk)
+        #expect(handler.receivedData.isEmpty)
+
+        _ = communicator.didReceive(from: receive, closeHandleResponsePacket(.fileTransfer2, handle: 0x05))
+
+        #expect(handler.completedFiles.count == 1)
+        #expect(handler.completedFiles[0].transferHandle == 7)
+        #expect(handler.completedFiles[0].success == false)
+    }
+
     #if canImport(Compression)
     @Test
     func completedFileIsInflatedOnServiceClose() throws {

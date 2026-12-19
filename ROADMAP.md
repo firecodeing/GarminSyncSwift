@@ -5,7 +5,11 @@ Java/Kotlin) to iOS (Swift). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 for the target architecture. Scope: **communicator v2 only** — every modern
 Garmin watch (2018+, including the vívoactive 5) uses the multilink GFDI
 service; the v1 legacy communicator and MLR (watch-app installs) are out of
-scope for the MVP.
+scope for the MVP. "Sync" here means the watch-to-phone data pipeline:
+device initialization, file discovery and download (activities, monitoring,
+sleep, ECG), FIT parsing of the downloaded files, and persistence of the
+parsed samples. Push/control features (notifications, music, alarms,
+calendar, watchapps, HTTP proxying) are out of scope.
 
 ## Phase 0 — Scaffolding ✅
 
@@ -35,6 +39,22 @@ scope for the MVP.
       `Tools/generate-protobuf.sh`)
 - [x] GFDI frame builder/parser tests against captured traffic
       (Instinct 2S device-information packet + phone reply, CRC-verified)
+- [ ] Protobuf chunked message reassembly (port of
+      `ProtocolBufferHandler.ProtobufFragment`): incoming `ProtobufMessage`
+      fragments keyed by `requestId` with `dataOffset`/`totalLength`, merged
+      until complete — required for paginated `ItemListResponse` and other
+      multi-chunk sync responses; outgoing chunking with
+      `maxChunkSize = maxPacketSize - 20`
+- [ ] Remaining GFDI messages used in the sync flow (from Gadgetbridge's
+      `service/devices/garmin/messages/`): `FileAvailableMessage`,
+      `FilterMessage` (legacy sync filtering), `SupportedFileTypesMessage`,
+      `CurrentTimeRequestMessage`, `BatteryStatusMessage`,
+      `FitDefinitionMessage`/`FitDataMessage` (streaming FIT definitions for
+      files pushed by the watch), plus their status messages in
+      `messages/status/`
+- [ ] Additional protobuf bindings only where sync needs them:
+      `gdi_explore_sync` (historical activity catalog sync) and `gdi_ecg`
+      (ECG file reception); add the `.proto` files and regenerate
 
 ## Phase 2 — BLE + first session
 
@@ -105,6 +125,32 @@ scope for the MVP.
       over the already-received bytes, `dataOffset` = received byte count);
       failed download statuses keep the partial data resumable and
       `discardResumableDownload()` abandons it
+- [ ] FileType system (port of `FileType.java`): the enum of all Garmin
+      file types (`ACTIVITY`, `SETTINGS`, `WORKOUTS`, `MONITORING`, `SLEEP`,
+      `ECG`, `DEVICE_XML`, …) with `pull`/`push` flags and `typeName`
+      mapping, used by both the legacy directory sync and the protobuf file
+      sync to decide which downloaded files to process
+- [ ] Supported file types negotiation: `SupportedFileTypesMessage` sent
+      during initialization; the watch replies with the file types it can
+      serve. Gates the legacy sync path
+- [ ] Download queue management (port of
+      `GarminSupport.processDownloadQueue`): queue of `FileToDownload`
+      items, sequential processing with progress reporting,
+      `alreadyDownloaded` dedup check (current + two legacy filename
+      formats), archive-on-download (`SetFileFlagsMessage.ARCHIVE`) unless
+      the keep-activity-data-on-device option is set
+- [ ] Pending file processing pipeline: downloaded FIT/ZIP files are queued
+      as pending files, then processed asynchronously after the download
+      queue drains (port of `FitAsyncProcessor` + `FitImporter`), including
+      ZIP handling for ECG and error-report files
+- [ ] Sync lifecycle events: `SystemEventMessage` sync-ready / sync-complete,
+      time sync on `CurrentTimeRequestMessage` (respecting the time-sync
+      preference), battery status request on sync (`RemoteDeviceBatteryStatusRequest`
+      via `DeviceStatusService`)
+- [ ] RFCOMM fallback file transfer (`GarminRfcommListener`): some devices
+      (e.g. Edge 520 Plus) list no files over BLE and only serve them over a
+      Classic Bluetooth RFCOMM link. Not portable to iOS (no Classic
+      Bluetooth RFCOMM API) — document as a platform limitation
 
 ## Phase 4 — Persistence + HealthKit
 
@@ -127,6 +173,24 @@ scope for the MVP.
       with proper timestamps, then exported as sleep analysis samples.
 - [x] Background sync: `bluetooth-central` background mode +
       `BGTaskScheduler`
+- [ ] Extended FIT parsing of synced files (beyond monitoring, from
+      Gadgetbridge's `fit/messages/`): `FitRecord` (activity points with
+      heart rate, GPS, power, cadence, temperature, running dynamics —
+      vertical oscillation, stance time, vertical ratio),
+      `FitSession`/`FitLap` (activity summaries with start/end positions),
+      `FitSleepDataRaw` (raw sleep stages as half-precision floats),
+      `FitStressLevel` (stress with custom timestamp), and the
+      `AbstractFit*` generated message classes
+- [ ] Sample extraction from synced files (port of Gadgetbridge's sample
+      providers): heart rate, stress, SpO2, respiration rate, HRV (summary +
+      values), sleep stages, naps, restless moments, body energy (body
+      battery), solar charge, training load (acute/chronic), intensity
+      minutes, battery level, ECG data, PAI, events, workout parsing
+      (`GarminWorkoutParser`)
+- [ ] Historical activity catalog sync (`ExploreSyncHandler`, gated by the
+      `explore_sync` protobuf binding from Phase 1): walks the watch's
+      `LINE_TYPE_ACTIVITY` catalog, fetches each entry as a polyline, and
+      exports GPX; re-armed after each file sync
 
 ## Phase 5 — App UX
 
@@ -143,14 +207,95 @@ scope for the MVP.
       service protobuf request/response, last sync via the
       `Device.lastSyncDate` attribute)
 - Pairing relies on iOS BLE bonding — no dedicated pair screen
+- [ ] Sync progress and history UI: download progress during sync, list of
+      synced/pending files, and last-sync timestamp wired to persistence
 
 ## Phase 6 — Advanced (backlog, pick per need)
 
-- [ ] Realtime metrics (heart rate, calories, floors, body battery)
-- [ ] AGPS/EPO download and transfer
-- [ ] Weather
+All features below are outside the core sync pipeline; pick per need.
+
+### Realtime & external integrations
+
+- [ ] Realtime metrics (heart rate, calories, floors, body battery, steps,
+      accelerometer, SpO2, RR intervals) — streaming service callbacks from
+      `communicator/v2/Realtime*Callback.kt`, not part of file sync
+- [ ] Sleep as Android integration: realtime data streaming consumed by the
+      Sleep as Android app, including `SleepAsAndroidSender` action handling
+      (start/stop/pause tracking, batch size, alarm vibration via
+      find-my-watch)
+- [ ] AGPS/EPO download and transfer (via Connect IQ HTTP interceptor)
+- [ ] Weather: HTTP interceptor plus FIT encoding
+      (`GarminSupport.encodeWeather`: current conditions, hourly ×12, daily
+      ×5 as `FitWeatherConditions` local messages)
 - [ ] Notification relay (note: iOS can only relay local app notifications;
       degraded vs Android)
-- [ ] ECG
-- [ ] MLR-based watch app / PRG install (out of MVP scope)
-- [ ] Connect IQ HTTP handler
+- [ ] ECG file reception (`EcgServiceHandler`: transfer start ack, ECG ZIP
+      saved to `COMPRESSED/` and queued as a pending file)
+- [ ] MLR-based watch app / PRG install (out of MVP scope), including push
+      item upload via MLR (`PushItemDataRequest`/`Response` slot reservation,
+      control frame, zlib-compressed payload)
+- [ ] Connect IQ HTTP handler (`HttpHandler`) with interceptors: AGPS,
+      weather, contacts, hydration, image service, OAuth, firewall
+
+### Protobuf service handlers (non-sync services)
+
+Require the corresponding `gdi_*` protobuf bindings (Phase 1). Ports of
+`ProtocolBufferHandler` service cases:
+
+- [ ] CoreService location requests (`GetLocationRequest`/`Response`,
+      `LocationUpdatedSetEnabledRequest`/`Response` for realtime GPS
+      tracking)
+- [ ] CalendarEventsService: watch requests calendar events in a time range;
+      responds with title, all-day flag, start/end dates (UTC→local
+      conversion for all-day events), location, description, organizer
+- [ ] SmsNotificationService: canned message lists for SMS responses and
+      phone-call dismissal, populated from preferences; `setCannedMessages`
+      pushes updates
+- [ ] GncsService: `MediaRequest` for notification attachments — fetch,
+      scale, JPEG-encode, register via `DataTransferHandler`
+- [ ] FindMyWatchService: find-my-phone (`FindMyWatchRequest` with 60s
+      timeout, cancel request)
+- [ ] RealtimeSettingsService: watch face composition and settings
+      requests (`CompositionRequest`/`Response`, `SettingsRequest`/
+      `Response`, `SettingsChangeResponse`), startup data with app locale
+- [ ] CredentialsService: fake OAuth response for Connect IQ (random
+      consumer key/secret, OAuth token/secret), gated by a preference
+- [ ] ConnectIqInstalledAppsService: installed app list (UUID, name,
+      version, type) and app deletion by store app ID
+- [ ] ConnectIqAppSettingsService (`AppConfigHandler`): dynamic app
+      configuration get/set
+- [ ] DeviceMessageService (`PushNotificationHandler`): CIQ push
+      notifications with JSON payload; hydration updates (daily total,
+      goal, last entry) and hydration settings
+- [ ] DataTransferService: `FileAccessItemRequest`/`Response` for `data_xfer`
+      items; OK status triggers push via MLR
+
+### Watchapps & device control
+
+- [ ] GFDI-level notifications (`NotificationsHandler`): notification
+      send/delete/update with attributes, call state sync, notification
+      attachments, subscription toggle
+- [ ] Music control: `MusicControlEntityUpdateMessage` for track info
+      (artist, album, title, duration), playback state, phone volume
+- [ ] Alarm sync (`GarminSupport.onSetAlarms`): alarms encoded as a FIT file
+      (`FitAlarmSettings` + `FitDeviceSettings`) and uploaded
+- [ ] Canned messages settings UI (16 slots each for SMS responses and call
+      dismissal)
+- [ ] Find my phone button (triggers `FindMyWatchService` vibrate)
+- [ ] Installed apps browser: list/delete Connect IQ apps on the watch
+- [ ] Hydration tracking UI: daily total/goal, last entry, settings
+- [ ] Realtime settings browser: watch face composition viewer
+- [ ] Loyalty cards watchapp (`GarminLoyaltyCardsApp`): barcode/QR
+      generation (ZXing), Catima manager integration
+- [ ] Navigation watchapp (`GarminNavigationApp`): turn-by-turn info pushed
+      to the watch app (action, instruction, distance, ETA, progress)
+- [ ] Watch apps service communicator (`GarminWatchAppCommunicator`):
+      Connect IQ watch app messaging over a dedicated BLE service
+- [ ] Waypoint sending (`GarminSendWaypointActivity`,
+      `WaypointMapController`): send GPS waypoints to the watch with map
+      display
+- [ ] Workout template encoding (`GarminWorkoutFitEncoder`): encodes a
+      `WorkoutTemplate` (steps, targets, exercise titles) into a FIT file
+      for upload
+- [ ] GPX route conversion (`GpxRouteFileConverter`): GPX to FIT course
+      files with turn detection and course points, for upload

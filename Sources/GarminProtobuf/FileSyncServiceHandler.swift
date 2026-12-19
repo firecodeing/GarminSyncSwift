@@ -33,6 +33,13 @@ public final class FileSyncServiceHandler {
         self.fetchUnknownFiles = fetchUnknownFiles
     }
 
+    /// Clears pagination state so the next `requestFileList()` starts
+    /// from the beginning instead of resuming a previous session.
+    public func resetPagination() {
+        cursorId = nil
+        nextPageId = nil
+    }
+
     public func handle(_ fileSyncService: GDI_Proto_FileAccess_Service) -> [GDI_Proto_FileAccess_Service] {
         var replies: [GDI_Proto_FileAccess_Service] = []
         if fileSyncService.hasItemAddedNotification {

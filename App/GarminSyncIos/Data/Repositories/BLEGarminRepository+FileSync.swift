@@ -5,10 +5,11 @@ import GarminProtobuf
 extension BLEGarminRepository {
     func requestFileList() {
         print("DEBUG: requestFileList called")
-        fileSyncHandler = FileSyncServiceHandler()
+        fileSyncHandler.resetPagination()
+        incomingChunks = [:]
+        pendingPullItems = []
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
-        pendingPullItems = []
         pendingFileListRequest = true
         sendPendingFileListRequest()
     }
@@ -42,10 +43,9 @@ extension BLEGarminRepository {
         lastSeenAwaitingHandleCount = fileSyncHandler.awaitingTransferHandles.count
         for handle in newHandles {
             guard communicator != nil, transferHandlers[handle] == nil else { continue }
-            let item = pendingPullItems.isEmpty ? nil : pendingPullItems.removeFirst()
-            if let item {
-                transferHandleToItem[handle] = item
-            }
+            guard !pendingPullItems.isEmpty else { continue }
+            let item = pendingPullItems.removeFirst()
+            transferHandleToItem[handle] = item
             let handler = FileV2TransferHandler(communicator: communicator!, transferHandle: handle)
             let fileName = item.flatMap { displayName(for: $0) } ?? "File"
             let totalBytes = item?.dataSize == 0 ? nil : Int(item?.dataSize ?? 0)

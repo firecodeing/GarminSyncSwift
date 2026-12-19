@@ -23,8 +23,13 @@ struct DashboardView: View {
             }
             Section("Status") {
                 statusRow(title: "Battery", value: "—", systemImage: "battery.100")
-                statusRow(title: "Sync Status", value: "Not synced", systemImage: "arrow.triangle.2.circlepath")
                 statusRow(title: "Last Sync", value: "Never", systemImage: "clock")
+            }
+            Section("Sync") {
+                statusRow(title: "Status", value: syncStatusText, systemImage: "arrow.triangle.2.circlepath")
+                ForEach(Array(manager.discoveredFiles.enumerated()), id: \.offset) { _, file in
+                    Label(file, systemImage: "doc")
+                }
             }
         }
         .toolbar {
@@ -46,6 +51,19 @@ struct DashboardView: View {
             return "Connecting…"
         case .disconnected:
             return "Disconnected"
+        }
+    }
+
+    private var syncStatusText: String {
+        switch manager.syncState {
+        case .idle:
+            return "Idle"
+        case .requestingFileList:
+            return "Requesting file list…"
+        case .fileListReceived(let count):
+            return "Received \(count) file\(count == 1 ? "" : "s")"
+        case .failed(let message):
+            return "Failed: \(message)"
         }
     }
 

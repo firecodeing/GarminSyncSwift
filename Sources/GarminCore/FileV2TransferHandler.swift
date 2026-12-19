@@ -15,12 +15,20 @@
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
 public final class FileV2TransferHandler: CommunicatorServiceCallback {
+    /// Upper bound on accumulated transfer bytes (100 MiB), matching the limit
+    /// FileFragment enforces for GFDI downloads. Legitimate Garmin files are
+    /// orders of magnitude smaller and arrive zlib-compressed here, hence
+    /// smaller still; exceeding the cap indicates a malicious or compromised
+    /// peripheral streaming data without bound.
+    private static let maxBufferedDataSize = 100 * 1024 * 1024
+
     public let transferHandle: UInt32
     public private(set) var receivedData: [UInt8] = []
     public private(set) var didStart = false
     public private(set) var completedFiles: [FileV2DownloadedData] = []
 
     private let communicator: CommunicatorV2
+    private var didOverflow = false
 
     public init(communicator: CommunicatorV2, transferHandle: UInt32) {
         self.communicator = communicator
@@ -39,12 +47,18 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     }
 
     public func onMessage(_ value: [UInt8]) {
+        guard !didOverflow else { return }
+        guard receivedData.count + value.count <= Self.maxBufferedDataSize else {
+            receivedData = []
+            didOverflow = true
+            return
+        }
         receivedData.append(contentsOf: value)
     }
 
     public func onClose() {
-        guard !receivedData.isEmpty else { return }
-        guard let inflated = ZlibInflator.inflate(receivedData), !inflated.isEmpty else {
+        guard didOverflow || !receivedData.isEmpty else { return }
+        guard !didOverflow, let inflated = ZlibInflator.inflate(receivedData), !inflated.isEmpty else {
             completedFiles.append(FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
             return
         }

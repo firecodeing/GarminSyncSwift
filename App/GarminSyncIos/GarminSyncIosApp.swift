@@ -8,6 +8,9 @@ struct GarminSyncIosApp: App {
     private let backgroundSyncManager: BackgroundSyncManager
 
     init() {
+        let bleRepository = BLEGarminRepository()
+        let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)
+
         #if canImport(SwiftData)
         let healthKitService: HealthKitExportService?
         if #available(iOS 17, *) {
@@ -18,35 +21,35 @@ struct GarminSyncIosApp: App {
         let persistenceService: SyncPersistenceService?
         if #available(iOS 17, *) {
             persistenceService = SyncPersistenceService(healthKitRepository: healthKitService)
-        } else {
-            persistenceService = nil
+            fileSyncService.syncPersistenceService = persistenceService
+            fileSyncService.healthKitRepository = healthKitService
         }
         #endif
-        let repository = BLEGarminRepository()
-        #if canImport(SwiftData)
-        if #available(iOS 17, *) {
-            repository.syncPersistenceService = persistenceService
-            repository.healthKitRepository = healthKitService
-        }
-        #endif
-        let startScanningUseCase = StartScanning(repository: repository)
-        let stopScanningUseCase = StopScanning(repository: repository)
-        let connectUseCase = ConnectGarminDevice(repository: repository)
-        let disconnectUseCase = DisconnectGarminDevice(repository: repository)
-        let fileListUseCase = RequestGarminFileList(repository: repository)
+
+        let startScanningUseCase = StartScanning(repository: bleRepository)
+        let stopScanningUseCase = StopScanning(repository: bleRepository)
+        let connectUseCase = ConnectGarminDevice(repository: bleRepository)
+        let disconnectUseCase = DisconnectGarminDevice(repository: bleRepository)
+        let fileListUseCase = RequestGarminFileList(repository: fileSyncService)
+
+        let scanStateUseCase = ScanStateUseCaseImpl(repository: bleRepository)
+        let dashboardStateUseCase = DashboardStateUseCaseImpl(
+            deviceRepository: bleRepository,
+            fileSyncRepository: fileSyncService
+        )
+
         scanViewModel = ScanViewModel(
-            repository: repository,
+            stateUseCase: scanStateUseCase,
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
             connectUseCase: connectUseCase
         )
         dashboardViewModel = DashboardViewModel(
-            deviceRepository: repository,
-            fileSyncRepository: repository,
+            stateUseCase: dashboardStateUseCase,
             disconnectUseCase: disconnectUseCase,
             requestFileListUseCase: fileListUseCase
         )
-        backgroundSyncManager = BackgroundSyncManager(repository: repository)
+        backgroundSyncManager = BackgroundSyncManager(repository: bleRepository)
         backgroundSyncManager.scheduleBackgroundSync()
     }
 

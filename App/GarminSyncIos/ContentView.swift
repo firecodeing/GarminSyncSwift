@@ -5,24 +5,45 @@
 //  Created by buildmachine on 19/12/25.
 //
 
-import BLEKit
-import GarminCore
-import GarminProtobuf
 import SwiftUI
 
+@MainActor
 struct ContentView: View {
+    @StateObject private var bleManager = GarminBLEManager()
+
     var body: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "figure.run.circle.fill")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("GarminSync iOS")
-                .font(.title)
-            Text("Bluetooth sync with Garmin devices")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        NavigationStack {
+            Group {
+                if bleManager.connectedDevice != nil {
+                    DashboardView(manager: bleManager)
+                } else {
+                    ScanView(manager: bleManager)
+                }
+            }
+            .navigationTitle("GarminSync")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink("Settings") {
+                        SettingsView()
+                    }
+                }
+            }
         }
-        .padding()
+        .alert("Connection Error", isPresented: errorBinding) {
+            Button("OK") { bleManager.errorMessage = nil }
+        } message: {
+            Text(bleManager.errorMessage ?? "")
+        }
+        .task {
+            bleManager.start()
+        }
+    }
+
+    private var errorBinding: Binding<Bool> {
+        Binding(
+            get: { bleManager.errorMessage != nil },
+            set: { if !$0 { bleManager.errorMessage = nil } }
+        )
     }
 }
 

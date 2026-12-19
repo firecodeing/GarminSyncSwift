@@ -1,0 +1,5 @@
+# Tests may force-unwrap compile-time constant fixtures (UUID strings, hex
+# vectors); all other rules from the root .swiftlint.yml still apply here.
+# See docs/ARCHITECTURE.md, Testing.
+disabled_rules:
+  - force_unwrapping

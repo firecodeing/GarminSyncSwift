@@ -37,5 +37,4 @@ cd App && xcodegen
 ```
 
 The app target `GarminSyncIos` (iOS, SwiftUI) depends on the local package
-products `GarminCore`, `GarminProtobuf`, and `BLEKit`. XcodeGen spec and
-usage references are in `App/tmp/`.
+products `GarminCore`, `GarminProtobuf`, and `BLEKit`.

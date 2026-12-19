@@ -317,3 +317,10 @@ macOS; parameterized `@Test(arguments:)` is used for data-driven vectors.
   `SleepSession`/`PaiScore` round trips through an in-memory `ModelContainer`,
   device relationships, and the unique `deviceId`/PAI-date attributes via the
   container schema; they are compiled out where SwiftData is unavailable.
+- Tests never crash the test process: no `preconditionFailure` or
+  `fatalError` in test code. Malformed fixtures are reported with
+  `Issue.record` (or thrown and asserted with `#require`) so a bad fixture
+  fails the test instead of aborting the run. Force unwraps are allowed only
+  for compile-time constant UUID fixture strings (`UUID(uuidString:)!`),
+  disabled folder-wide for `Tests/` via `Tests/.swiftlint.yml` (all other
+  lint rules still apply there).

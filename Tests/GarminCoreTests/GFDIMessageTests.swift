@@ -13,14 +13,20 @@ struct GFDIMessageTests {
         var index = hex.startIndex
         while index < hex.endIndex {
             let next = hex.index(index, offsetBy: 2)
-            data.append(UInt8(hex[index..<next], radix: 16)!)
+            guard let byte = UInt8(hex[index..<next], radix: 16) else {
+                Issue.record("Invalid hex byte in test fixture")
+                return data
+            }
+            data.append(byte)
             index = next
         }
         return data
     }
 
-    private let capturedDeviceInformation = "2C00A0139600310F684C1BCA840508020B496E7374696E637420325308496E7374696E6374023253000004B8"
-    private let capturedDeviceInformationReply = "2b008813a013009600ffffffffffffa71fffff046c61726a07756e6b6e6f776e0758512d4343373201f9cf"
+    private let capturedDeviceInformation = "2C00A0139600310F684C1BCA840508020B496E7374696E63742032530849"
+        + "6E7374696E6374023253000004B8"
+    private let capturedDeviceInformationReply = "2b008813a013009600ffffffffffffa71fffff046c61726a07756e6b6e6f"
+        + "776e0758512d4343373201f9cf"
 
     @Test
     func parsesCapturedDeviceInformationEnvelope() throws {

@@ -118,10 +118,17 @@ scope for the MVP.
 
 ## Phase 5 — App UX
 
-- [ ] SwiftUI app shell
-- [ ] Scan and pair screens
-- [ ] Device dashboard: battery, sync status, last sync time
-- [ ] Settings (mirroring Gadgetbridge's Garmin device settings)
+- [x] SwiftUI app shell (iOS 17) with clean architecture
+      (`Data`/`Domain`/`Presentation`), Xcode project generated via XcodeGen
+      from `App/project.yml`
+- [x] Scan screen with view model and unit tests (stubbed use cases and
+      repositories)
+- [x] Settings screen (connect-automatically and sync-on-connect toggles,
+      about/version)
+- [x] Dashboard screen: device identity, connection state, sync status, and
+      discovered file list are wired; the battery and last-sync rows are
+      placeholders until persistence data is connected
+- Pairing relies on iOS BLE bonding — no dedicated pair screen
 
 ## Phase 6 — Advanced (backlog, pick per need)
 

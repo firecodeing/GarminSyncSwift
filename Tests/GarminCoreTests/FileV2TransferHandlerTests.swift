@@ -167,10 +167,13 @@ struct FileV2TransferHandlerTests {
         var destination = [UInt8](repeating: 0, count: destinationSize)
         let encodedSize = data.withUnsafeBufferPointer { source in
             destination.withUnsafeMutableBufferPointer { destinationBuffer in
-                compression_encode_buffer(
-                    destinationBuffer.baseAddress!,
+                guard let destinationBase = destinationBuffer.baseAddress, let sourceBase = source.baseAddress else {
+                    return 0
+                }
+                return compression_encode_buffer(
+                    destinationBase,
                     destinationSize,
-                    source.baseAddress!,
+                    sourceBase,
                     data.count,
                     nil,
                     COMPRESSION_ZLIB

@@ -68,3 +68,6 @@ fastlane/test_output
 DerivedData/
 *.xcodeproj
 .swiftpm/
+
+# XcodeGen spec/usage references (local only)
+App/tmp/

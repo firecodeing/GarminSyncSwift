@@ -54,11 +54,11 @@ struct GarminMLCharacteristicsTests {
 
     @Test
     func fallsBackToSingleBidirectionalCharacteristic() {
-        let uuid = UUID(uuidString: receiveUUIDs[3])!
-        let discovered = DiscoveredMLCharacteristics(notifiable: [uuid], writable: [uuid])
+        let selected = UUID(uuidString: receiveUUIDs[3])!
+        let discovered = DiscoveredMLCharacteristics(notifiable: [selected], writable: [selected])
         let pair = discovered.selectPair()
-        #expect(pair?.receive == uuid)
-        #expect(pair?.transmit == uuid)
+        #expect(pair?.receive == selected)
+        #expect(pair?.transmit == selected)
     }
 
     @Test

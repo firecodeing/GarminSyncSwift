@@ -47,14 +47,18 @@ final class SyncPersistenceService {
             )
             modelContext.insert(activitySample)
             if let healthKit = healthKitRepository {
-                try? await healthKit.exportActivitySample(
-                    timestamp: date,
-                    heartRate: heartRate,
-                    calories: calories,
-                    steps: steps,
-                    distance: distance,
-                    activeTime: activeTime
-                )
+                do {
+                    try await healthKit.exportActivitySample(
+                        timestamp: date,
+                        heartRate: heartRate,
+                        calories: calories,
+                        steps: steps,
+                        distance: distance,
+                        activeTime: activeTime
+                    )
+                } catch {
+                    print("HealthKit export failed: \(error)")
+                }
             }
         }
         try? modelContext.save()

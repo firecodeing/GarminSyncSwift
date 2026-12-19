@@ -1,0 +1,28 @@
+name: Generate protobuf bindings
+
+on:
+  workflow_dispatch:
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    steps:
+      - name: Checkout
+        run: git clone --depth=1 --branch "${{ github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+      - name: Install protoc
+        run: apt-get update && apt-get install -y protobuf-compiler
+      - name: Build protoc-gen-swift
+        run: |
+          git clone --depth=1 --branch 1.43.0 https://github.com/apple/swift-protobuf.git /tmp/swift-protobuf
+          swift build -c release --product protoc-gen-swift --package-path /tmp/swift-protobuf
+      - name: Generate
+        run: |
+          ls -la /tmp/swift-protobuf/.build/release/
+          install -m 0755 /tmp/swift-protobuf/.build/release/protoc-gen-swift "$GITHUB_WORKSPACE/.tools/protoc-gen-swift"
+          PROTOC_GEN_SWIFT="$GITHUB_WORKSPACE/.tools/protoc-gen-swift" Tools/generate-protobuf.sh
+      - name: Upload generated bindings
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-protobuf-bindings
+          path: Sources/GarminProtobuf/Generated

@@ -322,5 +322,5 @@ macOS; parameterized `@Test(arguments:)` is used for data-driven vectors.
   `Issue.record` (or thrown and asserted with `#require`) so a bad fixture
   fails the test instead of aborting the run. Force unwraps are allowed only
   for compile-time constant UUID fixture strings (`UUID(uuidString:)!`),
-  enabled per test file with a `// swiftlint:disable force_unwrapping`
-  comment.
+  disabled folder-wide for `Tests/` via `Tests/.swiftlint.yml` (all other
+  lint rules still apply there).

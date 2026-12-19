@@ -6,10 +6,6 @@ import Foundation
 import Testing
 @testable import GarminCore
 
-// Fixture UUID strings are compile-time constants; force unwraps of them are
-// allowed (see docs/ARCHITECTURE.md, Testing).
-// swiftlint:disable force_unwrapping
-
 @Suite("Garmin ML characteristics")
 struct GarminMLCharacteristicsTests {
     private let receiveUUIDs = [

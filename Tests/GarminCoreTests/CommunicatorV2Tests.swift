@@ -6,10 +6,6 @@ import Foundation
 import Testing
 @testable import GarminCore
 
-// Fixture UUID strings are compile-time constants; force unwraps of them are
-// allowed (see docs/ARCHITECTURE.md, Testing).
-// swiftlint:disable force_unwrapping
-
 private final class MockTransport: CommunicatorTransport {
     var written: [[UInt8]] = []
     private(set) var enabledNotifications: [UUID] = []

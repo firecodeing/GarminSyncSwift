@@ -50,7 +50,7 @@ struct ScanView: View {
     private var bluetoothOffContent: some View {
         ContentUnavailableView(
             "Bluetooth Off",
-            systemImage: "bluetooth",
+            systemImage: "bluetooth.circle",
             description: Text("Turn on Bluetooth to scan for Garmin devices.")
         )
     }

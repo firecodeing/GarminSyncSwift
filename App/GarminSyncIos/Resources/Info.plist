@@ -28,6 +28,10 @@
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>GarminSync uses Bluetooth to find, connect to, and sync with your Garmin watch.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>GarminSync wants to export your Garmin watch data (workouts, heart rate, sleep, steps) to Apple Health.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>GarminSync wants to export your Garmin watch data (workouts, heart rate, sleep, steps) to Apple Health.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

@@ -112,7 +112,13 @@ scope for the MVP.
       sources are `#if canImport(SwiftData)`-guarded and `@available(iOS 17,
       macOS 14, *)`, so the module compiles empty on Linux and older
       deployment targets
-- [ ] HealthKit export: workouts, heart rate, sleep, steps
+- [x] HealthKit export: workouts, heart rate, sleep, steps — the
+      `HealthKitExport` module (`HealthKitExporter`, `@unchecked Sendable`,
+      iOS-only) converts `Workout`/`ActivitySample`/`SleepSession` data into
+      `HKWorkout`/`HKQuantitySample`/`HKCategorySample` via value-parameter
+      export methods; wired into the sync flow through
+      `SyncPersistenceService` which persists samples to SwiftData and
+      exports them to HealthKit after each downloaded monitoring FIT file
 - [x] Background sync: `bluetooth-central` background mode +
       `BGTaskScheduler`
 

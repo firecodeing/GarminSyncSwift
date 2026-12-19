@@ -6,7 +6,7 @@ let package = Package(
     name: "GarminSync",
     platforms: [
         .macOS(.v12),
-        .iOS(.v15),
+        .iOS(.v17),
     ],
     products: [
         .library(
@@ -24,6 +24,10 @@ let package = Package(
         .library(
             name: "Persistence",
             targets: ["Persistence"]
+        ),
+        .library(
+            name: "HealthKitExport",
+            targets: ["HealthKitExport"]
         ),
     ],
     dependencies: [
@@ -60,6 +64,10 @@ let package = Package(
         .target(
             name: "Persistence"
         ),
+        .target(
+            name: "HealthKitExport",
+            dependencies: ["Persistence"]
+        ),
         .testTarget(
             name: "GarminCoreTests",
             dependencies: ["GarminCore", "GarminProtobuf"],
@@ -70,6 +78,10 @@ let package = Package(
         .testTarget(
             name: "PersistenceTests",
             dependencies: ["Persistence"]
+        ),
+        .testTarget(
+            name: "HealthKitExportTests",
+            dependencies: ["HealthKitExport", "Persistence"]
         ),
     ]
 )

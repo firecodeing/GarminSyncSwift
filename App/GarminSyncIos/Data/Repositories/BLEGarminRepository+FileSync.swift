@@ -57,14 +57,14 @@ extension BLEGarminRepository {
             handler.onComplete = { [weak self] result in
                 Task { @MainActor in
                     self?.downloadProgressSubject.send(nil)
-                    self?.processDownloadedFile(result: result, handle: handle)
+                    await self?.processDownloadedFile(result: result, handle: handle)
                 }
             }
             transferHandlers[handle] = handler
         }
     }
 
-    func processDownloadedFile(result: FileV2DownloadedData, handle: UInt32) {
+    func processDownloadedFile(result: FileV2DownloadedData, handle: UInt32) async {
         defer {
             transferHandlers.removeValue(forKey: handle)
             transferHandleToItem.removeValue(forKey: handle)
@@ -79,10 +79,42 @@ extension BLEGarminRepository {
         } else {
             typeName = nil
         }
-        guard let typeName, let fileType = GarminFileType.findByTypeName(typeName) else { return }
-        guard fileType == .monitorA || fileType == .monitorDaily || fileType == .monitor else { return }
-        let parser = FitMonitoringParser()
-        guard (try? parser.parse(result.data)) != nil else { return }
+        guard let typeName, let fileType = GarminFileType.findByTypeName(typeName) else {
+            markItemSynced(item)
+            return
+        }
+        if fileType == .monitorA || fileType == .monitorDaily || fileType == .monitor {
+            let parser = FitMonitoringParser()
+            guard (try? parser.parse(result.data)) != nil else { return }
+            #if canImport(SwiftData)
+            if #available(iOS 17, *), let persistenceService = syncPersistenceService {
+                let device = connectedDeviceSubject.value
+                requestHealthKitAuthIfNeeded()
+                await persistenceService.persistAndExport(
+                    monitoringSamples: parser.samples,
+                    deviceId: device?.id.uuidString ?? "unknown",
+                    deviceName: device?.name ?? "Garmin Watch"
+                )
+            }
+            #endif
+        }
+        markItemSynced(item)
+    }
+
+    private func requestHealthKitAuthIfNeeded() {
+        guard !hasRequestedHealthKitAuth, let healthKitRepository else { return }
+        hasRequestedHealthKitAuth = true
+        let useCase = RequestHealthKitAuthorization(repository: healthKitRepository)
+        Task {
+            try? await useCase.execute()
+        }
+    }
+
+    private func markItemSynced(_ item: GDI_Proto_FileAccess_ItemReference) {
+        guard let service = fileSyncHandler.markSynced(item) else { return }
+        var replySmart = GDI_Proto_Smart_Smart()
+        replySmart.fileAccessService = service
+        sendSmart(replySmart)
     }
 
     func collectDiscoveredFiles(from service: GDI_Proto_FileAccess_Service) {

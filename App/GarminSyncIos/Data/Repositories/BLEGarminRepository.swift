@@ -5,6 +5,10 @@ import Foundation
 import GarminCore
 import GarminProtobuf
 
+#if canImport(SwiftData)
+import Persistence
+#endif
+
 @MainActor
 final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepository {
     let bluetoothStateSubject = CurrentValueSubject<BluetoothState, Never>(.unknown)
@@ -29,6 +33,14 @@ final class BLEGarminRepository: GarminDeviceRepository, GarminFileSyncRepositor
     var transferHandleToItem: [UInt32: GDI_Proto_FileAccess_ItemReference] = [:]
     var lastSeenPendingDownloadCount = 0
     var lastSeenAwaitingHandleCount = 0
+
+    #if canImport(SwiftData)
+    @available(iOS 17, *)
+    var syncPersistenceService: SyncPersistenceService?
+    #endif
+
+    var healthKitRepository: (any HealthKitRepository)?
+    var hasRequestedHealthKitAuth = false
 
     init(createCentral: Bool = true) {
         if createCentral {

@@ -33,7 +33,6 @@ public final class HealthKitExporter: @unchecked Sendable {
         if let t = HKQuantityType.quantityType(forIdentifier: .stepCount) { types.insert(t) }
         if let t = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned) { types.insert(t) }
         if let t = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) { types.insert(t) }
-        if let t = HKQuantityType.quantityType(forIdentifier: .appleExerciseTime) { types.insert(t) }
         if let t = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) { types.insert(t) }
         types.insert(HKWorkoutType.workoutType())
         return types
@@ -91,11 +90,6 @@ public final class HealthKitExporter: @unchecked Sendable {
         if let distance, let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) {
             let quantity = HKQuantity(unit: HKUnit.meter(), doubleValue: distance)
             let sample = HKQuantitySample(type: distanceType, quantity: quantity, start: timestamp, end: timestamp)
-            try await healthStore.save(sample)
-        }
-        if let activeTime, let exerciseType = HKQuantityType.quantityType(forIdentifier: .appleExerciseTime) {
-            let quantity = HKQuantity(unit: HKUnit.minute(), doubleValue: activeTime / 60.0)
-            let sample = HKQuantitySample(type: exerciseType, quantity: quantity, start: timestamp, end: timestamp)
             try await healthStore.save(sample)
         }
     }

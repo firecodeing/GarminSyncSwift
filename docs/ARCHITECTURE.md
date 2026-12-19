@@ -269,6 +269,37 @@ constraints on save).
 6. **Advanced (backlog)** — realtime metrics, AGPS, weather, notifications
    (note: iOS relay limits), watch app install (MLR), Connect IQ HTTP.
 
+## App architecture (clean architecture)
+
+The iOS app follows clean architecture with three layers:
+
+- **Presentation** — SwiftUI views and view models. View models depend only
+  on use cases, never on repositories directly.
+- **Domain** — use cases and repository protocols. Pure business logic, no
+  framework dependencies.
+- **Data** — repository and service implementations.
+
+### Use case principles
+
+Each use case follows the **single responsibility principle**:
+
+- **Does one thing.** A use case performs exactly one action or query.
+- **Only `execute()`.** Action use cases expose a single public method
+  `execute()` (optionally `async throws`). They have no other public
+  methods or properties.
+
+Two kinds of use cases exist:
+
+| Kind | Interface | Example |
+|---|---|---|
+| **Action** | `execute()` or `execute(to:)` | `StartScanning`, `ConnectGarminDevice`, `RequestGarminFileList` |
+| **Query** | Read-only publisher properties | `ScanStateUseCase`, `DashboardStateUseCase` |
+
+Action use cases take their dependencies (repository, parameters) via
+`init`; `execute()` performs the action. Query use cases expose
+`AnyPublisher` properties that View models subscribe to — they do not
+perform actions but provide state.
+
 ## Testing
 
 Unit tests use [Swift Testing](https://github.com/swiftlang/swift-testing)

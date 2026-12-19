@@ -24,3 +24,18 @@ manually before committing — in particular:
 
 A commit that fails the CI lint job must be fixed before moving on to the
 next task.
+
+## XcodeGen project
+
+The iOS app Xcode project is generated, not hand-edited. The source of truth
+is `App/project.yml`; the generated `App/GarminSyncIos.xcodeproj` should not
+be committed. After changing `project.yml` or adding source files under
+`App/GarminSyncIos/`, regenerate with:
+
+```bash
+cd App && xcodegen
+```
+
+The app target `GarminSyncIos` (iOS, SwiftUI) depends on the local package
+products `GarminCore`, `GarminProtobuf`, and `BLEKit`. XcodeGen spec and
+usage references are in `App/tmp/`.

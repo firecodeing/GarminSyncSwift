@@ -166,6 +166,16 @@ struct FileTransferHandlerTests {
     }
 
     @Test
+    func downloadRejectsOversizedMaxFileSize() throws {
+        let handler = FileTransferHandler()
+        _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0x10, filetype: .activity))
+        #expect(throws: FileTransferError.fileSizeTooLarge(0xFFFFFFFF)) {
+            try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 0xFFFFFFFF))
+        }
+        #expect(handler.isDownloading)
+    }
+
+    @Test
     func uploadFlowSendsChunksUntilSyncComplete() throws {
         let handler = FileTransferHandler()
         let contents = (0..<400).map { UInt8(truncatingIfNeeded: $0) }

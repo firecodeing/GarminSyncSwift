@@ -276,6 +276,13 @@ Unit tests use [Swift Testing](https://github.com/swiftlang/swift-testing)
 Swift 6 toolchain and runs natively under `swift test` on both Linux and
 macOS; parameterized `@Test(arguments:)` is used for data-driven vectors.
 
+**Never add test-only code (methods, properties, `#if DEBUG` blocks) to
+production source files.** Test scaffolding belongs in the test target —
+use protocols with mock implementations, dependency injection, or
+simulate the full flow (e.g., send handle-management responses through
+the communicator's `didReceive`) instead of adding test hooks to
+production types.
+
 - Golden vectors from Gadgetbridge's test suite
   (`app/src/test/java/.../garmin/`) are ported to Swift tests.
 - BLE behavior is behind a transport protocol so the session engine runs

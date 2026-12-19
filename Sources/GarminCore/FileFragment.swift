@@ -15,6 +15,11 @@
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
 public struct FileFragment: Sendable {
+    /// Upper bound on accepted download sizes (100 MiB). Garmin files (FIT activities,
+    /// firmware, directory listings) are orders of magnitude smaller; anything larger
+    /// indicates a malicious or compromised peripheral.
+    private static let maxAcceptableFileSize: UInt32 = 100 * 1024 * 1024
+
     public let directoryEntry: DirectoryEntry
     public private(set) var dataSize: Int
     private var receivedData: [UInt8]
@@ -55,6 +60,9 @@ public struct FileFragment: Sendable {
     mutating func setSize(_ maxFileSize: UInt32) throws {
         guard dataSize == 0 else {
             throw FileTransferError.sizeAlreadySet
+        }
+        guard maxFileSize <= Self.maxAcceptableFileSize else {
+            throw FileTransferError.fileSizeTooLarge(maxFileSize)
         }
         dataSize = Int(maxFileSize)
         receivedData = []

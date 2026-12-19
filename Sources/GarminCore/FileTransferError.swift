@@ -18,6 +18,7 @@ public enum FileTransferError: Error, Equatable, Sendable {
     case notDownloading
     case notUploading
     case sizeAlreadySet
+    case fileSizeTooLarge(UInt32)
     case offsetMismatch(expected: UInt32, actual: UInt32)
     case crcMismatch(expected: UInt16, actual: UInt16)
     case unalignedUploadOffset(expected: UInt32, actual: UInt32)

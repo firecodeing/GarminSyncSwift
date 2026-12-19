@@ -105,8 +105,13 @@ scope for the MVP.
 
 ## Phase 4 — Persistence + HealthKit
 
-- [ ] SwiftData models: device, activity samples, workouts, sleep sessions,
-      PAI
+- [x] SwiftData models: device, activity samples, workouts, sleep sessions,
+      PAI — the `Persistence` module (`@Model` classes `Device`,
+      `ActivitySample`, `Workout`, `SleepSession`, `PaiScore`, with
+      device relationships and unique `deviceId`/PAI date attributes);
+      sources are `#if canImport(SwiftData)`-guarded and `@available(iOS 17,
+      macOS 14, *)`, so the module compiles empty on Linux and older
+      deployment targets
 - [ ] HealthKit export: workouts, heart rate, sleep, steps
 - [ ] Background sync: `bluetooth-central` background mode +
       `BGTaskScheduler`

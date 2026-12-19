@@ -24,9 +24,6 @@ final class DashboardViewModel: ObservableObject {
         self.requestFileListUseCase = requestFileListUseCase
         deviceRepository.connectionState.sink { [weak self] value in
             self?.connectionState = value
-            if value == .connected {
-                self?.requestFileListIfEnabled()
-            }
         }.store(in: &cancellables)
         deviceRepository.connectedDevice.sink { [weak self] value in
             self?.connectedDevice = value
@@ -60,15 +57,5 @@ final class DashboardViewModel: ObservableObject {
 
     func dismissError() {
         errorMessage = nil
-    }
-
-    private func requestFileListIfEnabled() {
-        guard syncOnConnect else { return }
-        requestFileListUseCase.execute()
-    }
-
-    private var syncOnConnect: Bool {
-        guard UserDefaults.standard.object(forKey: "syncOnConnect") != nil else { return true }
-        return UserDefaults.standard.bool(forKey: "syncOnConnect")
     }
 }

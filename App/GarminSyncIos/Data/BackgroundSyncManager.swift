@@ -68,7 +68,6 @@ final class BackgroundSyncManager {
             .sink { state in
                 timeoutTask.cancel()
                 if state == .connected {
-                    self.repository.requestFileList()
                     task.setTaskCompleted(success: true)
                 } else {
                     task.setTaskCompleted(success: false)

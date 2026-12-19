@@ -21,6 +21,10 @@ let package = Package(
             name: "BLEKit",
             targets: ["BLEKit"]
         ),
+        .library(
+            name: "Persistence",
+            targets: ["Persistence"]
+        ),
     ],
     dependencies: [
         .package(
@@ -53,12 +57,19 @@ let package = Package(
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ]
         ),
+        .target(
+            name: "Persistence"
+        ),
         .testTarget(
             name: "GarminCoreTests",
             dependencies: ["GarminCore", "GarminProtobuf"],
             resources: [
                 .copy("Fixtures"),
             ]
+        ),
+        .testTarget(
+            name: "PersistenceTests",
+            dependencies: ["Persistence"]
         ),
     ]
 )

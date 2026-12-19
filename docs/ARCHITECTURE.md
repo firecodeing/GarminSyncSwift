@@ -19,7 +19,7 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 | `FitCodec` (planned) | FIT parse/encode via the official Garmin FIT Swift SDK | `service/devices/garmin/fit/` |
 | `GarminDevice` (planned) | Session, auth negotiation, file sync engine (communicator v2 core already in `GarminCore`) | `GarminSupport.java`, `FileTransferHandler` |
 | `BLEKit` | CoreBluetooth central + ML transport (scan, connect, state restoration, reconnect backoff) | `service/btle/` |
-| `Persistence` (planned) | SwiftData models + HealthKit export | GreenDAO schema, `devices/garmin/*SampleProvider` |
+| `Persistence` | SwiftData models (device, activity samples, workouts, sleep sessions, PAI); HealthKit export planned | GreenDAO schema, `devices/garmin/*SampleProvider` |
 | App (planned) | SwiftUI UI, scan/pair/dashboard/settings | Android app UI |
 
 ## Dependencies
@@ -233,6 +233,28 @@ module compiles (empty) on Linux. One public type per file:
 - `GarminBLECentralDelegate` / `DiscoveredGarminDevice` — the app-facing
   event protocol and scan/connect value type.
 
+## Persistence (SwiftData)
+
+`Persistence` holds the SwiftData `@Model` classes for the local store (the
+counterpart of Gadgetbridge's GreenDAO schema). Like BLEKit, every source is
+guarded with `#if canImport(SwiftData)` so the module compiles (empty) on
+Linux, and each model is `@available(iOS 17, macOS 14, *)` because the
+package still supports macOS 12/iOS 15; one public type per file:
+
+- `Device` — a paired watch (`deviceId` unique, name, product name, firmware
+  version, last sync date).
+- `ActivitySample` — a monitoring sample (timestamp, heart rate, calories,
+  steps, distance, active time) linked to its `Device`.
+- `Workout` — title, sport, start/end dates, linked to its `Device`.
+- `SleepSession` — start/end dates and deep/light/REM/awake durations.
+- `PaiScore` — daily PAI value (`date` unique), linked to its `Device`.
+
+The models are plain storage types for now: mapping from the `FitMonitoring*`
+sample structs and the HealthKit export are the follow-up items. Tests use an
+in-memory `ModelContainer` for round trips and assert the unique attributes
+through `container.schema` (the in-memory store does not enforce unique
+constraints on save).
+
 ## Phases
 
 1. **Protocol core (offline)** — COBS/CRC/XXTEA + tests ✅ (this scaffold);
@@ -291,3 +313,7 @@ macOS; parameterized `@Test(arguments:)` is used for data-driven vectors.
   name rewriting, pagination continuation replies, pull-response success and
   failure paths, the transfer-status reply, the sync-button flag, and
   `markSynced` behavior with and without `fetchUnknownFiles`.
+- The persistence tests cover `Device`/`ActivitySample`/`Workout`/
+  `SleepSession`/`PaiScore` round trips through an in-memory `ModelContainer`,
+  device relationships, and the unique `deviceId`/PAI-date attributes via the
+  container schema; they are compiled out where SwiftData is unavailable.

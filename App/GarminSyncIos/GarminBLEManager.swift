@@ -34,7 +34,7 @@ final class GarminBLEManager: ObservableObject {
     }
 
     func startScanning() {
-        guard bluetoothState == .poweredOn else { return }
+        guard bluetoothState == .poweredOn, connectedDevice == nil else { return }
         discoveredDevices = []
         central?.scan()
         isScanning = true
@@ -64,12 +64,24 @@ final class GarminBLEManager: ObservableObject {
 extension GarminBLEManager: @MainActor GarminBLECentralDelegate {
     func garminCentral(_ central: GarminBLECentral, didUpdateState state: CBManagerState) {
         bluetoothState = state
-        if state != .poweredOn {
+        if state == .poweredOn {
+            adoptConnectedDevice(from: central)
+        } else {
             isScanning = false
             discoveredDevices = []
             connectedDevice = nil
             connectionState = .disconnected
         }
+    }
+
+    private func adoptConnectedDevice(from central: GarminBLECentral) {
+        guard connectedDevice == nil else { return }
+        guard let device = central.connectedDevices().first else { return }
+        central.stopScan()
+        isScanning = false
+        connectedDevice = device
+        connectionState = .connecting
+        central.connect(device)
     }
 
     func garminCentral(_ central: GarminBLECentral, didDiscover device: DiscoveredGarminDevice) {

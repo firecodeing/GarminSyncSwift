@@ -1,0 +1,11 @@
+default_agent = "default"
+default_approval_policy = "smart-approve"
+
+
+[[mcp_servers]]
+name = "xcode"
+transport = "stdio"
+command = "xcrun"
+args = [
+    "mcpbridge",
+]

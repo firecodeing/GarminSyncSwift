@@ -118,7 +118,10 @@ scope for the MVP.
       `HKWorkout`/`HKQuantitySample`/`HKCategorySample` via value-parameter
       export methods; wired into the sync flow through
       `SyncPersistenceService` which persists samples to SwiftData and
-      exports them to HealthKit after each downloaded monitoring FIT file
+      exports them to HealthKit after each downloaded monitoring FIT file.
+      Sleep data is parsed from `.sleep` FIT files via `FitSleepParser`
+      (SleepLevelMesg + EventMesg) into `FitSleepEvent`/`FitSleepSession`
+      with proper timestamps, then exported as sleep analysis samples.
 - [x] Background sync: `bluetooth-central` background mode +
       `BGTaskScheduler`
 

@@ -1,0 +1,24 @@
+// Trimmed subset of Gadgetbridge's gdi_smart.proto
+// (GBProtobufGenerator/src/main/proto/garmin).
+// Only the services handled by Gadgetbridge's Garmin sync are kept; the
+// field numbers of the kept fields are unchanged from the full definition,
+// and protobuf parsers retain unknown fields, so messages using any of the
+// omitted services still round-trip safely.
+
+syntax = "proto2";
+
+package GDI.Proto.Smart;
+
+import "garmin/gdi_calendar.proto";
+import "garmin/gdi_core.proto";
+import "garmin/gdi_data_transfer.proto";
+import "garmin/gdi_device_status.proto";
+import "garmin/gdi_file_access.proto";
+
+message Smart {
+    optional GDI.Proto.Calendar.CalendarService calendar_events_service = 1;
+    optional GDI.Proto.DataTransfer.DataTransferService data_transfer_service = 7;
+    optional GDI.Proto.DeviceStatus.DeviceStatusService device_status_service = 8;
+    optional GDI.Proto.Core.CoreService core_service = 13;
+    optional GDI.Proto.FileAccess.Service file_access_service = 43;
+}

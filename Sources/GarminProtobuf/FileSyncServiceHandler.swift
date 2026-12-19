@@ -1,0 +1,202 @@
+/*  Copyright (C) 2025-2026 José Rebelo, Thomas Kuehne
+ Swift port for garmin_sync_ios.
+
+ This file is part of Gadgetbridge, ported under the terms of the
+ GNU Affero General Public License as published by the Free Software
+ Foundation, either version 3 of the License, or (at your option) any
+ later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU Affero General Public License for more details.
+
+ You should have received a copy of the GNU Affero General Public License
+ along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+
+import GarminCore
+
+public final class FileSyncServiceHandler {
+    public static let flagsSynced: UInt64 = 42_405
+
+    public let fetchUnknownFiles: Bool
+
+    public private(set) var pendingDownloads: [GDI_Proto_FileAccess_ItemReference] = []
+    public private(set) var downloadedEvents: [FileV2DownloadedEvent] = []
+    public private(set) var awaitingTransferHandles: [UInt32] = []
+    public private(set) var syncButtonPressed = false
+
+    private var nextPageId: UInt32?
+    private var cursorId: UInt32?
+
+    public init(fetchUnknownFiles: Bool = false) {
+        self.fetchUnknownFiles = fetchUnknownFiles
+    }
+
+    public func handle(_ fileSyncService: GDI_Proto_FileAccess_Service) -> [GDI_Proto_FileAccess_Service] {
+        var replies: [GDI_Proto_FileAccess_Service] = []
+        if fileSyncService.hasItemAddedNotification {
+            handleItemAddedNotification(fileSyncService.itemAddedNotification)
+        } else if fileSyncService.hasItemListResponse {
+            if let reply = handleItemListResponse(fileSyncService.itemListResponse) {
+                replies.append(reply)
+            }
+        } else if fileSyncService.hasPullItemResponse {
+            handlePullItemResponse(fileSyncService.pullItemResponse)
+        } else if fileSyncService.hasTransferStatusRequest {
+            replies.append(transferStatusResponse())
+        } else if fileSyncService.hasSyncButtonNotification {
+            syncButtonPressed = true
+        }
+        return replies
+    }
+
+    public func requestFileList() -> GDI_Proto_Smart_Smart {
+        var request = GDI_Proto_FileAccess_ItemListRequest()
+        let flags = syncedFlagUuid()
+        request.excludeAllFlags = [flags]
+        request.getFlags = [flags]
+        if let cursorId {
+            request.sessionID = cursorId
+        } else if let nextPageId {
+            request.transactionID = nextPageId
+        }
+
+        var service = GDI_Proto_FileAccess_Service()
+        service.itemListRequest = request
+
+        var smart = GDI_Proto_Smart_Smart()
+        smart.fileAccessService = service
+        return smart
+    }
+
+    public func requestFile(_ item: GDI_Proto_FileAccess_ItemReference) -> GDI_Proto_FileAccess_Service {
+        var pullRequest = GDI_Proto_FileAccess_PullItemDataRequest()
+        pullRequest.item = item
+        pullRequest.priority = 24
+        pullRequest.supportedTransports = [.multilinkTransportPipe]
+        pullRequest.offset = 0
+        pullRequest.requestedCompressionWindow = 15
+
+        var service = GDI_Proto_FileAccess_Service()
+        service.pullItemRequest = pullRequest
+        return service
+    }
+
+    public func markSynced(_ item: GDI_Proto_FileAccess_ItemReference) -> GDI_Proto_FileAccess_Service? {
+        if fetchUnknownFiles {
+            guard item.hasDataType, item.dataType.hasGdxmlString else {
+                return nil
+            }
+            guard let fileType = GarminFileType.findByTypeName(item.dataType.gdxmlString), fileType.pull else {
+                return nil
+            }
+        }
+
+        var request = GDI_Proto_FileAccess_ModifyFlagsRequest()
+        request.uid = item.uid
+        request.setFlags = [syncedFlagUuid()]
+
+        var service = GDI_Proto_FileAccess_Service()
+        service.modifyFlagsRequest = request
+        return service
+    }
+
+    private func syncedFlagUuid() -> GDI_Proto_DataTypes_UUID {
+        var uuid = GDI_Proto_DataTypes_UUID()
+        uuid.mostSignificant = Self.flagsSynced
+        uuid.leastSignificant = Self.flagsSynced
+        return uuid
+    }
+
+    private func transferStatusResponse() -> GDI_Proto_FileAccess_Service {
+        var response = GDI_Proto_FileAccess_TransferStatusResponse()
+        response.nextTransferPriority = 1
+
+        var service = GDI_Proto_FileAccess_Service()
+        service.transferStatusResponse = response
+        return service
+    }
+
+    private func handleItemAddedNotification(_ notification: GDI_Proto_FileAccess_ItemAddedNotification) {
+        for file in notification.items {
+            guard file.hasDataType else {
+                continue
+            }
+            conditionallyDownload(file, rawTypeName: nil)
+        }
+    }
+
+    private func handleItemListResponse(
+        _ response: GDI_Proto_FileAccess_ItemListResponse
+    ) -> GDI_Proto_FileAccess_Service? {
+        var nameMap: [UInt32: String] = [:]
+        for file in response.items {
+            guard file.hasDataType else {
+                continue
+            }
+            let dataType = file.dataType
+            if dataType.hasGdxmlStringKey, dataType.hasGdxmlString {
+                nameMap[dataType.gdxmlStringKey] = dataType.gdxmlString
+            }
+
+            let typeName = dataType.hasGdxmlString
+                ? dataType.gdxmlString
+                : nameMap[dataType.gdxmlStringKey]
+
+            conditionallyDownload(file, rawTypeName: typeName)
+        }
+
+        nextPageId = response.nextTransactionID
+
+        cursorId = response.hasSessionID ? response.sessionID : nil
+        if cursorId != nil {
+            return requestFileList().fileAccessService
+        }
+        return nil
+    }
+
+    private func handlePullItemResponse(_ response: GDI_Proto_FileAccess_PullItemDataResponse) {
+        guard response.result == .success else {
+            downloadedEvents.append(FileV2DownloadedEvent(item: nil, success: false))
+            return
+        }
+        awaitingTransferHandles.append(response.transferHandle)
+    }
+
+    private func conditionallyDownload(_ file: GDI_Proto_FileAccess_ItemReference, rawTypeName: String?) {
+        let computedName: String?
+        if let rawTypeName, !rawTypeName.isEmpty {
+            computedName = rawTypeName
+        } else if file.hasDataType, file.dataType.hasGdxmlString {
+            computedName = file.dataType.gdxmlString
+        } else if file.hasDataType, file.dataType.hasFormat {
+            computedName = file.dataType.gdxmlStringKey == 3
+                ? GarminFileType.deviceXml.typeName
+                : "TYPE_\(file.dataType.gdxmlStringKey)"
+        } else {
+            return
+        }
+        guard let computedName else {
+            return
+        }
+
+        let fileType = GarminFileType.findByTypeName(computedName)
+        let typeName = fileType.map { $0.typeName ?? $0.name } ?? computedName
+
+        if !fetchUnknownFiles {
+            guard let fileType, fileType.pull else {
+                return
+            }
+        }
+
+        var actualFile = file
+        if !file.hasDataType || !file.dataType.hasGdxmlString || file.dataType.gdxmlString != typeName {
+            var dataType = GDI_Proto_FileAccess_DataType()
+            dataType.gdxmlString = typeName
+            actualFile.dataType = dataType
+        }
+
+        pendingDownloads.append(actualFile)
+    }
+}

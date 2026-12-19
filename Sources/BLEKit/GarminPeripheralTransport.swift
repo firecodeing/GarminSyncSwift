@@ -1,0 +1,91 @@
+/*  Copyright (C) 2024-2026 Daniele Gobbetti, José Rebelo, Thomas Kuehne
+ Swift port for garmin_sync_ios.
+
+ This file is part of Gadgetbridge, ported under the terms of the
+ GNU Affero General Public License as published by the Free Software
+ Foundation, either version 3 of the License, or (at your option) any
+ later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU Affero General Public License for more details.
+
+ You should have received a copy of the GNU Affero General Public License
+ along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+
+#if canImport(CoreBluetooth)
+@preconcurrency import CoreBluetooth
+import GarminCore
+
+public final class GarminPeripheralTransport: CommunicatorTransport {
+    private weak var peripheral: CBPeripheral?
+    private let receiveCharacteristic: CBCharacteristic
+    private let transmitCharacteristic: CBCharacteristic
+    private let writeType: CBCharacteristicWriteType
+    private var pendingWrites: [Data] = []
+    private var awaitingWriteResponse = false
+
+    init(
+        peripheral: CBPeripheral,
+        receive: CBCharacteristic,
+        transmit: CBCharacteristic,
+        writeType: CBCharacteristicWriteType
+    ) {
+        self.peripheral = peripheral
+        receiveCharacteristic = receive
+        transmitCharacteristic = transmit
+        self.writeType = writeType
+    }
+
+    public func write(_ data: [UInt8]) {
+        pendingWrites.append(Data(data))
+        flush()
+    }
+
+    public func enableNotifications(for characteristic: UUID) {
+        guard let peripheral, CBUUIDBridge.cbUUID(characteristic) == receiveCharacteristic.uuid else { return }
+        peripheral.setNotifyValue(true, for: receiveCharacteristic)
+    }
+
+    var transmitCBUUID: CBUUID {
+        transmitCharacteristic.uuid
+    }
+
+    func handleReadyToWrite() {
+        flush()
+    }
+
+    func handleWriteCompleted() {
+        awaitingWriteResponse = false
+        flush()
+    }
+
+    func handleWriteFailed() {
+        awaitingWriteResponse = false
+        pendingWrites.removeAll()
+    }
+
+    private func flush() {
+        guard let peripheral else {
+            pendingWrites.removeAll()
+            return
+        }
+        if writeType == .withoutResponse {
+            while !pendingWrites.isEmpty, peripheral.canSendWriteWithoutResponse {
+                let packet = pendingWrites.removeFirst()
+                peripheral.writeValue(packet, for: transmitCharacteristic, type: .withoutResponse)
+            }
+        } else {
+            writeNextWithResponse()
+        }
+    }
+
+    private func writeNextWithResponse() {
+        guard let peripheral, !awaitingWriteResponse, !pendingWrites.isEmpty else { return }
+        let packet = pendingWrites.removeFirst()
+        awaitingWriteResponse = true
+        peripheral.writeValue(packet, for: transmitCharacteristic, type: .withResponse)
+    }
+}
+#endif

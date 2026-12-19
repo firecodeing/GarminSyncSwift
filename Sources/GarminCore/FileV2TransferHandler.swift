@@ -1,0 +1,53 @@
+/*  Copyright (C) 2024-2026 Daniele Gobbetti, José Rebelo, Thomas Kuehne
+ Swift port for garmin_sync_ios.
+
+ This file is part of Gadgetbridge, ported under the terms of the
+ GNU Affero General Public License as published by the Free Software
+ Foundation, either version 3 of the License, or (at your option) any
+ later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU Affero General Public License for more details.
+
+ You should have received a copy of the GNU Affero General Public License
+ along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+
+public final class FileV2TransferHandler: CommunicatorServiceCallback {
+    public let transferHandle: UInt32
+    public private(set) var receivedData: [UInt8] = []
+    public private(set) var didStart = false
+    public private(set) var completedFiles: [FileV2DownloadedData] = []
+
+    private let communicator: CommunicatorV2
+
+    public init(communicator: CommunicatorV2, transferHandle: UInt32) {
+        self.communicator = communicator
+        self.transferHandle = transferHandle
+        communicator.startTransfer(self)
+    }
+
+    public func onConnect(_ writer: ServiceWriter) {
+        didStart = true
+        var request: [UInt8] = [0x00, 0x00]
+        request.append(UInt8(truncatingIfNeeded: transferHandle))
+        request.append(UInt8(truncatingIfNeeded: transferHandle >> 8))
+        request.append(0x00)
+        request.append(0x00)
+        writer.write(request)
+    }
+
+    public func onMessage(_ value: [UInt8]) {
+        receivedData.append(contentsOf: value)
+    }
+
+    public func onClose() {
+        guard !receivedData.isEmpty else { return }
+        guard let inflated = ZlibInflator.inflate(receivedData), !inflated.isEmpty else {
+            completedFiles.append(FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
+            return
+        }
+        completedFiles.append(FileV2DownloadedData(transferHandle: transferHandle, data: inflated, success: true))
+    }
+}

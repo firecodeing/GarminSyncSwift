@@ -10,6 +10,7 @@ extension BLEGarminRepository {
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
         pendingFileListRequest = true
+        requestHealthKitAuthIfNeeded()
         sendPendingFileListRequest()
     }
 
@@ -89,7 +90,6 @@ extension BLEGarminRepository {
             #if canImport(SwiftData)
             if #available(iOS 17, *), let persistenceService = syncPersistenceService {
                 let device = connectedDeviceSubject.value
-                requestHealthKitAuthIfNeeded()
                 await persistenceService.persistAndExport(
                     monitoringSamples: parser.samples,
                     deviceId: device?.id.uuidString ?? "unknown",

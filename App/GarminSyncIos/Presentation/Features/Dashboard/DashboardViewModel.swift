@@ -49,6 +49,10 @@ final class DashboardViewModel: ObservableObject {
         disconnectUseCase.execute()
     }
 
+    func sync() {
+        requestFileListUseCase.execute()
+    }
+
     func dismissError() {
         errorMessage = nil
     }

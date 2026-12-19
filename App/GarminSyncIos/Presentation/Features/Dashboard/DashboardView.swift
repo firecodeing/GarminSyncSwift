@@ -38,6 +38,12 @@ struct DashboardView: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Sync") {
+                    viewModel.sync()
+                }
+                .disabled(viewModel.connectionState != .connected)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Disconnect", role: .destructive) {
                     viewModel.disconnect()

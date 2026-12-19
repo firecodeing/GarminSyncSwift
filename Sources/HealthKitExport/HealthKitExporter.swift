@@ -16,6 +16,7 @@
 
 #if canImport(HealthKit) && os(iOS)
 import Foundation
+import GarminCore
 import HealthKit
 
 @available(iOS 17, *)
@@ -116,6 +117,30 @@ public final class HealthKitExporter: @unchecked Sendable {
             let sample = HKCategorySample(type: sleepType, value: value, start: cursor, end: endDate)
             try await healthStore.save(sample)
             cursor = endDate
+        }
+    }
+
+    /// Export a parsed sleep session with individual sleep events.
+    public func exportSleepSession(_ session: FitSleepSession) async throws {
+        guard let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else { return }
+        for event in session.events {
+            guard let value = Self.healthKitSleepValue(for: event.stage) else { continue }
+            let sample = HKCategorySample(
+                type: sleepType,
+                value: value,
+                start: event.startDate,
+                end: event.endDate
+            )
+            try await healthStore.save(sample)
+        }
+    }
+
+    private static func healthKitSleepValue(for stage: SleepStage) -> Int? {
+        switch stage {
+        case .awake: return 2
+        case .light: return 4
+        case .deep: return 5
+        case .rem: return 6
         }
     }
 

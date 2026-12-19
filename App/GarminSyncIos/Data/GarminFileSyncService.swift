@@ -253,6 +253,16 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 )
             }
             #endif
+        } else if fileType == .sleep {
+            let parser = FitSleepParser()
+            guard (try? parser.parse(result.data)) != nil, let session = parser.session else { return }
+            if let healthKit = healthKitRepository {
+                do {
+                    try await healthKit.exportSleepSession(session)
+                } catch {
+                    print("HealthKit sleep export failed: \(error)")
+                }
+            }
         }
         markItemSynced(item)
     }

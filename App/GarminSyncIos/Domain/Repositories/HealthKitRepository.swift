@@ -1,4 +1,5 @@
 import Foundation
+import GarminCore
 
 protocol HealthKitRepository: Sendable {
     func requestAuthorization() async throws
@@ -18,4 +19,5 @@ protocol HealthKitRepository: Sendable {
         remDuration: TimeInterval,
         awakeDuration: TimeInterval
     ) async throws
+    func exportSleepSession(_ session: FitSleepSession) async throws
 }

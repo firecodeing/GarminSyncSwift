@@ -66,7 +66,7 @@ let package = Package(
         ),
         .target(
             name: "HealthKitExport",
-            dependencies: ["Persistence"]
+            dependencies: ["GarminCore", "Persistence"]
         ),
         .testTarget(
             name: "GarminCoreTests",

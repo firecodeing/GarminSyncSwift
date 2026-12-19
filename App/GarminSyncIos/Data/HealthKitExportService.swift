@@ -1,6 +1,7 @@
 import Foundation
 
 #if canImport(HealthKit) && os(iOS)
+import GarminCore
 import HealthKit
 import HealthKitExport
 
@@ -52,6 +53,10 @@ final class HealthKitExportService: HealthKitRepository, Sendable {
             remDuration: remDuration,
             awakeDuration: awakeDuration
         )
+    }
+
+    func exportSleepSession(_ session: FitSleepSession) async throws {
+        try await exporter.exportSleepSession(session)
     }
 }
 #endif

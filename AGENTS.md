@@ -36,6 +36,9 @@ be committed. After changing `project.yml` or adding source files under
 cd App && xcodegen
 ```
 
+Or use the Makefile targets: `make configure` (regenerate), `make build`
+(build for simulator), `make test` (run iOS unit tests).
+
 The app target `GarminSyncIos` (iOS, SwiftUI) depends on the local package
 products `GarminCore`, `GarminProtobuf`, and `BLEKit`.
 

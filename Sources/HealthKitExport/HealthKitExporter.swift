@@ -69,7 +69,7 @@ public final class HealthKitExporter: @unchecked Sendable {
         distance: Double?,
         activeTime: Double?
     ) async throws {
-        if let heartRate, let hrType = HKQuantityType.quantityType(forIdentifier: .heartRate) {
+        if let heartRate, heartRate > 0, let hrType = HKQuantityType.quantityType(forIdentifier: .heartRate) {
             let quantity = HKQuantity(
                 unit: HKUnit.count().unitDivided(by: HKUnit.minute()),
                 doubleValue: Double(heartRate)

@@ -1,5 +1,6 @@
 # Development tasks for GarminSyncSwift.
-# Run `make` (or `make check`) to run both linters, as the CI lint job does.
+# Run `make` (or `make configure`) to regenerate the Xcode project.
+# Run `make check` to run both linters, as the CI lint job does.
 
 SWIFTLINT ?= swiftlint
 SWIFTFORMAT ?= swiftformat
@@ -7,7 +8,10 @@ XCODEBUILD ?= xcodebuild
 XCODEPROJ ?= App/GarminSyncIos.xcodeproj
 SCHEME ?= GarminSyncIos
 
-.PHONY: check lint format lint-fix format-fix configure build test
+.PHONY: configure check lint format lint-fix format-fix build test
+
+configure: ## Regenerate the Xcode project from App/project.yml
+	cd App && xcodegen
 
 check: lint format ## Run SwiftLint and SwiftFormat checks
 
@@ -22,9 +26,6 @@ lint-fix: ## Apply SwiftLint autocorrections
 
 format-fix: ## Apply SwiftFormat formatting
 	$(SWIFTFORMAT) .
-
-configure: ## Regenerate the Xcode project from App/project.yml
-	cd App && xcodegen
 
 build: configure ## Build the iOS app for the simulator
 	$(XCODEBUILD) -project $(XCODEPROJ) -scheme $(SCHEME) \

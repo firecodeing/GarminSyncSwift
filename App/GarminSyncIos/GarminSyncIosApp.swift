@@ -32,6 +32,7 @@ struct GarminSyncIosApp: App {
         let stopScanningUseCase = StopScanningUseCase(repository: bleRepository)
         let connectUseCase = ConnectGarminDeviceUseCase(repository: bleRepository)
         let disconnectUseCase = DisconnectGarminDeviceUseCase(repository: bleRepository)
+        let reconnectLastDeviceUseCase = ReconnectLastDevice(repository: bleRepository)
 
         let scanStateUseCase = ScanStateUseCase(repository: bleRepository)
         let dashboardStateUseCase = DashboardStateUseCase(
@@ -46,7 +47,8 @@ struct GarminSyncIosApp: App {
             stateUseCase: scanStateUseCase,
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
-            connectUseCase: connectUseCase
+            connectUseCase: connectUseCase,
+            reconnectLastDeviceUseCase: reconnectLastDeviceUseCase
         )
         dashboardViewModel = DashboardViewModel(
             stateUseCase: dashboardStateUseCase,

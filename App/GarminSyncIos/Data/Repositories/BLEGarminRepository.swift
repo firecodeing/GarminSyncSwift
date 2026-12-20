@@ -12,10 +12,12 @@ final class BLEGarminRepository: GarminDeviceRepository {
     let discoveredDevicesSubject = CurrentValueSubject<[GarminDevice], Never>([])
     let connectedDeviceSubject = CurrentValueSubject<GarminDevice?, Never>(nil)
     let errorSubject = CurrentValueSubject<GarminSyncError?, Never>(nil)
+    let lastKnownDeviceSubject = CurrentValueSubject<UUID?, Never>(nil)
 
     var central: GarminBLECentral?
     var communicator: CommunicatorV2?
     var onGFIDPacket: (([UInt8]) -> Void)?
+    private var lastKnownDeviceId: UUID?
 
     init(createCentral: Bool = true) {
         if createCentral {
@@ -49,6 +51,10 @@ final class BLEGarminRepository: GarminDeviceRepository {
         errorSubject.eraseToAnyPublisher()
     }
 
+    var hasLastKnownDevice: AnyPublisher<Bool, Never> {
+        lastKnownDeviceSubject.map { $0 != nil }.eraseToAnyPublisher()
+    }
+
     func startScanning() {
         guard bluetoothStateSubject.value == .poweredOn, connectedDeviceSubject.value == nil else { return }
         discoveredDevicesSubject.send([])
@@ -76,6 +82,12 @@ final class BLEGarminRepository: GarminDeviceRepository {
             return
         }
         central?.disconnect(DiscoveredGarminDevice(identifier: device.id, name: device.name, rssi: device.rssi))
+    }
+
+    func reconnectToLastDevice() {
+        guard let id = lastKnownDeviceId else { return }
+        connectionStateSubject.send(.connecting)
+        central?.connect(withIdentifier: id)
     }
 
     static func bluetoothState(from state: CBManagerState) -> BluetoothState {
@@ -130,6 +142,8 @@ extension BLEGarminRepository: @MainActor GarminBLECentralDelegate {
     }
 
     func garminCentral(_ central: GarminBLECentral, didConnect connection: GarminPeripheralConnection) {
+        lastKnownDeviceId = connection.identifier
+        lastKnownDeviceSubject.send(connection.identifier)
         isScanningSubject.send(false)
         connectedDeviceSubject.send(GarminDevice(id: connection.identifier, name: connection.name))
         connectionStateSubject.send(.connected)
@@ -144,11 +158,7 @@ extension BLEGarminRepository: @MainActor GarminBLECentralDelegate {
     ) {
         connectedDeviceSubject.send(nil)
         communicator = nil
-        if willAttemptReconnect {
-            connectionStateSubject.send(.reconnecting)
-        } else {
-            connectionStateSubject.send(.disconnected)
-        }
+        connectionStateSubject.send(.disconnected)
     }
 
     func garminCentral(

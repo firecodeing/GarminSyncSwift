@@ -16,6 +16,13 @@ struct ScanView: View {
             }
         }
         .toolbar {
+            if viewModel.hasLastKnownDevice && !viewModel.isScanning {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Reconnect") {
+                        viewModel.reconnectToLastDevice()
+                    }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(viewModel.isScanning ? "Stop" : "Scan") {
                     if viewModel.isScanning {
@@ -25,9 +32,6 @@ struct ScanView: View {
                     }
                 }
             }
-        }
-        .task {
-            viewModel.startScanning()
         }
         .onChange(of: viewModel.bluetoothState) { _, newValue in
             if newValue == .poweredOn {

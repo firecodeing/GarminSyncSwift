@@ -8,9 +8,11 @@ protocol GarminDeviceRepository: AnyObject {
     var discoveredDevices: AnyPublisher<[GarminDevice], Never> { get }
     var connectedDevice: AnyPublisher<GarminDevice?, Never> { get }
     var error: AnyPublisher<GarminSyncError?, Never> { get }
+    var hasLastKnownDevice: AnyPublisher<Bool, Never> { get }
 
     func startScanning()
     func stopScanning()
     func connect(to device: GarminDevice)
     func disconnect()
+    func reconnectToLastDevice()
 }

@@ -51,3 +51,10 @@ provide better error reporting and test result parsing. Available tools include
 `mcp_xcode.GetBuildLog`, and `mcp_xcode.XcodeListRunDestinations`.
 
 Use `xcodebuild` only as a fallback when the MCP tools are unavailable.
+
+For device builds, copy `signing.env.example` to `signing.env` and fill in your
+Apple Developer team ID. `signing.env` and the generated `App/signing.yml` are
+git-ignored; `make configure` renders `signing.env` into `App/signing.yml`,
+which `App/project.yml` includes so the generated project carries the signing
+settings. When `signing.env` is missing a warning is printed and simulator
+builds and tests still work.

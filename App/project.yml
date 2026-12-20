@@ -1,4 +1,6 @@
 name: GarminSyncIos
+include:
+  - signing.yml
 options:
   bundleIdPrefix: com.garminsync
   deploymentTarget:

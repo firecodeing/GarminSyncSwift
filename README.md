@@ -78,6 +78,13 @@ The app uses clean architecture (`Data` / `Domain` / `Presentation`) with
 scan, dashboard, and settings screens, and depends on the local Swift
 package products `GarminCore`, `GarminProtobuf`, and `BLEKit`.
 
+To sign the app for device builds, copy `signing.env.example` to
+`signing.env`, fill in your Apple Developer values (e.g. `DEVELOPMENT_TEAM`),
+and run `make configure` again to regenerate the Xcode project with your
+signing settings. Both `signing.env` and the generated `App/signing.yml` are
+git-ignored — never commit real signing credentials. Simulator builds and
+tests need no signing configuration.
+
 ## Code style
 
 The codebase is formatted with

@@ -25,7 +25,7 @@ struct DeviceViewModelTests {
     @Test
     func connectedDeviceUpdatesFromStateUseCase() {
         let (sut, stateUseCase, _, _, _, _) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5")
+        let device = GarminDevice(id: UUID(), name: "Test Device")
 
         stateUseCase.connectedDeviceSubject.send(device)
 
@@ -135,7 +135,7 @@ struct DeviceViewModelTests {
     @Test
     func statsLoadWhenDeviceConnects() async {
         let (sut, stateUseCase, _, _, _, healthStatsUseCase) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5")
+        let device = GarminDevice(id: UUID(), name: "Test Device")
         let point = HeartRatePoint(timestamp: Date(), heartRate: 132)
         healthStatsUseCase.snapshot = DashboardHealthStatsSnapshot(
             lastHeartRate: point,
@@ -155,7 +155,7 @@ struct DeviceViewModelTests {
     @Test
     func statsStayEmptyWhenUseCaseReturnsEmptySnapshot() async {
         let (sut, stateUseCase, _, _, _, _) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5")
+        let device = GarminDevice(id: UUID(), name: "Test Device")
 
         stateUseCase.connectedDeviceSubject.send(device)
         await waitUntil { sut.connectedDevice != nil }
@@ -168,7 +168,7 @@ struct DeviceViewModelTests {
     @Test
     func statsClearedWhenDeviceDisconnects() async {
         let (sut, stateUseCase, _, _, _, healthStatsUseCase) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5")
+        let device = GarminDevice(id: UUID(), name: "Test Device")
         let point = HeartRatePoint(timestamp: Date(), heartRate: 132)
         healthStatsUseCase.snapshot = DashboardHealthStatsSnapshot(
             lastHeartRate: point,
@@ -188,7 +188,7 @@ struct DeviceViewModelTests {
     @Test
     func statsReloadWhenSyncPipelineCompletes() async {
         let (sut, stateUseCase, _, syncPipeline, _, healthStatsUseCase) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5")
+        let device = GarminDevice(id: UUID(), name: "Test Device")
         stateUseCase.connectedDeviceSubject.send(device)
         await waitUntil { healthStatsUseCase.executeCallCount == 1 }
 
@@ -205,7 +205,7 @@ struct DeviceViewModelTests {
     @Test
     func statsLoadOnDemand() async {
         let (sut, stateUseCase, _, _, _, healthStatsUseCase) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5")
+        let device = GarminDevice(id: UUID(), name: "Test Device")
         stateUseCase.connectedDeviceSubject.send(device)
         await waitUntil { healthStatsUseCase.executeCallCount == 1 }
 

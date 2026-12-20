@@ -99,11 +99,11 @@ struct MessageBufferTests {
     func writerReaderRoundTrip() throws {
         var writer = MessageWriter()
         writer.writeShort(5024)
-        try writer.writeString("vívoactive 5")
+        try writer.writeString("Test Device")
         writer.writeInt(0xDEADBEEF)
         var reader = MessageReader(writer.bytes)
         #expect(try reader.readShort() == 5024)
-        #expect(try reader.readString() == "vívoactive 5")
+        #expect(try reader.readString() == "Test Device")
         #expect(try reader.readInt() == 0xDEADBEEF)
     }
 }

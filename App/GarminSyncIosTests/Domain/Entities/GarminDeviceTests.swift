@@ -7,10 +7,10 @@ struct GarminDeviceTests {
     func initStoresProperties() {
         let id = UUID()
 
-        let device = GarminDevice(id: id, name: "vívoactive 5", rssi: -42)
+        let device = GarminDevice(id: id, name: "Test Device", rssi: -42)
 
         #expect(device.id == id)
-        #expect(device.name == "vívoactive 5")
+        #expect(device.name == "Test Device")
         #expect(device.rssi == -42)
     }
 

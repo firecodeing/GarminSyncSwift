@@ -8,7 +8,7 @@ struct ConnectGarminDeviceTests {
     func executeForwardsToRepository() {
         let repository = StubGarminDeviceRepository()
         let sut = ConnectGarminDeviceUseCase(repository: repository)
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5", rssi: -50)
+        let device = GarminDevice(id: UUID(), name: "Test Device", rssi: -50)
 
         sut.execute(to: device)
 

@@ -42,7 +42,7 @@ struct DeviceRegistrationStoreTests {
     func lastConnectedDeviceIdClearsOnNil() {
         resetKeys()
         let store = DeviceRegistrationStore()
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5")
+        let device = GarminDevice(id: UUID(), name: "Test Device")
         store.updateLastConnectedDevice(device)
         #expect(store.lastConnectedDeviceId == device.id)
 
@@ -56,7 +56,7 @@ struct DeviceRegistrationStoreTests {
     func lastConnectedDeviceIdSurvivesRegistrationFlag() {
         resetKeys()
         let store = DeviceRegistrationStore()
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5")
+        let device = GarminDevice(id: UUID(), name: "Test Device")
         store.updateLastConnectedDevice(device)
         store.markDeviceRegistered()
 

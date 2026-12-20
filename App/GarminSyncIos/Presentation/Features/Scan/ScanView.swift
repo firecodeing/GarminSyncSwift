@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 @MainActor
@@ -74,14 +75,14 @@ struct ScanView: View {
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(device.name ?? "Unknown Device")
+                        Text(device.name ?? String(localized: "Unknown Device"))
                             .font(.headline)
                         Text(device.id.uuidString)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("\(device.rssi) dBm")
+                    Text(String(format: NSLocalizedString("%d dBm", comment: ""), device.rssi))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

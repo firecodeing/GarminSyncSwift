@@ -9,7 +9,7 @@ struct DashboardView: View {
         List {
             Section("Device") {
                 Label(
-                    viewModel.connectedDevice?.name ?? "Unknown Device",
+                    viewModel.connectedDevice?.name ?? String(localized: "Unknown Device"),
                     systemImage: "figure.run.circle.fill"
                 )
                 Label(viewModel.connectedDevice?.id.uuidString ?? "—", systemImage: "number")
@@ -26,8 +26,11 @@ struct DashboardView: View {
                         Label(progress.fileName, systemImage: "arrow.down.circle")
                         Spacer()
                         Text(
-                            "\(progress.bytesReceived) / \(progress.totalBytes) bytes "
-                                + "(\(Int(progress.fraction * 100))%)"
+                            String(
+                                format: NSLocalizedString("%d / %d bytes (%d%%)", comment: ""),
+                                progress.bytesReceived, progress.totalBytes,
+                                Int(progress.fraction * 100)
+                            )
                         )
                         .foregroundStyle(.secondary)
                     }
@@ -68,32 +71,32 @@ struct DashboardView: View {
     private var connectionStatus: String {
         switch viewModel.connectionState {
         case .connected:
-            return "Connected"
+            return String(localized: "Connected")
         case .reconnecting:
-            return "Reconnecting…"
+            return String(localized: "Reconnecting…")
         case .connecting:
-            return "Connecting…"
+            return String(localized: "Connecting…")
         case .disconnected:
-            return "Disconnected"
+            return String(localized: "Disconnected")
         }
     }
 
     private var syncStatusText: String {
         switch viewModel.syncState {
         case .idle:
-            return "Idle"
+            return String(localized: "Idle")
         case .requestingFileList:
-            return "Requesting file list…"
+            return String(localized: "Requesting file list…")
         case .fileListReceived(let count):
-            return "Received \(count) file\(count == 1 ? "" : "s")"
+            return String(format: NSLocalizedString("Received %d file(s)", comment: ""), count)
         case .failed(let message):
-            return "Failed: \(message)"
+            return String(format: NSLocalizedString("Failed: %@", comment: ""), message)
         }
     }
 
     private var batteryText: String {
         guard let level = viewModel.batteryLevel else { return "—" }
-        return "\(level)%"
+        return String(format: NSLocalizedString("%d%%", comment: ""), level)
     }
 
     private var batterySymbol: String {
@@ -107,14 +110,14 @@ struct DashboardView: View {
     }
 
     private var lastSyncText: String {
-        guard let date = viewModel.lastSyncDate else { return "Never" }
+        guard let date = viewModel.lastSyncDate else { return String(localized: "Never") }
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         return formatter.string(from: date)
     }
 
-    private func statusRow(title: String, value: String, systemImage: String) -> some View {
+    private func statusRow(title: LocalizedStringKey, value: String, systemImage: String) -> some View {
         HStack {
             Label(title, systemImage: systemImage)
             Spacer()

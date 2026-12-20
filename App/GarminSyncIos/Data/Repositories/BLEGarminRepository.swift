@@ -158,7 +158,11 @@ extension BLEGarminRepository: @MainActor GarminBLECentralDelegate {
     ) {
         connectionStateSubject.send(.disconnected)
         errorMessageSubject.send(
-            error?.localizedDescription ?? "Failed to connect to \(device.name ?? "Unknown Device")"
+            error?.localizedDescription
+                ?? String(
+                    format: NSLocalizedString("Failed to connect to %@", comment: ""),
+                    device.name ?? String(localized: "Unknown Device")
+                )
         )
     }
 }

@@ -15,7 +15,7 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 | Module | Purpose | Android counterpart |
 |---|---|---|
 | `GarminCore` | GFDI framing (COBS), CRC-16, XXTEA, message layer, GDI protobuf types | `service/devices/garmin/` (framing + `messages/`) |
-| `GarminProtobuf` | SwiftProtobuf-generated GDI messages, subset in `Protos/garmin/` | `GBProtobufGenerator/src/main/proto/garmin/*.proto` |
+| `GarminProtobuf` | SwiftProtobuf-generated GDI messages, subset in `Protos/garmin/`, plus the `FileSyncServiceHandler`/`ProtobufMessageHandler` message handlers | `GBProtobufGenerator/src/main/proto/garmin/*.proto` |
 | `FitCodec` (planned) | FIT parse/encode via the official Garmin FIT Swift SDK | `service/devices/garmin/fit/` |
 | `GarminDevice` (planned) | Session, auth negotiation, file sync engine (communicator v2 core already in `GarminCore`) | `GarminSupport.java`, `FileTransferHandler` |
 | `BLEKit` | CoreBluetooth central + ML transport (scan, connect, state restoration, reconnect backoff) | `service/btle/` |
@@ -42,7 +42,12 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 3. **GFDI messages** — 2-byte little-endian length, payload, 2-byte CRC-16
    (`ChecksumCalculator`); messages are dispatched by type in `GFDIParser`
    (port of `GFDIMessage.parseIncoming`), with reader/writer primitives in
-   `MessageReader`/`MessageWriter`.
+   `MessageReader`/`MessageWriter`. Incoming messages are offered to a chain
+   of `MessageHandler`s (`MessageHandlerChain`, the port of `GarminSupport`'s
+   handler list); the first non-nil follow-up message is sent back after the
+   ack. The protobuf slice of that chain is `ProtobufMessageHandler` (port of
+   `ProtocolBufferHandler`), which reassembles chunked `Smart` payloads and
+   elaborates file-access services through `FileSyncServiceHandler`.
 4. **Encryption** — XXTEA (`Xxtea`) applied during auth negotiation and for
    selected message flows.
 5. **Auth negotiation** — `AuthNegotiationMessage` (5101) and

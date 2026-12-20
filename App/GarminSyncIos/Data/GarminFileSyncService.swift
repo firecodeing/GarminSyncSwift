@@ -1,5 +1,4 @@
 import Combine
-import Foundation
 import GarminCore
 import GarminProtobuf
 
@@ -10,15 +9,19 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     let downloadProgressSubject = CurrentValueSubject<DownloadProgress?, Never>(nil)
 
     private let bleRepository: BLEGarminRepository
-    private var fileSyncHandler = FileSyncServiceHandler()
-    private var incomingChunks: [UInt16: IncomingProtobufChunks] = [:]
-    private var nextRequestId: UInt16 = 1
+    private let messageHandlerChain = MessageHandlerChain()
+    private let protobufMessageHandler = ProtobufMessageHandler()
     private var pendingFileListRequest = false
     private var pendingPullItems: [GDI_Proto_FileAccess_ItemReference] = []
     private var transferHandlers: [UInt32: FileV2TransferHandler] = [:]
     private var transferHandleToItem: [UInt32: GDI_Proto_FileAccess_ItemReference] = [:]
     private var lastSeenPendingDownloadCount = 0
     private var lastSeenAwaitingHandleCount = 0
+
+    /// The file sync handler owned by the protobuf message handler.
+    private var fileSyncHandler: FileSyncServiceHandler {
+        protobufMessageHandler.fileSyncHandler
+    }
 
     #if canImport(SwiftData)
     @available(iOS 17, *)
@@ -30,6 +33,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     init(bleRepository: BLEGarminRepository) {
         self.bleRepository = bleRepository
+        protobufMessageHandler.onFileAccessService = { [weak self] service in
+            self?.collectDiscoveredFiles(from: service)
+        }
+        messageHandlerChain.register(protobufMessageHandler)
         bleRepository.onGFIDPacket = { [weak self] packet in
             Task { @MainActor in
                 self?.handleGFIDPacket(packet)
@@ -50,8 +57,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     }
 
     func reset() {
-        fileSyncHandler = FileSyncServiceHandler()
-        incomingChunks = [:]
+        protobufMessageHandler.reset()
         pendingFileListRequest = false
         pendingPullItems = []
         transferHandlers = [:]
@@ -66,8 +72,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     // MARK: - File sync
 
     func requestFileList() {
-        fileSyncHandler.resetPagination()
-        incomingChunks = [:]
+        protobufMessageHandler.resetPagination()
         pendingPullItems = []
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
@@ -87,92 +92,26 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     // MARK: - GFDI packet handling
 
-    struct IncomingProtobufChunks {
-        var buffer: [UInt8]
-        var receivedRanges: [(Int, Int)] = []
-        var expectedTotal: Int
-
-        init(expectedTotal total: Int) {
-            buffer = Array(repeating: 0, count: total)
-            expectedTotal = total
-        }
-
-        mutating func addChunk(offset: UInt32, data: [UInt8]) {
-            let start = Int(offset)
-            guard start >= 0, start + data.count <= expectedTotal else { return }
-            for (i, byte) in data.enumerated() {
-                buffer[start + i] = byte
-            }
-            receivedRanges.append((start, start + data.count))
-        }
-
-        var isComplete: Bool {
-            guard !receivedRanges.isEmpty else { return false }
-            let sorted = receivedRanges.sorted { $0.0 < $1.0 }
-            var covered = 0
-            for (start, end) in sorted {
-                if start > covered { return false }
-                covered = max(covered, end)
-            }
-            return covered >= expectedTotal
-        }
-    }
-
     func handleGFIDPacket(_ packet: [UInt8]) {
         guard let communicator = bleRepository.communicator else { return }
         guard let message = try? GFDIParser.parseIncoming(packet) else { return }
         if let ack = message.ackBytestream {
             communicator.sendMessage(ack)
         }
-        guard let protobuf = message as? ProtobufMessage else { return }
-        guard let smart = reassembleProtobuf(protobuf) else { return }
-        guard smart.hasFileAccessService else { return }
-        let service = smart.fileAccessService
-        collectDiscoveredFiles(from: service)
-        for reply in fileSyncHandler.handle(service) {
-            var replySmart = GDI_Proto_Smart_Smart()
-            replySmart.fileAccessService = reply
-            sendSmart(replySmart)
+        if let followup = messageHandlerChain.handle(message), let bytes = followup.outgoingMessage {
+            communicator.sendMessage(bytes)
         }
         processPendingDownloads()
         processAwaitingTransferHandles()
     }
 
-    private func reassembleProtobuf(_ protobuf: ProtobufMessage) -> GDI_Proto_Smart_Smart? {
-        if protobuf.isComplete {
-            return parseSmart(protobuf.messageBytes)
-        }
-        var chunks = incomingChunks[protobuf.requestId]
-            ?? IncomingProtobufChunks(expectedTotal: Int(protobuf.totalProtobufLength))
-        chunks.addChunk(offset: protobuf.dataOffset, data: protobuf.messageBytes)
-        guard chunks.isComplete else {
-            incomingChunks[protobuf.requestId] = chunks
-            return nil
-        }
-        incomingChunks.removeValue(forKey: protobuf.requestId)
-        return parseSmart(chunks.buffer)
-    }
-
-    private func parseSmart(_ bytes: [UInt8]) -> GDI_Proto_Smart_Smart? {
-        try? GDI_Proto_Smart_Smart(serializedData: Data(bytes))
-    }
-
     private func sendSmart(_ smart: GDI_Proto_Smart_Smart) {
         guard let communicator = bleRepository.communicator else { return }
-        do {
-            let data = try smart.serializedData()
-            let message = ProtobufMessage(
-                garminMessage: .protobufRequest,
-                requestId: nextRequestId,
-                dataOffset: 0,
-                totalProtobufLength: UInt32(data.count),
-                messageBytes: [UInt8](data)
-            )
-            nextRequestId &+= 1
-            communicator.sendMessage(message.packet)
-        } catch {
+        guard let message = protobufMessageHandler.wrap(smart) else {
             syncStateSubject.send(.failed("Could not encode request"))
+            return
         }
+        communicator.sendMessage(message.packet)
     }
 
     // MARK: - Downloads

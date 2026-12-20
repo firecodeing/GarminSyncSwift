@@ -19,7 +19,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private var pendingFileListRequest = false
     private var pendingPullItems: [GDI_Proto_FileAccess_ItemReference] = []
     private var transferHandlers: [UInt32: FileV2TransferHandler] = [:]
-    private var transferHandleToItem: [UInt32: GDI_Proto_FileAccess_ItemReference] = [:]
+    var transferHandleToItem: [UInt32: GDI_Proto_FileAccess_ItemReference] = [:]
     private var lastSeenPendingDownloadCount = 0
     private var lastSeenAwaitingHandleCount = 0
 
@@ -233,7 +233,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         }
     }
 
-    private func processDownloadedFile(result: FileV2DownloadedData, handle: UInt32) async {
+    func processDownloadedFile(result: FileV2DownloadedData, handle: UInt32) async {
         defer {
             transferHandlers.removeValue(forKey: handle)
             transferHandleToItem.removeValue(forKey: handle)

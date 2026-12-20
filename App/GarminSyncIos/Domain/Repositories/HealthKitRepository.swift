@@ -1,5 +1,4 @@
 import Foundation
-import GarminCore
 
 // sourcery: AutoMockable
 @MainActor
@@ -21,7 +20,7 @@ protocol HealthKitRepository: Sendable {
         remDuration: TimeInterval,
         awakeDuration: TimeInterval
     ) async throws
-    func exportSleepSession(_ session: FitSleepSession) async throws
-    func exportHrvSample(_ sample: FitHrvSample) async throws
-    func exportWeightSample(_ sample: FitWeightSample) async throws
+    func exportSleepSession(_ session: ExportedSleepSession) async throws
+    func exportHrvSample(_ sample: ExportedHrvSample) async throws
+    func exportWeightSample(_ sample: ExportedWeightSample) async throws
 }

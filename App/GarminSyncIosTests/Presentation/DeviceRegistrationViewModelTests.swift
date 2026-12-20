@@ -1,4 +1,3 @@
-import Foundation
 import Testing
 @testable import GarminSyncIos
 
@@ -20,9 +19,8 @@ struct DeviceRegistrationViewModelTests {
 
     @Test
     func publishedFlagReflectsPersistedRegistration() {
-        UserDefaults.standard.removeObject(forKey: "hasRegisteredDevice")
-        let store = DeviceRegistrationStore()
-        store.markDeviceRegistered()
+        let store = StubDeviceRegistrationRepository()
+        store.registrationSubject.send(true)
         let useCase = DeviceRegistrationUseCase(store: store)
         let forgetUseCase = ForgetDeviceUseCase(store: store)
 

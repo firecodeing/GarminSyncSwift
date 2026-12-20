@@ -7,8 +7,7 @@ import Testing
 struct DeviceRegistrationUseCaseTests {
     @Test
     func executeReturnsSnapshotWithPublisher() {
-        UserDefaults.standard.removeObject(forKey: "hasRegisteredDevice")
-        let store = DeviceRegistrationStore()
+        let store = StubDeviceRegistrationRepository()
         let sut = DeviceRegistrationUseCase(store: store)
 
         let snapshot = sut.execute()
@@ -18,8 +17,7 @@ struct DeviceRegistrationUseCaseTests {
 
     @Test
     func snapshotPublisherReflectsStoreState() {
-        UserDefaults.standard.removeObject(forKey: "hasRegisteredDevice")
-        let store = DeviceRegistrationStore()
+        let store = StubDeviceRegistrationRepository()
         let sut = DeviceRegistrationUseCase(store: store)
         let snapshot = sut.execute()
 

@@ -1,5 +1,4 @@
 import Foundation
-import GarminCore
 @testable import GarminSyncIos
 
 final class StubHealthKitRepository: HealthKitRepository, @unchecked Sendable {
@@ -52,21 +51,21 @@ final class StubHealthKitRepository: HealthKitRepository, @unchecked Sendable {
         }
     }
 
-    func exportSleepSession(_ session: FitSleepSession) async throws {
+    func exportSleepSession(_ session: ExportedSleepSession) async throws {
         exportSleepSessionCallCount += 1
         if shouldThrowError {
             throw StubError.testError
         }
     }
 
-    func exportHrvSample(_ sample: FitHrvSample) async throws {
+    func exportHrvSample(_ sample: ExportedHrvSample) async throws {
         exportHrvSampleCallCount += 1
         if shouldThrowError {
             throw StubError.testError
         }
     }
 
-    func exportWeightSample(_ sample: FitWeightSample) async throws {
+    func exportWeightSample(_ sample: ExportedWeightSample) async throws {
         exportWeightSampleCallCount += 1
         if shouldThrowError {
             throw StubError.testError

@@ -11,9 +11,9 @@ protocol DeviceRegistrationUseCaseProtocol {
 
 @MainActor
 struct DeviceRegistrationUseCase: DeviceRegistrationUseCaseProtocol {
-    private let store: DeviceRegistrationStore
+    private let store: DeviceRegistrationRepository
 
-    init(store: DeviceRegistrationStore) {
+    init(store: DeviceRegistrationRepository) {
         self.store = store
     }
 

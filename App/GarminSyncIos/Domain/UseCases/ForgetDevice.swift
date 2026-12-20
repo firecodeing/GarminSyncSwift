@@ -7,9 +7,9 @@ protocol ForgetDeviceUseCaseProtocol {
 // sourcery: AutoMockable
 @MainActor
 struct ForgetDeviceUseCase: ForgetDeviceUseCaseProtocol {
-    private let store: DeviceRegistrationStore
+    private let store: DeviceRegistrationRepository
 
-    init(store: DeviceRegistrationStore) {
+    init(store: DeviceRegistrationRepository) {
         self.store = store
     }
 

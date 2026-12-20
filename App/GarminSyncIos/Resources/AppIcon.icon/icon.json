@@ -1,0 +1,37 @@
+{
+  "fill-specializations" : [
+    {
+      "value" : {
+        "linear-gradient" : [
+          "extended-srgb:0.10980,0.10980,0.18039,1.00000",
+          "extended-srgb:0.03922,0.03922,0.09412,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "linear-gradient" : [
+          "extended-srgb:0.10980,0.10980,0.18039,1.00000",
+          "extended-srgb:0.03922,0.03922,0.09412,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups" : [
+    {
+      "name" : "Icon",
+      "layers" : [
+        {
+          "name" : "Foreground",
+          "image-name" : "foreground.svg"
+        }
+      ]
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "iOS"
+    ]
+  }
+}

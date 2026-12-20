@@ -20,6 +20,8 @@ public final class RealtimeBodyBatteryCallback: CommunicatorServiceCallback {
     public var onSample: ((RealtimeBodyBatterySample) -> Void)?
     public var onConnected: ((ServiceWriter) -> Void)?
     public var onServiceClosed: (() -> Void)?
+    /// Called with the register status when the watch rejects this service.
+    public var onRegistrationFailure: ((UInt8) -> Void)?
 
     public init() {}
 
@@ -34,5 +36,9 @@ public final class RealtimeBodyBatteryCallback: CommunicatorServiceCallback {
 
     public func onClose() {
         onServiceClosed?()
+    }
+
+    public func onRegistrationFailed(status: UInt8) {
+        onRegistrationFailure?(status)
     }
 }

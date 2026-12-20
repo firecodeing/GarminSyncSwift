@@ -11,6 +11,7 @@ import UIKit
 final class LiveMetricsService: LiveMetricsRepository {
     let snapshotSubject = CurrentValueSubject<LiveMetricsSnapshot?, Never>(nil)
     let isActiveSubject = CurrentValueSubject<Bool, Never>(false)
+    let unsupportedMetricsSubject = CurrentValueSubject<Set<LiveMetric>, Never>([])
 
     private let bleRepository: BLEGarminRepository
     private var session: RealtimeMetricsSession?
@@ -39,6 +40,10 @@ final class LiveMetricsService: LiveMetricsRepository {
         isActiveSubject.eraseToAnyPublisher()
     }
 
+    var unsupportedMetrics: AnyPublisher<Set<LiveMetric>, Never> {
+        unsupportedMetricsSubject.eraseToAnyPublisher()
+    }
+
     func start() {
         guard !isActiveSubject.value else { return }
         guard bleRepository.connectionStateSubject.value == .connected else { return }
@@ -54,6 +59,11 @@ final class LiveMetricsService: LiveMetricsRepository {
                 self?.handleEnded()
             }
         }
+        session.onSupportChanged = { [weak self] services in
+            Task { @MainActor [weak self] in
+                self?.publishUnsupported(services)
+            }
+        }
         self.session = session
         isActiveSubject.send(true)
         session.start()
@@ -65,6 +75,7 @@ final class LiveMetricsService: LiveMetricsRepository {
         session = nil
         isActiveSubject.send(false)
         snapshotSubject.send(nil)
+        unsupportedMetricsSubject.send([])
     }
 
     private func publish(_ core: RealtimeMetricsSnapshot) {
@@ -80,10 +91,27 @@ final class LiveMetricsService: LiveMetricsRepository {
         ))
     }
 
+    private func publishUnsupported(_ services: Set<CommunicatorService>) {
+        guard isActiveSubject.value else { return }
+        unsupportedMetricsSubject.send(Set(services.compactMap(liveMetric(for:))))
+    }
+
+    private func liveMetric(for service: CommunicatorService) -> LiveMetric? {
+        switch service {
+        case .realtimeHeartRate: return .heartRate
+        case .realtimeSteps: return .steps
+        case .realtimeCalories: return .calories
+        case .realtimeFloors: return .floors
+        case .realtimeBodyBattery: return .bodyBattery
+        default: return nil
+        }
+    }
+
     private func handleEnded() {
         guard isActiveSubject.value else { return }
         session = nil
         isActiveSubject.send(false)
         snapshotSubject.send(nil)
+        unsupportedMetricsSubject.send([])
     }
 }

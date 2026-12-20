@@ -28,7 +28,8 @@ HealthKit export, background sync, and a real-watch smoke test.
       screens (battery/last-sync rows are placeholders)
 - [x] Live metrics: on-demand realtime streams from the watch during
       user-started sessions (heart rate, steps, calories, floors, body
-      battery; display-only)
+      battery; display-only). Metrics the watch does not support are
+      hidden from the live screen.
 - [ ] HealthKit export + background sync
 
 See [ROADMAP.md](ROADMAP.md) for the migration roadmap and

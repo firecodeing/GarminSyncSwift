@@ -91,4 +91,40 @@ struct LiveViewModelTests {
         #expect(repository.startCallCount == 1)
         #expect(repository.stopCallCount == 1)
     }
+
+    @Test
+    func unsupportedMetricsHideTheirRows() {
+        let repository = StubLiveMetricsRepository()
+        let sut = LiveViewModel(repository: repository)
+
+        repository.unsupportedMetricsSubject.send([.floors])
+
+        let rows = sut.metricRows
+        #expect(rows.count == 4)
+        #expect(rows.allSatisfy { $0.title != String(localized: "Floors") })
+    }
+
+    @Test
+    func supportedRowsKeepValuesWhenAMetricIsUnsupported() {
+        let repository = StubLiveMetricsRepository()
+        let sut = LiveViewModel(repository: repository)
+        repository.snapshotSubject.send(LiveMetricsSnapshot(heartRate: 72, floorsAscended: 12, floorsDescended: 3))
+        repository.unsupportedMetricsSubject.send([.floors])
+
+        let rows = sut.metricRows
+        #expect(rows.count == 4)
+        #expect(rows[0].value == String(format: NSLocalizedString("%d bpm", comment: ""), 72))
+    }
+
+    @Test
+    func rowsReturnWhenMetricBecomesSupported() {
+        let repository = StubLiveMetricsRepository()
+        let sut = LiveViewModel(repository: repository)
+
+        repository.unsupportedMetricsSubject.send([.floors])
+        #expect(sut.metricRows.count == 4)
+
+        repository.unsupportedMetricsSubject.send([])
+        #expect(sut.metricRows.count == 5)
+    }
 }

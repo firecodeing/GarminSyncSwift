@@ -18,9 +18,14 @@ public protocol CommunicatorServiceCallback: AnyObject {
     func onMessage(_ value: [UInt8])
     func onConnect(_ writer: ServiceWriter)
     func onClose()
+    /// Called when the watch rejects the service registration with a non-zero
+    /// status. The default does nothing; conformers that park a callback
+    /// awaiting registration can override it to learn the rejection.
+    func onRegistrationFailed(status: UInt8)
 }
 
 extension CommunicatorServiceCallback {
     public func onConnect(_ writer: ServiceWriter) {}
     public func onClose() {}
+    public func onRegistrationFailed(status: UInt8) {}
 }

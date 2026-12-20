@@ -6,6 +6,7 @@ import Foundation
 final class StubLiveMetricsRepository: LiveMetricsRepository {
     let snapshotSubject = CurrentValueSubject<LiveMetricsSnapshot?, Never>(nil)
     let isActiveSubject = CurrentValueSubject<Bool, Never>(false)
+    let unsupportedMetricsSubject = CurrentValueSubject<Set<LiveMetric>, Never>([])
     var startCallCount = 0
     var stopCallCount = 0
 
@@ -15,6 +16,10 @@ final class StubLiveMetricsRepository: LiveMetricsRepository {
 
     var isActive: AnyPublisher<Bool, Never> {
         isActiveSubject.eraseToAnyPublisher()
+    }
+
+    var unsupportedMetrics: AnyPublisher<Set<LiveMetric>, Never> {
+        unsupportedMetricsSubject.eraseToAnyPublisher()
     }
 
     func start() {

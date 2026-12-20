@@ -21,13 +21,23 @@
 /// The session ends when `stop()` is called or when the watch closes any of
 /// the five services (including a close-all on reconnect). After the session
 /// ends no further snapshots are published; a new session must be started.
+///
+/// A service registration the watch rejects does not end the session: the
+/// service is recorded in `unsupportedServices` and published through
+/// `onSupportChanged` so callers can hide the matching metric.
 public final class RealtimeMetricsSession {
     /// Called with the merged snapshot whenever a metric sample arrives.
     public var onSnapshot: ((RealtimeMetricsSnapshot) -> Void)?
     /// Called once when the session ends (user stop or watch-initiated close).
     public var onEnded: (() -> Void)?
+    /// Called with the current unsupported set whenever a registration is
+    /// rejected by the watch.
+    public var onSupportChanged: ((Set<CommunicatorService>) -> Void)?
 
     public private(set) var isActive = false
+    /// Metric services the watch rejected at registration. Their samples can
+    /// never arrive; the session keeps running for the remaining services.
+    public private(set) var unsupportedServices: Set<CommunicatorService> = []
 
     private let communicator: CommunicatorV2
     private var snapshot = RealtimeMetricsSnapshot()
@@ -43,35 +53,41 @@ public final class RealtimeMetricsSession {
         guard !isActive else { return }
         isActive = true
         snapshot = RealtimeMetricsSnapshot()
+        unsupportedServices = []
 
         let heartRate = RealtimeHeartRateCallback()
         heartRate.onSample = { [weak self] in self?.updateHeartRate($0) }
         heartRate.onConnected = { [weak self] in self?.didConnect($0, service: .realtimeHeartRate) }
         heartRate.onServiceClosed = { [weak self] in self?.serviceClosed(.realtimeHeartRate) }
+        heartRate.onRegistrationFailure = { [weak self] _ in self?.registrationFailed(.realtimeHeartRate) }
         communicator.registerService(.realtimeHeartRate, callback: heartRate)
 
         let steps = RealtimeStepsCallback()
         steps.onSample = { [weak self] in self?.updateSteps($0) }
         steps.onConnected = { [weak self] in self?.didConnect($0, service: .realtimeSteps) }
         steps.onServiceClosed = { [weak self] in self?.serviceClosed(.realtimeSteps) }
+        steps.onRegistrationFailure = { [weak self] _ in self?.registrationFailed(.realtimeSteps) }
         communicator.registerService(.realtimeSteps, callback: steps)
 
         let calories = RealtimeCaloriesCallback()
         calories.onSample = { [weak self] in self?.updateCalories($0) }
         calories.onConnected = { [weak self] in self?.didConnect($0, service: .realtimeCalories) }
         calories.onServiceClosed = { [weak self] in self?.serviceClosed(.realtimeCalories) }
+        calories.onRegistrationFailure = { [weak self] _ in self?.registrationFailed(.realtimeCalories) }
         communicator.registerService(.realtimeCalories, callback: calories)
 
         let floors = RealtimeFloorsCallback()
         floors.onSample = { [weak self] in self?.updateFloors($0) }
         floors.onConnected = { [weak self] in self?.didConnect($0, service: .realtimeFloors) }
         floors.onServiceClosed = { [weak self] in self?.serviceClosed(.realtimeFloors) }
+        floors.onRegistrationFailure = { [weak self] _ in self?.registrationFailed(.realtimeFloors) }
         communicator.registerService(.realtimeFloors, callback: floors)
 
         let bodyBattery = RealtimeBodyBatteryCallback()
         bodyBattery.onSample = { [weak self] in self?.updateBodyBattery($0) }
         bodyBattery.onConnected = { [weak self] in self?.didConnect($0, service: .realtimeBodyBattery) }
         bodyBattery.onServiceClosed = { [weak self] in self?.serviceClosed(.realtimeBodyBattery) }
+        bodyBattery.onRegistrationFailure = { [weak self] _ in self?.registrationFailed(.realtimeBodyBattery) }
         communicator.registerService(.realtimeBodyBattery, callback: bodyBattery)
     }
 
@@ -84,6 +100,12 @@ public final class RealtimeMetricsSession {
             writer.close()
         }
         writers.removeAll()
+    }
+
+    private func registrationFailed(_ service: CommunicatorService) {
+        guard isActive else { return }
+        guard unsupportedServices.insert(service).inserted else { return }
+        onSupportChanged?(unsupportedServices)
     }
 
     private func didConnect(_ writer: ServiceWriter, service: CommunicatorService) {

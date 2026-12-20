@@ -23,6 +23,7 @@ private final class RecordingCallback: CommunicatorServiceCallback {
     private(set) var connectedWriter: ServiceWriter?
     private(set) var messages: [[UInt8]] = []
     private(set) var closeCount = 0
+    private(set) var registrationFailures: [UInt8] = []
 
     func onConnect(_ writer: ServiceWriter) {
         connectedWriter = writer
@@ -34,6 +35,10 @@ private final class RecordingCallback: CommunicatorServiceCallback {
 
     func onClose() {
         closeCount += 1
+    }
+
+    func onRegistrationFailed(status: UInt8) {
+        registrationFailures.append(status)
     }
 }
 
@@ -210,6 +215,31 @@ struct CommunicatorV2Tests {
         transport.written.removeAll()
         communicator.didReceive(from: receive, registerResponsePacket(.gfdi, status: 1, handle: 5))
         #expect(transport.written.isEmpty)
+    }
+
+    @Test
+    func failedRegistrationNotifiesParkedCallbackAndUnparksIt() {
+        let transport = MockTransport()
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
+        communicator.didReceive(from: receive, closeAllResponsePacket())
+        transport.written.removeAll()
+
+        let callback = RecordingCallback()
+        communicator.registerService(.realtimeFloors, callback: callback)
+        transport.written.removeAll()
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeFloors, status: 1, handle: 9))
+
+        #expect(callback.registrationFailures == [1])
+        #expect(callback.connectedWriter == nil)
+        #expect(transport.written.isEmpty)
+
+        // The callback was unparked: a later successful response for the same
+        // service no longer routes to it and the service is closed instead.
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeFloors, handle: 9))
+        #expect(callback.connectedWriter == nil)
+        #expect(callback.registrationFailures == [1])
+        #expect(transport.written == [HandleManagementMessage.closeService(.realtimeFloors, handle: 9)])
     }
 
     @Test

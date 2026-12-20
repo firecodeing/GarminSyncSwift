@@ -126,7 +126,16 @@ public final class CommunicatorV2 {
         case .request, .unknownResponse:
             break
         case .registerResponse(let service, let status, let handle, _):
-            guard status == 0 else { return }
+            if status != 0 {
+                // The watch rejected the registration. A parked callback is
+                // unparked and told about the failure so it can react (for
+                // example mark the metric unsupported) instead of waiting
+                // forever for a connect that will never arrive.
+                if let callback = pendingCallbacks.removeValue(forKey: service) {
+                    callback.onRegistrationFailed(status: status)
+                }
+                return
+            }
             serviceByHandle[handle] = service
             handleByService[service] = handle
             if let callback = resolveCallback(for: service) {

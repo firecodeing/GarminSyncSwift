@@ -10,12 +10,12 @@ struct LiveMetricsServiceTests {
     private let transmit = UUID(uuidString: "6A4E2820-667B-11E3-949A-0800200C9A66")!
     private let clientIDBytes: [UInt8] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
 
-    private func registerResponsePacket(_ service: CommunicatorService, handle: UInt8) -> [UInt8] {
+    private func registerResponsePacket(_ service: CommunicatorService, status: UInt8 = 0, handle: UInt8) -> [UInt8] {
         var writer = MessageWriter()
         writer.writeByte(HandleRequestType.registerMLResp.rawValue)
         writer.writeLong(HandleManagementMessage.clientID)
         writer.writeShort(service.rawValue)
-        writer.writeByte(0)
+        writer.writeByte(status)
         writer.writeByte(handle)
         return [0x00] + writer.bytes
     }
@@ -178,5 +178,35 @@ struct LiveMetricsServiceTests {
 
         #expect(service.isActiveSubject.value == false)
         #expect(service.snapshotSubject.value == nil)
+    }
+
+    @Test
+    func rejectedRegistrationPublishesUnsupportedMetric() async {
+        let (service, _, _, communicator) = makeConnectedService()
+        service.start()
+
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeHeartRate, handle: 6))
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeSteps, handle: 7))
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeCalories, handle: 8))
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeBodyBattery, handle: 10))
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeFloors, status: 1, handle: 9))
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        #expect(service.unsupportedMetricsSubject.value == [.floors])
+        #expect(service.isActiveSubject.value == true)
+    }
+
+    @Test
+    func stopClearsUnsupportedMetrics() async {
+        let (service, _, _, communicator) = makeConnectedService()
+        service.start()
+
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeFloors, status: 1, handle: 9))
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        #expect(service.unsupportedMetricsSubject.value == [.floors])
+
+        service.stop()
+
+        #expect(service.unsupportedMetricsSubject.value == [])
     }
 }

@@ -22,12 +22,12 @@ struct RealtimeMetricsSessionTests {
     private let transmit = UUID(uuidString: "6A4E2820-667B-11E3-949A-0800200C9A66")!
     private let clientIDBytes: [UInt8] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
 
-    private func registerResponsePacket(_ service: CommunicatorService, handle: UInt8) -> [UInt8] {
+    private func registerResponsePacket(_ service: CommunicatorService, status: UInt8 = 0, handle: UInt8) -> [UInt8] {
         var writer = MessageWriter()
         writer.writeByte(HandleRequestType.registerMLResp.rawValue)
         writer.writeLong(HandleManagementMessage.clientID)
         writer.writeShort(service.rawValue)
-        writer.writeByte(0)
+        writer.writeByte(status)
         writer.writeByte(handle)
         return [0x00] + writer.bytes
     }
@@ -63,9 +63,10 @@ struct RealtimeMetricsSessionTests {
             .realtimeCalories: 8,
             .realtimeFloors: 9,
             .realtimeBodyBattery: 10,
-        ]
+        ],
+        excluding excluded: [CommunicatorService] = []
     ) {
-        for (service, handle) in handles {
+        for (service, handle) in handles where !excluded.contains(service) {
             communicator.didReceive(from: receive, registerResponsePacket(service, handle: handle))
         }
     }
@@ -218,5 +219,49 @@ struct RealtimeMetricsSessionTests {
         communicator.didReceive(from: receive, closeHandleResponsePacket(.realtimeSteps, handle: 7))
 
         #expect(endedCount == 0)
+    }
+
+    @Test
+    func rejectedRegistrationMarksServiceUnsupportedWithoutEndingSession() {
+        let (session, communicator, _) = makeSession()
+        var endedCount = 0
+        var supportChanges: [Set<CommunicatorService>] = []
+        var snapshots: [RealtimeMetricsSnapshot] = []
+        session.onEnded = { endedCount += 1 }
+        session.onSupportChanged = { supportChanges.append($0) }
+        session.onSnapshot = { snapshots.append($0) }
+        session.start()
+
+        answerRegistrations(communicator, excluding: [.realtimeFloors])
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeFloors, status: 1, handle: 9))
+
+        #expect(session.isActive)
+        #expect(endedCount == 0)
+        #expect(session.unsupportedServices == [.realtimeFloors])
+        #expect(supportChanges == [[.realtimeFloors]])
+
+        // The remaining services keep delivering samples.
+        communicator.didReceive(from: receive, [6, 0x00, 72, 60])
+        #expect(snapshots.count == 1)
+        #expect(snapshots.last?.heartRate == RealtimeHeartRateSample(heartRate: 72, restingHeartRate: 60))
+    }
+
+    @Test
+    func multipleRejectionsAccumulateUnsupportedServices() {
+        let (session, communicator, _) = makeSession()
+        var supportChanges: [Set<CommunicatorService>] = []
+        session.onSupportChanged = { supportChanges.append($0) }
+        session.start()
+
+        answerRegistrations(communicator, excluding: [.realtimeFloors, .realtimeBodyBattery])
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeFloors, status: 1, handle: 9))
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeBodyBattery, status: 2, handle: 10))
+
+        #expect(session.isActive)
+        #expect(session.unsupportedServices == [.realtimeFloors, .realtimeBodyBattery])
+        #expect(supportChanges == [
+            [.realtimeFloors],
+            [.realtimeFloors, .realtimeBodyBattery],
+        ])
     }
 }

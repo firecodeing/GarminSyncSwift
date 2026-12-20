@@ -322,14 +322,14 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             if item.dataType.hasGdxmlString {
                 let typeName = item.dataType.gdxmlString
                 if let fileType = GarminFileType.findByTypeName(typeName) {
-                    return fileType.displayName
+                    return fileType.localizedDisplayName
                 }
                 return typeName
             }
             if item.dataType.hasFormat {
                 let key = item.dataType.gdxmlStringKey
                 if key <= 255, let fileType = GarminFileType.from(dataType: 128, subType: UInt8(key)) {
-                    return fileType.displayName
+                    return fileType.localizedDisplayName
                 }
                 return "Type \(key)"
             }

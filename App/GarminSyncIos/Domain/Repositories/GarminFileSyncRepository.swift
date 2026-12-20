@@ -2,6 +2,7 @@ import Combine
 import Foundation
 
 // sourcery: AutoMockable
+@MainActor
 protocol GarminFileSyncRepository: AnyObject {
     var syncState: AnyPublisher<GarminSyncState, Never> { get }
     var discoveredFiles: AnyPublisher<[GarminSyncFile], Never> { get }

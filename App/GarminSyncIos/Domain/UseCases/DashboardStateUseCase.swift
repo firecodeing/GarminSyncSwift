@@ -13,11 +13,13 @@ struct DashboardStateSnapshot {
 }
 
 // sourcery: AutoMockable
+@MainActor
 protocol DashboardStateUseCaseProtocol {
     func execute() -> DashboardStateSnapshot
 }
 
 // sourcery: AutoMockable
+@MainActor
 struct DashboardStateUseCase: DashboardStateUseCaseProtocol {
     private let deviceRepository: GarminDeviceRepository
     private let fileSyncRepository: GarminFileSyncRepository

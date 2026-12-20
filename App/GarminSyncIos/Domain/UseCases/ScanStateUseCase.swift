@@ -9,11 +9,13 @@ struct ScanStateSnapshot {
 }
 
 // sourcery: AutoMockable
+@MainActor
 protocol ScanStateUseCaseProtocol {
     func execute() -> ScanStateSnapshot
 }
 
 // sourcery: AutoMockable
+@MainActor
 struct ScanStateUseCase: ScanStateUseCaseProtocol {
     private let repository: GarminDeviceRepository
 

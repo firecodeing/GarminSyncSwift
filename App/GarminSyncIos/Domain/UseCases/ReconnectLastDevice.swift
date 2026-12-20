@@ -1,4 +1,5 @@
 // sourcery: AutoMockable
+@MainActor
 protocol ReconnectLastDeviceUseCaseProtocol {
     func execute()
 }

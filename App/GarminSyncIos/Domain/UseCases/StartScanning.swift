@@ -1,9 +1,9 @@
-@MainActor
+// sourcery: AutoMockable
 protocol StartScanningUseCaseProtocol {
     func execute()
 }
 
-@MainActor
+// sourcery: AutoMockable
 struct StartScanningUseCase: StartScanningUseCaseProtocol {
     private let repository: GarminDeviceRepository
 

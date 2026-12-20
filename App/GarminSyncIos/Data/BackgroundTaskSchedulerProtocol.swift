@@ -1,6 +1,7 @@
 import BackgroundTasks
 import Foundation
 
+// sourcery: AutoMockable
 protocol BackgroundTaskSchedulerProtocol: AnyObject {
     func register(
         forTaskWithIdentifier identifier: String,

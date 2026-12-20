@@ -1,13 +1,13 @@
 import Combine
 import Foundation
 
-@MainActor
+// sourcery: AutoMockable
 protocol SyncPipelineProtocol: AnyObject {
     var progress: AnyPublisher<PipelineProgress, Never> { get }
     func execute()
 }
 
-@MainActor
+// sourcery: AutoMockable
 final class SyncPipeline: SyncPipelineProtocol {
     private let fileSyncRepository: GarminFileSyncRepository
     private let progressSubject = CurrentValueSubject<PipelineProgress, Never>(

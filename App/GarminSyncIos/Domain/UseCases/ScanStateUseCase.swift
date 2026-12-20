@@ -8,12 +8,12 @@ struct ScanStateSnapshot {
     let hasLastKnownDevice: AnyPublisher<Bool, Never>
 }
 
-@MainActor
+// sourcery: AutoMockable
 protocol ScanStateUseCaseProtocol {
     func execute() -> ScanStateSnapshot
 }
 
-@MainActor
+// sourcery: AutoMockable
 struct ScanStateUseCase: ScanStateUseCaseProtocol {
     private let repository: GarminDeviceRepository
 

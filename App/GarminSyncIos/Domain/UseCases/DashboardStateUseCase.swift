@@ -12,12 +12,12 @@ struct DashboardStateSnapshot {
     let lastSyncDate: AnyPublisher<Date?, Never>
 }
 
-@MainActor
+// sourcery: AutoMockable
 protocol DashboardStateUseCaseProtocol {
     func execute() -> DashboardStateSnapshot
 }
 
-@MainActor
+// sourcery: AutoMockable
 struct DashboardStateUseCase: DashboardStateUseCaseProtocol {
     private let deviceRepository: GarminDeviceRepository
     private let fileSyncRepository: GarminFileSyncRepository

@@ -1,6 +1,6 @@
 import Combine
 
-@MainActor
+// sourcery: AutoMockable
 protocol LiveMetricsRepository: AnyObject {
     var snapshot: AnyPublisher<LiveMetricsSnapshot?, Never> { get }
     var isActive: AnyPublisher<Bool, Never> { get }

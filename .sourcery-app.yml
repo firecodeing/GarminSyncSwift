@@ -1,6 +1,7 @@
 sources:
   - Sources/GarminCore
   - App/GarminSyncIos/Domain
+  - App/GarminSyncIos/Data
 templates:
   - Templates
 output: App/GarminSyncIosTests/Generated

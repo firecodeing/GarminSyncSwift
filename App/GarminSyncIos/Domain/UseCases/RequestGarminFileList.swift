@@ -1,9 +1,9 @@
-@MainActor
+// sourcery: AutoMockable
 protocol RequestGarminFileListUseCaseProtocol {
     func execute()
 }
 
-@MainActor
+// sourcery: AutoMockable
 struct RequestGarminFileListUseCase: RequestGarminFileListUseCaseProtocol {
     private let repository: GarminFileSyncRepository
 

@@ -9,10 +9,26 @@ XCODEBUILD ?= xcodebuild
 XCODEPROJ ?= App/GarminSyncIos.xcodeproj
 SCHEME ?= GarminSyncIos
 
-.PHONY: configure check lint format lint-fix format-fix build test mocks
+.PHONY: configure check lint format lint-fix format-fix build test mocks signing-settings
 
-configure: mocks ## Regenerate the Xcode project from App/project.yml
+configure: mocks signing-settings ## Regenerate the Xcode project from App/project.yml
 	cd App && xcodegen
+
+signing-settings: ## Render signing.env into the git-ignored App/signing.yml included by App/project.yml
+	@if [ -f signing.env ] && grep -qE '^[A-Za-z_][A-Za-z0-9_]*=' signing.env; then \
+		{ \
+			echo '# Generated from signing.env by `make configure` - do not commit.'; \
+			echo 'targets:'; \
+			echo '  GarminSyncIos:'; \
+			echo '    settings:'; \
+			echo '      base:'; \
+			sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=\(.*\)/        \1: "\2"/p' signing.env; \
+		} > App/signing.yml; \
+		echo 'signing-settings: wrote App/signing.yml from signing.env'; \
+	else \
+		printf '%s\n' '# No signing.env found - no signing settings configured.' '# Copy signing.env.example to signing.env and fill in your values for device builds.' > App/signing.yml; \
+		echo 'WARNING: signing.env not found or empty; App/signing.yml has no signing settings. Copy signing.env.example to signing.env for device builds.' >&2; \
+	fi
 
 check: lint format ## Run SwiftLint and SwiftFormat checks
 

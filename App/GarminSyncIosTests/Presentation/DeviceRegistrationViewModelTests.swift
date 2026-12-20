@@ -7,7 +7,8 @@ struct DeviceRegistrationViewModelTests {
     @Test
     func publishedFlagFollowsUseCasePublisher() {
         let useCase = StubDeviceRegistrationUseCase()
-        let sut = DeviceRegistrationViewModel(useCase: useCase)
+        let forgetUseCase = StubForgetDeviceUseCase()
+        let sut = DeviceRegistrationViewModel(useCase: useCase, forgetDeviceUseCase: forgetUseCase)
         #expect(sut.isDeviceRegistered == false)
 
         useCase.isDeviceRegisteredSubject.send(true)
@@ -23,9 +24,21 @@ struct DeviceRegistrationViewModelTests {
         let store = DeviceRegistrationStore()
         store.markDeviceRegistered()
         let useCase = DeviceRegistrationUseCase(store: store)
+        let forgetUseCase = ForgetDeviceUseCase(store: store)
 
-        let sut = DeviceRegistrationViewModel(useCase: useCase)
+        let sut = DeviceRegistrationViewModel(useCase: useCase, forgetDeviceUseCase: forgetUseCase)
 
         #expect(sut.isDeviceRegistered == true)
+    }
+
+    @Test
+    func forgetDeviceCallsUseCase() {
+        let useCase = StubDeviceRegistrationUseCase()
+        let forgetUseCase = StubForgetDeviceUseCase()
+        let sut = DeviceRegistrationViewModel(useCase: useCase, forgetDeviceUseCase: forgetUseCase)
+
+        sut.forgetDevice()
+
+        #expect(forgetUseCase.executeCallCount == 1)
     }
 }

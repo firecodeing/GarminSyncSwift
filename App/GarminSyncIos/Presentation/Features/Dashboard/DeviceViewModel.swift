@@ -2,7 +2,7 @@ import Combine
 import Foundation
 
 @MainActor
-final class DashboardViewModel: ObservableObject {
+final class DeviceViewModel: ObservableObject {
     @Published var connectionState: GarminConnectionState = .disconnected
     @Published var connectedDevice: GarminDevice?
     @Published var pipelineProgress = PipelineProgress(

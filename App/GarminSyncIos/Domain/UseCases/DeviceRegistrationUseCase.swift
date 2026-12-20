@@ -1,8 +1,12 @@
 import Combine
 
+struct DeviceRegistrationSnapshot {
+    let isDeviceRegistered: AnyPublisher<Bool, Never>
+}
+
 @MainActor
 protocol DeviceRegistrationUseCaseProtocol {
-    var isDeviceRegistered: AnyPublisher<Bool, Never> { get }
+    func execute() -> DeviceRegistrationSnapshot
 }
 
 @MainActor
@@ -13,7 +17,9 @@ struct DeviceRegistrationUseCase: DeviceRegistrationUseCaseProtocol {
         self.store = store
     }
 
-    var isDeviceRegistered: AnyPublisher<Bool, Never> {
-        store.isDeviceRegisteredPublisher
+    func execute() -> DeviceRegistrationSnapshot {
+        DeviceRegistrationSnapshot(
+            isDeviceRegistered: store.isDeviceRegisteredPublisher
+        )
     }
 }

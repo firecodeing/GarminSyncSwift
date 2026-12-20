@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct GarminSyncIosApp: App {
     private let scanViewModel: ScanViewModel
-    private let dashboardViewModel: DashboardViewModel
+    private let dashboardViewModel: DeviceViewModel
     private let liveViewModel: LiveViewModel
     private let registrationViewModel: DeviceRegistrationViewModel
     private let backgroundSyncManager: BackgroundSyncManager
@@ -52,7 +52,11 @@ struct GarminSyncIosApp: App {
 
         let registrationStore = DeviceRegistrationStore()
         let deviceRegistrationUseCase = DeviceRegistrationUseCase(store: registrationStore)
-        registrationViewModel = DeviceRegistrationViewModel(useCase: deviceRegistrationUseCase)
+        let forgetDeviceUseCase = ForgetDeviceUseCase(store: registrationStore)
+        registrationViewModel = DeviceRegistrationViewModel(
+            useCase: deviceRegistrationUseCase,
+            forgetDeviceUseCase: forgetDeviceUseCase
+        )
 
         scanViewModel = ScanViewModel(
             stateUseCase: scanStateUseCase,
@@ -61,7 +65,7 @@ struct GarminSyncIosApp: App {
             connectUseCase: connectUseCase,
             reconnectLastDeviceUseCase: reconnectLastDeviceUseCase
         )
-        dashboardViewModel = DashboardViewModel(
+        dashboardViewModel = DeviceViewModel(
             stateUseCase: dashboardStateUseCase,
             disconnectUseCase: disconnectUseCase,
             syncPipeline: syncPipeline,

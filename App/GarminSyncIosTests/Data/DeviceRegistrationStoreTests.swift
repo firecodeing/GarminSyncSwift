@@ -66,6 +66,19 @@ struct DeviceRegistrationStoreTests {
         #expect(store.isDeviceRegistered)
     }
 
+    @Test
+    func forgetDeviceClearsFlag() {
+        resetKeys()
+        let store = DeviceRegistrationStore()
+        store.markDeviceRegistered()
+        #expect(store.isDeviceRegistered)
+
+        store.forgetDevice()
+
+        #expect(!store.isDeviceRegistered)
+        #expect(!UserDefaults.standard.bool(forKey: "hasRegisteredDevice"))
+    }
+
     private func resetKeys() {
         UserDefaults.standard.removeObject(forKey: "lastConnectedDeviceId")
         UserDefaults.standard.removeObject(forKey: "hasRegisteredDevice")

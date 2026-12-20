@@ -3,7 +3,7 @@ import SwiftUI
 
 @MainActor
 struct SyncSettingsView: View {
-    @ObservedObject var dashboardViewModel: DashboardViewModel
+    @ObservedObject var dashboardViewModel: DeviceViewModel
 
     var body: some View {
         Form {

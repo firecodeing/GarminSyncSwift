@@ -60,6 +60,18 @@ struct ContentView: View {
                 }
             }
         }
+        .alert("Connection Error", isPresented: errorBinding) {
+            Button("OK") { dashboardViewModel.dismissError() }
+        } message: {
+            Text(dashboardViewModel.errorMessage ?? "")
+        }
+    }
+
+    private var errorBinding: Binding<Bool> {
+        Binding(
+            get: { dashboardViewModel.errorMessage != nil },
+            set: { if !$0 { dashboardViewModel.dismissError() } }
+        )
     }
 
     private var visibleTabs: [AppTab] {

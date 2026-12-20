@@ -19,23 +19,17 @@ struct DashboardView: View {
                 statusRow(title: "Battery", value: batteryText, systemImage: batterySymbol)
                 statusRow(title: "Last Sync", value: lastSyncText, systemImage: "clock")
             }
-            Section("Sync") {
-                statusRow(title: "Status", value: syncStatusText, systemImage: "arrow.triangle.2.circlepath")
-                if let progress = viewModel.downloadProgress {
-                    HStack {
-                        Label(progress.fileName, systemImage: "arrow.down.circle")
-                        Spacer()
-                        Text(
-                            String(
-                                format: NSLocalizedString("%d / %d bytes (%d%%)", comment: ""),
-                                progress.bytesReceived, progress.totalBytes,
-                                Int(progress.fraction * 100)
-                            )
-                        )
-                        .foregroundStyle(.secondary)
-                    }
-                    ProgressView(value: progress.fraction)
-                }
+            Section("Sync Pipeline") {
+                pipelineStepper
+                ProgressView(value: viewModel.pipelineProgress.overallFraction)
+                Text(
+                    String(
+                        format: NSLocalizedString("%d%% complete", comment: ""),
+                        Int(viewModel.pipelineProgress.overallFraction * 100)
+                    )
+                )
+                .foregroundStyle(.secondary)
+                statusRow(title: "Status", value: pipelineStatusText, systemImage: "arrow.triangle.2.circlepath")
                 ForEach(Array(viewModel.discoveredFiles.enumerated()), id: \.offset) { _, file in
                     Label(file.name, systemImage: "doc")
                 }
@@ -61,6 +55,111 @@ struct DashboardView: View {
         }
     }
 
+    private var pipelineStepper: some View {
+        HStack(spacing: 8) {
+            PipelineStepView(
+                icon: "antenna.radiowaves.left.and.right",
+                label: "Connect",
+                state: stepState(for: 0)
+            )
+            PipelineStepView(
+                icon: "arrow.down.circle",
+                label: "Download",
+                state: stepState(for: 1)
+            )
+            PipelineStepView(
+                icon: "externaldrive",
+                label: "Local",
+                state: stepState(for: 2)
+            )
+            PipelineStepView(
+                icon: "heart.fill",
+                label: "Health",
+                state: stepState(for: 3)
+            )
+        }
+    }
+
+    private func stepState(for index: Int) -> StepState {
+        let currentStage = currentStepIndex
+        if index < currentStage {
+            return .completed
+        } else if index == currentStage {
+            return .active
+        } else {
+            return .pending
+        }
+    }
+
+    private var currentStepIndex: Int {
+        switch viewModel.pipelineProgress.stage {
+        case .idle:
+            return -1
+        case .connecting:
+            return 0
+        case .requestingFiles, .downloadingFiles:
+            return 1
+        case .processingLocally:
+            return 2
+        case .exportingToHealthKit:
+            return 3
+        case .completed:
+            return 4
+        case .failed:
+            return -1
+        }
+    }
+
+    private enum StepState {
+        case pending
+        case active
+        case completed
+    }
+
+    private struct PipelineStepView: View {
+        let icon: String
+        let label: String
+        let state: StepState
+
+        var body: some View {
+            VStack(spacing: 4) {
+                Image(systemName: iconName)
+                    .foregroundStyle(iconColor)
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(textColor)
+            }
+            .frame(maxWidth: .infinity)
+        }
+
+        private var iconName: String {
+            if state == .completed {
+                return "checkmark.circle.fill"
+            }
+            return icon
+        }
+
+        private var iconColor: Color {
+            switch state {
+            case .completed:
+                return .green
+            case .active:
+                return .accentColor
+            case .pending:
+                return .secondary
+            }
+        }
+
+        private var textColor: Color {
+            switch state {
+            case .completed, .active:
+                return .primary
+            case .pending:
+                return .secondary
+            }
+        }
+    }
+
     private var errorBinding: Binding<Bool> {
         Binding(
             get: { viewModel.errorMessage != nil },
@@ -81,16 +180,36 @@ struct DashboardView: View {
         }
     }
 
-    private var syncStatusText: String {
-        switch viewModel.syncState {
+    private var pipelineStatusText: String {
+        switch viewModel.pipelineProgress.stage {
         case .idle:
             return String(localized: "Idle")
-        case .requestingFileList:
+        case .connecting:
+            return String(localized: "Connecting…")
+        case .requestingFiles:
             return String(localized: "Requesting file list…")
-        case .fileListReceived(let count):
-            return String(format: NSLocalizedString("Received %d file(s)", comment: ""), count)
+        case .downloadingFiles(let total):
+            return String(
+                format: NSLocalizedString("Downloading files (%d total)…", comment: ""),
+                total
+            )
+        case .processingLocally(let current, _):
+            return String(
+                format: NSLocalizedString("Processing %@ locally…", comment: ""),
+                current
+            )
+        case .exportingToHealthKit(let current, _):
+            return String(
+                format: NSLocalizedString("Exporting %@ to HealthKit…", comment: ""),
+                current
+            )
+        case .completed:
+            return String(localized: "Sync completed")
         case .failed(let error):
-            return String(format: NSLocalizedString("Failed: %@", comment: ""), error.localizedMessage)
+            return String(
+                format: NSLocalizedString("Failed: %@", comment: ""),
+                error.localizedMessage
+            )
         }
     }
 

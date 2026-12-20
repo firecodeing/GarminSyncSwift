@@ -5,26 +5,29 @@ import Foundation
 final class DashboardViewModel: ObservableObject {
     @Published var connectionState: GarminConnectionState = .disconnected
     @Published var connectedDevice: GarminDevice?
-    @Published var syncState: GarminSyncState = .idle
+    @Published var pipelineProgress = PipelineProgress(
+        stage: .idle,
+        stageFraction: 0,
+        overallFraction: 0
+    )
     @Published var discoveredFiles: [GarminSyncFile] = []
-    @Published var downloadProgress: DownloadProgress?
     @Published var batteryLevel: Int?
     @Published var lastSyncDate: Date?
     @Published var errorMessage: String?
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let disconnectUseCase: DisconnectGarminDeviceUseCase
-    private let requestFileListUseCase: RequestGarminFileListUseCase
+    private let syncPipeline: SyncPipelineProtocol
     private var cancellables: Set<AnyCancellable> = []
 
     init(
         stateUseCase: DashboardStateUseCaseProtocol,
         disconnectUseCase: DisconnectGarminDeviceUseCase,
-        requestFileListUseCase: RequestGarminFileListUseCase
+        syncPipeline: SyncPipelineProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.disconnectUseCase = disconnectUseCase
-        self.requestFileListUseCase = requestFileListUseCase
+        self.syncPipeline = syncPipeline
         let state = stateUseCase.execute()
         state.connectionState.sink { [weak self] value in
             self?.connectionState = value
@@ -35,20 +38,20 @@ final class DashboardViewModel: ObservableObject {
         state.error.sink { [weak self] value in
             self?.errorMessage = value.map { $0.localizedMessage }
         }.store(in: &cancellables)
-        state.syncState.sink { [weak self] value in
-            self?.syncState = value
-        }.store(in: &cancellables)
         state.discoveredFiles.sink { [weak self] value in
             self?.discoveredFiles = value
-        }.store(in: &cancellables)
-        state.downloadProgress.sink { [weak self] value in
-            self?.downloadProgress = value
         }.store(in: &cancellables)
         state.batteryLevel.sink { [weak self] value in
             self?.batteryLevel = value
         }.store(in: &cancellables)
         state.lastSyncDate.sink { [weak self] value in
             self?.lastSyncDate = value
+        }.store(in: &cancellables)
+        syncPipeline.progress.sink { [weak self] value in
+            self?.pipelineProgress = value
+            if case .failed(let error) = value.stage {
+                self?.errorMessage = error.localizedMessage
+            }
         }.store(in: &cancellables)
     }
 
@@ -57,12 +60,16 @@ final class DashboardViewModel: ObservableObject {
     }
 
     var isSyncBusy: Bool {
-        if case .requestingFileList = syncState { return true }
-        return downloadProgress != nil
+        switch pipelineProgress.stage {
+        case .idle, .completed, .failed:
+            return false
+        default:
+            return true
+        }
     }
 
     func sync() {
-        requestFileListUseCase.execute()
+        syncPipeline.execute()
     }
 
     func dismissError() {

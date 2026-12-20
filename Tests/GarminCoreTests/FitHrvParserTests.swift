@@ -54,6 +54,37 @@ struct FitHrvParserTests {
         #expect(parser.hrvSamples[1].timestamp == Self.date(3_600))
     }
 
+    @Test
+    func parsesHrvStatusFixtureIntoSummariesAndSamples() throws {
+        guard let url = Bundle.module.url(
+            forResource: "anonymized_HRV_STATUS",
+            withExtension: "fit",
+            subdirectory: "Fixtures/hrv"
+        ) else {
+            Issue.record("fixture not found")
+            return
+        }
+        let data = try Data(contentsOf: url)
+        let parser = FitHrvParser()
+        try parser.parse([UInt8](data))
+
+        #expect(parser.summaries.count == 1)
+        #expect(parser.hrvSamples.count == 113)
+
+        let summary = try #require(parser.summaries.first)
+        #expect(summary.date == Self.dateFromIso("2025-05-17T08:06:30Z"))
+        #expect(summary.weeklyAverage == 54.0)
+        #expect(summary.lastNightAverage == 53.0)
+        #expect(summary.baselineLowUpper == 47.0)
+        #expect(summary.baselineBalancedLower == 49.0)
+        #expect(summary.baselineBalancedUpper == 62.0)
+    }
+
+    static func dateFromIso(_ iso: String) -> Date {
+        let formatter = ISO8601DateFormatter()
+        return formatter.date(from: iso)!
+    }
+
     static func fileIdMesg() throws -> FileIdMesg {
         let fileId = FileIdMesg()
         try fileId.setType(.activity)

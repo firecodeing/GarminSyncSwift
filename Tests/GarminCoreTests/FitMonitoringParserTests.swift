@@ -241,6 +241,67 @@ struct FitMonitoringParserTests {
         #expect(parsedBattery.capacity == 85)
     }
 
+    @Test
+    func parsesMetricsFixtureWithoutThrowing() throws {
+        guard let url = Bundle.module.url(
+            forResource: "anonymized_METRICS",
+            withExtension: "fit",
+            subdirectory: "Fixtures/metrics"
+        ) else {
+            Issue.record("fixture not found")
+            return
+        }
+        let data = try Data(contentsOf: url)
+        let parser = FitMonitoringParser()
+        try parser.parse([UInt8](data))
+
+        #expect(parser.samples.isEmpty)
+        #expect(parser.restingHeartRates.isEmpty)
+        #expect(parser.stresses.isEmpty)
+    }
+
+    @Test
+    func parsesWellnessFixtureIntoMonitoringSamples() throws {
+        guard let url = Bundle.module.url(
+            forResource: "anonymized_WELLNESS",
+            withExtension: "fit",
+            subdirectory: "Fixtures/monitoring"
+        ) else {
+            Issue.record("fixture not found")
+            return
+        }
+        let data = try Data(contentsOf: url)
+        let parser = FitMonitoringParser()
+        try parser.parse([UInt8](data))
+
+        #expect(parser.samples.count == 230)
+        #expect(parser.restingHeartRates.count == 2)
+        #expect(parser.restingMetabolicRates.count == 1)
+        #expect(parser.stresses.count == 240)
+        #expect(parser.bodyBatterySamples.count == 240)
+        #expect(parser.respirationRateSamples.count == 240)
+
+        let firstSample = try #require(parser.samples.first)
+        #expect(firstSample.date == Self.dateFromIso("2025-05-17T09:06:00Z"))
+
+        let firstRestingHR = try #require(parser.restingHeartRates.first)
+        #expect(firstRestingHR.date == Self.dateFromIso("2025-05-17T09:06:00Z"))
+        #expect(firstRestingHR.restingHeartRate == 52)
+        #expect(firstRestingHR.currentDayRestingHeartRate == 53)
+
+        let firstStress = try #require(parser.stresses.first)
+        #expect(firstStress.timestamp == Self.dateFromIso("2025-05-17T09:07:00Z"))
+
+        let firstBodyBattery = try #require(parser.bodyBatterySamples.first)
+        #expect(firstBodyBattery.timestamp == Self.dateFromIso("2025-05-17T09:07:00Z"))
+        #expect(firstBodyBattery.level == 69)
+    }
+
+    static func dateFromIso(_ iso: String) -> Date {
+        let formatter = ISO8601DateFormatter()
+        return formatter.date(from: iso)!
+    }
+
     static func date(_ timestamp: UInt32) -> Date {
         Date(timeIntervalSince1970: TimeInterval(timestamp) + 631_065_600)
     }

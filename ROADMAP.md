@@ -139,8 +139,8 @@ scope for the MVP.
       about/version)
 - [x] Dashboard screen: device identity, connection state, sync status, and
       discovered file list are wired; the battery and last-sync rows are
-      connected to persistence data (battery level via the ported
-      `BatteryStatusMessage`/`BatteryStatusHandler`, last sync via the
+      connected to persistence data (battery level via the DeviceStatus
+      service protobuf request/response, last sync via the
       `Device.lastSyncDate` attribute)
 - Pairing relies on iOS BLE bonding — no dedicated pair screen
 

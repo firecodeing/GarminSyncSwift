@@ -20,13 +20,17 @@ import GarminCore
 /// Port of the protobuf slice of Gadgetbridge's `ProtocolBufferHandler`: a
 /// ``MessageHandler`` that reassembles chunked `ProtobufMessage` payloads,
 /// decodes the `GDI.Proto.Smart.Smart` wrapper and elaborates the enclosed
-/// file-access service through ``FileSyncServiceHandler``. The reply produced
-/// while handling is returned as the follow-up message; outgoing requests are
-/// wrapped with ``wrap(_:)`` so request ids stay unique across follow-ups and
+/// file-access service through ``FileSyncServiceHandler`` and the device
+/// status service (remote battery level). The reply produced while handling
+/// is returned as the follow-up message; outgoing requests are wrapped with
+/// ``wrap(_:)`` so request ids stay unique across follow-ups and
 /// service-initiated messages.
 public final class ProtobufMessageHandler: MessageHandler {
     /// Called with each incoming file-access service before it is elaborated.
     public var onFileAccessService: ((GDI_Proto_FileAccess_Service) -> Void)?
+
+    /// Called with the remote battery level reported by the watch.
+    public var onBatteryLevel: ((Int) -> Void)?
 
     public var fileSyncHandler = FileSyncServiceHandler()
 
@@ -51,6 +55,10 @@ public final class ProtobufMessageHandler: MessageHandler {
     public func handle(_ message: GFDIMessage) -> GFDIMessage? {
         guard let protobuf = message as? ProtobufMessage else { return nil }
         guard let smart = reassembleProtobuf(protobuf) else { return nil }
+        if smart.hasDeviceStatusService {
+            handleDeviceStatusService(smart.deviceStatusService)
+            return nil
+        }
         guard smart.hasFileAccessService else { return nil }
         let service = smart.fileAccessService
         onFileAccessService?(service)
@@ -80,6 +88,23 @@ public final class ProtobufMessageHandler: MessageHandler {
         )
         nextRequestId &+= 1
         return message
+    }
+
+    /// Builds a `Smart` payload requesting the remote battery status, port of
+    /// `GarminSupport.requestBatteryUpdate`.
+    public func requestBatteryStatus() -> GDI_Proto_Smart_Smart {
+        var service = GDI_Proto_DeviceStatus_DeviceStatusService()
+        service.remoteDeviceBatteryStatusRequest = GDI_Proto_DeviceStatus_RemoteDeviceBatteryStatusRequest()
+        var smart = GDI_Proto_Smart_Smart()
+        smart.deviceStatusService = service
+        return smart
+    }
+
+    private func handleDeviceStatusService(_ service: GDI_Proto_DeviceStatus_DeviceStatusService) {
+        guard service.hasRemoteDeviceBatteryStatusResponse else { return }
+        let response = service.remoteDeviceBatteryStatusResponse
+        guard response.hasCurrentBatteryLevel else { return }
+        onBatteryLevel?(Int(response.currentBatteryLevel))
     }
 
     private func reassembleProtobuf(_ protobuf: ProtobufMessage) -> GDI_Proto_Smart_Smart? {

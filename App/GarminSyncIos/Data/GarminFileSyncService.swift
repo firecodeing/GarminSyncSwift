@@ -14,7 +14,6 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private let bleRepository: BLEGarminRepository
     private let messageHandlerChain = MessageHandlerChain()
     private let protobufMessageHandler = ProtobufMessageHandler()
-    private let batteryStatusHandler = BatteryStatusHandler()
     private var cancellables: Set<AnyCancellable> = []
     private var pendingFileListRequest = false
     private var pendingPullItems: [GDI_Proto_FileAccess_ItemReference] = []
@@ -42,9 +41,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             self?.collectDiscoveredFiles(from: service)
         }
         messageHandlerChain.register(protobufMessageHandler)
-        messageHandlerChain.register(batteryStatusHandler)
-        batteryStatusHandler.onBatteryStatus = { [weak self] status in
-            self?.handleBatteryStatus(status)
+        protobufMessageHandler.onBatteryLevel = { [weak self] level in
+            self?.handleBatteryLevel(level)
         }
         bleRepository.connectedDevice.sink { [weak self] device in
             self?.loadPersistedStats(for: device)
@@ -108,6 +106,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         discoveredFilesSubject.send([])
         syncStateSubject.send(.requestingFileList)
         sendSmart(fileSyncHandler.requestFileList())
+        sendSmart(protobufMessageHandler.requestBatteryStatus())
     }
 
     // MARK: - GFDI packet handling
@@ -134,15 +133,15 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         communicator.sendMessage(message.packet)
     }
 
-    private func handleBatteryStatus(_ status: BatteryStatusMessage) {
-        batteryLevelSubject.send(status.percent)
+    private func handleBatteryLevel(_ level: Int) {
+        batteryLevelSubject.send(level)
         #if canImport(SwiftData)
         if
             #available(iOS 17, *), let persistenceService = syncPersistenceService,
             let device = bleRepository.connectedDeviceSubject.value
         {
             persistenceService.recordBatteryLevel(
-                status.percent,
+                level,
                 deviceId: device.id.uuidString,
                 deviceName: device.name ?? "Garmin Watch"
             )

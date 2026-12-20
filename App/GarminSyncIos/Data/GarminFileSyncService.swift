@@ -17,6 +17,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private let protobufMessageHandler = ProtobufMessageHandler()
     private var cancellables: Set<AnyCancellable> = []
     private var pendingFileListRequest = false
+    private var pullableFileCount = 0
     private var pendingPullItems: [GDI_Proto_FileAccess_ItemReference] = []
     private var transferHandlers: [UInt32: FileV2TransferHandler] = [:]
     var transferHandleToItem: [UInt32: GDI_Proto_FileAccess_ItemReference] = [:]
@@ -82,6 +83,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     func reset() {
         protobufMessageHandler.reset()
         pendingFileListRequest = false
+        pullableFileCount = 0
         pendingPullItems = []
         transferHandlers = [:]
         transferHandleToItem = [:]
@@ -97,6 +99,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     func requestFileList() {
         protobufMessageHandler.resetPagination()
         pendingPullItems = []
+        pullableFileCount = 0
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
         pendingFileListRequest = true
@@ -333,10 +336,18 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         var files = discoveredFilesSubject.value
         if service.hasItemListResponse {
             pendingFileListRequest = false
+            pullableFileCount += pullableCount(
+                in: service.itemListResponse.items,
+                resolvingNamesFromResponse: true
+            )
             for item in service.itemListResponse.items {
                 files.append(GarminSyncFile(name: displayName(for: item)))
             }
         } else if service.hasItemAddedNotification {
+            pullableFileCount += pullableCount(
+                in: service.itemAddedNotification.items,
+                resolvingNamesFromResponse: false
+            )
             for item in service.itemAddedNotification.items {
                 files.append(GarminSyncFile(name: displayName(for: item)))
             }
@@ -344,8 +355,58 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             return
         }
         discoveredFilesSubject.send(files)
-        syncStateSubject.send(.fileListReceived(files.count))
+        syncStateSubject.send(.fileListReceived(pullableFileCount))
         recordSyncNow()
+    }
+
+    /// Counts the items that `FileSyncServiceHandler.conditionallyDownload`
+    /// would pull, so the reported file list total matches the files that are
+    /// actually downloaded. Item list responses resolve names through the
+    /// `gdxmlStringKey` map of the same response, like
+    /// `FileSyncServiceHandler.handleItemListResponse`; item added
+    /// notifications do not resolve names that way.
+    private func pullableCount(
+        in items: [GDI_Proto_FileAccess_ItemReference],
+        resolvingNamesFromResponse: Bool
+    ) -> Int {
+        var nameMap: [UInt32: String] = [:]
+        var count = 0
+        for item in items {
+            var rawTypeName: String?
+            if resolvingNamesFromResponse, item.hasDataType {
+                let dataType = item.dataType
+                if dataType.hasGdxmlStringKey, dataType.hasGdxmlString {
+                    nameMap[dataType.gdxmlStringKey] = dataType.gdxmlString
+                }
+                rawTypeName = dataType.hasGdxmlString
+                    ? dataType.gdxmlString
+                    : nameMap[dataType.gdxmlStringKey]
+            }
+            if isPullable(item, rawTypeName: rawTypeName) {
+                count += 1
+            }
+        }
+        return count
+    }
+
+    /// Mirrors the pull decision of `FileSyncServiceHandler.conditionallyDownload`.
+    private func isPullable(_ item: GDI_Proto_FileAccess_ItemReference, rawTypeName: String?) -> Bool {
+        let computedName: String?
+        if let rawTypeName, !rawTypeName.isEmpty {
+            computedName = rawTypeName
+        } else if item.hasDataType, item.dataType.hasGdxmlString {
+            computedName = item.dataType.gdxmlString
+        } else if item.hasDataType, item.dataType.hasFormat {
+            computedName = item.dataType.gdxmlStringKey == 3
+                ? GarminFileType.deviceXml.typeName
+                : "TYPE_\(item.dataType.gdxmlStringKey)"
+        } else {
+            return false
+        }
+        guard let computedName, let fileType = GarminFileType.findByTypeName(computedName) else {
+            return false
+        }
+        return fileSyncHandler.fetchUnknownFiles || fileType.pull
     }
 
     private func displayName(for item: GDI_Proto_FileAccess_ItemReference) -> String {

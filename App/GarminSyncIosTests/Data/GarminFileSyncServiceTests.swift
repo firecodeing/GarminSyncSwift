@@ -104,6 +104,60 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
+    func itemListResponseSendsPullableFileCount() throws {
+        let service = makeServiceWithCommunicator()
+        let items = mixedPullableItems()
+
+        service.handleGFIDPacket(try itemListPacket(items: items))
+
+        #expect(items.count == 8)
+        #expect(service.syncStateSubject.value == .fileListReceived(3))
+    }
+
+    @Test
+    func discoveredFilesContainsAllItemsRegardlessOfPullability() throws {
+        let service = makeServiceWithCommunicator()
+        let items = mixedPullableItems()
+
+        service.handleGFIDPacket(try itemListPacket(items: items))
+
+        #expect(service.discoveredFilesSubject.value.count == items.count)
+    }
+
+    @Test
+    func pullableFileCountAccumulatesAcrossItemListPages() throws {
+        let service = makeServiceWithCommunicator()
+        var states: [GarminSyncState] = []
+        let cancellable = service.syncState.sink { states.append($0) }
+
+        service.handleGFIDPacket(try itemListPacket(items: [
+            itemWithGdxmlString("fit_type_4"),
+            itemWithGdxmlString("fit_type_5"),
+        ]))
+        service.handleGFIDPacket(try itemListPacket(items: [
+            itemWithGdxmlString("fit_type_68"),
+        ]))
+
+        #expect(states.contains(.fileListReceived(1)))
+        #expect(service.syncStateSubject.value == .fileListReceived(2))
+        #expect(service.discoveredFilesSubject.value.count == 3)
+        cancellable.cancel()
+    }
+
+    @Test
+    func itemAddedNotificationSendsPullableFileCount() throws {
+        let service = makeServiceWithCommunicator()
+
+        service.handleGFIDPacket(try itemAddedPacket(items: [
+            itemWithGdxmlString("fit_type_68"),
+            itemWithGdxmlString("fit_type_5"),
+        ]))
+
+        #expect(service.syncStateSubject.value == .fileListReceived(1))
+        #expect(service.discoveredFilesSubject.value.count == 2)
+    }
+
+    @Test
     func sendsCompletionEventWhenHealthKitRepositoryIsNil() async {
         // HRV files have no HealthKit representation; processing must still
         // complete so the sync pipeline can advance.
@@ -223,6 +277,93 @@ struct GarminFileSyncServiceTests {
         )
         cancellable.cancel()
         return events
+    }
+
+    /// One item list response mixing pullable and non-pullable types: three
+    /// items pass the pull filter, five do not.
+    private func mixedPullableItems() -> [GDI_Proto_FileAccess_ItemReference] {
+        [
+            itemWithGdxmlString("fit_type_4"), // activity: pullable
+            itemWithGdxmlString("fit_type_5"), // workouts: not pullable
+            itemWithGdxmlString("SETTINGS"), // no matching pullable type name
+            itemWithFormat(key: 5), // TYPE_5: unknown type
+            itemWithFormat(key: 3), // DEVICE_XML: not pullable
+            itemWithGdxmlStringKey(7, gdxmlString: "fit_type_9"), // weight: pullable
+            itemWithGdxmlStringKey(7), // resolved through the response name map: pullable
+            itemWithGdxmlStringKey(99), // unresolved key: not pullable
+        ]
+    }
+
+    private func itemWithGdxmlString(_ typeName: String) -> GDI_Proto_FileAccess_ItemReference {
+        var item = GDI_Proto_FileAccess_ItemReference()
+        var dataType = GDI_Proto_FileAccess_DataType()
+        dataType.gdxmlString = typeName
+        item.dataType = dataType
+        return item
+    }
+
+    private func itemWithFormat(key: UInt32) -> GDI_Proto_FileAccess_ItemReference {
+        var item = GDI_Proto_FileAccess_ItemReference()
+        var dataType = GDI_Proto_FileAccess_DataType()
+        dataType.format = .dataXfer
+        dataType.gdxmlStringKey = key
+        item.dataType = dataType
+        return item
+    }
+
+    private func itemWithGdxmlStringKey(
+        _ key: UInt32,
+        gdxmlString: String? = nil
+    ) -> GDI_Proto_FileAccess_ItemReference {
+        var item = GDI_Proto_FileAccess_ItemReference()
+        var dataType = GDI_Proto_FileAccess_DataType()
+        dataType.gdxmlStringKey = key
+        if let gdxmlString {
+            dataType.gdxmlString = gdxmlString
+        }
+        item.dataType = dataType
+        return item
+    }
+
+    private func makeServiceWithCommunicator() -> GarminFileSyncService {
+        let transport = StubCommunicatorTransport()
+        let repository = BLEGarminRepository(createCentral: false)
+        repository.communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        return GarminFileSyncService(bleRepository: repository)
+    }
+
+    private func itemListPacket(items: [GDI_Proto_FileAccess_ItemReference]) throws -> [UInt8] {
+        var response = GDI_Proto_FileAccess_ItemListResponse()
+        response.items = items
+        var service = GDI_Proto_FileAccess_Service()
+        service.itemListResponse = response
+        return try protobufPacket(for: service)
+    }
+
+    private func itemAddedPacket(items: [GDI_Proto_FileAccess_ItemReference]) throws -> [UInt8] {
+        var notification = GDI_Proto_FileAccess_ItemAddedNotification()
+        notification.items = items
+        var service = GDI_Proto_FileAccess_Service()
+        service.itemAddedNotification = notification
+        return try protobufPacket(for: service)
+    }
+
+    /// Wraps a file access service into a complete incoming GFDI protobuf
+    /// packet, the same shape the watch sends for item list responses.
+    private func protobufPacket(for service: GDI_Proto_FileAccess_Service) throws -> [UInt8] {
+        var smart = GDI_Proto_Smart_Smart()
+        smart.fileAccessService = service
+        let data = try smart.serializedData()
+        var writer = MessageWriter()
+        writer.writeShort(1)
+        writer.writeInt(0)
+        writer.writeInt(UInt32(data.count))
+        writer.writeInt(UInt32(data.count))
+        writer.writeBytes([UInt8](data))
+        return GFDIEnvelope.build(
+            messageType: GarminMessageId.protobufResponse.rawValue,
+            body: writer.bytes
+        )
     }
 
     private func containsCompletionEvent(_ events: [FileProcessingEvent]) -> Bool {

@@ -1,4 +1,5 @@
 import Combine
+import Foundation
 @testable import GarminSyncIos
 
 @MainActor
@@ -9,6 +10,8 @@ final class StubDashboardStateUseCase: DashboardStateUseCaseProtocol {
     let syncStateSubject = PassthroughSubject<GarminSyncState, Never>()
     let discoveredFilesSubject = PassthroughSubject<[GarminSyncFile], Never>()
     let downloadProgressSubject = PassthroughSubject<DownloadProgress?, Never>()
+    let batteryLevelSubject = PassthroughSubject<Int?, Never>()
+    let lastSyncDateSubject = PassthroughSubject<Date?, Never>()
 
     func execute() -> DashboardStateSnapshot {
         DashboardStateSnapshot(
@@ -17,7 +20,9 @@ final class StubDashboardStateUseCase: DashboardStateUseCaseProtocol {
             errorMessage: errorMessageSubject.eraseToAnyPublisher(),
             syncState: syncStateSubject.eraseToAnyPublisher(),
             discoveredFiles: discoveredFilesSubject.eraseToAnyPublisher(),
-            downloadProgress: downloadProgressSubject.eraseToAnyPublisher()
+            downloadProgress: downloadProgressSubject.eraseToAnyPublisher(),
+            batteryLevel: batteryLevelSubject.eraseToAnyPublisher(),
+            lastSyncDate: lastSyncDateSubject.eraseToAnyPublisher()
         )
     }
 }

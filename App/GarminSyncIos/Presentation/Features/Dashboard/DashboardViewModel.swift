@@ -8,6 +8,8 @@ final class DashboardViewModel: ObservableObject {
     @Published var syncState: GarminSyncState = .idle
     @Published var discoveredFiles: [GarminSyncFile] = []
     @Published var downloadProgress: DownloadProgress?
+    @Published var batteryLevel: Int?
+    @Published var lastSyncDate: Date?
     @Published var errorMessage: String?
 
     private let stateUseCase: DashboardStateUseCaseProtocol
@@ -41,6 +43,12 @@ final class DashboardViewModel: ObservableObject {
         }.store(in: &cancellables)
         state.downloadProgress.sink { [weak self] value in
             self?.downloadProgress = value
+        }.store(in: &cancellables)
+        state.batteryLevel.sink { [weak self] value in
+            self?.batteryLevel = value
+        }.store(in: &cancellables)
+        state.lastSyncDate.sink { [weak self] value in
+            self?.lastSyncDate = value
         }.store(in: &cancellables)
     }
 

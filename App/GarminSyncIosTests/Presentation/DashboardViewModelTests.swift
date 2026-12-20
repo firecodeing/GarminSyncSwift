@@ -33,12 +33,17 @@ struct DashboardViewModelTests {
     }
 
     @Test
-    func syncStateUpdatesFromStateUseCase() {
-        let (sut, stateUseCase, _, _) = makeViewModel()
+    func pipelineProgressUpdatesFromSyncPipeline() {
+        let (sut, _, _, syncPipeline) = makeViewModel()
+        let progress = PipelineProgress(
+            stage: .downloadingFiles(total: 5),
+            stageFraction: 0.5,
+            overallFraction: 0.4
+        )
 
-        stateUseCase.syncStateSubject.send(.fileListReceived(2))
+        syncPipeline.progressSubject.send(progress)
 
-        #expect(sut.syncState == .fileListReceived(2))
+        #expect(sut.pipelineProgress == progress)
     }
 
     @Test
@@ -71,26 +76,47 @@ struct DashboardViewModelTests {
     }
 
     @Test
-    func syncForwardsToUseCase() {
-        let (sut, _, _, fileListUseCase) = makeViewModel()
+    func syncForwardsToSyncPipeline() {
+        let (sut, _, _, syncPipeline) = makeViewModel()
 
         sut.sync()
 
-        #expect(fileListUseCase.executeCallCount == 1)
+        #expect(syncPipeline.executeCallCount == 1)
+    }
+
+    @Test
+    func isSyncBusyReturnsTrueWhenPipelineActive() {
+        let (sut, _, _, syncPipeline) = makeViewModel()
+        let progress = PipelineProgress(
+            stage: .downloadingFiles(total: 5),
+            stageFraction: 0.5,
+            overallFraction: 0.4
+        )
+
+        syncPipeline.progressSubject.send(progress)
+
+        #expect(sut.isSyncBusy == true)
+    }
+
+    @Test
+    func isSyncBusyReturnsFalseWhenPipelineIdle() {
+        let (sut, _, _, _) = makeViewModel()
+
+        #expect(sut.isSyncBusy == false)
     }
 
     private func makeViewModel() -> (
         DashboardViewModel, StubDashboardStateUseCase,
-        StubDisconnectGarminDeviceUseCase, StubRequestGarminFileListUseCase
+        StubDisconnectGarminDeviceUseCase, StubSyncPipeline
     ) {
         let stateUseCase = StubDashboardStateUseCase()
         let disconnectUseCase = StubDisconnectGarminDeviceUseCase()
-        let fileListUseCase = StubRequestGarminFileListUseCase()
+        let syncPipeline = StubSyncPipeline()
         let sut = DashboardViewModel(
             stateUseCase: stateUseCase,
             disconnectUseCase: disconnectUseCase,
-            requestFileListUseCase: fileListUseCase
+            syncPipeline: syncPipeline
         )
-        return (sut, stateUseCase, disconnectUseCase, fileListUseCase)
+        return (sut, stateUseCase, disconnectUseCase, syncPipeline)
     }
 }

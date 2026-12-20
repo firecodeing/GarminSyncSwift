@@ -30,13 +30,13 @@ struct GarminSyncIosApp: App {
         let stopScanningUseCase = StopScanning(repository: bleRepository)
         let connectUseCase = ConnectGarminDevice(repository: bleRepository)
         let disconnectUseCase = DisconnectGarminDevice(repository: bleRepository)
-        let fileListUseCase = RequestGarminFileList(repository: fileSyncService)
 
         let scanStateUseCase = ScanStateUsecase(repository: bleRepository)
         let dashboardStateUseCase = DashboardStateUsecase(
             deviceRepository: bleRepository,
             fileSyncRepository: fileSyncService
         )
+        let syncPipeline = SyncPipeline(fileSyncRepository: fileSyncService)
 
         scanViewModel = ScanViewModel(
             stateUseCase: scanStateUseCase,
@@ -47,7 +47,7 @@ struct GarminSyncIosApp: App {
         dashboardViewModel = DashboardViewModel(
             stateUseCase: dashboardStateUseCase,
             disconnectUseCase: disconnectUseCase,
-            requestFileListUseCase: fileListUseCase
+            syncPipeline: syncPipeline
         )
         backgroundSyncManager = BackgroundSyncManager(repository: bleRepository)
         backgroundSyncManager.scheduleBackgroundSync()

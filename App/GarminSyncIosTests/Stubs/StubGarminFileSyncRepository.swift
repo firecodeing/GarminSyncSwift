@@ -9,6 +9,7 @@ final class StubGarminFileSyncRepository: GarminFileSyncRepository {
     let syncStateSubject = PassthroughSubject<GarminSyncState, Never>()
     let discoveredFilesSubject = PassthroughSubject<[GarminSyncFile], Never>()
     let downloadProgressSubject = PassthroughSubject<DownloadProgress?, Never>()
+    let fileProcessingEventsSubject = PassthroughSubject<FileProcessingEvent, Never>()
     let batteryLevelSubject = PassthroughSubject<Int?, Never>()
     let lastSyncDateSubject = PassthroughSubject<Date?, Never>()
 
@@ -22,6 +23,10 @@ final class StubGarminFileSyncRepository: GarminFileSyncRepository {
 
     var downloadProgress: AnyPublisher<DownloadProgress?, Never> {
         downloadProgressSubject.eraseToAnyPublisher()
+    }
+
+    var fileProcessingEvents: AnyPublisher<FileProcessingEvent, Never> {
+        fileProcessingEventsSubject.eraseToAnyPublisher()
     }
 
     var batteryLevel: AnyPublisher<Int?, Never> {

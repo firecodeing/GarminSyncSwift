@@ -8,6 +8,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     let syncStateSubject = CurrentValueSubject<GarminSyncState, Never>(.idle)
     let discoveredFilesSubject = CurrentValueSubject<[GarminSyncFile], Never>([])
     let downloadProgressSubject = CurrentValueSubject<DownloadProgress?, Never>(nil)
+    let fileProcessingEventsSubject = PassthroughSubject<FileProcessingEvent, Never>()
     let batteryLevelSubject = CurrentValueSubject<Int?, Never>(nil)
     let lastSyncDateSubject = CurrentValueSubject<Date?, Never>(nil)
 
@@ -64,6 +65,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     var downloadProgress: AnyPublisher<DownloadProgress?, Never> {
         downloadProgressSubject.eraseToAnyPublisher()
+    }
+
+    var fileProcessingEvents: AnyPublisher<FileProcessingEvent, Never> {
+        fileProcessingEventsSubject.eraseToAnyPublisher()
     }
 
     var batteryLevel: AnyPublisher<Int?, Never> {
@@ -235,6 +240,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         }
         guard result.success, !result.data.isEmpty else { return }
         guard let item = transferHandleToItem[handle], item.hasDataType else { return }
+        let fileName = displayName(for: item)
+        fileProcessingEventsSubject.send(.downloaded(fileName: fileName))
         let typeName: String?
         if item.dataType.hasGdxmlString {
             typeName = item.dataType.gdxmlString
@@ -249,7 +256,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         }
         if fileType == .monitorA || fileType == .monitorDaily || fileType == .monitor {
             let parser = FitMonitoringParser()
-            guard (try? parser.parse(result.data)) != nil else { return }
+            guard (try? parser.parse(result.data)) != nil else {
+                fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
+                return
+            }
             #if canImport(SwiftData)
             if #available(iOS 17, *), let persistenceService = syncPersistenceService {
                 let device = bleRepository.connectedDeviceSubject.value
@@ -258,16 +268,23 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                     deviceId: device?.id.uuidString ?? "unknown",
                     deviceName: device?.name ?? "Garmin Watch"
                 )
+                fileProcessingEventsSubject.send(.persistedLocally(fileName: fileName))
+                fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
             }
             #endif
         } else if fileType == .sleep {
             let parser = FitSleepParser()
-            guard (try? parser.parse(result.data)) != nil, let session = parser.session else { return }
+            guard (try? parser.parse(result.data)) != nil, let session = parser.session else {
+                fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
+                return
+            }
+            fileProcessingEventsSubject.send(.persistedLocally(fileName: fileName))
             if let healthKit = healthKitRepository {
                 do {
                     try await healthKit.exportSleepSession(session)
+                    fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
                 } catch {
-                    print("HealthKit sleep export failed: \(error)")
+                    fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
                 }
             }
         }

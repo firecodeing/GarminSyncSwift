@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- sync arcs: radius-360 quarter arcs with arrowheads at the arc ends -->
+  <path d="M 512 152 A 360 360 0 0 1 872 512" fill="none" stroke="#30D158" stroke-width="36" stroke-linecap="round"/>
+  <path d="M 872 512 L 812 452 M 872 512 L 932 452" fill="none" stroke="#30D158" stroke-width="36" stroke-linecap="round"/>
+  <path d="M 512 872 A 360 360 0 0 1 152 512" fill="none" stroke="#30D158" stroke-width="36" stroke-linecap="round"/>
+  <path d="M 152 512 L 212 572 M 152 512 L 92 572" fill="none" stroke="#30D158" stroke-width="36" stroke-linecap="round"/>
+  <!-- round watch body -->
+  <circle cx="512" cy="512" r="180" fill="#FFFFFF"/>
+  <circle cx="512" cy="512" r="154" fill="#1C1C2E"/>
+  <!-- watch face pulse -->
+  <path d="M 448 512 L 484 512 L 502 466 L 533 570 L 551 512 L 588 512" fill="none" stroke="#30D158" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- crown -->
+  <rect x="692" y="486" width="22" height="52" rx="11" fill="#FFFFFF"/>
+  <!-- bands -->
+  <rect x="452" y="292" width="120" height="60" rx="24" fill="#FFFFFF" opacity="0.85"/>
+  <rect x="452" y="672" width="120" height="60" rx="24" fill="#FFFFFF" opacity="0.85"/>
+</svg>

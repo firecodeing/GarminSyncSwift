@@ -4,7 +4,6 @@ import SwiftUI
 @MainActor
 struct SettingsView: View {
     @ObservedObject var dashboardViewModel: DashboardViewModel
-    @ObservedObject var liveViewModel: LiveViewModel
     @ObservedObject var scanViewModel: ScanViewModel
 
     var body: some View {
@@ -18,8 +17,7 @@ struct SettingsView: View {
                 }
                 NavigationLink("Sync") {
                     SyncSettingsView(
-                        dashboardViewModel: dashboardViewModel,
-                        liveViewModel: liveViewModel
+                        dashboardViewModel: dashboardViewModel
                     )
                 }
                 NavigationLink("Connection") {

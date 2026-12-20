@@ -12,6 +12,14 @@ simulate the full flow (e.g., send handle-management responses through
 the communicator's `didReceive`) instead of adding test hooks to
 production types.
 
+## Generated test doubles
+
+Some protocols are marked for automatic generation of test doubles. An
+external code-generation tool renders the mocks into the test target; the
+generated file is committed alongside the tests (CI does not run the
+generator) and can be regenerated on demand via a Makefile target.
+Generated code is excluded from the lint and format checks.
+
 ## Coverage
 
 - Golden vectors from Gadgetbridge's test suite

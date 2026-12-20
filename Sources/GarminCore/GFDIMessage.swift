@@ -14,6 +14,7 @@
  You should have received a copy of the GNU Affero General Public License
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
+// sourcery: AutoMockable
 public protocol GFDIMessage: Sendable {
     var garminMessage: GarminMessageId? { get }
     var outgoingMessage: [UInt8]? { get }

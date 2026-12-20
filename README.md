@@ -76,12 +76,15 @@ make configure   # generates the test doubles, then the Xcode project
 
 The app uses clean architecture (`Data` / `Domain` / `Presentation`) and
 depends on the local Swift package products `GarminCore`, `GarminProtobuf`,
-and `BLEKit`. The app is organized into tabs: a Dashboard tab that
-visualizes synced health data, such as heart rate history and daily activity
-charts; a Scan tab for pairing a watch, shown until a device is registered;
-and a Settings tab organized as a menu of sub-pages — Device, Sync,
-Connection, and About — covering device management, sync, connection
-preferences, and app information.
+and `BLEKit`. The UI follows an Apple Health-style card design with colorful
+metric badges. When a watch is registered, navigation is exactly two tabs: a
+Summary tab with metric cards and trend charts, and a Settings tab organized
+as a menu of sub-pages — Device, Sync, Connection, and About — covering device
+management, sync, connection preferences, and app information. When no watch
+is registered, the app opens on a scan page as the main screen with no tab
+bar; once a watch connects, the two-tab interface appears automatically, and
+scanning also remains reachable from Settings → Device. The accent color is
+customizable in Settings → Appearance and persists across launches.
 
 To sign the app for device builds, copy `signing.env.example` to
 `signing.env`, fill in your Apple Developer values (e.g. `DEVELOPMENT_TEAM`),

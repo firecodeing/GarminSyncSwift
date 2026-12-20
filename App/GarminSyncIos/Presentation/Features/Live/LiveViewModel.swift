@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import SwiftUI
 
 @MainActor
 final class LiveViewModel: ObservableObject {
@@ -34,7 +35,8 @@ final class LiveViewModel: ObservableObject {
                 LiveMetricRow(
                     title: String(localized: "Heart Rate"),
                     value: heartRateText,
-                    systemImage: "heart.fill"
+                    systemImage: "heart.fill",
+                    tint: .red
                 )
             ),
             (
@@ -42,7 +44,8 @@ final class LiveViewModel: ObservableObject {
                 LiveMetricRow(
                     title: String(localized: "Steps"),
                     value: stepsText,
-                    systemImage: "figure.walk"
+                    systemImage: "figure.walk",
+                    tint: .green
                 )
             ),
             (
@@ -50,7 +53,8 @@ final class LiveViewModel: ObservableObject {
                 LiveMetricRow(
                     title: String(localized: "Calories"),
                     value: caloriesText,
-                    systemImage: "flame.fill"
+                    systemImage: "flame.fill",
+                    tint: .orange
                 )
             ),
             (
@@ -58,7 +62,8 @@ final class LiveViewModel: ObservableObject {
                 LiveMetricRow(
                     title: String(localized: "Floors"),
                     value: floorsText,
-                    systemImage: "figure.stairs"
+                    systemImage: "figure.stairs",
+                    tint: .purple
                 )
             ),
             (
@@ -66,7 +71,8 @@ final class LiveViewModel: ObservableObject {
                 LiveMetricRow(
                     title: String(localized: "Body Battery"),
                     value: bodyBatteryText,
-                    systemImage: "battery.75"
+                    systemImage: "battery.75",
+                    tint: .green
                 )
             ),
         ]

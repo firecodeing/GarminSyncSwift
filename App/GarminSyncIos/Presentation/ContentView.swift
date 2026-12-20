@@ -7,7 +7,9 @@ struct ContentView: View {
     @ObservedObject var liveViewModel: LiveViewModel
     @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
 
-    @State private var selectedTab: AppTab
+    @AppStorage("accentColorPreference") private var accentColorPreference: String =
+        AppAccentColor.systemBlue.rawValue
+    @State private var selectedTab: AppTab = .summary
 
     init(
         scanViewModel: ScanViewModel,
@@ -19,48 +21,37 @@ struct ContentView: View {
         _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
         _liveViewModel = ObservedObject(wrappedValue: liveViewModel)
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
-        _selectedTab = State(
-            initialValue: registrationViewModel.isDeviceRegistered ? .dashboard : .scan
-        )
     }
 
     var body: some View {
         NavigationStack {
-            TabView(selection: $selectedTab) {
-                DashboardView(
-                    viewModel: dashboardViewModel,
-                    liveViewModel: liveViewModel,
-                    isDeviceRegistered: registrationViewModel.isDeviceRegistered,
-                    selectedTab: $selectedTab
-                )
-                .tabItem {
-                    Label("Dashboard", systemImage: "square.grid.2x2")
+            if registrationViewModel.isDeviceRegistered {
+                TabView(selection: $selectedTab) {
+                    DashboardView(
+                        viewModel: dashboardViewModel,
+                        liveViewModel: liveViewModel,
+                        selectedTab: $selectedTab
+                    )
+                    .tabItem {
+                        Label("Summary", systemImage: "heart.text.square.fill")
+                    }
+                    .tag(AppTab.summary)
+                    SettingsView(
+                        dashboardViewModel: dashboardViewModel,
+                        scanViewModel: scanViewModel,
+                        registrationViewModel: registrationViewModel,
+                        accentColor: accentColorBinding
+                    )
+                    .tabItem {
+                        Label("Settings", systemImage: "gearshape.fill")
+                    }
+                    .tag(AppTab.settings)
                 }
-                .tag(AppTab.dashboard)
-                if visibleTabs.contains(.scan) {
-                    ScanView(viewModel: scanViewModel)
-                        .tabItem {
-                            Label("Scan", systemImage: "antenna.radiowaves.left.and.right")
-                        }
-                        .tag(AppTab.scan)
-                }
-                SettingsView(
-                    dashboardViewModel: dashboardViewModel,
-                    scanViewModel: scanViewModel,
-                    registrationViewModel: registrationViewModel
-                )
-                .tabItem {
-                    Label("Settings", systemImage: "gearshape")
-                }
-                .tag(AppTab.settings)
-            }
-            .navigationTitle("GarminSync")
-            .onChange(of: registrationViewModel.isDeviceRegistered) { _, isRegistered in
-                if isRegistered && selectedTab == .scan {
-                    selectedTab = .dashboard
-                }
+            } else {
+                ScanView(viewModel: scanViewModel)
             }
         }
+        .tint(accentColor)
         .alert("Connection Error", isPresented: errorBinding) {
             Button("OK") { dashboardViewModel.dismissError() }
         } message: {
@@ -68,14 +59,21 @@ struct ContentView: View {
         }
     }
 
+    private var accentColor: Color {
+        AppAccentColor(rawValue: accentColorPreference)?.color ?? AppAccentColor.systemBlue.color
+    }
+
+    private var accentColorBinding: Binding<AppAccentColor> {
+        Binding(
+            get: { AppAccentColor(rawValue: accentColorPreference) ?? .systemBlue },
+            set: { accentColorPreference = $0.rawValue }
+        )
+    }
+
     private var errorBinding: Binding<Bool> {
         Binding(
             get: { dashboardViewModel.errorMessage != nil },
             set: { if !$0 { dashboardViewModel.dismissError() } }
         )
-    }
-
-    private var visibleTabs: [AppTab] {
-        AppTab.visibleTabs(isDeviceRegistered: registrationViewModel.isDeviceRegistered)
     }
 }

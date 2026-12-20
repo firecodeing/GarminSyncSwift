@@ -5,44 +5,105 @@ import SwiftUI
 struct DashboardView: View {
     @ObservedObject var viewModel: DeviceViewModel
     @ObservedObject var liveViewModel: LiveViewModel
-    var isDeviceRegistered: Bool
     @Binding var selectedTab: AppTab
 
     var body: some View {
         Group {
-            if !isDeviceRegistered {
-                setupEmptyState
-            } else if viewModel.connectedDevice == nil {
-                disconnectedEmptyState
+            if viewModel.connectedDevice == nil {
+                disconnectedCard
             } else {
-                dashboardList
+                summaryContent
             }
         }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Summary")
         .task {
             viewModel.loadHealthStats()
         }
     }
 
-    private var setupEmptyState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "figure.run.circle")
-                .font(.system(size: 48))
-                .foregroundStyle(.secondary)
-            Text("Set Up Your Watch")
-                .font(.headline)
-            Text("Scan for a Garmin watch to sync your health data here.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-            Button("Scan for Devices") {
-                selectedTab = .scan
+    private var summaryContent: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                liveMetricsCard
+                heartRateCard
+                DashboardChartsView(
+                    heartRateHistory: viewModel.heartRateHistory,
+                    dailyActivity: viewModel.dailyActivity
+                )
             }
-            .buttonStyle(.borderedProminent)
+            .padding()
         }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var disconnectedEmptyState: some View {
+    private var liveMetricsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Live Metrics")
+                .font(.headline)
+            if viewModel.isLiveMetricsActive {
+                ForEach(liveViewModel.metricRows, id: \.title) { row in
+                    MetricCardView(
+                        title: row.title,
+                        value: row.value,
+                        systemImage: row.systemImage,
+                        tint: row.tint
+                    )
+                }
+            }
+            HStack(spacing: 12) {
+                if viewModel.isLiveMetricsActive {
+                    Button("Stop Live Metrics", role: .destructive) {
+                        viewModel.stopLiveMetrics()
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else {
+                    Button("Start Live Metrics") {
+                        viewModel.startLiveMetrics()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(viewModel.connectionState != .connected)
+                }
+                Spacer()
+                NavigationLink("Open Live Metrics") {
+                    LiveView(viewModel: liveViewModel)
+                }
+            }
+        }
+        .padding()
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder
+    private var heartRateCard: some View {
+        if let point = viewModel.lastHeartRate {
+            MetricCardView(
+                title: String(localized: "Last Synced HR"),
+                value: "\(point.heartRate) bpm",
+                systemImage: "heart.fill",
+                tint: .red,
+                subtitle: "Sampled \(formatDate(point.timestamp))"
+            )
+        } else {
+            placeholderCard(
+                title: String(localized: "Heart Rate"),
+                message: String(localized: "No synced data yet")
+            )
+        }
+    }
+
+    private func placeholderCard(title: String, message: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.headline)
+            Text(message)
+                .foregroundStyle(.secondary)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var disconnectedCard: some View {
         VStack(spacing: 16) {
             Image(systemName: "figure.run.circle")
                 .font(.system(size: 48))
@@ -57,59 +118,10 @@ struct DashboardView: View {
             }
             .buttonStyle(.borderedProminent)
         }
+        .padding(24)
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var dashboardList: some View {
-        List {
-            Section("Live Metrics") {
-                if viewModel.isLiveMetricsActive {
-                    ForEach(liveViewModel.metricRows, id: \.title) { row in
-                        HStack {
-                            Label(row.title, systemImage: row.systemImage)
-                            Spacer()
-                            Text(row.value)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Button("Stop Live Metrics", role: .destructive) {
-                        viewModel.stopLiveMetrics()
-                    }
-                } else {
-                    Button("Start Live Metrics") {
-                        viewModel.startLiveMetrics()
-                    }
-                    .disabled(viewModel.connectionState != .connected)
-                }
-            }
-            Section("Heart Rate") {
-                heartRateSection
-            }
-            Section("Trends") {
-                DashboardChartsView(
-                    heartRateHistory: viewModel.heartRateHistory,
-                    dailyActivity: viewModel.dailyActivity
-                )
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var heartRateSection: some View {
-        if let point = viewModel.lastHeartRate {
-            statusRow(
-                title: "Last Synced HR",
-                value: "\(point.heartRate) bpm",
-                systemImage: "heart.fill"
-            )
-            Text("Sampled \(formatDate(point.timestamp))")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } else {
-            Text("No synced data yet")
-                .foregroundStyle(.secondary)
-        }
     }
 
     private func formatDate(_ date: Date) -> String {
@@ -117,14 +129,5 @@ struct DashboardView: View {
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         return formatter.string(from: date)
-    }
-
-    private func statusRow(title: LocalizedStringKey, value: String, systemImage: String) -> some View {
-        HStack {
-            Label(title, systemImage: systemImage)
-            Spacer()
-            Text(value)
-                .foregroundStyle(.secondary)
-        }
     }
 }

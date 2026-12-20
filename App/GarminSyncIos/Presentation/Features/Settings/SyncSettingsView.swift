@@ -17,26 +17,35 @@ struct SyncSettingsView: View {
                 .disabled(
                     dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
                 )
-                pipelineStepper
-                ProgressView(value: dashboardViewModel.pipelineProgress.overallFraction)
-                Text(
-                    String(
-                        format: NSLocalizedString("%d%% complete", comment: ""),
-                        Int(dashboardViewModel.pipelineProgress.overallFraction * 100)
-                    )
-                )
-                .foregroundStyle(.secondary)
-                statusRow(
-                    title: "Status",
-                    value: pipelineStatusText,
-                    systemImage: "arrow.triangle.2.circlepath"
-                )
+                syncCard
                 ForEach(Array(dashboardViewModel.discoveredFiles.enumerated()), id: \.offset) { _, file in
                     Label(file.name, systemImage: "doc")
                 }
             }
         }
         .navigationTitle("Sync")
+    }
+
+    private var syncCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            pipelineStepper
+            ProgressView(value: dashboardViewModel.pipelineProgress.overallFraction)
+                .tint(Color.accentColor)
+            Text(
+                String(
+                    format: NSLocalizedString("%d%% complete", comment: ""),
+                    Int(dashboardViewModel.pipelineProgress.overallFraction * 100)
+                )
+            )
+            .foregroundStyle(.secondary)
+            tintedStatusRow(
+                title: "Status",
+                value: pipelineStatusText,
+                systemImage: "arrow.triangle.2.circlepath"
+            )
+        }
+        .padding()
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var pipelineStepper: some View {
@@ -108,6 +117,7 @@ struct SyncSettingsView: View {
         var body: some View {
             VStack(spacing: 4) {
                 Image(systemName: iconName)
+                    .font(.title3)
                     .foregroundStyle(iconColor)
                 Text(label)
                     .font(.caption)
@@ -192,6 +202,21 @@ struct SyncSettingsView: View {
     private func statusRow(title: LocalizedStringKey, value: String, systemImage: String) -> some View {
         HStack {
             Label(title, systemImage: systemImage)
+            Spacer()
+            Text(value)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func tintedStatusRow(
+        title: LocalizedStringKey,
+        value: String,
+        systemImage: String
+    ) -> some View {
+        HStack {
+            Image(systemName: systemImage)
+                .foregroundStyle(Color.accentColor)
+            Text(title)
             Spacer()
             Text(value)
                 .foregroundStyle(.secondary)

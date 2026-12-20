@@ -8,6 +8,9 @@ struct SyncSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                statusRow(title: "Last Sync", value: lastSyncText, systemImage: "clock")
+            }
             Section("Sync") {
                 Button("Sync") {
                     dashboardViewModel.sync()
@@ -15,9 +18,6 @@ struct SyncSettingsView: View {
                 .disabled(
                     dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
                 )
-                Button("Disconnect", role: .destructive) {
-                    dashboardViewModel.disconnect()
-                }
                 pipelineStepper
                 ProgressView(value: dashboardViewModel.pipelineProgress.overallFraction)
                 Text(
@@ -35,9 +35,6 @@ struct SyncSettingsView: View {
                 ForEach(Array(dashboardViewModel.discoveredFiles.enumerated()), id: \.offset) { _, file in
                     Label(file.name, systemImage: "doc")
                 }
-            }
-            Section("Status") {
-                statusRow(title: "Last Sync", value: lastSyncText, systemImage: "clock")
             }
             Section("Live Metrics") {
                 if dashboardViewModel.isLiveMetricsActive {

@@ -7,6 +7,7 @@ final class StubGarminDeviceRepository: GarminDeviceRepository {
     var stopScanningCallCount = 0
     var connectCallCount = 0
     var disconnectCallCount = 0
+    var reconnectToLastDeviceCallCount = 0
     var connectedTo: GarminDevice?
 
     let bluetoothStateSubject = PassthroughSubject<BluetoothState, Never>()
@@ -15,6 +16,7 @@ final class StubGarminDeviceRepository: GarminDeviceRepository {
     let discoveredDevicesSubject = PassthroughSubject<[GarminDevice], Never>()
     let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
     let errorSubject = PassthroughSubject<GarminSyncError?, Never>()
+    let hasLastKnownDeviceSubject = PassthroughSubject<Bool, Never>()
 
     var bluetoothState: AnyPublisher<BluetoothState, Never> {
         bluetoothStateSubject.eraseToAnyPublisher()
@@ -40,6 +42,10 @@ final class StubGarminDeviceRepository: GarminDeviceRepository {
         errorSubject.eraseToAnyPublisher()
     }
 
+    var hasLastKnownDevice: AnyPublisher<Bool, Never> {
+        hasLastKnownDeviceSubject.eraseToAnyPublisher()
+    }
+
     func startScanning() {
         startScanningCallCount += 1
     }
@@ -55,5 +61,9 @@ final class StubGarminDeviceRepository: GarminDeviceRepository {
 
     func disconnect() {
         disconnectCallCount += 1
+    }
+
+    func reconnectToLastDevice() {
+        reconnectToLastDeviceCallCount += 1
     }
 }

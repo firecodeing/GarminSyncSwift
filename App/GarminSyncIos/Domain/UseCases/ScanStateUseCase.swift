@@ -5,13 +5,16 @@ struct ScanStateSnapshot {
     let isScanning: AnyPublisher<Bool, Never>
     let discoveredDevices: AnyPublisher<[GarminDevice], Never>
     let error: AnyPublisher<GarminSyncError?, Never>
+    let hasLastKnownDevice: AnyPublisher<Bool, Never>
 }
 
+// sourcery: AutoMockable
 @MainActor
 protocol ScanStateUseCaseProtocol {
     func execute() -> ScanStateSnapshot
 }
 
+// sourcery: AutoMockable
 @MainActor
 struct ScanStateUseCase: ScanStateUseCaseProtocol {
     private let repository: GarminDeviceRepository
@@ -25,7 +28,8 @@ struct ScanStateUseCase: ScanStateUseCaseProtocol {
             bluetoothState: repository.bluetoothState,
             isScanning: repository.isScanning,
             discoveredDevices: repository.discoveredDevices,
-            error: repository.error
+            error: repository.error,
+            hasLastKnownDevice: repository.hasLastKnownDevice
         )
     }
 }

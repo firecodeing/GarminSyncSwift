@@ -1,8 +1,10 @@
+// sourcery: AutoMockable
 @MainActor
 protocol DisconnectGarminDeviceUseCaseProtocol {
     func execute()
 }
 
+// sourcery: AutoMockable
 @MainActor
 struct DisconnectGarminDeviceUseCase: DisconnectGarminDeviceUseCaseProtocol {
     private let repository: GarminDeviceRepository

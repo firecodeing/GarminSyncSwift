@@ -1,6 +1,8 @@
 import Foundation
 import GarminCore
 
+// sourcery: AutoMockable
+@MainActor
 protocol HealthKitRepository: Sendable {
     func requestAuthorization() async throws
     func exportWorkout(title: String, sport: String?, startDate: Date, endDate: Date?) async throws

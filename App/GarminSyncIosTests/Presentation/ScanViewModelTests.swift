@@ -6,7 +6,7 @@ import Testing
 struct ScanViewModelTests {
     @Test
     func startScanningForwardsToUseCase() {
-        let (sut, _, startScanningUseCase, _, _) = makeViewModel()
+        let (sut, _, startScanningUseCase, _, _, _) = makeViewModel()
 
         sut.startScanning()
 
@@ -15,7 +15,7 @@ struct ScanViewModelTests {
 
     @Test
     func stopScanningForwardsToUseCase() {
-        let (sut, _, _, stopScanningUseCase, _) = makeViewModel()
+        let (sut, _, _, stopScanningUseCase, _, _) = makeViewModel()
 
         sut.stopScanning()
 
@@ -24,7 +24,7 @@ struct ScanViewModelTests {
 
     @Test
     func connectForwardsToUseCase() {
-        let (sut, _, _, _, connectUseCase) = makeViewModel()
+        let (sut, _, _, _, connectUseCase, _) = makeViewModel()
         let device = GarminDevice(id: UUID(), name: "vívoactive 5", rssi: -50)
 
         sut.connect(to: device)
@@ -34,8 +34,17 @@ struct ScanViewModelTests {
     }
 
     @Test
+    func reconnectToLastDeviceForwardsToUseCase() {
+        let (sut, _, _, _, _, reconnectUseCase) = makeViewModel()
+
+        sut.reconnectToLastDevice()
+
+        #expect(reconnectUseCase.executeVoidCallsCount == 1)
+    }
+
+    @Test
     func bluetoothStateUpdatesFromStateUseCase() {
-        let (sut, stateUseCase, _, _, _) = makeViewModel()
+        let (sut, stateUseCase, _, _, _, _) = makeViewModel()
 
         stateUseCase.bluetoothStateSubject.send(.poweredOn)
 
@@ -44,7 +53,7 @@ struct ScanViewModelTests {
 
     @Test
     func isScanningUpdatesFromStateUseCase() {
-        let (sut, stateUseCase, _, _, _) = makeViewModel()
+        let (sut, stateUseCase, _, _, _, _) = makeViewModel()
 
         stateUseCase.isScanningSubject.send(true)
 
@@ -53,7 +62,7 @@ struct ScanViewModelTests {
 
     @Test
     func discoveredDevicesUpdatesFromStateUseCase() {
-        let (sut, stateUseCase, _, _, _) = makeViewModel()
+        let (sut, stateUseCase, _, _, _, _) = makeViewModel()
         let devices = [GarminDevice(id: UUID(), name: "vívoactive 5", rssi: -50)]
 
         stateUseCase.discoveredDevicesSubject.send(devices)
@@ -62,8 +71,17 @@ struct ScanViewModelTests {
     }
 
     @Test
+    func hasLastKnownDeviceUpdatesFromStateUseCase() {
+        let (sut, stateUseCase, _, _, _, _) = makeViewModel()
+
+        stateUseCase.hasLastKnownDeviceSubject.send(true)
+
+        #expect(sut.hasLastKnownDevice)
+    }
+
+    @Test
     func errorMessageUpdatesFromStateUseCaseAndDismissClears() {
-        let (sut, stateUseCase, _, _, _) = makeViewModel()
+        let (sut, stateUseCase, _, _, _, _) = makeViewModel()
 
         stateUseCase.errorSubject.send(.connectionFailed(deviceName: "Test Device"))
         #expect(sut.errorMessage == "Failed to connect to Test Device")
@@ -74,18 +92,20 @@ struct ScanViewModelTests {
 
     private func makeViewModel() -> (
         ScanViewModel, StubScanStateUseCase, StubStartScanningUseCase,
-        StubStopScanningUseCase, StubConnectGarminDeviceUseCase
+        StubStopScanningUseCase, StubConnectGarminDeviceUseCase, ReconnectLastDeviceUseCaseProtocolMock
     ) {
         let stateUseCase = StubScanStateUseCase()
         let startScanningUseCase = StubStartScanningUseCase()
         let stopScanningUseCase = StubStopScanningUseCase()
         let connectUseCase = StubConnectGarminDeviceUseCase()
+        let reconnectUseCase = ReconnectLastDeviceUseCaseProtocolMock()
         let sut = ScanViewModel(
             stateUseCase: stateUseCase,
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
-            connectUseCase: connectUseCase
+            connectUseCase: connectUseCase,
+            reconnectLastDeviceUseCase: reconnectUseCase
         )
-        return (sut, stateUseCase, startScanningUseCase, stopScanningUseCase, connectUseCase)
+        return (sut, stateUseCase, startScanningUseCase, stopScanningUseCase, connectUseCase, reconnectUseCase)
     }
 }

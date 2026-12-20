@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 
+// sourcery: AutoMockable
 @MainActor
 protocol LiveSessionUseCaseProtocol {
     var isActive: AnyPublisher<Bool, Never> { get }
@@ -9,6 +10,7 @@ protocol LiveSessionUseCaseProtocol {
     func stop()
 }
 
+// sourcery: AutoMockable
 @MainActor
 struct LiveSessionUseCase: LiveSessionUseCaseProtocol {
     private let repository: LiveMetricsRepository

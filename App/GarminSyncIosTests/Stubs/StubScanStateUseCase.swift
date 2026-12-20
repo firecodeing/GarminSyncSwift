@@ -7,13 +7,15 @@ final class StubScanStateUseCase: ScanStateUseCaseProtocol {
     let isScanningSubject = PassthroughSubject<Bool, Never>()
     let discoveredDevicesSubject = PassthroughSubject<[GarminDevice], Never>()
     let errorSubject = PassthroughSubject<GarminSyncError?, Never>()
+    let hasLastKnownDeviceSubject = PassthroughSubject<Bool, Never>()
 
     func execute() -> ScanStateSnapshot {
         ScanStateSnapshot(
             bluetoothState: bluetoothStateSubject.eraseToAnyPublisher(),
             isScanning: isScanningSubject.eraseToAnyPublisher(),
             discoveredDevices: discoveredDevicesSubject.eraseToAnyPublisher(),
-            error: errorSubject.eraseToAnyPublisher()
+            error: errorSubject.eraseToAnyPublisher(),
+            hasLastKnownDevice: hasLastKnownDeviceSubject.eraseToAnyPublisher()
         )
     }
 }

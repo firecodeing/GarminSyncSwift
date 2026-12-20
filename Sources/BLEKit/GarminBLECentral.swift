@@ -26,12 +26,9 @@ public final class GarminBLECentral: NSObject {
     private var connections: [UUID: GarminPeripheralConnection] = [:]
     private var peripherals: [UUID: CBPeripheral] = [:]
     private var connecting: Set<UUID> = []
-    private var intentionalDisconnects: Set<UUID> = []
     private var desiredConnections: Set<UUID> = []
     private var pendingIdentifierConnects: Set<UUID> = []
     private var restoredPeripherals: [CBPeripheral] = []
-    private var reconnectPolicy = ReconnectPolicy()
-    private var reconnectTask: Task<Void, Never>?
 
     public init(
         restoreIdentifier: String? = nil,
@@ -55,6 +52,13 @@ public final class GarminBLECentral: NSObject {
 
     public func scan() {
         guard central.state == .poweredOn else { return }
+        for identifier in connecting {
+            if let peripheral = peripherals[identifier] {
+                central.cancelPeripheralConnection(peripheral)
+            }
+        }
+        connecting.removeAll()
+        central.stopScan()
         central.scanForPeripherals(withServices: [CBUUIDBridge.cbUUID(GarminML.service)])
     }
 
@@ -97,7 +101,6 @@ public final class GarminBLECentral: NSObject {
         desiredConnections.remove(identifier)
         pendingIdentifierConnects.remove(identifier)
         guard let peripheral = connections[identifier]?.peripheral else { return }
-        intentionalDisconnects.insert(identifier)
         central.cancelPeripheralConnection(peripheral)
     }
 
@@ -116,7 +119,6 @@ public final class GarminBLECentral: NSObject {
     }
 
     private func startConnection(for peripheral: CBPeripheral) {
-        reconnectPolicy.reset()
         central.stopScan()
         let connection = GarminPeripheralConnection(
             peripheral: peripheral,
@@ -129,28 +131,6 @@ public final class GarminBLECentral: NSObject {
         )
         connections[peripheral.identifier] = connection
         connection.start()
-    }
-
-    private func scheduleReconnect(to peripheral: CBPeripheral) {
-        let delay = reconnectPolicy.nextDelay()
-        reconnectTask?.cancel()
-        reconnectTask = Task { [weak self] in
-            if delay > 0 {
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            }
-            guard let self, !Task.isCancelled else { return }
-            self.attach(peripheral)
-        }
-    }
-
-    private func isUnhealthyDisconnect(_ error: Error?) -> Bool {
-        guard let cbError = error as? CBError else { return false }
-        switch cbError.code {
-        case .encryptionTimedOut, .connectionTimeout:
-            return true
-        default:
-            return false
-        }
     }
 }
 
@@ -165,7 +145,6 @@ extension GarminBLECentral: @preconcurrency CBCentralManagerDelegate {
             }
             reattachDesiredConnections()
         } else {
-            reconnectTask?.cancel()
             connecting.removeAll()
         }
         delegate?.garminCentral(self, didUpdateState: central.state)
@@ -218,13 +197,9 @@ extension GarminBLECentral: @preconcurrency CBCentralManagerDelegate {
     ) {
         connecting.remove(peripheral.identifier)
         peripherals.removeValue(forKey: peripheral.identifier)
+        desiredConnections.remove(peripheral.identifier)
         let device = DiscoveredGarminDevice(peripheral: peripheral, rssi: 0)
         delegate?.garminCentral(self, didFailToConnect: device, error: error)
-        if isUnhealthyDisconnect(error) {
-            desiredConnections.remove(peripheral.identifier)
-            return
-        }
-        scheduleReconnect(to: peripheral)
     }
 
     public func centralManager(
@@ -235,19 +210,8 @@ extension GarminBLECentral: @preconcurrency CBCentralManagerDelegate {
         let identifier = peripheral.identifier
         peripherals.removeValue(forKey: identifier)
         guard let connection = connections.removeValue(forKey: identifier) else { return }
-        if intentionalDisconnects.remove(identifier) != nil {
-            reconnectPolicy.reset()
-            delegate?.garminCentral(self, didDisconnect: connection, willAttemptReconnect: false)
-            return
-        }
-        if isUnhealthyDisconnect(error) {
-            reconnectPolicy.reset()
-            desiredConnections.remove(identifier)
-            delegate?.garminCentral(self, didDisconnect: connection, willAttemptReconnect: false)
-            return
-        }
-        scheduleReconnect(to: peripheral)
-        delegate?.garminCentral(self, didDisconnect: connection, willAttemptReconnect: true)
+        desiredConnections.remove(identifier)
+        delegate?.garminCentral(self, didDisconnect: connection, willAttemptReconnect: false)
     }
 }
 #endif

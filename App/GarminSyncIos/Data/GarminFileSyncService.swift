@@ -315,6 +315,16 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             case .sleep(let data):
                 guard let session = data.session else { return true }
                 try await healthKit.exportSleepSession(session)
+            case .hrv(let data):
+                for sample in data.hrvSamples {
+                    try await healthKit.exportHrvSample(sample)
+                }
+            case .vitals(let data):
+                // Blood pressure samples are not exported to HealthKit;
+                // they stay persisted locally only.
+                for sample in data.weights {
+                    try await healthKit.exportWeightSample(sample)
+                }
             default:
                 break
             }

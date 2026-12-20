@@ -88,8 +88,10 @@ all existing rows.
   are discarded.
 - Parse failure → the item is left unsynced and retried on the next sync.
 - Success → the parsed result is persisted locally; HealthKit export covers
-  only the data types that already have a HealthKit representation
-  (monitoring samples and sleep sessions).
+  the data types that have a HealthKit representation: monitoring samples,
+  sleep sessions, HRV samples, and weight samples (body mass, body fat
+  percentage, body mass index). Blood pressure samples are persisted locally
+  only and are not exported.
 
 ## Design note
 

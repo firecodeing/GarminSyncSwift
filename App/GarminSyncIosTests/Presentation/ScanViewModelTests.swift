@@ -25,7 +25,7 @@ struct ScanViewModelTests {
     @Test
     func connectForwardsToUseCase() {
         let (sut, _, _, _, connectUseCase, _) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5", rssi: -50)
+        let device = GarminDevice(id: UUID(), name: "Test Device", rssi: -50)
 
         sut.connect(to: device)
 
@@ -63,7 +63,7 @@ struct ScanViewModelTests {
     @Test
     func discoveredDevicesUpdatesFromStateUseCase() {
         let (sut, stateUseCase, _, _, _, _) = makeViewModel()
-        let devices = [GarminDevice(id: UUID(), name: "vívoactive 5", rssi: -50)]
+        let devices = [GarminDevice(id: UUID(), name: "Test Device", rssi: -50)]
 
         stateUseCase.discoveredDevicesSubject.send(devices)
 
@@ -82,7 +82,7 @@ struct ScanViewModelTests {
     @Test
     func connectedDeviceUpdatesFromStateUseCase() {
         let (sut, stateUseCase, _, _, _, _) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5", rssi: -50)
+        let device = GarminDevice(id: UUID(), name: "Test Device", rssi: -50)
 
         stateUseCase.connectedDeviceSubject.send(device)
         #expect(sut.connectedDevice == device)

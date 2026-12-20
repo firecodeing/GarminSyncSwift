@@ -79,7 +79,7 @@ struct BackgroundSyncManagerTests {
         let store = DeviceRegistrationStore()
         let scheduler = MockBackgroundTaskScheduler()
         let manager = BackgroundSyncManager(repository: repository, store: store, scheduler: scheduler)
-        let device = GarminDevice(id: UUID(), name: "vívoactive 5")
+        let device = GarminDevice(id: UUID(), name: "Test Device")
 
         repository.connectedDeviceSubject.send(device)
 

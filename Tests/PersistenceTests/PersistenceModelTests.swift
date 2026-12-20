@@ -21,7 +21,7 @@ struct PersistenceModelTests {
             Device(
                 deviceId: "watch-1",
                 name: "My watch",
-                productName: "vívoactive 5",
+                productName: "Test Device",
                 firmwareVersion: "1.20",
                 lastSyncDate: lastSyncDate,
                 batteryLevel: 85
@@ -34,7 +34,7 @@ struct PersistenceModelTests {
         let device = try #require(devices.first)
         #expect(device.deviceId == "watch-1")
         #expect(device.name == "My watch")
-        #expect(device.productName == "vívoactive 5")
+        #expect(device.productName == "Test Device")
         #expect(device.firmwareVersion == "1.20")
         #expect(device.lastSyncDate == lastSyncDate)
         #expect(device.batteryLevel == 85)

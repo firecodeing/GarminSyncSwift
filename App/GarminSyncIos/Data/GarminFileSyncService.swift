@@ -252,6 +252,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         }
         guard let typeName, let fileType = GarminFileType.findByTypeName(typeName) else {
             markItemSynced(item)
+            fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
             return
         }
         do {
@@ -259,6 +260,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 // No typed parser for this file type: mark the item synced and
                 // discard the bytes.
                 markItemSynced(item)
+                fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
                 return
             }
             if case .sleep(let sleepData) = parsed, fileType == .sleep, sleepData.session == nil {
@@ -276,7 +278,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 fileProcessingEventsSubject.send(.persistedLocally(fileName: fileName))
             }
             #endif
-            await exportToHealthKit(parsed, fileName: fileName)
+            if await exportToHealthKit(parsed, fileName: fileName) {
+                fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
+            }
             markItemSynced(item)
         } catch {
             // A parse failure leaves the item un-synced so it is retried on
@@ -287,8 +291,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     /// Exports the data types that already have a HealthKit representation.
     /// New data types are persisted locally only.
-    private func exportToHealthKit(_ parsed: FitParseResult, fileName: String) async {
-        guard let healthKit = healthKitRepository else { return }
+    /// Returns true when the file finished processing so the caller can emit
+    /// the completion event; export failures send .failed and return false.
+    private func exportToHealthKit(_ parsed: FitParseResult, fileName: String) async -> Bool {
+        guard let healthKit = healthKitRepository else { return true }
         do {
             switch parsed {
             case .monitoring(let data):
@@ -303,18 +309,16 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                         activeTime: sample.activeTime
                     )
                 }
-                if !data.samples.isEmpty {
-                    fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
-                }
             case .sleep(let data):
-                guard let session = data.session else { return }
+                guard let session = data.session else { return true }
                 try await healthKit.exportSleepSession(session)
-                fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
             default:
                 break
             }
+            return true
         } catch {
             fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
+            return false
         }
     }
 

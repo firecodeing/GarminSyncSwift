@@ -14,7 +14,7 @@ final class StubGarminDeviceRepository: GarminDeviceRepository {
     let isScanningSubject = PassthroughSubject<Bool, Never>()
     let discoveredDevicesSubject = PassthroughSubject<[GarminDevice], Never>()
     let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
-    let errorMessageSubject = PassthroughSubject<String?, Never>()
+    let errorSubject = PassthroughSubject<GarminSyncError?, Never>()
 
     var bluetoothState: AnyPublisher<BluetoothState, Never> {
         bluetoothStateSubject.eraseToAnyPublisher()
@@ -36,8 +36,8 @@ final class StubGarminDeviceRepository: GarminDeviceRepository {
         connectedDeviceSubject.eraseToAnyPublisher()
     }
 
-    var errorMessage: AnyPublisher<String?, Never> {
-        errorMessageSubject.eraseToAnyPublisher()
+    var error: AnyPublisher<GarminSyncError?, Never> {
+        errorSubject.eraseToAnyPublisher()
     }
 
     func startScanning() {

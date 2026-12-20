@@ -65,8 +65,8 @@ struct ScanViewModelTests {
     func errorMessageUpdatesFromStateUseCaseAndDismissClears() {
         let (sut, stateUseCase, _, _, _) = makeViewModel()
 
-        stateUseCase.errorMessageSubject.send("Connection failed")
-        #expect(sut.errorMessage == "Connection failed")
+        stateUseCase.errorSubject.send(.connectionFailed(deviceName: "Test Device"))
+        #expect(sut.errorMessage == "Failed to connect to Test Device")
 
         sut.dismissError()
         #expect(sut.errorMessage == nil)

@@ -7,7 +7,7 @@ protocol GarminDeviceRepository: AnyObject {
     var isScanning: AnyPublisher<Bool, Never> { get }
     var discoveredDevices: AnyPublisher<[GarminDevice], Never> { get }
     var connectedDevice: AnyPublisher<GarminDevice?, Never> { get }
-    var errorMessage: AnyPublisher<String?, Never> { get }
+    var error: AnyPublisher<GarminSyncError?, Never> { get }
 
     func startScanning()
     func stopScanning()

@@ -127,7 +127,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private func sendSmart(_ smart: GDI_Proto_Smart_Smart) {
         guard let communicator = bleRepository.communicator else { return }
         guard let message = protobufMessageHandler.wrap(smart) else {
-            syncStateSubject.send(.failed("Could not encode request"))
+            syncStateSubject.send(.failed(.encodingFailed))
             return
         }
         communicator.sendMessage(message.packet)

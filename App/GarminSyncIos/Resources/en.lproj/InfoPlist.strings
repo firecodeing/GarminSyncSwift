@@ -1,0 +1,8 @@
+/*
+   Localizable strings for Info.plist usage descriptions.
+   English (development language).
+*/
+
+"NSBluetoothAlwaysUsageDescription" = "GarminSync uses Bluetooth to find, connect to, and sync with your Garmin watch.";
+"NSHealthShareUsageDescription" = "GarminSync wants to export your Garmin watch data (workouts, heart rate, sleep, steps) to Apple Health.";
+"NSHealthUpdateUsageDescription" = "GarminSync wants to export your Garmin watch data (workouts, heart rate, sleep, steps) to Apple Health.";

@@ -7,28 +7,6 @@ import Testing
 
 @Suite("MessageHandler chain")
 struct MessageHandlerChainTests {
-    private final class CallOrderLog {
-        var names: [String] = []
-    }
-
-    private final class StubMessageHandler: MessageHandler {
-        let name: String
-        let log: CallOrderLog
-        var received: [GFDIMessage] = []
-        var followup: GFDIMessage?
-
-        init(name: String = "handler", log: CallOrderLog = CallOrderLog()) {
-            self.name = name
-            self.log = log
-        }
-
-        func handle(_ message: GFDIMessage) -> GFDIMessage? {
-            received.append(message)
-            log.names.append(name)
-            return followup
-        }
-    }
-
     private let message = UnhandledMessage(rawMessageType: 4999)
     private let followup = GenericStatusMessage.acknowledgement(for: .deviceInformation)
 
@@ -41,52 +19,62 @@ struct MessageHandlerChainTests {
     @Test
     func nilReturningHandlerPassesToNextHandler() {
         let chain = MessageHandlerChain()
-        let first = StubMessageHandler()
-        let second = StubMessageHandler()
-        second.followup = followup
+        let first = MessageHandlerMock()
+        let second = MessageHandlerMock()
+        second.handleMessageGFDIMessageGFDIMessageReturnValue = followup
         chain.register(first)
         chain.register(second)
 
         #expect(chain.handle(message) is GenericStatusMessage)
-        #expect(first.received.count == 1)
-        #expect(second.received.count == 1)
+        #expect(first.handleMessageGFDIMessageGFDIMessageReceivedInvocations.count == 1)
+        #expect(second.handleMessageGFDIMessageGFDIMessageReceivedInvocations.count == 1)
     }
 
     @Test
     func firstNonNilFollowupWins() {
         let chain = MessageHandlerChain()
-        let first = StubMessageHandler()
-        let second = StubMessageHandler()
-        first.followup = followup
-        second.followup = UnhandledMessage(rawMessageType: 5000)
+        let first = MessageHandlerMock()
+        let second = MessageHandlerMock()
+        first.handleMessageGFDIMessageGFDIMessageReturnValue = followup
+        second.handleMessageGFDIMessageGFDIMessageReturnValue = UnhandledMessage(rawMessageType: 5000)
         chain.register(first)
         chain.register(second)
 
         #expect(chain.handle(message) is GenericStatusMessage)
-        #expect(first.received.count == 1)
-        #expect(second.received.isEmpty)
+        #expect(first.handleMessageGFDIMessageGFDIMessageReceivedInvocations.count == 1)
+        #expect(second.handleMessageGFDIMessageGFDIMessageReceivedInvocations.isEmpty)
     }
 
     @Test
     func unregisteredHandlerIsNotConsulted() {
         let chain = MessageHandlerChain()
-        let handler = StubMessageHandler()
-        handler.followup = followup
+        let handler = MessageHandlerMock()
+        handler.handleMessageGFDIMessageGFDIMessageReturnValue = followup
         chain.register(handler)
         chain.unregister(handler)
 
         #expect(chain.handle(message) == nil)
-        #expect(handler.received.isEmpty)
+        #expect(handler.handleMessageGFDIMessageGFDIMessageReceivedInvocations.isEmpty)
     }
 
     @Test
     func handlersAreConsultedInRegistrationOrder() {
         let chain = MessageHandlerChain()
-        let log = CallOrderLog()
-        chain.register(StubMessageHandler(name: "first", log: log))
-        chain.register(StubMessageHandler(name: "second", log: log))
+        var order: [String] = []
+        let first = MessageHandlerMock()
+        first.handleMessageGFDIMessageGFDIMessageClosure = { _ in
+            order.append("first")
+            return nil
+        }
+        let second = MessageHandlerMock()
+        second.handleMessageGFDIMessageGFDIMessageClosure = { _ in
+            order.append("second")
+            return nil
+        }
+        chain.register(first)
+        chain.register(second)
 
         chain.handle(message)
-        #expect(log.names == ["first", "second"])
+        #expect(order == ["first", "second"])
     }
 }

@@ -12,8 +12,15 @@ jobs:
     steps:
       - name: Checkout
         run: git clone --depth=1 --branch "${{ github.event.pull_request.head.ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+      - name: Install Sourcery
+        run: |
+          git clone --depth=1 --branch 2.4.1 https://github.com/krzysztofzablocki/Sourcery.git /tmp/Sourcery
+          swift build -c release --product sourcery --package-path /tmp/Sourcery
+          install -D -m 0755 /tmp/Sourcery/.build/release/sourcery "$GITHUB_WORKSPACE/.tools/sourcery"
       - name: Resolve dependencies
         run: swift package resolve
+      - name: Generate mocks
+        run: "$GITHUB_WORKSPACE/.tools/sourcery"
       - name: Build
         run: swift build
       - name: Test
@@ -36,6 +43,10 @@ jobs:
     steps:
       - name: Checkout
         run: git clone --depth=1 --branch "${{ github.event.pull_request.head.ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+      - name: Install Sourcery
+        run: brew install sourcery
+      - name: Generate mocks
+        run: sourcery
       - name: Build
         run: swift build
       - name: Test

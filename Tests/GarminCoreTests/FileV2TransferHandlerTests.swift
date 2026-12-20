@@ -8,23 +8,13 @@ import Foundation
 import Testing
 @testable import GarminCore
 
-private final class TransferMockTransport: CommunicatorTransport {
-    var written: [[UInt8]] = []
-
-    func write(_ data: [UInt8]) {
-        written.append(data)
-    }
-
-    func enableNotifications(for characteristic: UUID) {}
-}
-
 @Suite("File v2 transfer handler")
 struct FileV2TransferHandlerTests {
     private let receive = UUID(uuidString: "6A4E2810-667B-11E3-949A-0800200C9A66")!
     private let transmit = UUID(uuidString: "6A4E2820-667B-11E3-949A-0800200C9A66")!
 
-    private func makeCommunicator() -> (CommunicatorV2, TransferMockTransport) {
-        let transport = TransferMockTransport()
+    private func makeCommunicator() -> (CommunicatorV2, CommunicatorTransportMock) {
+        let transport = CommunicatorTransportMock()
         let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
         _ = communicator.start(discovered: DiscoveredMLCharacteristics(
             notifiable: [receive],
@@ -70,7 +60,7 @@ struct FileV2TransferHandlerTests {
 
         connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
 
-        #expect(transport.written.last == [0x05, 0x00, 0x00, 0x34, 0x12, 0x00, 0x00])
+        #expect(transport.writeDataUInt8VoidReceivedInvocations.last == [0x05, 0x00, 0x00, 0x34, 0x12, 0x00, 0x00])
     }
 
     @Test

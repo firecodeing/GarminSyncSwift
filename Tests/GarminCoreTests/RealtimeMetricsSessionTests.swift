@@ -6,16 +6,6 @@ import Foundation
 import Testing
 @testable import GarminCore
 
-private final class SessionMockTransport: CommunicatorTransport {
-    var written: [[UInt8]] = []
-
-    func write(_ data: [UInt8]) {
-        written.append(data)
-    }
-
-    func enableNotifications(for characteristic: UUID) {}
-}
-
 @Suite("Realtime metrics session")
 struct RealtimeMetricsSessionTests {
     private let receive = UUID(uuidString: "6A4E2810-667B-11E3-949A-0800200C9A66")!
@@ -46,8 +36,8 @@ struct RealtimeMetricsSessionTests {
         [0x00, HandleRequestType.closeAllResp.rawValue] + clientIDBytes
     }
 
-    private func makeSession() -> (RealtimeMetricsSession, CommunicatorV2, SessionMockTransport) {
-        let transport = SessionMockTransport()
+    private func makeSession() -> (RealtimeMetricsSession, CommunicatorV2, CommunicatorTransportMock) {
+        let transport = CommunicatorTransportMock()
         let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
         communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
         communicator.didReceive(from: receive, closeAllResponsePacket())
@@ -74,11 +64,11 @@ struct RealtimeMetricsSessionTests {
     @Test
     func startRegistersFiveMetricServices() {
         let (session, _, transport) = makeSession()
-        transport.written.removeAll()
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
 
         session.start()
 
-        #expect(transport.written == [
+        #expect(transport.writeDataUInt8VoidReceivedInvocations == [
             HandleManagementMessage.registerService(.realtimeHeartRate, reliable: false),
             HandleManagementMessage.registerService(.realtimeSteps, reliable: false),
             HandleManagementMessage.registerService(.realtimeCalories, reliable: false),
@@ -91,12 +81,12 @@ struct RealtimeMetricsSessionTests {
     @Test
     func startTwiceRegistersOnlyOnce() {
         let (session, _, transport) = makeSession()
-        transport.written.removeAll()
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
 
         session.start()
         session.start()
 
-        #expect(transport.written.count == 5)
+        #expect(transport.writeDataUInt8VoidReceivedInvocations.count == 5)
     }
 
     @Test
@@ -106,7 +96,7 @@ struct RealtimeMetricsSessionTests {
         session.onSnapshot = { snapshots.append($0) }
         session.start()
         answerRegistrations(communicator)
-        transport.written.removeAll()
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
 
         communicator.didReceive(from: receive, [6, 0x00, 72, 60])
         communicator.didReceive(from: receive, [7, 0xD2, 0x04, 0x00, 0x00, 0x10, 0x27, 0x00, 0x00])
@@ -138,7 +128,7 @@ struct RealtimeMetricsSessionTests {
         let (session, communicator, transport) = makeSession()
         session.start()
         answerRegistrations(communicator)
-        transport.written.removeAll()
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
 
         session.stop()
 
@@ -149,7 +139,7 @@ struct RealtimeMetricsSessionTests {
             HandleManagementMessage.closeService(.realtimeFloors, handle: 9),
             HandleManagementMessage.closeService(.realtimeBodyBattery, handle: 10),
         ]
-        #expect(Set(transport.written) == expected)
+        #expect(Set(transport.writeDataUInt8VoidReceivedInvocations) == expected)
         #expect(!session.isActive)
     }
 
@@ -157,12 +147,15 @@ struct RealtimeMetricsSessionTests {
     func stopBeforeRegistrationResponseClosesOnConnect() {
         let (session, communicator, transport) = makeSession()
         session.start()
-        transport.written.removeAll()
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
 
         session.stop()
         communicator.didReceive(from: receive, registerResponsePacket(.realtimeHeartRate, handle: 6))
 
-        #expect(transport.written == [HandleManagementMessage.closeService(.realtimeHeartRate, handle: 6)])
+        #expect(transport.writeDataUInt8VoidReceivedInvocations == [HandleManagementMessage.closeService(
+            .realtimeHeartRate,
+            handle: 6
+        )])
     }
 
     @Test
@@ -174,7 +167,7 @@ struct RealtimeMetricsSessionTests {
         session.onEnded = { endedCount += 1 }
         session.start()
         answerRegistrations(communicator)
-        transport.written.removeAll()
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
 
         communicator.didReceive(from: receive, closeHandleResponsePacket(.realtimeHeartRate, handle: 6))
 
@@ -186,7 +179,7 @@ struct RealtimeMetricsSessionTests {
             HandleManagementMessage.closeService(.realtimeFloors, handle: 9),
             HandleManagementMessage.closeService(.realtimeBodyBattery, handle: 10),
         ]
-        #expect(Set(transport.written) == remaining)
+        #expect(Set(transport.writeDataUInt8VoidReceivedInvocations) == remaining)
 
         communicator.didReceive(from: receive, [7, 0xD2, 0x04, 0x00, 0x00, 0x10, 0x27, 0x00, 0x00])
         #expect(snapshots.isEmpty)

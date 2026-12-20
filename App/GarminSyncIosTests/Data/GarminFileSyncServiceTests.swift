@@ -57,7 +57,7 @@ struct GarminFileSyncServiceTests {
 
     @Test
     func parseFailureLeavesItemUnsynced() async {
-        let transport = StubCommunicatorTransport()
+        let transport = CommunicatorTransportMock()
         let repository = BLEGarminRepository(createCentral: false)
         repository.communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
         let service = GarminFileSyncService(bleRepository: repository)
@@ -82,7 +82,7 @@ struct GarminFileSyncServiceTests {
             }
             return false
         })
-        #expect(transport.writtenData.isEmpty)
+        #expect(transport.writeDataUInt8VoidReceivedInvocations.isEmpty)
         cancellable.cancel()
     }
 
@@ -409,7 +409,7 @@ struct GarminFileSyncServiceTests {
     }
 
     private func makeServiceWithCommunicator() -> GarminFileSyncService {
-        let transport = StubCommunicatorTransport()
+        let transport = CommunicatorTransportMock()
         let repository = BLEGarminRepository(createCentral: false)
         repository.communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
         return GarminFileSyncService(bleRepository: repository)

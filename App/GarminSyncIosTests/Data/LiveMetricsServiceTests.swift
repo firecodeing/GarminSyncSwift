@@ -31,16 +31,16 @@ struct LiveMetricsServiceTests {
     }
 
     private func makeConnectedService() -> (
-        LiveMetricsService, BLEGarminRepository, StubCommunicatorTransport, CommunicatorV2
+        LiveMetricsService, BLEGarminRepository, CommunicatorTransportMock, CommunicatorV2
     ) {
-        let transport = StubCommunicatorTransport()
+        let transport = CommunicatorTransportMock()
         let repository = BLEGarminRepository(createCentral: false)
         let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
         communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
         repository.communicator = communicator
         repository.connectionStateSubject.send(.connected)
         let service = LiveMetricsService(bleRepository: repository)
-        transport.writtenData.removeAll()
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
         return (service, repository, transport, communicator)
     }
 
@@ -59,7 +59,7 @@ struct LiveMetricsServiceTests {
 
     @Test
     func startRequiresActiveConnection() {
-        let transport = StubCommunicatorTransport()
+        let transport = CommunicatorTransportMock()
         let repository = BLEGarminRepository(createCentral: false)
         let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
         repository.communicator = communicator
@@ -68,7 +68,7 @@ struct LiveMetricsServiceTests {
         service.start()
 
         #expect(service.isActiveSubject.value == false)
-        #expect(transport.writtenData.isEmpty)
+        #expect(transport.writeDataUInt8VoidReceivedInvocations.isEmpty)
     }
 
     @Test
@@ -78,7 +78,7 @@ struct LiveMetricsServiceTests {
         service.start()
 
         #expect(service.isActiveSubject.value == true)
-        #expect(transport.writtenData == [
+        #expect(transport.writeDataUInt8VoidReceivedInvocations == [
             HandleManagementMessage.registerService(.realtimeHeartRate, reliable: false),
             HandleManagementMessage.registerService(.realtimeSteps, reliable: false),
             HandleManagementMessage.registerService(.realtimeCalories, reliable: false),
@@ -112,13 +112,13 @@ struct LiveMetricsServiceTests {
         communicator.didReceive(from: receive, [6, 0x00, 72, 60])
         try? await Task.sleep(nanoseconds: 100_000_000)
         #expect(service.snapshotSubject.value?.heartRate == 72)
-        transport.writtenData.removeAll()
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
 
         service.stop()
 
         #expect(service.isActiveSubject.value == false)
         #expect(service.snapshotSubject.value == nil)
-        let closes = Set(transport.writtenData)
+        let closes = Set(transport.writeDataUInt8VoidReceivedInvocations)
         #expect(closes.contains(HandleManagementMessage.closeService(.realtimeHeartRate, handle: 6)))
         #expect(closes.contains(HandleManagementMessage.closeService(.realtimeSteps, handle: 7)))
         #expect(closes.contains(HandleManagementMessage.closeService(.realtimeCalories, handle: 8)))

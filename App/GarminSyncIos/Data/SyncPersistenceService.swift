@@ -9,12 +9,15 @@ import SwiftData
 @MainActor
 final class SyncPersistenceService {
     private let modelContainer: ModelContainer
-    private let modelContext: ModelContext
+    let modelContext: ModelContext
     private let healthKitRepository: (any HealthKitRepository)?
 
-    init(healthKitRepository: (any HealthKitRepository)? = nil) {
+    convenience init(healthKitRepository: (any HealthKitRepository)? = nil) {
+        self.init(configuration: ModelConfiguration(), healthKitRepository: healthKitRepository)
+    }
+
+    init(configuration: ModelConfiguration, healthKitRepository: (any HealthKitRepository)? = nil) {
         do {
-            let configuration = ModelConfiguration()
             modelContainer = try ModelContainer(
                 for: Device.self, ActivitySample.self, Workout.self, SleepSession.self, PaiScore.self,
                 ActivityRecord.self, WorkoutLap.self, StressSample.self, BodyBatterySample.self,
@@ -50,10 +53,23 @@ final class SyncPersistenceService {
     }
 
     private func persistActivity(_ data: FitActivityData, device: Device) {
+        var workoutByStartDate: [Date: Workout] = [:]
+        for workout in fetchForDevice(Workout.self, device: device, deviceKeyPath: \.device) {
+            workoutByStartDate[workout.startDate] = workout
+        }
+        var lapKeys = existingKeys(WorkoutLap.self, device: device, deviceKeyPath: \.device, key: \.startTime)
+        var recordKeys = existingKeys(ActivityRecord.self, device: device, deviceKeyPath: \.device, key: \.timestamp)
         var sessions: [FitWorkoutSession] = []
         var workouts: [Workout] = []
         for session in data.sessions {
             guard let startDate = session.startTime ?? session.endTime else { continue }
+            if let existing = workoutByStartDate[startDate] {
+                // Already persisted: reuse the stored workout so that laps and
+                // records still link to the matching session.
+                sessions.append(session)
+                workouts.append(existing)
+                continue
+            }
             let workout = Workout(
                 title: session.sportName ?? "Workout",
                 startDate: startDate,
@@ -67,10 +83,12 @@ final class SyncPersistenceService {
                 device: device
             )
             modelContext.insert(workout)
+            workoutByStartDate[startDate] = workout
             sessions.append(session)
             workouts.append(workout)
         }
         for lap in data.laps {
+            if let startTime = lap.startTime, lapKeys.contains(startTime) { continue }
             modelContext.insert(WorkoutLap(
                 startTime: lap.startTime,
                 duration: lap.duration,
@@ -80,9 +98,11 @@ final class SyncPersistenceService {
                 workout: Self.matchingWorkout(date: lap.startTime, sessions: sessions, workouts: workouts),
                 device: device
             ))
+            if let startTime = lap.startTime { lapKeys.insert(startTime) }
         }
         for record in data.records {
             guard let timestamp = record.timestamp else { continue }
+            if recordKeys.contains(timestamp) { continue }
             modelContext.insert(ActivityRecord(
                 timestamp: timestamp,
                 heartRate: record.heartRate.map { Int($0) },
@@ -97,6 +117,7 @@ final class SyncPersistenceService {
                 workout: Self.matchingWorkout(date: timestamp, sessions: sessions, workouts: workouts),
                 device: device
             ))
+            recordKeys.insert(timestamp)
         }
     }
 
@@ -118,8 +139,10 @@ final class SyncPersistenceService {
     }
 
     private func persistMonitoring(_ data: FitMonitoringData, device: Device) {
+        var sampleKeys = existingKeys(ActivitySample.self, device: device, deviceKeyPath: \.device, key: \.timestamp)
         for sample in data.samples {
             guard let date = sample.date else { continue }
+            if sampleKeys.contains(date) { continue }
             modelContext.insert(ActivitySample(
                 timestamp: date,
                 heartRate: sample.heartRate.map { Int($0) },
@@ -134,38 +157,59 @@ final class SyncPersistenceService {
                 vigorousActivityMinutes: sample.vigorousActivityMinutes.map { Int($0) },
                 device: device
             ))
+            sampleKeys.insert(date)
         }
+        var restingHeartRateKeys = existingKeys(
+            RestingHeartRateEntry.self, device: device, deviceKeyPath: \.device, key: \.date
+        )
         for sample in data.restingHeartRates {
             guard let date = sample.date else { continue }
+            if restingHeartRateKeys.contains(date) { continue }
             modelContext.insert(RestingHeartRateEntry(
                 date: date,
                 restingHeartRate: sample.restingHeartRate.map { Int($0) },
                 currentDayRestingHeartRate: sample.currentDayRestingHeartRate.map { Int($0) },
                 device: device
             ))
+            restingHeartRateKeys.insert(date)
         }
+        var restingMetabolicRateKeys = existingKeys(
+            RestingMetabolicRateEntry.self, device: device, deviceKeyPath: \.device, key: \.date
+        )
         for sample in data.restingMetabolicRates {
             guard let date = sample.date else { continue }
+            if restingMetabolicRateKeys.contains(date) { continue }
             modelContext.insert(RestingMetabolicRateEntry(
                 date: date,
                 restingMetabolicRate: sample.restingMetabolicRate.map { Int($0) },
                 device: device
             ))
+            restingMetabolicRateKeys.insert(date)
         }
+        var stressKeys = existingKeys(StressSample.self, device: device, deviceKeyPath: \.device, key: \.timestamp)
         for sample in data.stresses {
             guard let timestamp = sample.timestamp else { continue }
+            if stressKeys.contains(timestamp) { continue }
             modelContext.insert(StressSample(
                 timestamp: timestamp,
                 value: sample.value.map { Int($0) },
                 device: device
             ))
+            stressKeys.insert(timestamp)
         }
+        var bodyBatteryKeys = existingKeys(
+            BodyBatterySample.self, device: device, deviceKeyPath: \.device, key: \.timestamp
+        )
         for sample in data.bodyBatterySamples {
             guard let timestamp = sample.timestamp else { continue }
+            if bodyBatteryKeys.contains(timestamp) { continue }
             modelContext.insert(BodyBatterySample(timestamp: timestamp, level: sample.level, device: device))
+            bodyBatteryKeys.insert(timestamp)
         }
+        var spo2Keys = existingKeys(Spo2Sample.self, device: device, deviceKeyPath: \.device, key: \.timestamp)
         for sample in data.spo2Samples {
             guard let timestamp = sample.timestamp else { continue }
+            if spo2Keys.contains(timestamp) { continue }
             modelContext.insert(Spo2Sample(
                 timestamp: timestamp,
                 reading: sample.reading.map { Int($0) },
@@ -173,20 +217,30 @@ final class SyncPersistenceService {
                 mode: sample.mode.map { String(describing: $0) },
                 device: device
             ))
+            spo2Keys.insert(timestamp)
         }
+        var respirationRateKeys = existingKeys(
+            RespirationRateSample.self, device: device, deviceKeyPath: \.device, key: \.timestamp
+        )
         for sample in data.respirationRateSamples {
             guard let timestamp = sample.timestamp else { continue }
+            if respirationRateKeys.contains(timestamp) { continue }
             modelContext.insert(RespirationRateSample(timestamp: timestamp, rate: sample.rate, device: device))
+            respirationRateKeys.insert(timestamp)
         }
+        var hrvKeys = existingKeys(HrvSample.self, device: device, deviceKeyPath: \.device, key: \.timestamp)
         for sample in data.hrvSamples {
             guard let timestamp = sample.timestamp, let value = sample.value else { continue }
+            if hrvKeys.contains(timestamp) { continue }
             modelContext.insert(HrvSample(timestamp: timestamp, value: value, device: device))
+            hrvKeys.insert(timestamp)
         }
         // Battery samples are parsed but not persisted: the plan defines no
         // SwiftData model for them.
     }
 
     private func persistSleep(_ data: FitSleepData, device: Device) {
+        var sessionKeys = existingKeys(SleepSession.self, device: device, deviceKeyPath: \.device, key: \.startDate)
         if let session = data.session {
             var deepDuration = 0.0
             var lightDuration = 0.0
@@ -201,19 +255,26 @@ final class SyncPersistenceService {
                 case .awake: awakeDuration += duration
                 }
             }
-            modelContext.insert(SleepSession(
-                startDate: session.inBedStartDate,
-                endDate: session.inBedEndDate,
-                deepDuration: deepDuration,
-                lightDuration: lightDuration,
-                remDuration: remDuration,
-                awakeDuration: awakeDuration,
-                overallScore: data.assessments.last?.overallScore.map { Int($0) },
-                device: device
-            ))
+            if !sessionKeys.contains(session.inBedStartDate) {
+                modelContext.insert(SleepSession(
+                    startDate: session.inBedStartDate,
+                    endDate: session.inBedEndDate,
+                    deepDuration: deepDuration,
+                    lightDuration: lightDuration,
+                    remDuration: remDuration,
+                    awakeDuration: awakeDuration,
+                    overallScore: data.assessments.last?.overallScore.map { Int($0) },
+                    device: device
+                ))
+                sessionKeys.insert(session.inBedStartDate)
+            }
         }
+        var assessmentKeys = existingKeys(
+            SleepAssessmentEntry.self, device: device, deviceKeyPath: \.device, key: \.date
+        )
         for assessment in data.assessments {
             guard let date = assessment.date else { continue }
+            if assessmentKeys.contains(date) { continue }
             modelContext.insert(SleepAssessmentEntry(
                 date: date,
                 overallScore: assessment.overallScore.map { Int($0) },
@@ -226,25 +287,36 @@ final class SyncPersistenceService {
                 recoveryScore: assessment.recoveryScore.map { Int($0) },
                 device: device
             ))
+            assessmentKeys.insert(date)
         }
+        var napKeys = existingKeys(NapEntry.self, device: device, deviceKeyPath: \.device, key: \.startDate)
         for nap in data.naps {
             guard let startDate = nap.startDate else { continue }
+            if napKeys.contains(startDate) { continue }
             modelContext.insert(NapEntry(startDate: startDate, endDate: nap.endDate, device: device))
+            napKeys.insert(startDate)
         }
+        var disruptionKeys = existingKeys(
+            SleepDisruptionEntry.self, device: device, deviceKeyPath: \.device, key: \.date
+        )
         for disruption in data.disruptions {
             guard let date = disruption.date else { continue }
+            if disruptionKeys.contains(date) { continue }
             modelContext.insert(SleepDisruptionEntry(
                 date: date,
                 severity: disruption.severity.map { Int($0.rawValue) },
                 overnight: disruption.overnight,
                 device: device
             ))
+            disruptionKeys.insert(date)
         }
     }
 
     private func persistHrv(_ data: FitHrvData, device: Device) {
+        var summaryKeys = existingKeys(HrvSummaryEntry.self, device: device, deviceKeyPath: \.device, key: \.date)
         for summary in data.summaries {
             guard let date = summary.date else { continue }
+            if summaryKeys.contains(date) { continue }
             modelContext.insert(HrvSummaryEntry(
                 date: date,
                 weeklyAverage: summary.weeklyAverage,
@@ -254,16 +326,22 @@ final class SyncPersistenceService {
                 baselineBalancedUpper: summary.baselineBalancedUpper,
                 device: device
             ))
+            summaryKeys.insert(date)
         }
+        var sampleKeys = existingKeys(HrvSample.self, device: device, deviceKeyPath: \.device, key: \.timestamp)
         for sample in data.hrvSamples {
             guard let timestamp = sample.timestamp, let value = sample.value else { continue }
+            if sampleKeys.contains(timestamp) { continue }
             modelContext.insert(HrvSample(timestamp: timestamp, value: value, device: device))
+            sampleKeys.insert(timestamp)
         }
     }
 
     private func persistVitals(_ data: FitVitalsData, device: Device) {
+        var weightKeys = existingKeys(WeightEntry.self, device: device, deviceKeyPath: \.device, key: \.date)
         for weight in data.weights {
             guard let date = weight.date else { continue }
+            if weightKeys.contains(date) { continue }
             modelContext.insert(WeightEntry(
                 date: date,
                 weight: weight.weight,
@@ -273,9 +351,14 @@ final class SyncPersistenceService {
                 boneMass: weight.boneMass,
                 device: device
             ))
+            weightKeys.insert(date)
         }
+        var bloodPressureKeys = existingKeys(
+            BloodPressureEntry.self, device: device, deviceKeyPath: \.device, key: \.date
+        )
         for bloodPressure in data.bloodPressures {
             guard let date = bloodPressure.date else { continue }
+            if bloodPressureKeys.contains(date) { continue }
             modelContext.insert(BloodPressureEntry(
                 date: date,
                 systolic: bloodPressure.systolic.map { Int($0) },
@@ -284,7 +367,37 @@ final class SyncPersistenceService {
                 heartRate: bloodPressure.heartRate.map { Int($0) },
                 device: device
             ))
+            bloodPressureKeys.insert(date)
         }
+    }
+
+    /// Fetches the rows already stored for `device` in the given model type.
+    private func fetchForDevice<M: PersistentModel>(
+        _ type: M.Type,
+        device: Device,
+        deviceKeyPath: KeyPath<M, Device?>
+    ) -> [M] {
+        guard let items = try? modelContext.fetch(FetchDescriptor<M>()) else { return [] }
+        return items.filter {
+            $0[keyPath: deviceKeyPath]?.persistentModelID == device.persistentModelID
+        }
+    }
+
+    /// Fetches the dedup keys (dates) already stored for `device` in the given
+    /// model type, so that re-downloaded files skip rows that already exist.
+    private func existingKeys<M: PersistentModel, K: Hashable>(
+        _ type: M.Type,
+        device: Device,
+        deviceKeyPath: KeyPath<M, Device?>,
+        key: (M) -> K?
+    ) -> Set<K> {
+        var keys: Set<K> = []
+        for item in fetchForDevice(type, device: device, deviceKeyPath: deviceKeyPath) {
+            if let value = key(item) {
+                keys.insert(value)
+            }
+        }
+        return keys
     }
 
     /// Records that a sync session reached the device, updating its

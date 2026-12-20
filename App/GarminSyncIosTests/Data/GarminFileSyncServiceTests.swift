@@ -1,8 +1,8 @@
 import Combine
 import Foundation
-import GarminCore
 import GarminProtobuf
 import Testing
+@testable import GarminCore
 @testable import GarminSyncIos
 
 @MainActor
@@ -53,6 +53,37 @@ struct GarminFileSyncServiceTests {
         service.handleGFIDPacket([0x00, 0x01, 0x02])
 
         #expect(service.syncStateSubject.value == .idle)
+    }
+
+    @Test
+    func parseFailureLeavesItemUnsynced() async {
+        let transport = StubCommunicatorTransport()
+        let repository = BLEGarminRepository(createCentral: false)
+        repository.communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        let service = GarminFileSyncService(bleRepository: repository)
+        let handle: UInt32 = 42
+        var item = GDI_Proto_FileAccess_ItemReference()
+        var dataType = GDI_Proto_FileAccess_DataType()
+        dataType.gdxmlString = "fit_type_4"
+        item.dataType = dataType
+        service.transferHandleToItem[handle] = item
+
+        var events: [FileProcessingEvent] = []
+        let cancellable = service.fileProcessingEvents.sink { events.append($0) }
+
+        await service.processDownloadedFile(
+            result: FileV2DownloadedData(transferHandle: handle, data: [0x00, 0x01, 0x02, 0x03], success: true),
+            handle: handle
+        )
+
+        #expect(events.contains { event in
+            if case .failed = event {
+                return true
+            }
+            return false
+        })
+        #expect(transport.writtenData.isEmpty)
+        cancellable.cancel()
     }
 
     @Test

@@ -159,6 +159,59 @@ struct FitActivityParserTests {
         #expect(try #require(parser.laps.first).startTime == Self.date(3_600))
     }
 
+    @Test
+    func parsesDeveloperFieldFixtureRecords() throws {
+        guard let url = Bundle.module.url(
+            forResource: "TestFitFileDevelopersField",
+            withExtension: "fit",
+            subdirectory: "Fixtures"
+        ) else {
+            Issue.record("fixture not found")
+            return
+        }
+        let data = try Data(contentsOf: url)
+        let parser = FitActivityParser()
+        try parser.parse([UInt8](data))
+
+        #expect(parser.records.count == 3)
+        let records = parser.records
+        #expect(records[0].heartRate == 140)
+        #expect(records[0].cadence == 88)
+        #expect(records[0].distance == 510)
+        #expect(records[1].heartRate == 143)
+        #expect(records[1].cadence == 90)
+        #expect(records[1].distance == 2_080)
+        #expect(records[2].heartRate == 144)
+        #expect(records[2].cadence == 92)
+        #expect(records[2].distance == 3_710)
+    }
+
+    @Test
+    func parsesCourseFixturesIntoRecordsLapsAndEvents() throws {
+        for name in ["TestGpxImport.course", "gpx-parser-test-multiple-segments.course"] {
+            guard let url = Bundle.module.url(
+                forResource: name,
+                withExtension: "fit",
+                subdirectory: "Fixtures"
+            ) else {
+                Issue.record("fixture not found: \(name)")
+                continue
+            }
+            let data = try Data(contentsOf: url)
+            let parser = FitActivityParser()
+            try parser.parse([UInt8](data))
+
+            #expect(parser.records.count == 4)
+            for record in parser.records {
+                #expect(record.latitude != nil)
+                #expect(record.longitude != nil)
+            }
+            #expect(parser.laps.count == 1)
+            #expect(parser.events.count == 2)
+            #expect(parser.sessions.isEmpty)
+        }
+    }
+
     static func fileIdMesg(_ type: File) throws -> FileIdMesg {
         let fileId = FileIdMesg()
         try fileId.setType(type)

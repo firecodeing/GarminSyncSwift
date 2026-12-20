@@ -117,6 +117,7 @@ public final class GarminBLECentral: NSObject {
 
     private func startConnection(for peripheral: CBPeripheral) {
         reconnectPolicy.reset()
+        central.stopScan()
         let connection = GarminPeripheralConnection(
             peripheral: peripheral,
             onGFDIPacket: onGFDIPacket,

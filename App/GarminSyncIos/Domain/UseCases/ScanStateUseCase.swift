@@ -13,7 +13,7 @@ protocol ScanStateUseCaseProtocol {
 }
 
 @MainActor
-struct ScanStateUsecase: ScanStateUseCaseProtocol {
+struct ScanStateUseCase: ScanStateUseCaseProtocol {
     private let repository: GarminDeviceRepository
 
     init(repository: GarminDeviceRepository) {

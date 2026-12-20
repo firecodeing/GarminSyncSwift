@@ -9,16 +9,16 @@ final class ScanViewModel: ObservableObject {
     @Published var errorMessage: String?
 
     private let stateUseCase: ScanStateUseCaseProtocol
-    private let startScanningUseCase: StartScanningUseCase
-    private let stopScanningUseCase: StopScanningUseCase
-    private let connectUseCase: ConnectGarminDeviceUseCase
+    private let startScanningUseCase: StartScanningUseCaseProtocol
+    private let stopScanningUseCase: StopScanningUseCaseProtocol
+    private let connectUseCase: ConnectGarminDeviceUseCaseProtocol
     private var cancellables: Set<AnyCancellable> = []
 
     init(
         stateUseCase: ScanStateUseCaseProtocol,
-        startScanningUseCase: StartScanningUseCase,
-        stopScanningUseCase: StopScanningUseCase,
-        connectUseCase: ConnectGarminDeviceUseCase
+        startScanningUseCase: StartScanningUseCaseProtocol,
+        stopScanningUseCase: StopScanningUseCaseProtocol,
+        connectUseCase: ConnectGarminDeviceUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.startScanningUseCase = startScanningUseCase

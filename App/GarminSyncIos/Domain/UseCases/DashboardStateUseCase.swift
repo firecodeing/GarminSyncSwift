@@ -18,7 +18,7 @@ protocol DashboardStateUseCaseProtocol {
 }
 
 @MainActor
-struct DashboardStateUsecase: DashboardStateUseCaseProtocol {
+struct DashboardStateUseCase: DashboardStateUseCaseProtocol {
     private let deviceRepository: GarminDeviceRepository
     private let fileSyncRepository: GarminFileSyncRepository
 

@@ -1,10 +1,10 @@
 @MainActor
-protocol StartScanningUseCase {
+protocol StartScanningUseCaseProtocol {
     func execute()
 }
 
 @MainActor
-struct StartScanning: StartScanningUseCase {
+struct StartScanningUseCase: StartScanningUseCaseProtocol {
     private let repository: GarminDeviceRepository
 
     init(repository: GarminDeviceRepository) {

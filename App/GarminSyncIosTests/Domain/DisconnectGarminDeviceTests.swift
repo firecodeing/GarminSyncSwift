@@ -6,7 +6,7 @@ struct DisconnectGarminDeviceTests {
     @Test
     func executeForwardsToRepository() {
         let repository = StubGarminDeviceRepository()
-        let sut = DisconnectGarminDevice(repository: repository)
+        let sut = DisconnectGarminDeviceUseCase(repository: repository)
 
         sut.execute()
 

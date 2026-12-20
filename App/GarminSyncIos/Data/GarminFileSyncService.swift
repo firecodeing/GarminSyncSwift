@@ -444,7 +444,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private func requestHealthKitAuthIfNeeded() {
         guard !hasRequestedHealthKitAuth, let healthKitRepository else { return }
         hasRequestedHealthKitAuth = true
-        let useCase = RequestHealthKitAuthorization(repository: healthKitRepository)
+        let useCase = RequestHealthKitAuthorizationUseCase(repository: healthKitRepository)
         Task {
             try? await useCase.execute()
         }

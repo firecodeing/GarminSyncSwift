@@ -79,7 +79,9 @@ depends on the local Swift package products `GarminCore`, `GarminProtobuf`,
 and `BLEKit`. The app is organized into tabs: a Dashboard tab that
 visualizes synced health data, such as heart rate history and daily activity
 charts; a Scan tab for pairing a watch, shown until a device is registered;
-and a Settings tab holding device management and sync controls.
+and a Settings tab organized as a menu of sub-pages — Device, Sync,
+Connection, and About — covering device management, sync, connection
+preferences, and app information.
 
 To sign the app for device builds, copy `signing.env.example` to
 `signing.env`, fill in your Apple Developer values (e.g. `DEVELOPMENT_TEAM`),

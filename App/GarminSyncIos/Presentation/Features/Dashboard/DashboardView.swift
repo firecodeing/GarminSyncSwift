@@ -17,11 +17,6 @@ struct DashboardView: View {
                 dashboardList
             }
         }
-        .alert("Connection Error", isPresented: errorBinding) {
-            Button("OK") { viewModel.dismissError() }
-        } message: {
-            Text(viewModel.errorMessage ?? "")
-        }
         .task {
             viewModel.loadHealthStats()
         }
@@ -94,13 +89,6 @@ struct DashboardView: View {
             Text("No synced data yet")
                 .foregroundStyle(.secondary)
         }
-    }
-
-    private var errorBinding: Binding<Bool> {
-        Binding(
-            get: { viewModel.errorMessage != nil },
-            set: { if !$0 { viewModel.dismissError() } }
-        )
     }
 
     private func formatDate(_ date: Date) -> String {

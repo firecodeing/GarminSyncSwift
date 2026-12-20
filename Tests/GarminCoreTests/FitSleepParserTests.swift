@@ -185,14 +185,25 @@ struct FitSleepParserTests {
         let parser = FitSleepParser()
         try parser.parse([UInt8](data))
 
-        #expect(parser.session != nil || !parser.assessments.isEmpty || !parser.disruptions.isEmpty)
+        let session = try #require(parser.session)
+        #expect(session.inBedStartDate == Self.dateFromIso("2025-05-16T21:52:56Z"))
+        #expect(session.inBedEndDate == Self.dateFromIso("2025-05-17T07:18:56Z"))
+        #expect(session.events.count == 30)
 
-        if let session = parser.session {
-            #expect(!session.events.isEmpty)
-        }
-        for assessment in parser.assessments {
-            #expect(assessment.date != nil)
-        }
+        #expect(parser.assessments.count == 1)
+        let assessment = try #require(parser.assessments.first)
+        #expect(assessment.date == Self.dateFromIso("2025-05-17T07:18:56Z"))
+        #expect(assessment.overallScore == 58)
+        #expect(assessment.deepScore == 75)
+        #expect(assessment.lightScore == 77)
+        #expect(assessment.remScore == 78)
+        #expect(assessment.awakeScore == 20)
+        #expect(assessment.durationScore == 100)
+        #expect(assessment.qualityScore == 56)
+        #expect(assessment.recoveryScore == 63)
+
+        #expect(parser.naps.isEmpty)
+        #expect(parser.disruptions.isEmpty)
     }
 
     @Test
@@ -209,10 +220,25 @@ struct FitSleepParserTests {
         let parser = FitSleepParser()
         try parser.parse([UInt8](data))
 
-        #expect(!parser.disruptions.isEmpty)
-        for disruption in parser.disruptions {
-            #expect(disruption.date != nil)
-        }
+        #expect(parser.session == nil)
+        #expect(parser.assessments.isEmpty)
+        #expect(parser.naps.isEmpty)
+        #expect(parser.disruptions.count == 12)
+
+        let first = try #require(parser.disruptions.first)
+        #expect(first.date == Self.dateFromIso("2025-05-17T07:18:56Z"))
+        #expect(first.severity == SleepDisruptionSeverity.none)
+        #expect(first.overnight == true)
+
+        let lowDisruption = parser.disruptions.first { $0.severity == SleepDisruptionSeverity.low }
+        #expect(lowDisruption != nil)
+        #expect(lowDisruption?.date == Self.dateFromIso("2025-05-17T02:49:14Z"))
+        #expect(lowDisruption?.overnight == false)
+    }
+
+    static func dateFromIso(_ iso: String) -> Date {
+        let formatter = ISO8601DateFormatter()
+        return formatter.date(from: iso)!
     }
 
     static func fileIdMesg() throws -> FileIdMesg {

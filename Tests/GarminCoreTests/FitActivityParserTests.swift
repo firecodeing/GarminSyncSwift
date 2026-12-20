@@ -226,17 +226,31 @@ struct FitActivityParserTests {
         let parser = FitActivityParser()
         try parser.parse([UInt8](data))
 
-        #expect(!parser.records.isEmpty)
-        #expect(!parser.sessions.isEmpty)
-        #expect(!parser.laps.isEmpty)
+        #expect(parser.sessions.count == 5)
+        #expect(parser.records.count == 3_683)
+        #expect(parser.laps.count == 25)
+        #expect(parser.sports.count == 5)
+        #expect(parser.events.count == 6)
+        #expect(parser.timeInZones.count == 41)
 
-        for record in parser.records {
-            #expect(record.timestamp != nil)
-        }
-        for session in parser.sessions {
-            #expect(session.startTime != nil)
-            #expect(session.endTime != nil)
-        }
+        let firstSession = try #require(parser.sessions.first)
+        #expect(firstSession.startTime == Self.dateFromIso("2024-11-28T05:09:21Z"))
+        #expect(firstSession.sport == .swimming)
+        #expect(firstSession.totalDistance == 800.0)
+        #expect(firstSession.averageHeartRate == 139)
+        #expect(firstSession.maxHeartRate == 163)
+
+        let firstRecord = try #require(parser.records.first)
+        #expect(firstRecord.timestamp == Self.dateFromIso("2024-11-28T05:09:22Z"))
+        #expect(firstRecord.heartRate == 91)
+
+        let firstLap = try #require(parser.laps.first)
+        #expect(firstLap.startTime == Self.dateFromIso("2024-11-28T05:09:21Z"))
+    }
+
+    static func dateFromIso(_ iso: String) -> Date {
+        let formatter = ISO8601DateFormatter()
+        return formatter.date(from: iso)!
     }
 
     static func fileIdMesg(_ type: File) throws -> FileIdMesg {

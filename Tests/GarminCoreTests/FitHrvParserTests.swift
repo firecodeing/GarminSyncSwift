@@ -68,11 +68,21 @@ struct FitHrvParserTests {
         let parser = FitHrvParser()
         try parser.parse([UInt8](data))
 
-        #expect(!parser.summaries.isEmpty || !parser.hrvSamples.isEmpty)
+        #expect(parser.summaries.count == 1)
+        #expect(parser.hrvSamples.count == 113)
 
-        for summary in parser.summaries {
-            #expect(summary.date != nil)
-        }
+        let summary = try #require(parser.summaries.first)
+        #expect(summary.date == Self.dateFromIso("2025-05-17T08:06:30Z"))
+        #expect(summary.weeklyAverage == 54.0)
+        #expect(summary.lastNightAverage == 53.0)
+        #expect(summary.baselineLowUpper == 47.0)
+        #expect(summary.baselineBalancedLower == 49.0)
+        #expect(summary.baselineBalancedUpper == 62.0)
+    }
+
+    static func dateFromIso(_ iso: String) -> Date {
+        let formatter = ISO8601DateFormatter()
+        return formatter.date(from: iso)!
     }
 
     static func fileIdMesg() throws -> FileIdMesg {

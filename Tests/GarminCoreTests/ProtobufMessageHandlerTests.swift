@@ -154,4 +154,55 @@ struct ProtobufMessageHandlerTests {
         let smart = try GDI_Proto_Smart_Smart(serializedData: Data(message.messageBytes))
         #expect(smart.fileAccessService.hasTransferStatusRequest)
     }
+
+    @Test
+    func deviceStatusBatteryResponseReportsLevel() throws {
+        let handler = ProtobufMessageHandler()
+        var receivedLevel: Int?
+        handler.onBatteryLevel = { receivedLevel = $0 }
+        var response = GDI_Proto_DeviceStatus_RemoteDeviceBatteryStatusResponse()
+        response.status = .ok
+        response.currentBatteryLevel = 85
+        var service = GDI_Proto_DeviceStatus_DeviceStatusService()
+        service.remoteDeviceBatteryStatusResponse = response
+        var smart = GDI_Proto_Smart_Smart()
+        smart.deviceStatusService = service
+        guard let message = incomingMessage(for: smart) else {
+            Issue.record("Could not encode test message")
+            return
+        }
+
+        #expect(handler.handle(message) == nil)
+        #expect(receivedLevel == 85)
+    }
+
+    @Test
+    func deviceStatusResponseWithoutLevelReportsNothing() throws {
+        let handler = ProtobufMessageHandler()
+        var called = false
+        handler.onBatteryLevel = { _ in called = true }
+        var response = GDI_Proto_DeviceStatus_RemoteDeviceBatteryStatusResponse()
+        response.status = .ok
+        var service = GDI_Proto_DeviceStatus_DeviceStatusService()
+        service.remoteDeviceBatteryStatusResponse = response
+        var smart = GDI_Proto_Smart_Smart()
+        smart.deviceStatusService = service
+        guard let message = incomingMessage(for: smart) else {
+            Issue.record("Could not encode test message")
+            return
+        }
+
+        #expect(handler.handle(message) == nil)
+        #expect(!called)
+    }
+
+    @Test
+    func requestBatteryStatusBuildsDeviceStatusRequest() {
+        let handler = ProtobufMessageHandler()
+
+        let smart = handler.requestBatteryStatus()
+        #expect(smart.hasDeviceStatusService)
+        #expect(smart.deviceStatusService.hasRemoteDeviceBatteryStatusRequest)
+        #expect(!smart.hasFileAccessService)
+    }
 }

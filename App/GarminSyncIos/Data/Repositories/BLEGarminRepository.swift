@@ -142,12 +142,12 @@ extension BLEGarminRepository: @MainActor GarminBLECentralDelegate {
         didDisconnect connection: GarminPeripheralConnection,
         willAttemptReconnect: Bool
     ) {
+        connectedDeviceSubject.send(nil)
+        communicator = nil
         if willAttemptReconnect {
             connectionStateSubject.send(.reconnecting)
         } else {
-            connectedDeviceSubject.send(nil)
             connectionStateSubject.send(.disconnected)
-            communicator = nil
         }
     }
 
@@ -156,6 +156,7 @@ extension BLEGarminRepository: @MainActor GarminBLECentralDelegate {
         didFailToConnect device: DiscoveredGarminDevice,
         error: (any Error)?
     ) {
+        connectedDeviceSubject.send(nil)
         connectionStateSubject.send(.disconnected)
         errorSubject.send(.connectionFailed(deviceName: device.name))
     }

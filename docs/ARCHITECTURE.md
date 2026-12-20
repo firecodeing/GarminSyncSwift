@@ -75,11 +75,25 @@ Each use case follows the **single responsibility principle**:
   as dependencies, enabling composition (e.g., a `SyncDevice` use case
   that composes `ConnectGarminDevice` and `RequestGarminFileList`).
 
+#### Naming convention
+
+Every use case consists of a **protocol** (the interface) and a **struct**
+(the implementation), named as follows:
+
+| Element | Pattern | Example |
+|---|---|---|
+| Protocol | `<Name>UseCaseProtocol` | `StartScanningUseCaseProtocol` |
+| Struct | `<Name>UseCase` | `StartScanningUseCase` |
+
+View models and other consumers depend on the `...UseCaseProtocol`, never
+on the concrete `...UseCase` struct. The struct is instantiated only at the
+composition root (`GarminSyncIosApp.swift`) or in data-layer services.
+
 Two kinds of use cases exist:
 
 | Kind | Interface | Example |
 |---|---|---|
-| **Action** | `execute(...)` — may take parameters, may be `async throws` | `StartScanning`, `ConnectGarminDevice`, `RequestGarminFileList` |
+| **Action** | `execute(...)` — may take parameters, may be `async throws` | `StartScanningUseCase`, `ConnectGarminDeviceUseCase`, `RequestGarminFileListUseCase` |
 | **Query** | `execute() -> State` — returns a struct of publishers | `ScanStateUseCase`, `DashboardStateUseCase` |
 
 Action use cases take their dependencies (repository, parameters) via

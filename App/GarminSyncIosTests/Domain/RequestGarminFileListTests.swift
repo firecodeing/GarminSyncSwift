@@ -6,7 +6,7 @@ struct RequestGarminFileListTests {
     @Test
     func executeForwardsToRepository() {
         let repository = StubGarminFileSyncRepository()
-        let sut = RequestGarminFileList(repository: repository)
+        let sut = RequestGarminFileListUseCase(repository: repository)
 
         sut.execute()
 

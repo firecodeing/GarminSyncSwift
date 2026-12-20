@@ -3,7 +3,7 @@ import Foundation
 @testable import GarminSyncIos
 
 @MainActor
-final class StubLiveSessionUseCase: LiveSessionUseCase {
+final class StubLiveSessionUseCase: LiveSessionUseCaseProtocol {
     let isActiveSubject = CurrentValueSubject<Bool, Never>(false)
     var startCallCount = 0
     var stopCallCount = 0

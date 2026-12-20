@@ -1,10 +1,10 @@
 @MainActor
-protocol ConnectGarminDeviceUseCase {
+protocol ConnectGarminDeviceUseCaseProtocol {
     func execute(to device: GarminDevice)
 }
 
 @MainActor
-struct ConnectGarminDevice: ConnectGarminDeviceUseCase {
+struct ConnectGarminDeviceUseCase: ConnectGarminDeviceUseCaseProtocol {
     private let repository: GarminDeviceRepository
 
     init(repository: GarminDeviceRepository) {

@@ -1,7 +1,7 @@
 @testable import GarminSyncIos
 
 @MainActor
-final class StubDisconnectGarminDeviceUseCase: DisconnectGarminDeviceUseCase {
+final class StubDisconnectGarminDeviceUseCase: DisconnectGarminDeviceUseCaseProtocol {
     var executeCallCount = 0
 
     func execute() {

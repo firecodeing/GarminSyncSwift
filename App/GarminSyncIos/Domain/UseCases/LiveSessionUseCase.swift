@@ -2,7 +2,7 @@ import Combine
 import Foundation
 
 @MainActor
-protocol LiveSessionUseCase {
+protocol LiveSessionUseCaseProtocol {
     var isActive: AnyPublisher<Bool, Never> { get }
 
     func start()
@@ -10,7 +10,7 @@ protocol LiveSessionUseCase {
 }
 
 @MainActor
-struct LiveSession: LiveSessionUseCase {
+struct LiveSessionUseCase: LiveSessionUseCaseProtocol {
     private let repository: LiveMetricsRepository
 
     init(repository: LiveMetricsRepository) {

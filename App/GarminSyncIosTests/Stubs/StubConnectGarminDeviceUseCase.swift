@@ -1,7 +1,7 @@
 @testable import GarminSyncIos
 
 @MainActor
-final class StubConnectGarminDeviceUseCase: ConnectGarminDeviceUseCase {
+final class StubConnectGarminDeviceUseCase: ConnectGarminDeviceUseCaseProtocol {
     var executeCallCount = 0
     var executedWith: GarminDevice?
 

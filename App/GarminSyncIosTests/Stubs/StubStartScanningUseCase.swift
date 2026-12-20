@@ -1,7 +1,7 @@
 @testable import GarminSyncIos
 
 @MainActor
-final class StubStartScanningUseCase: StartScanningUseCase {
+final class StubStartScanningUseCase: StartScanningUseCaseProtocol {
     var executeCallCount = 0
 
     func execute() {

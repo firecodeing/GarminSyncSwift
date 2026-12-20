@@ -17,16 +17,16 @@ final class DashboardViewModel: ObservableObject {
     @Published var isLiveMetricsActive = false
 
     private let stateUseCase: DashboardStateUseCaseProtocol
-    private let disconnectUseCase: DisconnectGarminDeviceUseCase
+    private let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol
     private let syncPipeline: SyncPipelineProtocol
-    private let liveSessionUseCase: LiveSessionUseCase
+    private let liveSessionUseCase: LiveSessionUseCaseProtocol
     private var cancellables: Set<AnyCancellable> = []
 
     init(
         stateUseCase: DashboardStateUseCaseProtocol,
-        disconnectUseCase: DisconnectGarminDeviceUseCase,
+        disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol,
         syncPipeline: SyncPipelineProtocol,
-        liveSessionUseCase: LiveSessionUseCase
+        liveSessionUseCase: LiveSessionUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.disconnectUseCase = disconnectUseCase

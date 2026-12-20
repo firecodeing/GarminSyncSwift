@@ -1,8 +1,8 @@
-protocol RequestHealthKitAuthorizationUseCase {
+protocol RequestHealthKitAuthorizationUseCaseProtocol {
     func execute() async throws
 }
 
-struct RequestHealthKitAuthorization: RequestHealthKitAuthorizationUseCase {
+struct RequestHealthKitAuthorizationUseCase: RequestHealthKitAuthorizationUseCaseProtocol {
     private let repository: HealthKitRepository
 
     init(repository: HealthKitRepository) {

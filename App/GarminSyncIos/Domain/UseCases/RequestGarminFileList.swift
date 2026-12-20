@@ -1,10 +1,10 @@
 @MainActor
-protocol RequestGarminFileListUseCase {
+protocol RequestGarminFileListUseCaseProtocol {
     func execute()
 }
 
 @MainActor
-struct RequestGarminFileList: RequestGarminFileListUseCase {
+struct RequestGarminFileListUseCase: RequestGarminFileListUseCaseProtocol {
     private let repository: GarminFileSyncRepository
 
     init(repository: GarminFileSyncRepository) {

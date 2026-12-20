@@ -28,18 +28,18 @@ struct GarminSyncIosApp: App {
         }
         #endif
 
-        let startScanningUseCase = StartScanning(repository: bleRepository)
-        let stopScanningUseCase = StopScanning(repository: bleRepository)
-        let connectUseCase = ConnectGarminDevice(repository: bleRepository)
-        let disconnectUseCase = DisconnectGarminDevice(repository: bleRepository)
+        let startScanningUseCase = StartScanningUseCase(repository: bleRepository)
+        let stopScanningUseCase = StopScanningUseCase(repository: bleRepository)
+        let connectUseCase = ConnectGarminDeviceUseCase(repository: bleRepository)
+        let disconnectUseCase = DisconnectGarminDeviceUseCase(repository: bleRepository)
 
-        let scanStateUseCase = ScanStateUsecase(repository: bleRepository)
-        let dashboardStateUseCase = DashboardStateUsecase(
+        let scanStateUseCase = ScanStateUseCase(repository: bleRepository)
+        let dashboardStateUseCase = DashboardStateUseCase(
             deviceRepository: bleRepository,
             fileSyncRepository: fileSyncService
         )
         let syncPipeline = SyncPipeline(fileSyncRepository: fileSyncService)
-        let liveSessionUseCase = LiveSession(repository: liveMetricsService)
+        let liveSessionUseCase = LiveSessionUseCase(repository: liveMetricsService)
         liveViewModel = LiveViewModel(repository: liveMetricsService)
 
         scanViewModel = ScanViewModel(

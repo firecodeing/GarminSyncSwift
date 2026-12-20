@@ -6,7 +6,7 @@ struct StopScanningTests {
     @Test
     func executeForwardsToRepository() {
         let repository = StubGarminDeviceRepository()
-        let sut = StopScanning(repository: repository)
+        let sut = StopScanningUseCase(repository: repository)
 
         sut.execute()
 

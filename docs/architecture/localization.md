@@ -1,0 +1,49 @@
+# Localization
+
+All user-facing strings in the app must be translatable. This is a hard
+requirement — no hardcoded strings in views, view models, or anywhere in
+the presentation layer.
+
+## Rules
+
+- **Use `String(localized:)`** for all user-facing text in SwiftUI views.
+  Never use raw string literals for UI text.
+- **Use `NSLocalizedString`** for strings needed outside of SwiftUI's
+  localization system (e.g., `String(format:)` calls, error messages
+  passed to alerts).
+- **String Catalog** (`.xcstrings`) is the source of truth for
+  translations. Strings are extracted automatically at build time when
+  `SWIFT_EMIT_LOC_STRINGS` is enabled (already set in `project.yml`).
+- **No string concatenation** for localized text. Use `String(format:)`
+  with format specifiers instead of building strings by appending
+  variables.
+- **Pluralization** must use `String(localized:)` with proper plural
+  rules (e.g., `"%d file(s)"` should use `.stringsdict` or String
+  Catalog plural rules).
+
+## Examples
+
+```swift
+// Correct — localized
+Text("Sync")
+Text(String(localized: "Requesting file list…"))
+Text(String(format: NSLocalizedString("%d%% complete", comment: ""), value))
+
+// Wrong — hardcoded
+Text("Sync Now")
+Text("Requesting file list...")
+Text("\(value)% complete")
+```
+
+## String Catalog
+
+The app uses Xcode's String Catalog (`.xcstrings`) for managing
+translations. The catalog is generated automatically from source code
+annotations. To add a new language:
+
+1. Open the `.xcstrings` file in Xcode
+2. Add the target language
+3. Provide translations for each string
+
+The String Catalog handles pluralization, gender, and other locale-specific
+rules automatically.

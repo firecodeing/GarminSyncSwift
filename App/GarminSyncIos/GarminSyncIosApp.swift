@@ -6,6 +6,7 @@ struct GarminSyncIosApp: App {
     private let scanViewModel: ScanViewModel
     private let dashboardViewModel: DashboardViewModel
     private let liveViewModel: LiveViewModel
+    private let registrationViewModel: DeviceRegistrationViewModel
     private let backgroundSyncManager: BackgroundSyncManager
 
     init() {
@@ -49,6 +50,10 @@ struct GarminSyncIosApp: App {
         let dashboardHealthStats = DashboardHealthStats(repository: healthStatsRepository)
         liveViewModel = LiveViewModel(repository: liveMetricsService)
 
+        let registrationStore = DeviceRegistrationStore()
+        let deviceRegistrationUseCase = DeviceRegistrationUseCase(store: registrationStore)
+        registrationViewModel = DeviceRegistrationViewModel(useCase: deviceRegistrationUseCase)
+
         scanViewModel = ScanViewModel(
             stateUseCase: scanStateUseCase,
             startScanningUseCase: startScanningUseCase,
@@ -63,7 +68,10 @@ struct GarminSyncIosApp: App {
             liveSessionUseCase: liveSessionUseCase,
             healthStatsUseCase: dashboardHealthStats
         )
-        backgroundSyncManager = BackgroundSyncManager(repository: bleRepository)
+        backgroundSyncManager = BackgroundSyncManager(
+            repository: bleRepository,
+            store: registrationStore
+        )
         backgroundSyncManager.scheduleBackgroundSync()
     }
 
@@ -72,7 +80,8 @@ struct GarminSyncIosApp: App {
             ContentView(
                 scanViewModel: scanViewModel,
                 dashboardViewModel: dashboardViewModel,
-                liveViewModel: liveViewModel
+                liveViewModel: liveViewModel,
+                registrationViewModel: registrationViewModel
             )
         }
     }

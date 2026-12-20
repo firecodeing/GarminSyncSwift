@@ -5,17 +5,19 @@ import Foundation
 @MainActor
 final class BackgroundSyncManager {
     static let taskIdentifier = "com.garminsync.GarminSyncIos.backgroundSync"
-    private static let lastDeviceIdKey = "lastConnectedDeviceId"
 
     private let repository: GarminDeviceRepository
+    private let store: DeviceRegistrationStore
     private let scheduler: BackgroundTaskSchedulerProtocol
     private var cancellables: Set<AnyCancellable> = []
 
     init(
         repository: GarminDeviceRepository,
+        store: DeviceRegistrationStore,
         scheduler: BackgroundTaskSchedulerProtocol = BGTaskSchedulerWrapper()
     ) {
         self.repository = repository
+        self.store = store
         self.scheduler = scheduler
         scheduler.register(forTaskWithIdentifier: Self.taskIdentifier, using: nil) { [weak self] task in
             guard let self, let task = task as? BGAppRefreshTask else { return }
@@ -23,19 +25,18 @@ final class BackgroundSyncManager {
         }
         repository.connectedDevice
             .sink { [weak self] device in
-                self?.lastConnectedDeviceId = device?.id
+                guard let self else { return }
+                self.store.updateLastConnectedDevice(device)
+                if device != nil {
+                    self.store.markDeviceRegistered()
+                }
             }
             .store(in: &cancellables)
     }
 
     var lastConnectedDeviceId: UUID? {
-        get {
-            guard let string = UserDefaults.standard.string(forKey: Self.lastDeviceIdKey) else { return nil }
-            return UUID(uuidString: string)
-        }
-        set {
-            UserDefaults.standard.set(newValue?.uuidString, forKey: Self.lastDeviceIdKey)
-        }
+        get { store.lastConnectedDeviceId }
+        set { store.lastConnectedDeviceId = newValue }
     }
 
     func scheduleBackgroundSync() {

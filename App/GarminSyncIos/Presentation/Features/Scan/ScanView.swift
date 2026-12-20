@@ -43,6 +43,13 @@ struct ScanView: View {
                 viewModel.startScanning()
             }
         }
+        .onDisappear {
+            let wasScanning = viewModel.isScanning
+            viewModel.stopScanning()
+            if viewModel.connectedDevice == nil && wasScanning && viewModel.hasLastKnownDevice {
+                viewModel.reconnectToLastDevice()
+            }
+        }
         .alert("Connection Error", isPresented: errorBinding) {
             Button("OK") { viewModel.dismissError() }
         } message: {

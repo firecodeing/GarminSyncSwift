@@ -7,8 +7,6 @@ The goal is a native iOS app that talks to Garmin watches over BLE using the
 GFDI protocol (communicator v2), syncs FIT files (activities, monitoring,
 sleep, HRV, vitals), and exports health data to HealthKit.
 
-The app has a custom app icon with a watch sync motif, designed for iOS 26.
-
 ## Status
 
 The protocol core, BLE transport, communicator v2, file sync, FIT parsing

@@ -7,6 +7,8 @@ final class StubHealthKitRepository: HealthKitRepository, @unchecked Sendable {
     var exportWorkoutCallCount = 0
     var exportActivitySampleCallCount = 0
     var exportSleepSessionCallCount = 0
+    var exportHrvSampleCallCount = 0
+    var exportWeightSampleCallCount = 0
     var shouldThrowError = false
 
     func requestAuthorization() async throws {
@@ -52,6 +54,20 @@ final class StubHealthKitRepository: HealthKitRepository, @unchecked Sendable {
 
     func exportSleepSession(_ session: FitSleepSession) async throws {
         exportSleepSessionCallCount += 1
+        if shouldThrowError {
+            throw StubError.testError
+        }
+    }
+
+    func exportHrvSample(_ sample: FitHrvSample) async throws {
+        exportHrvSampleCallCount += 1
+        if shouldThrowError {
+            throw StubError.testError
+        }
+    }
+
+    func exportWeightSample(_ sample: FitWeightSample) async throws {
+        exportWeightSampleCallCount += 1
         if shouldThrowError {
             throw StubError.testError
         }

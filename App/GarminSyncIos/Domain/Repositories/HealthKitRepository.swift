@@ -20,4 +20,6 @@ protocol HealthKitRepository: Sendable {
         awakeDuration: TimeInterval
     ) async throws
     func exportSleepSession(_ session: FitSleepSession) async throws
+    func exportHrvSample(_ sample: FitHrvSample) async throws
+    func exportWeightSample(_ sample: FitWeightSample) async throws
 }

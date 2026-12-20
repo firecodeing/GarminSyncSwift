@@ -58,5 +58,13 @@ final class HealthKitExportService: HealthKitRepository, Sendable {
     func exportSleepSession(_ session: FitSleepSession) async throws {
         try await exporter.exportSleepSession(session)
     }
+
+    func exportHrvSample(_ sample: FitHrvSample) async throws {
+        try await exporter.exportHrvSample(sample)
+    }
+
+    func exportWeightSample(_ sample: FitWeightSample) async throws {
+        try await exporter.exportWeightSample(sample)
+    }
 }
 #endif

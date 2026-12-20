@@ -105,8 +105,8 @@ struct GarminFileSyncServiceTests {
 
     @Test
     func sendsCompletionEventWhenHealthKitRepositoryIsNil() async {
-        // HRV files have no HealthKit representation; processing must still
-        // complete so the sync pipeline can advance.
+        // Without a HealthKit repository every parsed file still completes
+        // so the sync pipeline can advance.
         let events = await downloadAndCollectEvents(named: "fit_type_68", data: Self.emptyFitFile)
 
         #expect(containsCompletionEvent(events))
@@ -114,18 +114,77 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
-    func sendsCompletionEventWhenHealthKitExportNotApplicable() async {
-        // Vitals files fall through the HealthKit export switch.
+    func exportsHrvSamplesForHrvFile() async {
         let healthKit = StubHealthKitRepository()
         let events = await downloadAndCollectEvents(
-            named: "fit_type_9",
-            data: Self.emptyFitFile,
+            named: "fit_type_68",
+            data: Self.hrvFitFile,
             healthKit: healthKit
         )
 
+        #expect(healthKit.exportHrvSampleCallCount == 2)
         #expect(containsCompletionEvent(events))
+        #expect(!containsFailedEvent(events))
+    }
+
+    @Test
+    func exportsWeightSamplesForWeightFile() async {
+        let healthKit = StubHealthKitRepository()
+        let events = await downloadAndCollectEvents(
+            named: "fit_type_9",
+            data: Self.weightFitFile,
+            healthKit: healthKit
+        )
+
+        #expect(healthKit.exportWeightSampleCallCount == 1)
+        #expect(containsCompletionEvent(events))
+        #expect(!containsFailedEvent(events))
+    }
+
+    @Test
+    func doesNotExportBloodPressureSamplesForBloodPressureFile() async {
+        // Blood pressure export is dropped: the file still completes, but no
+        // HealthKit export call is made for its samples.
+        let healthKit = StubHealthKitRepository()
+        let events = await downloadAndCollectEvents(
+            named: "fit_type_14",
+            data: Self.bloodPressureFitFile,
+            healthKit: healthKit
+        )
+
+        #expect(healthKit.exportWeightSampleCallCount == 0)
+        #expect(healthKit.exportHrvSampleCallCount == 0)
         #expect(healthKit.exportActivitySampleCallCount == 0)
-        #expect(healthKit.exportSleepSessionCallCount == 0)
+        #expect(containsCompletionEvent(events))
+        #expect(!containsFailedEvent(events))
+    }
+
+    @Test
+    func sendsFailedEventWithoutCompletionEventWhenHrvExportFails() async {
+        let healthKit = StubHealthKitRepository()
+        healthKit.shouldThrowError = true
+        let events = await downloadAndCollectEvents(
+            named: "fit_type_68",
+            data: Self.hrvFitFile,
+            healthKit: healthKit
+        )
+
+        #expect(containsFailedEvent(events))
+        #expect(!containsCompletionEvent(events))
+    }
+
+    @Test
+    func sendsFailedEventWithoutCompletionEventWhenWeightExportFails() async {
+        let healthKit = StubHealthKitRepository()
+        healthKit.shouldThrowError = true
+        let events = await downloadAndCollectEvents(
+            named: "fit_type_9",
+            data: Self.weightFitFile,
+            healthKit: healthKit
+        )
+
+        #expect(containsFailedEvent(events))
+        #expect(!containsCompletionEvent(events))
     }
 
     @Test
@@ -196,6 +255,30 @@ struct GarminFileSyncServiceTests {
     private static let monitoringFitFile: [UInt8] = [
         14, 32, 231, 82, 18, 0, 0, 0, 46, 70, 73, 84, 76, 191, 64, 0, 0, 55, 0, 2, 253, 4, 134, 27, 1, 2, 0,
         16, 14, 0, 0, 70, 39, 176,
+    ]
+
+    /// FIT file containing two HRV value samples (50 ms and 45 ms).
+    private static let hrvFitFile: [UInt8] = [
+        14, 32, 231, 82, 26, 0, 0, 0, 46, 70, 73, 84,
+        77, 25, 64, 0, 0, 115, 1, 2, 253, 4, 134, 0,
+        2, 132, 0, 16, 14, 0, 0, 0, 25, 0, 76, 14,
+        0, 0, 128, 22, 68, 155,
+    ]
+
+    /// FIT file containing one weight sample (75.5 kg, 18% fat, 22.5 BMI).
+    private static let weightFitFile: [UInt8] = [
+        14, 32, 231, 82, 29, 0, 0, 0, 46, 70, 73, 84,
+        12, 255, 64, 0, 0, 30, 0, 4, 253, 4, 134, 0,
+        2, 132, 1, 2, 132, 13, 2, 132, 0, 16, 14, 0,
+        0, 126, 29, 8, 7, 225, 0, 248, 164,
+    ]
+
+    /// FIT file containing one blood pressure sample (120/80 mmHg).
+    private static let bloodPressureFitFile: [UInt8] = [
+        14, 32, 231, 82, 24, 0, 0, 0, 46, 70, 73, 84,
+        204, 192, 64, 0, 0, 51, 0, 3, 253, 4, 134, 0,
+        2, 132, 1, 2, 132, 0, 16, 14, 0, 0, 120, 0,
+        80, 0, 249, 161,
     ]
 
     /// Downloads one item through `processDownloadedFile` and collects the

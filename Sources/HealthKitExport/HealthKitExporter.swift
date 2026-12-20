@@ -34,6 +34,10 @@ public final class HealthKitExporter: @unchecked Sendable {
         if let t = HKQuantityType.quantityType(forIdentifier: .stepCount) { types.insert(t) }
         if let t = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned) { types.insert(t) }
         if let t = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) { types.insert(t) }
+        if let t = HKQuantityType.quantityType(forIdentifier: .heartRateVariabilitySDNN) { types.insert(t) }
+        if let t = HKQuantityType.quantityType(forIdentifier: .bodyMass) { types.insert(t) }
+        if let t = HKQuantityType.quantityType(forIdentifier: .bodyFatPercentage) { types.insert(t) }
+        if let t = HKQuantityType.quantityType(forIdentifier: .bodyMassIndex) { types.insert(t) }
         if let t = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) { types.insert(t) }
         types.insert(HKWorkoutType.workoutType())
         return types
@@ -117,6 +121,42 @@ public final class HealthKitExporter: @unchecked Sendable {
             let sample = HKCategorySample(type: sleepType, value: value, start: cursor, end: endDate)
             try await healthStore.save(sample)
             cursor = endDate
+        }
+    }
+
+    /// Export a parsed HRV sample as a heart rate variability quantity sample.
+    /// Samples with a missing timestamp or value are skipped.
+    public func exportHrvSample(_ sample: FitHrvSample) async throws {
+        guard
+            let date = sample.timestamp, let value = sample.value,
+            let hrType = HKQuantityType.quantityType(forIdentifier: .heartRateVariabilitySDNN) else { return }
+        let quantity = HKQuantity(unit: HKUnit.secondUnit(with: .milli), doubleValue: value)
+        let hkSample = HKQuantitySample(type: hrType, quantity: quantity, start: date, end: date)
+        try await healthStore.save(hkSample)
+    }
+
+    /// Export a parsed weight sample with the body measurements that are
+    /// present (body mass, body fat percentage, body mass index). Samples
+    /// with a missing date are skipped.
+    public func exportWeightSample(_ sample: FitWeightSample) async throws {
+        guard let date = sample.date else { return }
+        if let weight = sample.weight, let massType = HKQuantityType.quantityType(forIdentifier: .bodyMass) {
+            let quantity = HKQuantity(unit: HKUnit.gramUnit(with: .kilo), doubleValue: weight)
+            let hkSample = HKQuantitySample(type: massType, quantity: quantity, start: date, end: date)
+            try await healthStore.save(hkSample)
+        }
+        if
+            let percentFat = sample.percentFat,
+            let fatType = HKQuantityType.quantityType(forIdentifier: .bodyFatPercentage)
+        {
+            let quantity = HKQuantity(unit: HKUnit.percent(), doubleValue: percentFat)
+            let hkSample = HKQuantitySample(type: fatType, quantity: quantity, start: date, end: date)
+            try await healthStore.save(hkSample)
+        }
+        if let bmi = sample.bmi, let bmiType = HKQuantityType.quantityType(forIdentifier: .bodyMassIndex) {
+            let quantity = HKQuantity(unit: HKUnit.count(), doubleValue: bmi)
+            let hkSample = HKQuantitySample(type: bmiType, quantity: quantity, start: date, end: date)
+            try await healthStore.save(hkSample)
         }
     }
 

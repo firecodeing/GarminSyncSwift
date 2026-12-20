@@ -44,7 +44,14 @@ struct HealthKitExportTests {
         #expect(types.contains(HKQuantityType.quantityType(forIdentifier: .heartRate)!))
         #expect(types.contains(HKQuantityType.quantityType(forIdentifier: .stepCount)!))
         #expect(types.contains(HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned)!))
+        #expect(types.contains(HKQuantityType.quantityType(forIdentifier: .heartRateVariabilitySDNN)!))
+        #expect(types.contains(HKQuantityType.quantityType(forIdentifier: .bodyMass)!))
+        #expect(types.contains(HKQuantityType.quantityType(forIdentifier: .bodyFatPercentage)!))
+        #expect(types.contains(HKQuantityType.quantityType(forIdentifier: .bodyMassIndex)!))
         #expect(types.contains(HKCategoryType.categoryType(forIdentifier: .sleepAnalysis)!))
+        // Blood pressure export is dropped (decision D4).
+        #expect(!types.contains(HKQuantityType.quantityType(forIdentifier: .bloodPressureSystolic)!))
+        #expect(!types.contains(HKQuantityType.quantityType(forIdentifier: .bloodPressureDiastolic)!))
     }
 }
 #endif

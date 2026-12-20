@@ -1,6 +1,7 @@
 import Testing
 @testable import GarminSyncIos
 
+@MainActor
 struct RequestHealthKitAuthorizationTests {
     @Test
     func executeForwardsToRepository() async throws {

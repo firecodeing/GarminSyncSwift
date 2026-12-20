@@ -3,7 +3,7 @@ import SwiftUI
 @MainActor
 struct ContentView: View {
     @ObservedObject var scanViewModel: ScanViewModel
-    @ObservedObject var dashboardViewModel: DashboardViewModel
+    @ObservedObject var dashboardViewModel: DeviceViewModel
     @ObservedObject var liveViewModel: LiveViewModel
     @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
 
@@ -11,7 +11,7 @@ struct ContentView: View {
 
     init(
         scanViewModel: ScanViewModel,
-        dashboardViewModel: DashboardViewModel,
+        dashboardViewModel: DeviceViewModel,
         liveViewModel: LiveViewModel,
         registrationViewModel: DeviceRegistrationViewModel
     ) {
@@ -46,7 +46,8 @@ struct ContentView: View {
                 }
                 SettingsView(
                     dashboardViewModel: dashboardViewModel,
-                    scanViewModel: scanViewModel
+                    scanViewModel: scanViewModel,
+                    registrationViewModel: registrationViewModel
                 )
                 .tabItem {
                     Label("Settings", systemImage: "gearshape")

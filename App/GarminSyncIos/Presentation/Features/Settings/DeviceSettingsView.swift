@@ -3,8 +3,9 @@ import SwiftUI
 
 @MainActor
 struct DeviceSettingsView: View {
-    @ObservedObject var dashboardViewModel: DashboardViewModel
+    @ObservedObject var dashboardViewModel: DeviceViewModel
     @ObservedObject var scanViewModel: ScanViewModel
+    @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
 
     @State private var showsScan = false
 
@@ -31,6 +32,10 @@ struct DeviceSettingsView: View {
                 Button("Change Device") {
                     dashboardViewModel.disconnect()
                     showsScan = true
+                }
+                Button("Forget Device", role: .destructive) {
+                    dashboardViewModel.disconnect()
+                    registrationViewModel.forgetDevice()
                 }
             }
         }

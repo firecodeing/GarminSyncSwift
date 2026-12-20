@@ -3,7 +3,7 @@ import Testing
 @testable import GarminSyncIos
 
 @MainActor
-struct DashboardViewModelTests {
+struct DeviceViewModelTests {
     @Test
     func disconnectForwardsToUseCase() {
         let (sut, _, disconnectUseCase, _, _, _) = makeViewModel()
@@ -224,7 +224,7 @@ struct DashboardViewModelTests {
     }
 
     private func makeViewModel() -> (
-        DashboardViewModel, StubDashboardStateUseCase,
+        DeviceViewModel, StubDashboardStateUseCase,
         StubDisconnectGarminDeviceUseCase, StubSyncPipeline, StubLiveSessionUseCase,
         StubDashboardHealthStatsUseCase
     ) {
@@ -233,7 +233,7 @@ struct DashboardViewModelTests {
         let syncPipeline = StubSyncPipeline()
         let liveSessionUseCase = StubLiveSessionUseCase()
         let healthStatsUseCase = StubDashboardHealthStatsUseCase()
-        let sut = DashboardViewModel(
+        let sut = DeviceViewModel(
             stateUseCase: stateUseCase,
             disconnectUseCase: disconnectUseCase,
             syncPipeline: syncPipeline,

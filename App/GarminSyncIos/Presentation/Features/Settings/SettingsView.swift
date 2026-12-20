@@ -3,8 +3,9 @@ import SwiftUI
 
 @MainActor
 struct SettingsView: View {
-    @ObservedObject var dashboardViewModel: DashboardViewModel
+    @ObservedObject var dashboardViewModel: DeviceViewModel
     @ObservedObject var scanViewModel: ScanViewModel
+    @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
 
     var body: some View {
         Form {
@@ -12,7 +13,8 @@ struct SettingsView: View {
                 NavigationLink("Device") {
                     DeviceSettingsView(
                         dashboardViewModel: dashboardViewModel,
-                        scanViewModel: scanViewModel
+                        scanViewModel: scanViewModel,
+                        registrationViewModel: registrationViewModel
                     )
                 }
                 NavigationLink("Sync") {

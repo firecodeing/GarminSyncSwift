@@ -3,7 +3,7 @@ import SwiftUI
 
 @MainActor
 struct DashboardView: View {
-    @ObservedObject var viewModel: DashboardViewModel
+    @ObservedObject var viewModel: DeviceViewModel
     @ObservedObject var liveViewModel: LiveViewModel
     var isDeviceRegistered: Bool
     @Binding var selectedTab: AppTab

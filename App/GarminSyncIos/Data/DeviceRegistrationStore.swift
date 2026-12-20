@@ -43,4 +43,9 @@ final class DeviceRegistrationStore {
         defaults.set(true, forKey: Self.hasRegisteredDeviceKey)
         registrationSubject.send(true)
     }
+
+    func forgetDevice() {
+        defaults.removeObject(forKey: Self.hasRegisteredDeviceKey)
+        registrationSubject.send(false)
+    }
 }

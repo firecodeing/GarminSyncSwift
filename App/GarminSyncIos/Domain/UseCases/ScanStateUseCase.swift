@@ -4,7 +4,7 @@ struct ScanStateSnapshot {
     let bluetoothState: AnyPublisher<BluetoothState, Never>
     let isScanning: AnyPublisher<Bool, Never>
     let discoveredDevices: AnyPublisher<[GarminDevice], Never>
-    let errorMessage: AnyPublisher<String?, Never>
+    let error: AnyPublisher<GarminSyncError?, Never>
 }
 
 @MainActor
@@ -25,7 +25,7 @@ struct ScanStateUsecase: ScanStateUseCaseProtocol {
             bluetoothState: repository.bluetoothState,
             isScanning: repository.isScanning,
             discoveredDevices: repository.discoveredDevices,
-            errorMessage: repository.errorMessage
+            error: repository.error
         )
     }
 }

@@ -32,8 +32,8 @@ final class DashboardViewModel: ObservableObject {
         state.connectedDevice.sink { [weak self] value in
             self?.connectedDevice = value
         }.store(in: &cancellables)
-        state.errorMessage.sink { [weak self] value in
-            self?.errorMessage = value
+        state.error.sink { [weak self] value in
+            self?.errorMessage = value.map { $0.localizedMessage }
         }.store(in: &cancellables)
         state.syncState.sink { [weak self] value in
             self?.syncState = value

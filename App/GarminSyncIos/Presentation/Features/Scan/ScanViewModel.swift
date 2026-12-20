@@ -1,4 +1,5 @@
 import Combine
+import Foundation
 
 @MainActor
 final class ScanViewModel: ObservableObject {
@@ -33,8 +34,8 @@ final class ScanViewModel: ObservableObject {
         state.discoveredDevices.sink { [weak self] value in
             self?.discoveredDevices = value
         }.store(in: &cancellables)
-        state.errorMessage.sink { [weak self] value in
-            self?.errorMessage = value
+        state.error.sink { [weak self] value in
+            self?.errorMessage = value.map { $0.localizedMessage }
         }.store(in: &cancellables)
     }
 

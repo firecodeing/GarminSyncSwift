@@ -4,7 +4,7 @@ import Foundation
 struct DashboardStateSnapshot {
     let connectionState: AnyPublisher<GarminConnectionState, Never>
     let connectedDevice: AnyPublisher<GarminDevice?, Never>
-    let errorMessage: AnyPublisher<String?, Never>
+    let error: AnyPublisher<GarminSyncError?, Never>
     let syncState: AnyPublisher<GarminSyncState, Never>
     let discoveredFiles: AnyPublisher<[GarminSyncFile], Never>
     let downloadProgress: AnyPublisher<DownloadProgress?, Never>
@@ -31,7 +31,7 @@ struct DashboardStateUsecase: DashboardStateUseCaseProtocol {
         DashboardStateSnapshot(
             connectionState: deviceRepository.connectionState,
             connectedDevice: deviceRepository.connectedDevice,
-            errorMessage: deviceRepository.errorMessage,
+            error: deviceRepository.error,
             syncState: fileSyncRepository.syncState,
             discoveredFiles: fileSyncRepository.discoveredFiles,
             downloadProgress: fileSyncRepository.downloadProgress,

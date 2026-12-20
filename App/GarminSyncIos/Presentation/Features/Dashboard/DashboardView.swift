@@ -89,8 +89,8 @@ struct DashboardView: View {
             return String(localized: "Requesting file list…")
         case .fileListReceived(let count):
             return String(format: NSLocalizedString("Received %d file(s)", comment: ""), count)
-        case .failed(let message):
-            return String(format: NSLocalizedString("Failed: %@", comment: ""), message)
+        case .failed(let error):
+            return String(format: NSLocalizedString("Failed: %@", comment: ""), error.localizedMessage)
         }
     }
 

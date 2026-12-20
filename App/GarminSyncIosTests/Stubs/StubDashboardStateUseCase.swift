@@ -6,7 +6,7 @@ import Foundation
 final class StubDashboardStateUseCase: DashboardStateUseCaseProtocol {
     let connectionStateSubject = PassthroughSubject<GarminConnectionState, Never>()
     let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
-    let errorMessageSubject = PassthroughSubject<String?, Never>()
+    let errorSubject = PassthroughSubject<GarminSyncError?, Never>()
     let syncStateSubject = PassthroughSubject<GarminSyncState, Never>()
     let discoveredFilesSubject = PassthroughSubject<[GarminSyncFile], Never>()
     let downloadProgressSubject = PassthroughSubject<DownloadProgress?, Never>()
@@ -17,7 +17,7 @@ final class StubDashboardStateUseCase: DashboardStateUseCaseProtocol {
         DashboardStateSnapshot(
             connectionState: connectionStateSubject.eraseToAnyPublisher(),
             connectedDevice: connectedDeviceSubject.eraseToAnyPublisher(),
-            errorMessage: errorMessageSubject.eraseToAnyPublisher(),
+            error: errorSubject.eraseToAnyPublisher(),
             syncState: syncStateSubject.eraseToAnyPublisher(),
             discoveredFiles: discoveredFilesSubject.eraseToAnyPublisher(),
             downloadProgress: downloadProgressSubject.eraseToAnyPublisher(),

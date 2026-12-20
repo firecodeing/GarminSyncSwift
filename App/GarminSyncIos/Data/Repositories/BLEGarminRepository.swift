@@ -11,7 +11,7 @@ final class BLEGarminRepository: GarminDeviceRepository {
     let isScanningSubject = CurrentValueSubject<Bool, Never>(false)
     let discoveredDevicesSubject = CurrentValueSubject<[GarminDevice], Never>([])
     let connectedDeviceSubject = CurrentValueSubject<GarminDevice?, Never>(nil)
-    let errorMessageSubject = CurrentValueSubject<String?, Never>(nil)
+    let errorSubject = CurrentValueSubject<GarminSyncError?, Never>(nil)
 
     var central: GarminBLECentral?
     var communicator: CommunicatorV2?
@@ -45,8 +45,8 @@ final class BLEGarminRepository: GarminDeviceRepository {
         connectedDeviceSubject.eraseToAnyPublisher()
     }
 
-    var errorMessage: AnyPublisher<String?, Never> {
-        errorMessageSubject.eraseToAnyPublisher()
+    var error: AnyPublisher<GarminSyncError?, Never> {
+        errorSubject.eraseToAnyPublisher()
     }
 
     func startScanning() {
@@ -63,7 +63,7 @@ final class BLEGarminRepository: GarminDeviceRepository {
 
     func connect(to device: GarminDevice) {
         stopScanning()
-        errorMessageSubject.send(nil)
+        errorSubject.send(nil)
         connectionStateSubject.send(.connecting)
         central?.connect(DiscoveredGarminDevice(identifier: device.id, name: device.name, rssi: device.rssi))
     }
@@ -133,7 +133,7 @@ extension BLEGarminRepository: @MainActor GarminBLECentralDelegate {
         isScanningSubject.send(false)
         connectedDeviceSubject.send(GarminDevice(id: connection.identifier, name: connection.name))
         connectionStateSubject.send(.connected)
-        errorMessageSubject.send(nil)
+        errorSubject.send(nil)
         communicator = connection.communicator
     }
 
@@ -157,12 +157,6 @@ extension BLEGarminRepository: @MainActor GarminBLECentralDelegate {
         error: (any Error)?
     ) {
         connectionStateSubject.send(.disconnected)
-        errorMessageSubject.send(
-            error?.localizedDescription
-                ?? String(
-                    format: NSLocalizedString("Failed to connect to %@", comment: ""),
-                    device.name ?? String(localized: "Unknown Device")
-                )
-        )
+        errorSubject.send(.connectionFailed(deviceName: device.name))
     }
 }

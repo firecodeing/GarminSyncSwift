@@ -38,6 +38,11 @@ struct ScanView: View {
                 viewModel.startScanning()
             }
         }
+        .onChange(of: viewModel.connectedDevice) { _, device in
+            if device == nil {
+                viewModel.startScanning()
+            }
+        }
         .alert("Connection Error", isPresented: errorBinding) {
             Button("OK") { viewModel.dismissError() }
         } message: {

@@ -80,6 +80,18 @@ struct ScanViewModelTests {
     }
 
     @Test
+    func connectedDeviceUpdatesFromStateUseCase() {
+        let (sut, stateUseCase, _, _, _, _) = makeViewModel()
+        let device = GarminDevice(id: UUID(), name: "vívoactive 5", rssi: -50)
+
+        stateUseCase.connectedDeviceSubject.send(device)
+        #expect(sut.connectedDevice == device)
+
+        stateUseCase.connectedDeviceSubject.send(nil)
+        #expect(sut.connectedDevice == nil)
+    }
+
+    @Test
     func errorMessageUpdatesFromStateUseCaseAndDismissClears() {
         let (sut, stateUseCase, _, _, _, _) = makeViewModel()
 

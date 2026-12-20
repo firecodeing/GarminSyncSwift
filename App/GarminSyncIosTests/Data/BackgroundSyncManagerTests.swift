@@ -10,7 +10,11 @@ struct BackgroundSyncManagerTests {
     func lastConnectedDeviceIdPersistsToUserDefaults() {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = MockBackgroundTaskScheduler()
-        let manager = BackgroundSyncManager(repository: repository, scheduler: scheduler)
+        let manager = BackgroundSyncManager(
+            repository: repository,
+            store: DeviceRegistrationStore(),
+            scheduler: scheduler
+        )
         let deviceId = UUID()
 
         manager.lastConnectedDeviceId = deviceId
@@ -23,7 +27,11 @@ struct BackgroundSyncManagerTests {
     func lastConnectedDeviceIdCanBeCleared() {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = MockBackgroundTaskScheduler()
-        let manager = BackgroundSyncManager(repository: repository, scheduler: scheduler)
+        let manager = BackgroundSyncManager(
+            repository: repository,
+            store: DeviceRegistrationStore(),
+            scheduler: scheduler
+        )
         manager.lastConnectedDeviceId = UUID()
 
         manager.lastConnectedDeviceId = nil
@@ -37,7 +45,11 @@ struct BackgroundSyncManagerTests {
         UserDefaults.standard.removeObject(forKey: "lastConnectedDeviceId")
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = MockBackgroundTaskScheduler()
-        let manager = BackgroundSyncManager(repository: repository, scheduler: scheduler)
+        let manager = BackgroundSyncManager(
+            repository: repository,
+            store: DeviceRegistrationStore(),
+            scheduler: scheduler
+        )
 
         #expect(manager.lastConnectedDeviceId == nil)
     }
@@ -46,7 +58,11 @@ struct BackgroundSyncManagerTests {
     func bluetoothPoweredOffClearsPersistedId() {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = MockBackgroundTaskScheduler()
-        let manager = BackgroundSyncManager(repository: repository, scheduler: scheduler)
+        let manager = BackgroundSyncManager(
+            repository: repository,
+            store: DeviceRegistrationStore(),
+            scheduler: scheduler
+        )
         manager.lastConnectedDeviceId = UUID()
         let central = GarminBLECentral(delegate: nil, onGFDIPacket: { _ in })
 
@@ -56,10 +72,37 @@ struct BackgroundSyncManagerTests {
     }
 
     @Test
+    func connectionMarksDeviceRegisteredAndDisconnectKeepsFlag() {
+        UserDefaults.standard.removeObject(forKey: "lastConnectedDeviceId")
+        UserDefaults.standard.removeObject(forKey: "hasRegisteredDevice")
+        let repository = StubGarminDeviceRepository()
+        let store = DeviceRegistrationStore()
+        let scheduler = MockBackgroundTaskScheduler()
+        let manager = BackgroundSyncManager(repository: repository, store: store, scheduler: scheduler)
+        let device = GarminDevice(id: UUID(), name: "vívoactive 5")
+
+        repository.connectedDeviceSubject.send(device)
+
+        #expect(manager.lastConnectedDeviceId == device.id)
+        #expect(store.isDeviceRegistered)
+        #expect(UserDefaults.standard.bool(forKey: "hasRegisteredDevice"))
+
+        repository.connectedDeviceSubject.send(nil)
+
+        #expect(manager.lastConnectedDeviceId == nil)
+        #expect(store.isDeviceRegistered)
+        #expect(UserDefaults.standard.bool(forKey: "hasRegisteredDevice"))
+    }
+
+    @Test
     func initRegistersTaskHandler() {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = MockBackgroundTaskScheduler()
-        _ = BackgroundSyncManager(repository: repository, scheduler: scheduler)
+        _ = BackgroundSyncManager(
+            repository: repository,
+            store: DeviceRegistrationStore(),
+            scheduler: scheduler
+        )
 
         #expect(scheduler.registeredHandlers[BackgroundSyncManager.taskIdentifier] != nil)
     }
@@ -68,7 +111,11 @@ struct BackgroundSyncManagerTests {
     func scheduleBackgroundSyncSubmitsRequest() throws {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = MockBackgroundTaskScheduler()
-        let manager = BackgroundSyncManager(repository: repository, scheduler: scheduler)
+        let manager = BackgroundSyncManager(
+            repository: repository,
+            store: DeviceRegistrationStore(),
+            scheduler: scheduler
+        )
 
         manager.scheduleBackgroundSync()
 
@@ -80,7 +127,11 @@ struct BackgroundSyncManagerTests {
     func cancelBackgroundSyncCancelsTask() {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = MockBackgroundTaskScheduler()
-        let manager = BackgroundSyncManager(repository: repository, scheduler: scheduler)
+        let manager = BackgroundSyncManager(
+            repository: repository,
+            store: DeviceRegistrationStore(),
+            scheduler: scheduler
+        )
 
         manager.cancelBackgroundSync()
 

@@ -60,7 +60,17 @@ public final class CommunicatorV2 {
         return true
     }
 
-    public func registerService(_ service: CommunicatorService, reliable: Bool = false) {
+    /// Registers a service. When a callback is given it is parked exactly
+    /// like `startTransfer` does, so the register response routes subsequent
+    /// payloads to it instead of closing the service immediately.
+    public func registerService(
+        _ service: CommunicatorService,
+        reliable: Bool = false,
+        callback: CommunicatorServiceCallback? = nil
+    ) {
+        if let callback {
+            pendingCallbacks[service] = callback
+        }
         transport.write(HandleManagementMessage.registerService(service, reliable: reliable))
     }
 

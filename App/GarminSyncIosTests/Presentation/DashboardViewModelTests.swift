@@ -6,7 +6,7 @@ import Testing
 struct DashboardViewModelTests {
     @Test
     func disconnectForwardsToUseCase() {
-        let (sut, _, disconnectUseCase, _) = makeViewModel()
+        let (sut, _, disconnectUseCase, _, _) = makeViewModel()
 
         sut.disconnect()
 
@@ -15,7 +15,7 @@ struct DashboardViewModelTests {
 
     @Test
     func connectionStateUpdatesFromStateUseCase() {
-        let (sut, stateUseCase, _, _) = makeViewModel()
+        let (sut, stateUseCase, _, _, _) = makeViewModel()
 
         stateUseCase.connectionStateSubject.send(.reconnecting)
 
@@ -24,7 +24,7 @@ struct DashboardViewModelTests {
 
     @Test
     func connectedDeviceUpdatesFromStateUseCase() {
-        let (sut, stateUseCase, _, _) = makeViewModel()
+        let (sut, stateUseCase, _, _, _) = makeViewModel()
         let device = GarminDevice(id: UUID(), name: "vívoactive 5")
 
         stateUseCase.connectedDeviceSubject.send(device)
@@ -34,7 +34,7 @@ struct DashboardViewModelTests {
 
     @Test
     func pipelineProgressUpdatesFromSyncPipeline() {
-        let (sut, _, _, syncPipeline) = makeViewModel()
+        let (sut, _, _, syncPipeline, _) = makeViewModel()
         let progress = PipelineProgress(
             stage: .downloadingFiles(total: 5),
             stageFraction: 0.5,
@@ -48,7 +48,7 @@ struct DashboardViewModelTests {
 
     @Test
     func discoveredFilesUpdatesFromStateUseCase() {
-        let (sut, stateUseCase, _, _) = makeViewModel()
+        let (sut, stateUseCase, _, _, _) = makeViewModel()
         let files = [GarminSyncFile(name: "Monitoring")]
 
         stateUseCase.discoveredFilesSubject.send(files)
@@ -58,7 +58,7 @@ struct DashboardViewModelTests {
 
     @Test
     func batteryLevelUpdatesFromStateUseCase() {
-        let (sut, stateUseCase, _, _) = makeViewModel()
+        let (sut, stateUseCase, _, _, _) = makeViewModel()
 
         stateUseCase.batteryLevelSubject.send(85)
 
@@ -67,7 +67,7 @@ struct DashboardViewModelTests {
 
     @Test
     func lastSyncDateUpdatesFromStateUseCase() {
-        let (sut, stateUseCase, _, _) = makeViewModel()
+        let (sut, stateUseCase, _, _, _) = makeViewModel()
         let date = Date()
 
         stateUseCase.lastSyncDateSubject.send(date)
@@ -77,7 +77,7 @@ struct DashboardViewModelTests {
 
     @Test
     func syncForwardsToSyncPipeline() {
-        let (sut, _, _, syncPipeline) = makeViewModel()
+        let (sut, _, _, syncPipeline, _) = makeViewModel()
 
         sut.sync()
 
@@ -86,7 +86,7 @@ struct DashboardViewModelTests {
 
     @Test
     func isSyncBusyReturnsTrueWhenPipelineActive() {
-        let (sut, _, _, syncPipeline) = makeViewModel()
+        let (sut, _, _, syncPipeline, _) = makeViewModel()
         let progress = PipelineProgress(
             stage: .downloadingFiles(total: 5),
             stageFraction: 0.5,
@@ -100,23 +100,52 @@ struct DashboardViewModelTests {
 
     @Test
     func isSyncBusyReturnsFalseWhenPipelineIdle() {
-        let (sut, _, _, _) = makeViewModel()
+        let (sut, _, _, _, _) = makeViewModel()
 
         #expect(sut.isSyncBusy == false)
     }
 
+    @Test
+    func startLiveMetricsForwardsToUseCase() {
+        let (sut, _, _, _, liveSessionUseCase) = makeViewModel()
+
+        sut.startLiveMetrics()
+
+        #expect(liveSessionUseCase.startCallCount == 1)
+    }
+
+    @Test
+    func stopLiveMetricsForwardsToUseCase() {
+        let (sut, _, _, _, liveSessionUseCase) = makeViewModel()
+
+        sut.stopLiveMetrics()
+
+        #expect(liveSessionUseCase.stopCallCount == 1)
+    }
+
+    @Test
+    func isLiveMetricsActiveUpdatesFromUseCase() {
+        let (sut, _, _, _, liveSessionUseCase) = makeViewModel()
+
+        liveSessionUseCase.isActiveSubject.send(true)
+
+        #expect(sut.isLiveMetricsActive == true)
+    }
+
     private func makeViewModel() -> (
         DashboardViewModel, StubDashboardStateUseCase,
-        StubDisconnectGarminDeviceUseCase, StubSyncPipeline
+        StubDisconnectGarminDeviceUseCase, StubSyncPipeline, StubLiveSessionUseCase
     ) {
         let stateUseCase = StubDashboardStateUseCase()
         let disconnectUseCase = StubDisconnectGarminDeviceUseCase()
         let syncPipeline = StubSyncPipeline()
+        let liveSessionUseCase = StubLiveSessionUseCase()
         let sut = DashboardViewModel(
             stateUseCase: stateUseCase,
             disconnectUseCase: disconnectUseCase,
-            syncPipeline: syncPipeline
+            syncPipeline: syncPipeline,
+            liveSessionUseCase: liveSessionUseCase
         )
-        return (sut, stateUseCase, disconnectUseCase, syncPipeline)
+        return (sut, stateUseCase, disconnectUseCase, syncPipeline, liveSessionUseCase)
     }
 }

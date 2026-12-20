@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 struct DashboardView: View {
     @ObservedObject var viewModel: DashboardViewModel
+    @ObservedObject var liveViewModel: LiveViewModel
 
     var body: some View {
         List {
@@ -18,6 +19,21 @@ struct DashboardView: View {
             Section("Status") {
                 statusRow(title: "Battery", value: batteryText, systemImage: batterySymbol)
                 statusRow(title: "Last Sync", value: lastSyncText, systemImage: "clock")
+            }
+            Section("Live Metrics") {
+                if viewModel.isLiveMetricsActive {
+                    NavigationLink("Open Live Metrics") {
+                        LiveView(viewModel: liveViewModel)
+                    }
+                    Button("Stop Live Metrics", role: .destructive) {
+                        viewModel.stopLiveMetrics()
+                    }
+                } else {
+                    Button("Start Live Metrics") {
+                        viewModel.startLiveMetrics()
+                    }
+                    .disabled(viewModel.connectionState != .connected)
+                }
             }
             Section("Sync Pipeline") {
                 pipelineStepper

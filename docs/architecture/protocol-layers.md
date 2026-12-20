@@ -59,6 +59,25 @@ from CoreBluetooth so it runs in unit tests against a scripted transport:
 MLR (reliable multilink, ack/retry reassembly for watch-app installs) is
 deferred; all registrations use `reliable: false`.
 
+## Realtime metric services
+
+Alongside file transfer, the ML service supports on-demand realtime metric
+streams: the watch pushes live samples (heart rate, steps, calories, floors,
+body battery) to a client that has registered the matching services.
+Registration is per client — the watch streams to registered clients and
+stops when the service is closed. This is distinct from file sync: file sync
+pulls stored files (activities, monitoring FIT data) off the watch, while
+realtime streams are live, ephemeral values with no file behind them.
+
+The app registers these streams only inside a user-started live session: a
+Start button on the dashboard registers the metric services and opens a live
+screen, and Stop, watch disconnect, or app backgrounding closes them again
+(the watch can also end a session by closing a service). There is no
+continuous background streaming. Live samples are display-only — synced
+monitoring files already persist heart rate, steps, and calories through file
+sync, so storing every live sample would duplicate that data. The watch
+chooses the streaming rate; the UI shows only the latest value per metric.
+
 ## File transfer (port of `FileTransferHandler.java`)
 
 The GFDI file-transfer message layer and the transfer state machine live in

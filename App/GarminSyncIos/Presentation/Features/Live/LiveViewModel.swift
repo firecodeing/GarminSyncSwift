@@ -5,6 +5,7 @@ import Foundation
 final class LiveViewModel: ObservableObject {
     @Published var snapshot: LiveMetricsSnapshot?
     @Published var isActive = false
+    @Published var unsupportedMetrics: Set<LiveMetric> = []
 
     private let repository: LiveMetricsRepository
     private var cancellables: Set<AnyCancellable> = []
@@ -17,34 +18,56 @@ final class LiveViewModel: ObservableObject {
         repository.isActive.sink { [weak self] value in
             self?.isActive = value
         }.store(in: &cancellables)
+        repository.unsupportedMetrics.sink { [weak self] value in
+            self?.unsupportedMetrics = value
+        }.store(in: &cancellables)
     }
 
     var metricRows: [LiveMetricRow] {
+        allRows.filter { !unsupportedMetrics.contains($0.0) }.map { $0.1 }
+    }
+
+    private var allRows: [(LiveMetric, LiveMetricRow)] {
         [
-            LiveMetricRow(
-                title: String(localized: "Heart Rate"),
-                value: heartRateText,
-                systemImage: "heart.fill"
+            (
+                .heartRate,
+                LiveMetricRow(
+                    title: String(localized: "Heart Rate"),
+                    value: heartRateText,
+                    systemImage: "heart.fill"
+                )
             ),
-            LiveMetricRow(
-                title: String(localized: "Steps"),
-                value: stepsText,
-                systemImage: "figure.walk"
+            (
+                .steps,
+                LiveMetricRow(
+                    title: String(localized: "Steps"),
+                    value: stepsText,
+                    systemImage: "figure.walk"
+                )
             ),
-            LiveMetricRow(
-                title: String(localized: "Calories"),
-                value: caloriesText,
-                systemImage: "flame.fill"
+            (
+                .calories,
+                LiveMetricRow(
+                    title: String(localized: "Calories"),
+                    value: caloriesText,
+                    systemImage: "flame.fill"
+                )
             ),
-            LiveMetricRow(
-                title: String(localized: "Floors"),
-                value: floorsText,
-                systemImage: "figure.stairs"
+            (
+                .floors,
+                LiveMetricRow(
+                    title: String(localized: "Floors"),
+                    value: floorsText,
+                    systemImage: "figure.stairs"
+                )
             ),
-            LiveMetricRow(
-                title: String(localized: "Body Battery"),
-                value: bodyBatteryText,
-                systemImage: "battery.75"
+            (
+                .bodyBattery,
+                LiveMetricRow(
+                    title: String(localized: "Body Battery"),
+                    value: bodyBatteryText,
+                    systemImage: "battery.75"
+                )
             ),
         ]
     }

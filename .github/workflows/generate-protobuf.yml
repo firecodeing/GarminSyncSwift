@@ -19,7 +19,7 @@ jobs:
       - name: Generate
         run: |
           ls -la /tmp/swift-protobuf/.build/release/
-          install -m 0755 /tmp/swift-protobuf/.build/release/protoc-gen-swift "$GITHUB_WORKSPACE/.tools/protoc-gen-swift"
+          install -D -m 0755 /tmp/swift-protobuf/.build/release/protoc-gen-swift "$GITHUB_WORKSPACE/.tools/protoc-gen-swift"
           PROTOC_GEN_SWIFT="$GITHUB_WORKSPACE/.tools/protoc-gen-swift" Tools/generate-protobuf.sh
       - name: Upload generated bindings
         uses: actions/upload-artifact@v4

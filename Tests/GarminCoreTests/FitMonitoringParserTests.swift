@@ -241,6 +241,41 @@ struct FitMonitoringParserTests {
         #expect(parsedBattery.capacity == 85)
     }
 
+    @Test
+    func parsesMetricsFixtureWithoutThrowing() throws {
+        guard let url = Bundle.module.url(
+            forResource: "anonymized_METRICS",
+            withExtension: "fit",
+            subdirectory: "Fixtures/metrics"
+        ) else {
+            Issue.record("fixture not found")
+            return
+        }
+        let data = try Data(contentsOf: url)
+        let parser = FitMonitoringParser()
+        try parser.parse([UInt8](data))
+    }
+
+    @Test
+    func parsesWellnessFixtureIntoMonitoringSamples() throws {
+        guard let url = Bundle.module.url(
+            forResource: "anonymized_WELLNESS",
+            withExtension: "fit",
+            subdirectory: "Fixtures/monitoring"
+        ) else {
+            Issue.record("fixture not found")
+            return
+        }
+        let data = try Data(contentsOf: url)
+        let parser = FitMonitoringParser()
+        try parser.parse([UInt8](data))
+
+        #expect(!parser.samples.isEmpty)
+        for sample in parser.samples {
+            #expect(sample.date != nil)
+        }
+    }
+
     static func date(_ timestamp: UInt32) -> Date {
         Date(timeIntervalSince1970: TimeInterval(timestamp) + 631_065_600)
     }

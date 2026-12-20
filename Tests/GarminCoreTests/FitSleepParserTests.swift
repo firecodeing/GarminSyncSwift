@@ -171,6 +171,50 @@ struct FitSleepParserTests {
         #expect(try #require(parser.assessments.first).date == Self.date(7_200))
     }
 
+    @Test
+    func parsesSleepDataFixtureIntoSessionAndAssessments() throws {
+        guard let url = Bundle.module.url(
+            forResource: "anonymized_SLEEP_DATA",
+            withExtension: "fit",
+            subdirectory: "Fixtures/sleep"
+        ) else {
+            Issue.record("fixture not found")
+            return
+        }
+        let data = try Data(contentsOf: url)
+        let parser = FitSleepParser()
+        try parser.parse([UInt8](data))
+
+        #expect(parser.session != nil || !parser.assessments.isEmpty || !parser.disruptions.isEmpty)
+
+        if let session = parser.session {
+            #expect(!session.events.isEmpty)
+        }
+        for assessment in parser.assessments {
+            #expect(assessment.date != nil)
+        }
+    }
+
+    @Test
+    func parsesSleepDisruptionsFixtureIntoDisruptions() throws {
+        guard let url = Bundle.module.url(
+            forResource: "anonymized_SLEEP_DISRUPTIONS",
+            withExtension: "fit",
+            subdirectory: "Fixtures/sleep_disruptions"
+        ) else {
+            Issue.record("fixture not found")
+            return
+        }
+        let data = try Data(contentsOf: url)
+        let parser = FitSleepParser()
+        try parser.parse([UInt8](data))
+
+        #expect(!parser.disruptions.isEmpty)
+        for disruption in parser.disruptions {
+            #expect(disruption.date != nil)
+        }
+    }
+
     static func fileIdMesg() throws -> FileIdMesg {
         let fileId = FileIdMesg()
         try fileId.setType(.activity)

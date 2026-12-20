@@ -212,6 +212,33 @@ struct FitActivityParserTests {
         }
     }
 
+    @Test
+    func parsesActivityFixtureIntoSessionsRecordsAndLaps() throws {
+        guard let url = Bundle.module.url(
+            forResource: "10000000001_ACTIVITY",
+            withExtension: "fit",
+            subdirectory: "Fixtures/activity"
+        ) else {
+            Issue.record("fixture not found")
+            return
+        }
+        let data = try Data(contentsOf: url)
+        let parser = FitActivityParser()
+        try parser.parse([UInt8](data))
+
+        #expect(!parser.records.isEmpty)
+        #expect(!parser.sessions.isEmpty)
+        #expect(!parser.laps.isEmpty)
+
+        for record in parser.records {
+            #expect(record.timestamp != nil)
+        }
+        for session in parser.sessions {
+            #expect(session.startTime != nil)
+            #expect(session.endTime != nil)
+        }
+    }
+
     static func fileIdMesg(_ type: File) throws -> FileIdMesg {
         let fileId = FileIdMesg()
         try fileId.setType(type)

@@ -54,6 +54,27 @@ struct FitHrvParserTests {
         #expect(parser.hrvSamples[1].timestamp == Self.date(3_600))
     }
 
+    @Test
+    func parsesHrvStatusFixtureIntoSummariesAndSamples() throws {
+        guard let url = Bundle.module.url(
+            forResource: "anonymized_HRV_STATUS",
+            withExtension: "fit",
+            subdirectory: "Fixtures/hrv"
+        ) else {
+            Issue.record("fixture not found")
+            return
+        }
+        let data = try Data(contentsOf: url)
+        let parser = FitHrvParser()
+        try parser.parse([UInt8](data))
+
+        #expect(!parser.summaries.isEmpty || !parser.hrvSamples.isEmpty)
+
+        for summary in parser.summaries {
+            #expect(summary.date != nil)
+        }
+    }
+
     static func fileIdMesg() throws -> FileIdMesg {
         let fileId = FileIdMesg()
         try fileId.setType(.activity)

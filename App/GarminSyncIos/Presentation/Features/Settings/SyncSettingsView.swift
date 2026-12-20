@@ -4,7 +4,6 @@ import SwiftUI
 @MainActor
 struct SyncSettingsView: View {
     @ObservedObject var dashboardViewModel: DashboardViewModel
-    @ObservedObject var liveViewModel: LiveViewModel
 
     var body: some View {
         Form {
@@ -34,21 +33,6 @@ struct SyncSettingsView: View {
                 )
                 ForEach(Array(dashboardViewModel.discoveredFiles.enumerated()), id: \.offset) { _, file in
                     Label(file.name, systemImage: "doc")
-                }
-            }
-            Section("Live Metrics") {
-                if dashboardViewModel.isLiveMetricsActive {
-                    NavigationLink("Open Live Metrics") {
-                        LiveView(viewModel: liveViewModel)
-                    }
-                    Button("Stop Live Metrics", role: .destructive) {
-                        dashboardViewModel.stopLiveMetrics()
-                    }
-                } else {
-                    Button("Start Live Metrics") {
-                        dashboardViewModel.startLiveMetrics()
-                    }
-                    .disabled(dashboardViewModel.connectionState != .connected)
                 }
             }
         }

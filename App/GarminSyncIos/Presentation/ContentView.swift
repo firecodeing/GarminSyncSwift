@@ -29,6 +29,7 @@ struct ContentView: View {
             TabView(selection: $selectedTab) {
                 DashboardView(
                     viewModel: dashboardViewModel,
+                    liveViewModel: liveViewModel,
                     isDeviceRegistered: registrationViewModel.isDeviceRegistered,
                     selectedTab: $selectedTab
                 )
@@ -45,7 +46,6 @@ struct ContentView: View {
                 }
                 SettingsView(
                     dashboardViewModel: dashboardViewModel,
-                    liveViewModel: liveViewModel,
                     scanViewModel: scanViewModel
                 )
                 .tabItem {

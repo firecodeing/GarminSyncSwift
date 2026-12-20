@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 struct DashboardView: View {
     @ObservedObject var viewModel: DashboardViewModel
+    @ObservedObject var liveViewModel: LiveViewModel
     var isDeviceRegistered: Bool
     @Binding var selectedTab: AppTab
 
@@ -62,6 +63,26 @@ struct DashboardView: View {
 
     private var dashboardList: some View {
         List {
+            Section("Live Metrics") {
+                if viewModel.isLiveMetricsActive {
+                    ForEach(liveViewModel.metricRows, id: \.title) { row in
+                        HStack {
+                            Label(row.title, systemImage: row.systemImage)
+                            Spacer()
+                            Text(row.value)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Button("Stop Live Metrics", role: .destructive) {
+                        viewModel.stopLiveMetrics()
+                    }
+                } else {
+                    Button("Start Live Metrics") {
+                        viewModel.startLiveMetrics()
+                    }
+                    .disabled(viewModel.connectionState != .connected)
+                }
+            }
             Section("Heart Rate") {
                 heartRateSection
             }

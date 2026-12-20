@@ -14,6 +14,7 @@
  You should have received a copy of the GNU Affero General Public License
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
+// sourcery: AutoMockable
 /// Port of Gadgetbridge's `MessageHandler`: elaborates an incoming GFDI
 /// message and optionally produces a follow-up message to send back to the
 /// device. Handlers are consulted in registration order by

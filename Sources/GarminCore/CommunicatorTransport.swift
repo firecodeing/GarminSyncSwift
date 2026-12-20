@@ -16,6 +16,7 @@
 
 import Foundation
 
+// sourcery: AutoMockable
 public protocol CommunicatorTransport: AnyObject {
     func write(_ data: [UInt8])
     func enableNotifications(for characteristic: UUID)

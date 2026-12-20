@@ -58,6 +58,7 @@ included:
 excluded:
   - .build
   - Sources/GarminProtobuf/Generated
+  - Tests/GarminCoreTests/Generated
 
 colon:
   apply_to_dictionaries: false

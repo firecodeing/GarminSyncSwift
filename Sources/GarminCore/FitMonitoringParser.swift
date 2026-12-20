@@ -21,6 +21,26 @@ public final class FitMonitoringParser {
     public private(set) var samples: [FitMonitoringSample] = []
     public private(set) var restingHeartRates: [FitRestingHeartRateSample] = []
     public private(set) var restingMetabolicRates: [FitRestingMetabolicRateSample] = []
+    public private(set) var stresses: [FitStressSample] = []
+    public private(set) var bodyBatterySamples: [FitBodyBatterySample] = []
+    public private(set) var spo2Samples: [FitSpo2Sample] = []
+    public private(set) var respirationRateSamples: [FitRespirationRateSample] = []
+    public private(set) var hrvSamples: [FitHrvSample] = []
+    public private(set) var batterySamples: [FitBatterySample] = []
+
+    public var data: FitMonitoringData {
+        FitMonitoringData(
+            samples: samples,
+            restingHeartRates: restingHeartRates,
+            restingMetabolicRates: restingMetabolicRates,
+            stresses: stresses,
+            bodyBatterySamples: bodyBatterySamples,
+            spo2Samples: spo2Samples,
+            respirationRateSamples: respirationRateSamples,
+            hrvSamples: hrvSamples,
+            batterySamples: batterySamples
+        )
+    }
 
     private var lastMonitoringTimestamp: Date?
 
@@ -33,6 +53,12 @@ public final class FitMonitoringParser {
         broadcaster.addListener(self as MonitoringMesgListener)
         broadcaster.addListener(self as MonitoringHrDataMesgListener)
         broadcaster.addListener(self as MonitoringInfoMesgListener)
+        broadcaster.addListener(self as StressLevelMesgListener)
+        broadcaster.addListener(self as Spo2DataMesgListener)
+        broadcaster.addListener(self as RespirationRateMesgListener)
+        broadcaster.addListener(self as HrvValueMesgListener)
+        broadcaster.addListener(self as BeatIntervalsMesgListener)
+        broadcaster.addListener(self as BatteryMesgListener)
         try decoder.read()
     }
 
@@ -101,6 +127,64 @@ public final class FitMonitoringParser {
             restingMetabolicRate: restingMetabolicRate
         ))
     }
+
+    private func handleStressLevel(_ mesg: StressLevelMesg) {
+        let timestamp = mesg.getStressLevelTime()?.date
+        if let value = mesg.getStressLevelValue() {
+            stresses.append(FitStressSample(timestamp: timestamp, value: value))
+        }
+        // Field 3 (body energy / body battery) is not typed in the SDK profile,
+        // so it is read through the generic field accessor.
+        if let level = Self.bodyEnergy(from: mesg) {
+            bodyBatterySamples.append(FitBodyBatterySample(timestamp: timestamp, level: level))
+        }
+    }
+
+    private static func bodyEnergy(from mesg: StressLevelMesg) -> Int? {
+        guard let raw = mesg.getFieldValue(fieldNum: 3) else { return nil }
+        if let value = raw as? Int16 { return Int(value) }
+        if let value = raw as? UInt8 { return Int(value) }
+        if let value = raw as? UInt16 { return Int(value) }
+        if let value = raw as? Int32 { return Int(value) }
+        if let value = raw as? UInt32 { return Int(value) }
+        if let value = raw as? Int8 { return Int(value) }
+        return nil
+    }
+
+    private func handleSpo2Data(_ mesg: Spo2DataMesg) {
+        spo2Samples.append(FitSpo2Sample(
+            timestamp: mesg.getTimestamp()?.date,
+            reading: mesg.getReadingSpo2(),
+            confidence: mesg.getReadingConfidence(),
+            mode: mesg.getMode()
+        ))
+    }
+
+    private func handleRespirationRate(_ mesg: RespirationRateMesg) {
+        respirationRateSamples.append(FitRespirationRateSample(
+            timestamp: mesg.getTimestamp()?.date,
+            rate: mesg.getRespirationRate()
+        ))
+    }
+
+    private func handleHrvValue(_ mesg: HrvValueMesg) {
+        hrvSamples.append(FitHrvSample(timestamp: mesg.getTimestamp()?.date, value: mesg.getValue()))
+    }
+
+    private func handleBeatIntervals(_ mesg: BeatIntervalsMesg) {
+        let timestamp = mesg.getTimestamp()?.date
+        for index in 0..<Int(mesg.getNumTime()) {
+            guard let interval = mesg.getTime(index: index) else { continue }
+            hrvSamples.append(FitHrvSample(timestamp: timestamp, value: Double(interval)))
+        }
+    }
+
+    private func handleBattery(_ mesg: BatteryMesg) {
+        batterySamples.append(FitBatterySample(
+            timestamp: mesg.getTimestamp()?.date,
+            capacity: mesg.getCapacity()
+        ))
+    }
 }
 
 extension FitMonitoringParser: MonitoringMesgListener {
@@ -118,5 +202,41 @@ extension FitMonitoringParser: MonitoringHrDataMesgListener {
 extension FitMonitoringParser: MonitoringInfoMesgListener {
     public func onMesg(_ mesg: MonitoringInfoMesg) {
         handleMonitoringInfo(mesg)
+    }
+}
+
+extension FitMonitoringParser: StressLevelMesgListener {
+    public func onMesg(_ mesg: StressLevelMesg) {
+        handleStressLevel(mesg)
+    }
+}
+
+extension FitMonitoringParser: Spo2DataMesgListener {
+    public func onMesg(_ mesg: Spo2DataMesg) {
+        handleSpo2Data(mesg)
+    }
+}
+
+extension FitMonitoringParser: RespirationRateMesgListener {
+    public func onMesg(_ mesg: RespirationRateMesg) {
+        handleRespirationRate(mesg)
+    }
+}
+
+extension FitMonitoringParser: HrvValueMesgListener {
+    public func onMesg(_ mesg: HrvValueMesg) {
+        handleHrvValue(mesg)
+    }
+}
+
+extension FitMonitoringParser: BeatIntervalsMesgListener {
+    public func onMesg(_ mesg: BeatIntervalsMesg) {
+        handleBeatIntervals(mesg)
+    }
+}
+
+extension FitMonitoringParser: BatteryMesgListener {
+    public func onMesg(_ mesg: BatteryMesg) {
+        handleBattery(mesg)
     }
 }

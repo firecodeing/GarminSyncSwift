@@ -12,12 +12,12 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 
 | Module | Purpose | Android counterpart |
 |---|---|---|
-| `GarminCore` | GFDI framing (COBS), CRC-16, XXTEA, message layer, GDI protobuf types | `service/devices/garmin/` (framing + `messages/`) |
+| `GarminCore` | GFDI framing (COBS), CRC-16, XXTEA, message layer, GDI protobuf types, FIT file parsing (typed parsers over the FIT Swift SDK) | `service/devices/garmin/` (framing + `messages/`) |
 | `GarminProtobuf` | SwiftProtobuf-generated GDI messages, subset in `Protos/garmin/`, plus the `FileSyncServiceHandler`/`ProtobufMessageHandler` message handlers | `GBProtobufGenerator/src/main/proto/garmin/*.proto` |
-| `FitCodec` (planned) | FIT parse/encode via the official Garmin FIT Swift SDK | `service/devices/garmin/fit/` |
+| FIT encoding (planned) | FIT file encoding via the official Garmin FIT Swift SDK (parsing is implemented in `GarminCore`) | `service/devices/garmin/fit/` |
 | `GarminDevice` (planned) | Session, auth negotiation, file sync engine (communicator v2 core already in `GarminCore`) | `GarminSupport.java`, `FileTransferHandler` |
 | `BLEKit` | CoreBluetooth central + ML transport (scan, connect, state restoration, reconnect backoff) | `service/btle/` |
-| `Persistence` | SwiftData models (device, activity samples, workouts, sleep sessions, PAI); HealthKit export planned | GreenDAO schema, `devices/garmin/*SampleProvider` |
+| `Persistence` | SwiftData models (device, activity samples and records, workouts and laps, sleep sessions and assessments, vitals such as stress, HRV, weight and blood pressure, PAI); HealthKit export planned | GreenDAO schema, `devices/garmin/*SampleProvider` |
 | App | SwiftUI UI, scan/pair/dashboard/settings, clean architecture (Presentation/Domain/Data) | Android app UI |
 
 ## Dependencies
@@ -36,7 +36,7 @@ Detailed architecture topics are split into focused documents:
 |---|---|
 | [Protocol Layers](architecture/protocol-layers.md) | BLE transport, COBS framing, GFDI messages, encryption, auth negotiation, GDI protobuf, communicator v2, file transfer, file sync service |
 | [BLE Transport](architecture/ble-transport.md) | CoreBluetooth wrapper (`BLEKit`), central management, peripheral connections, reconnection |
-| [FIT Parsing](architecture/fit-parsing.md) | FIT file decoding via the Garmin FIT Swift SDK, monitoring/sleep parsers |
+| [FIT Parsing](architecture/fit-parsing.md) | FIT file decoding via the Garmin FIT Swift SDK, typed parsers for activity, monitoring, sleep, HRV and vitals files |
 | [Persistence](architecture/persistence.md) | SwiftData models and local storage |
 | [Localization](architecture/localization.md) | String translatability requirements and String Catalog usage |
 | [Testing](architecture/testing.md) | Test strategy, frameworks, and coverage |

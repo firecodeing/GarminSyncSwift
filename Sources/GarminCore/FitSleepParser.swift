@@ -19,10 +19,19 @@ import Foundation
 
 public final class FitSleepParser {
     public private(set) var session: FitSleepSession?
+    public private(set) var assessments: [FitSleepAssessment] = []
+    public private(set) var naps: [FitNap] = []
+    public private(set) var disruptions: [FitSleepDisruption] = []
+
+    public var data: FitSleepData {
+        FitSleepData(session: session, assessments: assessments, naps: naps, disruptions: disruptions)
+    }
 
     private var sleepLevelMessages: [(date: Date, level: SleepLevel)] = []
     private var inBedStartDate: Date?
     private var inBedEndDate: Date?
+    private var lastSleepLevelDate: Date?
+    private var assessmentMessages: [SleepAssessmentMesg] = []
 
     public init() {}
 
@@ -32,8 +41,13 @@ public final class FitSleepParser {
         decoder.addMesgListener(broadcaster)
         broadcaster.addListener(self as SleepLevelMesgListener)
         broadcaster.addListener(self as EventMesgListener)
+        broadcaster.addListener(self as SleepAssessmentMesgListener)
+        broadcaster.addListener(self as NapEventMesgListener)
+        broadcaster.addListener(self as SleepDisruptionSeverityPeriodMesgListener)
+        broadcaster.addListener(self as SleepDisruptionOvernightSeverityMesgListener)
         try decoder.read()
         buildSession()
+        buildAssessments()
     }
 
     private func buildSession() {
@@ -69,11 +83,55 @@ public final class FitSleepParser {
         case .unmeasurable, .invalid: return nil
         }
     }
+
+    /// SleepAssessmentMesg carries no timestamp of its own; the assessment is
+    /// dated with the end of the in-bed period or the last sleep level. The
+    /// dates are resolved after the whole file is parsed because the
+    /// assessment message may appear before the in-bed events in the file.
+    private func buildAssessments() {
+        assessments = assessmentMessages.map { mesg in
+            FitSleepAssessment(
+                date: inBedEndDate ?? lastSleepLevelDate,
+                overallScore: mesg.getOverallSleepScore(),
+                deepScore: mesg.getDeepSleepScore(),
+                lightScore: mesg.getLightSleepScore(),
+                remScore: mesg.getRemSleepScore(),
+                awakeScore: mesg.getCombinedAwakeScore(),
+                durationScore: mesg.getSleepDurationScore(),
+                qualityScore: mesg.getSleepQualityScore(),
+                recoveryScore: mesg.getSleepRecoveryScore()
+            )
+        }
+    }
+
+    private func handleNapEvent(_ mesg: NapEventMesg) {
+        naps.append(FitNap(
+            startDate: mesg.getStartTime()?.date ?? mesg.getTimestamp()?.date,
+            endDate: mesg.getEndTime()?.date
+        ))
+    }
+
+    private func handleSleepDisruptionSeverityPeriod(_ mesg: SleepDisruptionSeverityPeriodMesg) {
+        disruptions.append(FitSleepDisruption(
+            date: mesg.getTimestamp()?.date,
+            severity: mesg.getSeverity(),
+            overnight: false
+        ))
+    }
+
+    private func handleSleepDisruptionOvernightSeverity(_ mesg: SleepDisruptionOvernightSeverityMesg) {
+        disruptions.append(FitSleepDisruption(
+            date: mesg.getTimestamp()?.date,
+            severity: mesg.getSeverity(),
+            overnight: true
+        ))
+    }
 }
 
 extension FitSleepParser: SleepLevelMesgListener {
     public func onMesg(_ mesg: SleepLevelMesg) {
         guard let timestamp = mesg.getTimestamp(), let level = mesg.getSleepLevel() else { return }
+        lastSleepLevelDate = timestamp.date
         sleepLevelMessages.append((timestamp.date, level))
     }
 }
@@ -92,5 +150,29 @@ extension FitSleepParser: EventMesgListener {
         default:
             break
         }
+    }
+}
+
+extension FitSleepParser: SleepAssessmentMesgListener {
+    public func onMesg(_ mesg: SleepAssessmentMesg) {
+        assessmentMessages.append(mesg)
+    }
+}
+
+extension FitSleepParser: NapEventMesgListener {
+    public func onMesg(_ mesg: NapEventMesg) {
+        handleNapEvent(mesg)
+    }
+}
+
+extension FitSleepParser: SleepDisruptionSeverityPeriodMesgListener {
+    public func onMesg(_ mesg: SleepDisruptionSeverityPeriodMesg) {
+        handleSleepDisruptionSeverityPeriod(mesg)
+    }
+}
+
+extension FitSleepParser: SleepDisruptionOvernightSeverityMesgListener {
+    public func onMesg(_ mesg: SleepDisruptionOvernightSeverityMesg) {
+        handleSleepDisruptionOvernightSeverity(mesg)
     }
 }

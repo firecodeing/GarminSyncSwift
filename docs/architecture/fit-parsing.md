@@ -1,8 +1,25 @@
 # FIT Parsing
 
 Downloaded FIT files are decoded with the official `FITSwiftSDK` `Decoder`
-and reduced by parser classes (`GarminCore`) into plain sample structs for
-persistence and HealthKit export.
+and reduced by typed parser classes (`GarminCore`) into plain sample structs
+for persistence and HealthKit export. `FitParserRegistry` picks the parser
+for each downloaded file from its Garmin file type, so the sync flow never
+deals with file-type specifics itself.
+
+## File types and parsers
+
+| FIT file type | Parser | Parsed content |
+|---|---|---|
+| Activity | `FitActivityParser` | Workout sessions, per-second records (heart rate, cadence, power, GPS, …), laps, events, time in heart-rate zones |
+| Monitoring | `FitMonitoringParser` | Monitoring samples (heart rate, steps, calories, …), resting heart rate, resting metabolic rate, stress, body battery, SpO2, respiration rate, HRV samples, battery level |
+| Sleep | `FitSleepParser` | Sleep session (stages, in-bed period), sleep assessments, naps, disruptions |
+| HRV status | `FitHrvParser` | HRV summaries (weekly and last-night averages, baselines) and raw HRV samples |
+| Weight / blood pressure | `FitVitalsParser` | Weight samples (weight, body fat, BMI, muscle mass) and blood pressure samples |
+
+File types without a typed parser are marked synced and their bytes are
+discarded. Each parser exposes its result as one data struct
+(`FitActivityData`, `FitMonitoringData`, `FitSleepData`, `FitHrvData`,
+`FitVitalsData`), wrapped by the registry in a `FitParseResult`.
 
 ## Monitoring parsing
 
@@ -15,6 +32,8 @@ Monitoring FIT files (types 128/28, 128/32, …) are decoded by
 - `FitRestingHeartRateSample` — from `MonitoringHrDataMesg` (all-day and
   current-day resting heart rate); messages without any value are ignored.
 - `FitRestingMetabolicRateSample` — from `MonitoringInfoMesg`.
+- Additional typed listeners cover stress, body battery, SpO2, respiration
+  rate, HRV (value and beat intervals) and battery messages.
 - The FIT spec leaves `timestamp_16` in monitoring messages to be resolved by
   the reader: the port of Android's `FitMonitoring.computeTimestamp` computes
   the sample date from the last full timestamp with signed 16-bit rollover
@@ -26,7 +45,51 @@ Sleep FIT files (type 128/49) are decoded by `FitSleepParser`:
 
 - Listens to `SleepLevelMesg` for sleep stage data (awake, light, deep, REM).
 - Listens to `EventMesg` for start/stop events marking the in-bed period.
-- Builds a `FitSleepSession` with start/end dates and per-stage events.
+- Also listens to sleep-assessment, nap-event and sleep-disruption messages.
+- Builds a `FitSleepSession` with start/end dates and per-stage events, plus
+  assessment, nap and disruption lists.
+
+## Activity, HRV and vitals parsing
+
+- `FitActivityParser` reduces an activity file to sessions, per-second
+  records, laps, sports, events and time-in-zone samples.
+- `FitHrvParser` reduces an HRV-status file to daily summaries and raw HRV
+  samples.
+- `FitVitalsParser` reduces weight-scale and blood-pressure files to weight
+  and blood-pressure samples.
+
+## Persistence and schema
+
+Parsed samples are stored as SwiftData models in `Persistence`, every one
+linked to the paired `Device`:
+
+- Activity files → `Workout` (extended with distance, duration, average/max
+  heart rate and calories), plus `WorkoutLap` and `ActivityRecord` linked to
+  their `Workout`.
+- Monitoring files → `ActivitySample` (extended with cycles, ascent/descent
+  and intensity minutes) plus stress, body-battery, SpO2, respiration-rate,
+  HRV, resting-heart-rate and resting-metabolic-rate entries.
+- Sleep files → `SleepSession` (extended with an overall score) plus sleep
+  assessment, nap and disruption entries.
+- HRV-status files → HRV summary entries; weight and blood-pressure files →
+  weight and blood-pressure entries.
+
+The store schema is versioned (`PersistenceSchemaV1` → `PersistenceSchemaV2`)
+with a `SchemaMigrationPlan`. Every change between versions is additive — new
+models and optional attributes only — so a lightweight migration preserves
+all existing rows.
+
+## Sync routing
+
+`GarminFileSyncService` routes every downloaded FIT file through
+`FitParserRegistry`:
+
+- No typed parser for the file type → the item is marked synced and the bytes
+  are discarded.
+- Parse failure → the item is left unsynced and retried on the next sync.
+- Success → the parsed result is persisted locally; HealthKit export covers
+  only the data types that already have a HealthKit representation
+  (monitoring samples and sleep sessions).
 
 ## Design note
 

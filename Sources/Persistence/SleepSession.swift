@@ -27,6 +27,7 @@ public final class SleepSession {
     public var lightDuration: TimeInterval
     public var remDuration: TimeInterval
     public var awakeDuration: TimeInterval
+    public var overallScore: Int?
     @Relationship
     public var device: Device?
 
@@ -37,6 +38,7 @@ public final class SleepSession {
         lightDuration: TimeInterval = 0,
         remDuration: TimeInterval = 0,
         awakeDuration: TimeInterval = 0,
+        overallScore: Int? = nil,
         device: Device? = nil
     ) {
         self.startDate = startDate
@@ -45,6 +47,7 @@ public final class SleepSession {
         self.lightDuration = lightDuration
         self.remDuration = remDuration
         self.awakeDuration = awakeDuration
+        self.overallScore = overallScore
         self.device = device
     }
 }

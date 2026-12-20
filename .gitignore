@@ -71,3 +71,7 @@ DerivedData/
 
 # XcodeGen spec/usage references (local only)
 App/tmp/
+
+# Vibe sub-agent route state, logs, and worktrees (local only)
+.vibe/state/
+.vibe/worktrees/

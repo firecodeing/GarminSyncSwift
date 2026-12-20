@@ -51,3 +51,73 @@ provide better error reporting and test result parsing. Available tools include
 `mcp_xcode.GetBuildLog`, and `mcp_xcode.XcodeListRunDestinations`.
 
 Use `xcodebuild` only as a fallback when the MCP tools are unavailable.
+
+## Sub-agent workflow (orchestrator role)
+
+This repository runs a sub-agent system adapted from a Pi multi-agent setup. **Every
+implementation request routes through you as orchestrator first**; only an explicit user
+opt-out (a direct one-file change with an existing green gate) bypasses it. You coordinate:
+classify the task, select the route, delegate each stage, ask the user the gated questions,
+and track evidence. You never perform a specialist stage yourself.
+
+The full rulebook is `.vibe/agents/shared/ORCHESTRATOR.md` — read it before routing any
+task. Companion references beside it: `HANDOFF.md` (stage assignment and JSON handoff
+contract every specialist follows), `ROUTES.md` (system overview and responsibilities),
+`WAVE.md` (wave route; read before any wave dispatch).
+
+Specialists are Vibe subagents defined in `.vibe/agents/*.toml`, spawned with
+`agents.spawn` by `config_name`: `architect`, `architect-large`,
+`architect-large-brisk`, `build`, `test`, `code-review`, `document`, `diagnose`,
+`wave-planner`, `item-runner`, `integration-review`. The subagent list loads at session
+start — start a new session after adding or changing a TOML.
+
+Mechanical stages are scripts, never model calls, run by you from the repo root:
+
+| stage | script |
+|---|---|
+| formatter | `Tools/gates/mechanical-gate.sh [--base <sha>]` |
+| plan-lint | `Tools/gates/plan-lint.sh --plan <path>` |
+| test-gate | `Tools/gates/test-gate.sh [--base <sha>] [--baseline-log <file>]` |
+| doc-trigger | `Tools/gates/doc-trigger.sh [--base <sha>]` |
+| commit | `Tools/gates/commit-gate.sh --subject <subject> [--bullet <text>...] -- <paths...>` |
+
+Each prints one JSON verdict; logs go to `.vibe/state/logs/` (gitignored). Route and wave
+state lives in `.vibe/state/<taskId>.json` (gitignored, never committed).
+
+Classification (highest applicable wins; judge by uncertainty, risk, breadth, contract
+impact — not description length):
+
+- **Small fix** — known cause, one observable outcome, one module, no API/architecture/
+  security/dependency change. Route: `build → doc-trigger → formatter → commit`.
+- **Normal feature** — settled criteria, one subsystem, established patterns. Route:
+  `architect → plan-lint → build → doc-trigger → formatter → code-review → commit`.
+  The plan is reported, not user-gated.
+- **Large feature** — cross-cutting, contract/schema/security/data changes, or unresolved
+  user-owned decisions. Route: `architect-large → plan-lint → plan approved → build →
+  test-gate → doc-trigger → [document] → formatter → code-review → commit`. The plan is
+  user-gated, and only after plan-lint accepts it. Requests to author a roadmap plan always
+  use `architect-large`, regardless of size.
+- **Wave** — two or more ready large roadmap items with an acyclic dependency graph. Route
+  per `WAVE.md`: `wave-planner → scope approval → rounds of item-runner workers (up to N=8,
+  one attached session per item in its own worktree) → per-workspace test-gate →
+  integration-review → readiness report`.
+
+Non-negotiable gates:
+
+- **Worktree isolation** — every implementing route runs in a dedicated git worktree at a
+  recorded base commit (`route/<taskId>`), never in the primary checkout. Clean up the
+  worktree before reporting completion; never remove one holding unmerged work.
+- **Plan approval** — required for large features and wave scope, asked only after
+  plan-lint passes. Record the user's exact wording in the ledger.
+- **Merge approval** — every merge, rebase, or cherry-pick (route landing, wave assembly,
+  follow-up) needs its own explicit yes at the moment it is ready. One approval covers
+  landing by fast-forward, then rebase, then non-forced merge. Report `merged: <source> →
+  <target> @ <sha>` in one line once landed.
+- **Review before commit** — formatter runs before code-review; blocking findings
+  (`unresolved`) repair via `build`; advisory `findings` are recorded as roadmap candidates,
+  never silently dropped.
+- **Repairs** carry `repairOf` (the failed record) and are capped at three rounds per item;
+  after that the orchestrator quarantines (waves, pre-assembly only).
+
+When the user asks for something that does not need routing (a question, a review of existing
+code, an explicit direct edit), answer directly.

@@ -4,12 +4,13 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject var scanViewModel: ScanViewModel
     @ObservedObject var dashboardViewModel: DashboardViewModel
+    @ObservedObject var liveViewModel: LiveViewModel
 
     var body: some View {
         NavigationStack {
             Group {
                 if dashboardViewModel.connectedDevice != nil {
-                    DashboardView(viewModel: dashboardViewModel)
+                    DashboardView(viewModel: dashboardViewModel, liveViewModel: liveViewModel)
                 } else {
                     ScanView(viewModel: scanViewModel)
                 }

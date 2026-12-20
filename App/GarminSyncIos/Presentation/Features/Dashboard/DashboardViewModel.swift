@@ -14,20 +14,24 @@ final class DashboardViewModel: ObservableObject {
     @Published var batteryLevel: Int?
     @Published var lastSyncDate: Date?
     @Published var errorMessage: String?
+    @Published var isLiveMetricsActive = false
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let disconnectUseCase: DisconnectGarminDeviceUseCase
     private let syncPipeline: SyncPipelineProtocol
+    private let liveSessionUseCase: LiveSessionUseCase
     private var cancellables: Set<AnyCancellable> = []
 
     init(
         stateUseCase: DashboardStateUseCaseProtocol,
         disconnectUseCase: DisconnectGarminDeviceUseCase,
-        syncPipeline: SyncPipelineProtocol
+        syncPipeline: SyncPipelineProtocol,
+        liveSessionUseCase: LiveSessionUseCase
     ) {
         self.stateUseCase = stateUseCase
         self.disconnectUseCase = disconnectUseCase
         self.syncPipeline = syncPipeline
+        self.liveSessionUseCase = liveSessionUseCase
         let state = stateUseCase.execute()
         state.connectionState.sink { [weak self] value in
             self?.connectionState = value
@@ -53,10 +57,21 @@ final class DashboardViewModel: ObservableObject {
                 self?.errorMessage = error.localizedMessage
             }
         }.store(in: &cancellables)
+        liveSessionUseCase.isActive.sink { [weak self] value in
+            self?.isLiveMetricsActive = value
+        }.store(in: &cancellables)
     }
 
     func disconnect() {
         disconnectUseCase.execute()
+    }
+
+    func startLiveMetrics() {
+        liveSessionUseCase.start()
+    }
+
+    func stopLiveMetrics() {
+        liveSessionUseCase.stop()
     }
 
     var isSyncBusy: Bool {

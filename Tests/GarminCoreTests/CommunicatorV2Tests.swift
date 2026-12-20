@@ -377,4 +377,59 @@ struct CommunicatorV2Tests {
         #expect(callback.closeCount == 1)
         #expect(callback.connectedWriter == nil)
     }
+
+    @Test
+    func callbackAwareRegistrationRoutesPayloadsToCallback() {
+        let transport = MockTransport()
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
+        communicator.didReceive(from: receive, closeAllResponsePacket())
+        transport.written.removeAll()
+
+        let callback = RecordingCallback()
+        communicator.registerService(.realtimeHeartRate, callback: callback)
+        #expect(transport.written == [HandleManagementMessage.registerService(.realtimeHeartRate, reliable: false)])
+        transport.written.removeAll()
+
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeHeartRate, handle: 7))
+        #expect(transport.written.isEmpty)
+        #expect(callback.connectedWriter != nil)
+
+        communicator.didReceive(from: receive, [0x07, 0x01, 0x48, 0x3C])
+        #expect(callback.messages == [[0x01, 0x48, 0x3C]])
+    }
+
+    @Test
+    func callbackAwareRegistrationReceivesServiceClose() {
+        let transport = MockTransport()
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
+        communicator.didReceive(from: receive, closeAllResponsePacket())
+
+        let callback = RecordingCallback()
+        communicator.registerService(.realtimeSteps, callback: callback)
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeSteps, handle: 8))
+        transport.written.removeAll()
+
+        communicator.didReceive(from: receive, closeHandleResponsePacket(.realtimeSteps, handle: 8))
+
+        #expect(callback.closeCount == 1)
+        #expect(transport.written.isEmpty)
+    }
+
+    @Test
+    func callbackAwareRegistrationSurvivesCloseAll() {
+        let transport = MockTransport()
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
+        communicator.didReceive(from: receive, closeAllResponsePacket())
+
+        let callback = RecordingCallback()
+        communicator.registerService(.realtimeCalories, callback: callback)
+        communicator.didReceive(from: receive, registerResponsePacket(.realtimeCalories, handle: 9))
+
+        communicator.didReceive(from: receive, closeAllResponsePacket())
+
+        #expect(callback.closeCount == 1)
+    }
 }

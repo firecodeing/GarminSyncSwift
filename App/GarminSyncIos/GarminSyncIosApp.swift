@@ -5,11 +5,13 @@ import SwiftUI
 struct GarminSyncIosApp: App {
     private let scanViewModel: ScanViewModel
     private let dashboardViewModel: DashboardViewModel
+    private let liveViewModel: LiveViewModel
     private let backgroundSyncManager: BackgroundSyncManager
 
     init() {
         let bleRepository = BLEGarminRepository()
         let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)
+        let liveMetricsService = LiveMetricsService(bleRepository: bleRepository)
 
         #if canImport(SwiftData)
         let healthKitService: HealthKitExportService?
@@ -37,6 +39,8 @@ struct GarminSyncIosApp: App {
             fileSyncRepository: fileSyncService
         )
         let syncPipeline = SyncPipeline(fileSyncRepository: fileSyncService)
+        let liveSessionUseCase = LiveSession(repository: liveMetricsService)
+        liveViewModel = LiveViewModel(repository: liveMetricsService)
 
         scanViewModel = ScanViewModel(
             stateUseCase: scanStateUseCase,
@@ -47,7 +51,8 @@ struct GarminSyncIosApp: App {
         dashboardViewModel = DashboardViewModel(
             stateUseCase: dashboardStateUseCase,
             disconnectUseCase: disconnectUseCase,
-            syncPipeline: syncPipeline
+            syncPipeline: syncPipeline,
+            liveSessionUseCase: liveSessionUseCase
         )
         backgroundSyncManager = BackgroundSyncManager(repository: bleRepository)
         backgroundSyncManager.scheduleBackgroundSync()
@@ -55,7 +60,11 @@ struct GarminSyncIosApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(scanViewModel: scanViewModel, dashboardViewModel: dashboardViewModel)
+            ContentView(
+                scanViewModel: scanViewModel,
+                dashboardViewModel: dashboardViewModel,
+                liveViewModel: liveViewModel
+            )
         }
     }
 }

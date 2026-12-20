@@ -74,9 +74,12 @@ first:
 make configure   # generates the test doubles, then the Xcode project
 ```
 
-The app uses clean architecture (`Data` / `Domain` / `Presentation`) with
-scan, dashboard, and settings screens, and depends on the local Swift
-package products `GarminCore`, `GarminProtobuf`, and `BLEKit`.
+The app uses clean architecture (`Data` / `Domain` / `Presentation`) and
+depends on the local Swift package products `GarminCore`, `GarminProtobuf`,
+and `BLEKit`. It opens on a Dashboard tab — next to a Scan tab for pairing a
+watch — and the dashboard visualizes synced health data, such as heart rate
+history and daily activity charts. Settings are reachable from the app
+toolbar.
 
 To sign the app for device builds, copy `signing.env.example` to
 `signing.env`, fill in your Apple Developer values (e.g. `DEVELOPMENT_TEAM`),

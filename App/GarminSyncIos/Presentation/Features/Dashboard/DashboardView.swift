@@ -5,8 +5,59 @@ import SwiftUI
 struct DashboardView: View {
     @ObservedObject var viewModel: DashboardViewModel
     @ObservedObject var liveViewModel: LiveViewModel
+    @Binding var selectedTab: AppTab
 
     var body: some View {
+        Group {
+            if viewModel.connectedDevice == nil {
+                emptyState
+            } else {
+                dashboardList
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Sync") {
+                    viewModel.sync()
+                }
+                .disabled(viewModel.connectionState != .connected || viewModel.isSyncBusy)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Disconnect", role: .destructive) {
+                    viewModel.disconnect()
+                }
+            }
+        }
+        .alert("Connection Error", isPresented: errorBinding) {
+            Button("OK") { viewModel.dismissError() }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
+        .task {
+            viewModel.loadHealthStats()
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "figure.run.circle")
+                .font(.system(size: 48))
+                .foregroundStyle(.secondary)
+            Text("No Watch Connected")
+                .font(.headline)
+            Text("Connect a Garmin watch from the Scan tab to see your synced health data here.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Button("Scan for Devices") {
+                selectedTab = .scan
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var dashboardList: some View {
         List {
             Section("Device") {
                 Label(
@@ -19,6 +70,15 @@ struct DashboardView: View {
             Section("Status") {
                 statusRow(title: "Battery", value: batteryText, systemImage: batterySymbol)
                 statusRow(title: "Last Sync", value: lastSyncText, systemImage: "clock")
+            }
+            Section("Heart Rate") {
+                heartRateSection
+            }
+            Section("Trends") {
+                DashboardChartsView(
+                    heartRateHistory: viewModel.heartRateHistory,
+                    dailyActivity: viewModel.dailyActivity
+                )
             }
             Section("Live Metrics") {
                 if viewModel.isLiveMetricsActive {
@@ -51,23 +111,22 @@ struct DashboardView: View {
                 }
             }
         }
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Sync") {
-                    viewModel.sync()
-                }
-                .disabled(viewModel.connectionState != .connected || viewModel.isSyncBusy)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Disconnect", role: .destructive) {
-                    viewModel.disconnect()
-                }
-            }
-        }
-        .alert("Connection Error", isPresented: errorBinding) {
-            Button("OK") { viewModel.dismissError() }
-        } message: {
-            Text(viewModel.errorMessage ?? "")
+    }
+
+    @ViewBuilder
+    private var heartRateSection: some View {
+        if let point = viewModel.lastHeartRate {
+            statusRow(
+                title: "Last Synced HR",
+                value: "\(point.heartRate) bpm",
+                systemImage: "heart.fill"
+            )
+            Text("Sampled \(formatDate(point.timestamp))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            Text("No synced data yet")
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -246,6 +305,10 @@ struct DashboardView: View {
 
     private var lastSyncText: String {
         guard let date = viewModel.lastSyncDate else { return String(localized: "Never") }
+        return formatDate(date)
+    }
+
+    private func formatDate(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short

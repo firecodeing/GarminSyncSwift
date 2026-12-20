@@ -13,6 +13,7 @@ struct GarminSyncIosApp: App {
         let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)
         let liveMetricsService = LiveMetricsService(bleRepository: bleRepository)
 
+        let healthStatsRepository: any HealthStatsRepository
         #if canImport(SwiftData)
         let healthKitService: HealthKitExportService?
         if #available(iOS 17, *) {
@@ -20,12 +21,16 @@ struct GarminSyncIosApp: App {
         } else {
             healthKitService = nil
         }
-        let persistenceService: SyncPersistenceService?
         if #available(iOS 17, *) {
-            persistenceService = SyncPersistenceService(healthKitRepository: healthKitService)
+            let persistenceService = SyncPersistenceService(healthKitRepository: healthKitService)
             fileSyncService.syncPersistenceService = persistenceService
             fileSyncService.healthKitRepository = healthKitService
+            healthStatsRepository = persistenceService
+        } else {
+            healthStatsRepository = NullHealthStatsRepository()
         }
+        #else
+        healthStatsRepository = NullHealthStatsRepository()
         #endif
 
         let startScanningUseCase = StartScanningUseCase(repository: bleRepository)
@@ -41,6 +46,7 @@ struct GarminSyncIosApp: App {
         )
         let syncPipeline = SyncPipeline(fileSyncRepository: fileSyncService)
         let liveSessionUseCase = LiveSessionUseCase(repository: liveMetricsService)
+        let dashboardHealthStats = DashboardHealthStats(repository: healthStatsRepository)
         liveViewModel = LiveViewModel(repository: liveMetricsService)
 
         scanViewModel = ScanViewModel(
@@ -54,7 +60,8 @@ struct GarminSyncIosApp: App {
             stateUseCase: dashboardStateUseCase,
             disconnectUseCase: disconnectUseCase,
             syncPipeline: syncPipeline,
-            liveSessionUseCase: liveSessionUseCase
+            liveSessionUseCase: liveSessionUseCase,
+            healthStatsUseCase: dashboardHealthStats
         )
         backgroundSyncManager = BackgroundSyncManager(repository: bleRepository)
         backgroundSyncManager.scheduleBackgroundSync()

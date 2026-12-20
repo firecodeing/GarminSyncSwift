@@ -320,10 +320,18 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private func displayName(for item: GDI_Proto_FileAccess_ItemReference) -> String {
         if item.hasDataType {
             if item.dataType.hasGdxmlString {
-                return item.dataType.gdxmlString
+                let typeName = item.dataType.gdxmlString
+                if let fileType = GarminFileType.findByTypeName(typeName) {
+                    return fileType.displayName
+                }
+                return typeName
             }
             if item.dataType.hasFormat {
-                return "Type \(item.dataType.gdxmlStringKey)"
+                let key = item.dataType.gdxmlStringKey
+                if key <= 255, let fileType = GarminFileType.from(dataType: 128, subType: UInt8(key)) {
+                    return fileType.displayName
+                }
+                return "Type \(key)"
             }
         }
         return "Unknown item"

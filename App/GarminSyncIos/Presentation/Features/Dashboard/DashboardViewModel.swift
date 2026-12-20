@@ -15,29 +15,37 @@ final class DashboardViewModel: ObservableObject {
     @Published var lastSyncDate: Date?
     @Published var errorMessage: String?
     @Published var isLiveMetricsActive = false
+    @Published var lastHeartRate: HeartRatePoint?
+    @Published var heartRateHistory: [HeartRatePoint] = []
+    @Published var dailyActivity: [DailyActivityTotal] = []
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol
     private let syncPipeline: SyncPipelineProtocol
     private let liveSessionUseCase: LiveSessionUseCaseProtocol
+    private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private var cancellables: Set<AnyCancellable> = []
+    private var healthStatsTask: Task<Void, Never>?
 
     init(
         stateUseCase: DashboardStateUseCaseProtocol,
         disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol,
         syncPipeline: SyncPipelineProtocol,
-        liveSessionUseCase: LiveSessionUseCaseProtocol
+        liveSessionUseCase: LiveSessionUseCaseProtocol,
+        healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.disconnectUseCase = disconnectUseCase
         self.syncPipeline = syncPipeline
         self.liveSessionUseCase = liveSessionUseCase
+        self.healthStatsUseCase = healthStatsUseCase
         let state = stateUseCase.execute()
         state.connectionState.sink { [weak self] value in
             self?.connectionState = value
         }.store(in: &cancellables)
         state.connectedDevice.sink { [weak self] value in
             self?.connectedDevice = value
+            self?.loadHealthStats()
         }.store(in: &cancellables)
         state.error.sink { [weak self] value in
             self?.errorMessage = value.map { $0.localizedMessage }
@@ -56,10 +64,34 @@ final class DashboardViewModel: ObservableObject {
             if case .failed(let error) = value.stage {
                 self?.errorMessage = error.localizedMessage
             }
+            if case .completed = value.stage {
+                self?.loadHealthStats()
+            }
         }.store(in: &cancellables)
         liveSessionUseCase.isActive.sink { [weak self] value in
             self?.isLiveMetricsActive = value
         }.store(in: &cancellables)
+    }
+
+    /// Reloads the synced health stats for the connected device, or clears
+    /// them when no device is connected.
+    func loadHealthStats() {
+        healthStatsTask?.cancel()
+        guard let device = connectedDevice else {
+            lastHeartRate = nil
+            heartRateHistory = []
+            dailyActivity = []
+            return
+        }
+        let deviceId = device.id.uuidString
+        healthStatsTask = Task { [weak self] in
+            guard let self else { return }
+            let snapshot = await healthStatsUseCase.execute(deviceId: deviceId, now: Date())
+            guard !Task.isCancelled else { return }
+            lastHeartRate = snapshot.lastHeartRate
+            heartRateHistory = snapshot.heartRateHistory
+            dailyActivity = snapshot.dailyActivity
+        }
     }
 
     func disconnect() {

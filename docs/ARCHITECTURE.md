@@ -63,6 +63,10 @@ Data (Repository + Service Implementations)
 Dependencies flow inward only: `Presentation → Domain → Data`. The Data layer
 is wired at the app entry point (`GarminSyncIosApp.swift`).
 
+The app opens on a Dashboard tab, next to a Scan tab for pairing a watch. The
+dashboard visualizes synced health data — such as heart rate history and
+daily activity charts — and provides sync and connection controls.
+
 ### Use case principles
 
 Each use case follows the **single responsibility principle**:

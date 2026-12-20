@@ -1,0 +1,171 @@
+/*  Copyright (C) 2024-2026 Daniele Gobbetti, José Rebelo, Thomas Kuehne
+ Swift test port for garmin_sync_ios (GNU Affero General Public License
+ version 3). */
+
+import FITSwiftSDK
+import Foundation
+import Testing
+@testable import GarminCore
+
+@Suite("FIT activity parser")
+struct FitActivityParserTests {
+    @Test
+    func parsesSessionRecordsAndLapsIntoActivityData() throws {
+        let startTimestamp: UInt32 = 3_600
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg(.activity))
+
+        let sport = SportMesg()
+        try sport.setSport(.running)
+        encoder.write(mesg: sport)
+
+        let lap = LapMesg()
+        try lap.setStartTime(DateTime(timestamp: startTimestamp))
+        try lap.setTimestamp(DateTime(timestamp: startTimestamp + 1_800))
+        try lap.setTotalElapsedTime(1_800)
+        try lap.setTotalDistance(5_000)
+        try lap.setAvgHeartRate(150)
+        try lap.setMaxHeartRate(170)
+        encoder.write(mesg: lap)
+
+        let record = RecordMesg()
+        try record.setTimestamp(DateTime(timestamp: startTimestamp + 60))
+        try record.setHeartRate(150)
+        try record.setCadence(80)
+        try record.setDistance(100)
+        try record.setSpeed(2.5)
+        try record.setPower(200)
+        try record.setAltitude(120)
+        try record.setTemperature(20)
+        try record.setPositionLat(123_456_789)
+        try record.setPositionLong(-123_456_789)
+        encoder.write(mesg: record)
+
+        let session = SessionMesg()
+        try session.setStartTime(DateTime(timestamp: startTimestamp))
+        try session.setTimestamp(DateTime(timestamp: startTimestamp + 1_800))
+        try session.setSport(.running)
+        try session.setTotalDistance(5_000)
+        try session.setTotalElapsedTime(1_800)
+        try session.setAvgHeartRate(150)
+        try session.setMaxHeartRate(170)
+        try session.setTotalCalories(400)
+        encoder.write(mesg: session)
+
+        let parser = FitActivityParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        #expect(parser.sports == [.running])
+
+        #expect(parser.sessions.count == 1)
+        let parsedSession = try #require(parser.sessions.first)
+        #expect(parsedSession.startTime == Self.date(startTimestamp))
+        #expect(parsedSession.endTime == Self.date(startTimestamp + 1_800))
+        #expect(parsedSession.sport == .running)
+        #expect(parsedSession.sportName == "running")
+        #expect(parsedSession.totalDistance == 5_000)
+        #expect(parsedSession.totalElapsedTime == 1_800)
+        #expect(parsedSession.averageHeartRate == 150)
+        #expect(parsedSession.maxHeartRate == 170)
+        #expect(parsedSession.totalCalories == 400)
+
+        #expect(parser.records.count == 1)
+        let parsedRecord = try #require(parser.records.first)
+        #expect(parsedRecord.timestamp == Self.date(startTimestamp + 60))
+        #expect(parsedRecord.heartRate == 150)
+        #expect(parsedRecord.cadence == 80)
+        #expect(parsedRecord.distance == 100)
+        #expect(parsedRecord.speed == 2.5)
+        #expect(parsedRecord.power == 200)
+        #expect(parsedRecord.altitude == 120)
+        #expect(parsedRecord.temperature == 20)
+        #expect(parsedRecord.latitude == 123_456_789 * (180.0 / 2_147_483_648.0))
+        #expect(parsedRecord.longitude == -123_456_789 * (180.0 / 2_147_483_648.0))
+
+        #expect(parser.laps.count == 1)
+        let parsedLap = try #require(parser.laps.first)
+        #expect(parsedLap.startTime == Self.date(startTimestamp))
+        #expect(parsedLap.duration == 1_800)
+        #expect(parsedLap.distance == 5_000)
+        #expect(parsedLap.averageHeartRate == 150)
+        #expect(parsedLap.maxHeartRate == 170)
+    }
+
+    @Test
+    func producesOneSessionPerSessionMessage() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg(.activity))
+        for timestamp in [3_600, 7_200] as [UInt32] {
+            let session = SessionMesg()
+            try session.setStartTime(DateTime(timestamp: timestamp))
+            try session.setTimestamp(DateTime(timestamp: timestamp + 600))
+            try session.setSport(.running)
+            encoder.write(mesg: session)
+        }
+
+        let parser = FitActivityParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        #expect(parser.sessions.count == 2)
+        #expect(parser.sessions[0].startTime == Self.date(3_600))
+        #expect(parser.sessions[1].startTime == Self.date(7_200))
+    }
+
+    @Test
+    func capturesEventsAndTimeInZone() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg(.activity))
+
+        let event = EventMesg()
+        try event.setTimestamp(DateTime(timestamp: 3_600))
+        try event.setEvent(.timer)
+        try event.setEventType(.start)
+        encoder.write(mesg: event)
+
+        let timeInZone = TimeInZoneMesg()
+        try timeInZone.setTimestamp(DateTime(timestamp: 3_600))
+        try timeInZone.setTimeInHrZone(index: 0, value: 60)
+        try timeInZone.setTimeInHrZone(index: 1, value: 120)
+        encoder.write(mesg: timeInZone)
+
+        let parser = FitActivityParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        #expect(parser.events.count == 1)
+        let parsedEvent = try #require(parser.events.first)
+        #expect(parsedEvent.timestamp == Self.date(3_600))
+        #expect(parsedEvent.event == .timer)
+        #expect(parsedEvent.eventType == .start)
+
+        #expect(parser.timeInZones.count == 1)
+        let parsedZone = try #require(parser.timeInZones.first)
+        #expect(parsedZone.timestamp == Self.date(3_600))
+        #expect(parsedZone.timeInHrZone == [60, 120])
+    }
+
+    @Test
+    func lapFallsBackToMessageTimestampWhenStartTimeIsMissing() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg(.activity))
+
+        let lap = LapMesg()
+        try lap.setTimestamp(DateTime(timestamp: 3_600))
+        encoder.write(mesg: lap)
+
+        let parser = FitActivityParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        #expect(parser.laps.count == 1)
+        #expect(try #require(parser.laps.first).startTime == Self.date(3_600))
+    }
+
+    static func fileIdMesg(_ type: File) throws -> FileIdMesg {
+        let fileId = FileIdMesg()
+        try fileId.setType(type)
+        return fileId
+    }
+
+    static func date(_ timestamp: UInt32) -> Date {
+        Date(timeIntervalSince1970: TimeInterval(timestamp) + 631_065_600)
+    }
+}

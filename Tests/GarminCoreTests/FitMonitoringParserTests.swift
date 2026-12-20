@@ -139,4 +139,109 @@ struct FitMonitoringParserTests {
 
         return [UInt8](encoder.close())
     }
+
+    @Test
+    func stressLevelPersistsStressAndBodyBatterySamples() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg())
+
+        let stress = StressLevelMesg()
+        try stress.setStressLevelValue(25)
+        try stress.setStressLevelTime(DateTime(timestamp: 3_600))
+        // Field 3 (body energy) is not typed in the SDK profile.
+        try stress.setFieldValue(fieldNum: 3, value: UInt8(80))
+        encoder.write(mesg: stress)
+
+        let parser = FitMonitoringParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        #expect(parser.stresses.count == 1)
+        let parsedStress = try #require(parser.stresses.first)
+        #expect(parsedStress.timestamp == Self.date(3_600))
+        #expect(parsedStress.value == 25)
+
+        #expect(parser.bodyBatterySamples.count == 1)
+        let parsedBodyBattery = try #require(parser.bodyBatterySamples.first)
+        #expect(parsedBodyBattery.timestamp == Self.date(3_600))
+        #expect(parsedBodyBattery.level == 80)
+    }
+
+    @Test
+    func stressLevelWithoutBodyEnergyProducesNoBodyBatterySample() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg())
+
+        let stress = StressLevelMesg()
+        try stress.setStressLevelValue(25)
+        try stress.setStressLevelTime(DateTime(timestamp: 3_600))
+        encoder.write(mesg: stress)
+
+        let parser = FitMonitoringParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        #expect(parser.stresses.count == 1)
+        #expect(parser.bodyBatterySamples.isEmpty)
+    }
+
+    @Test
+    func parsesSpo2RespirationHrvAndBatteryMessages() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg())
+
+        let spo2 = Spo2DataMesg()
+        try spo2.setTimestamp(DateTime(timestamp: 3_600))
+        try spo2.setReadingSpo2(96)
+        try spo2.setReadingConfidence(3)
+        try spo2.setMode(.continuousCheck)
+        encoder.write(mesg: spo2)
+
+        let respiration = RespirationRateMesg()
+        try respiration.setTimestamp(DateTime(timestamp: 3_600))
+        try respiration.setRespirationRate(14.5)
+        encoder.write(mesg: respiration)
+
+        let hrvValue = HrvValueMesg()
+        try hrvValue.setTimestamp(DateTime(timestamp: 3_600))
+        try hrvValue.setValue(42.0)
+        encoder.write(mesg: hrvValue)
+
+        let beatIntervals = BeatIntervalsMesg()
+        try beatIntervals.setTimestamp(DateTime(timestamp: 3_600))
+        try beatIntervals.setTime(index: 0, value: 800)
+        try beatIntervals.setTime(index: 1, value: 750)
+        encoder.write(mesg: beatIntervals)
+
+        let battery = BatteryMesg()
+        try battery.setTimestamp(DateTime(timestamp: 3_600))
+        try battery.setCapacity(85)
+        encoder.write(mesg: battery)
+
+        let parser = FitMonitoringParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        #expect(parser.spo2Samples.count == 1)
+        let parsedSpo2 = try #require(parser.spo2Samples.first)
+        #expect(parsedSpo2.timestamp == Self.date(3_600))
+        #expect(parsedSpo2.reading == 96)
+        #expect(parsedSpo2.confidence == 3)
+        #expect(parsedSpo2.mode == .continuousCheck)
+
+        #expect(parser.respirationRateSamples.count == 1)
+        #expect(try #require(parser.respirationRateSamples.first).rate == 14.5)
+
+        // One sample from the value message plus one per beat interval.
+        #expect(parser.hrvSamples.count == 3)
+        #expect(parser.hrvSamples[0].value == 42.0)
+        #expect(parser.hrvSamples[1].value == 800)
+        #expect(parser.hrvSamples[2].value == 750)
+
+        #expect(parser.batterySamples.count == 1)
+        let parsedBattery = try #require(parser.batterySamples.first)
+        #expect(parsedBattery.timestamp == Self.date(3_600))
+        #expect(parsedBattery.capacity == 85)
+    }
+
+    static func date(_ timestamp: UInt32) -> Date {
+        Date(timeIntervalSince1970: TimeInterval(timestamp) + 631_065_600)
+    }
 }

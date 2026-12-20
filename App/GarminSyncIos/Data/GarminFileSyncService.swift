@@ -254,41 +254,68 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             markItemSynced(item)
             return
         }
-        if fileType == .monitorA || fileType == .monitorDaily || fileType == .monitor {
-            let parser = FitMonitoringParser()
-            guard (try? parser.parse(result.data)) != nil else {
+        do {
+            guard let parsed = try FitParserRegistry.parse(result.data, fileType: fileType) else {
+                // No typed parser for this file type: mark the item synced and
+                // discard the bytes.
+                markItemSynced(item)
+                return
+            }
+            if case .sleep(let sleepData) = parsed, fileType == .sleep, sleepData.session == nil {
                 fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
                 return
             }
             #if canImport(SwiftData)
             if #available(iOS 17, *), let persistenceService = syncPersistenceService {
                 let device = bleRepository.connectedDeviceSubject.value
-                await persistenceService.persistAndExport(
-                    monitoringSamples: parser.samples,
+                await persistenceService.persist(
+                    parsed,
                     deviceId: device?.id.uuidString ?? "unknown",
                     deviceName: device?.name ?? "Garmin Watch"
                 )
                 fileProcessingEventsSubject.send(.persistedLocally(fileName: fileName))
-                fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
             }
             #endif
-        } else if fileType == .sleep {
-            let parser = FitSleepParser()
-            guard (try? parser.parse(result.data)) != nil, let session = parser.session else {
-                fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
-                return
-            }
-            fileProcessingEventsSubject.send(.persistedLocally(fileName: fileName))
-            if let healthKit = healthKitRepository {
-                do {
-                    try await healthKit.exportSleepSession(session)
-                    fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
-                } catch {
-                    fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
-                }
-            }
+            await exportToHealthKit(parsed, fileName: fileName)
+            markItemSynced(item)
+        } catch {
+            // A parse failure leaves the item un-synced so it is retried on
+            // the next sync.
+            fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
         }
-        markItemSynced(item)
+    }
+
+    /// Exports the data types that already have a HealthKit representation.
+    /// New data types are persisted locally only.
+    private func exportToHealthKit(_ parsed: FitParseResult, fileName: String) async {
+        guard let healthKit = healthKitRepository else { return }
+        do {
+            switch parsed {
+            case .monitoring(let data):
+                for sample in data.samples {
+                    guard let date = sample.date else { continue }
+                    try await healthKit.exportActivitySample(
+                        timestamp: date,
+                        heartRate: sample.heartRate.map { Int($0) },
+                        calories: sample.calories.map { Double($0) },
+                        steps: sample.steps.map { Int($0) },
+                        distance: sample.distance,
+                        activeTime: sample.activeTime
+                    )
+                }
+                if !data.samples.isEmpty {
+                    fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
+                }
+            case .sleep(let data):
+                guard let session = data.session else { return }
+                try await healthKit.exportSleepSession(session)
+                fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
+            default:
+                break
+            }
+        } catch {
+            fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
+        }
     }
 
     private func markItemSynced(_ item: GDI_Proto_FileAccess_ItemReference) {

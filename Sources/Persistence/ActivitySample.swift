@@ -27,6 +27,11 @@ public final class ActivitySample {
     public var steps: Int?
     public var distance: Double?
     public var activeTime: Double?
+    public var cycles: Double?
+    public var ascent: Double?
+    public var descent: Double?
+    public var moderateActivityMinutes: Int?
+    public var vigorousActivityMinutes: Int?
     @Relationship
     public var device: Device?
 
@@ -37,6 +42,11 @@ public final class ActivitySample {
         steps: Int? = nil,
         distance: Double? = nil,
         activeTime: Double? = nil,
+        cycles: Double? = nil,
+        ascent: Double? = nil,
+        descent: Double? = nil,
+        moderateActivityMinutes: Int? = nil,
+        vigorousActivityMinutes: Int? = nil,
         device: Device? = nil
     ) {
         self.timestamp = timestamp
@@ -45,6 +55,11 @@ public final class ActivitySample {
         self.steps = steps
         self.distance = distance
         self.activeTime = activeTime
+        self.cycles = cycles
+        self.ascent = ascent
+        self.descent = descent
+        self.moderateActivityMinutes = moderateActivityMinutes
+        self.vigorousActivityMinutes = vigorousActivityMinutes
         self.device = device
     }
 }

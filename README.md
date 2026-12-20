@@ -4,23 +4,24 @@ Garmin device sync for iOS — a Swift port of the Garmin implementation from
 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) (AGPL-3.0).
 
 The goal is a native iOS app that talks to Garmin watches over BLE using the
-GFDI protocol (communicator v2), syncs monitoring FIT files, and exports
-health data to HealthKit.
+GFDI protocol (communicator v2), syncs FIT files (activities, monitoring,
+sleep, HRV, vitals), and exports health data to HealthKit.
 
 ## Status
 
-The protocol core, BLE transport, communicator v2, file sync, FIT monitoring
-parsing, and SwiftData persistence models are implemented and unit-tested
-(191 package tests). The SwiftUI app shell with scan, dashboard, and settings
-screens exists. Still to come: HealthKit export, background sync, and a
-real-watch smoke test.
+The protocol core, BLE transport, communicator v2, file sync, FIT parsing
+(activities, monitoring, sleep, HRV, vitals), and SwiftData persistence
+models are implemented and unit-tested (228 package tests). The SwiftUI app
+shell with scan, dashboard, and settings screens exists. Still to come:
+HealthKit export, background sync, and a real-watch smoke test.
 
 - [x] COBS codec (Garmin framing variant) — `Sources/GarminCore/CobsCoDec.swift`
 - [x] GFDI/FIT CRC-16 — `Sources/GarminCore/ChecksumCalculator.swift`
 - [x] XXTEA (little-endian words, 128-bit key) — `Sources/GarminCore/Xxtea.swift`
 - [x] GFDI message layer + GDI protobuf messages (SwiftProtobuf)
 - [x] Communicator v2 session over BLE (`BLEKit`; real-watch smoke test pending)
-- [x] Auth negotiation, file sync (chunked V2 transfers with resume), FIT monitoring parsing
+- [x] Auth negotiation, file sync (chunked V2 transfers with resume), FIT
+      parsing (activities, monitoring, sleep, HRV, vitals)
 - [x] SwiftData persistence models (`Persistence`)
 - [~] App UI: SwiftUI shell with scan, dashboard, and settings screens
       (battery/last-sync rows are placeholders)

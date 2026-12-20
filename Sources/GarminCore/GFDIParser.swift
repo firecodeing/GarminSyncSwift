@@ -60,6 +60,9 @@ public enum GFDIParser {
             if garminMessage == .deviceInformation {
                 return try DeviceInformationMessage.parseIncoming(&reader)
             }
+            if garminMessage == .batteryStatus {
+                return try BatteryStatusMessage.parseIncoming(&reader)
+            }
             if let knownMessage = garminMessage, knownMessage == .protobufRequest || knownMessage == .protobufResponse {
                 return try ProtobufMessage.parseIncoming(&reader, garminMessage: knownMessage)
             }

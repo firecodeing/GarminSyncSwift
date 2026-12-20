@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 @MainActor
@@ -15,8 +16,8 @@ struct DashboardView: View {
                 Label(connectionStatus, systemImage: "antenna.radiowaves.left.and.right")
             }
             Section("Status") {
-                statusRow(title: "Battery", value: "—", systemImage: "battery.100")
-                statusRow(title: "Last Sync", value: "Never", systemImage: "clock")
+                statusRow(title: "Battery", value: batteryText, systemImage: batterySymbol)
+                statusRow(title: "Last Sync", value: lastSyncText, systemImage: "clock")
             }
             Section("Sync") {
                 statusRow(title: "Status", value: syncStatusText, systemImage: "arrow.triangle.2.circlepath")
@@ -88,6 +89,29 @@ struct DashboardView: View {
         case .failed(let message):
             return "Failed: \(message)"
         }
+    }
+
+    private var batteryText: String {
+        guard let level = viewModel.batteryLevel else { return "—" }
+        return "\(level)%"
+    }
+
+    private var batterySymbol: String {
+        guard let level = viewModel.batteryLevel else { return "battery.100" }
+        switch level {
+        case ..<25: return "battery.25"
+        case ..<50: return "battery.50"
+        case ..<75: return "battery.75"
+        default: return "battery.100"
+        }
+    }
+
+    private var lastSyncText: String {
+        guard let date = viewModel.lastSyncDate else { return "Never" }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
     }
 
     private func statusRow(title: String, value: String, systemImage: String) -> some View {

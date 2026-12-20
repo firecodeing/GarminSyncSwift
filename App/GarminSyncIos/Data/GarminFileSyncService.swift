@@ -1,4 +1,5 @@
 import Combine
+import Foundation
 import GarminCore
 import GarminProtobuf
 
@@ -7,10 +8,14 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     let syncStateSubject = CurrentValueSubject<GarminSyncState, Never>(.idle)
     let discoveredFilesSubject = CurrentValueSubject<[GarminSyncFile], Never>([])
     let downloadProgressSubject = CurrentValueSubject<DownloadProgress?, Never>(nil)
+    let batteryLevelSubject = CurrentValueSubject<Int?, Never>(nil)
+    let lastSyncDateSubject = CurrentValueSubject<Date?, Never>(nil)
 
     private let bleRepository: BLEGarminRepository
     private let messageHandlerChain = MessageHandlerChain()
     private let protobufMessageHandler = ProtobufMessageHandler()
+    private let batteryStatusHandler = BatteryStatusHandler()
+    private var cancellables: Set<AnyCancellable> = []
     private var pendingFileListRequest = false
     private var pendingPullItems: [GDI_Proto_FileAccess_ItemReference] = []
     private var transferHandlers: [UInt32: FileV2TransferHandler] = [:]
@@ -37,6 +42,13 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             self?.collectDiscoveredFiles(from: service)
         }
         messageHandlerChain.register(protobufMessageHandler)
+        messageHandlerChain.register(batteryStatusHandler)
+        batteryStatusHandler.onBatteryStatus = { [weak self] status in
+            self?.handleBatteryStatus(status)
+        }
+        bleRepository.connectedDevice.sink { [weak self] device in
+            self?.loadPersistedStats(for: device)
+        }.store(in: &cancellables)
         bleRepository.onGFIDPacket = { [weak self] packet in
             Task { @MainActor in
                 self?.handleGFIDPacket(packet)
@@ -54,6 +66,14 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     var downloadProgress: AnyPublisher<DownloadProgress?, Never> {
         downloadProgressSubject.eraseToAnyPublisher()
+    }
+
+    var batteryLevel: AnyPublisher<Int?, Never> {
+        batteryLevelSubject.eraseToAnyPublisher()
+    }
+
+    var lastSyncDate: AnyPublisher<Date?, Never> {
+        lastSyncDateSubject.eraseToAnyPublisher()
     }
 
     func reset() {
@@ -112,6 +132,55 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             return
         }
         communicator.sendMessage(message.packet)
+    }
+
+    private func handleBatteryStatus(_ status: BatteryStatusMessage) {
+        batteryLevelSubject.send(status.percent)
+        #if canImport(SwiftData)
+        if
+            #available(iOS 17, *), let persistenceService = syncPersistenceService,
+            let device = bleRepository.connectedDeviceSubject.value
+        {
+            persistenceService.recordBatteryLevel(
+                status.percent,
+                deviceId: device.id.uuidString,
+                deviceName: device.name ?? "Garmin Watch"
+            )
+        }
+        #endif
+    }
+
+    private func loadPersistedStats(for device: GarminDevice?) {
+        guard let device else {
+            batteryLevelSubject.send(nil)
+            lastSyncDateSubject.send(nil)
+            return
+        }
+        #if canImport(SwiftData)
+        if #available(iOS 17, *), let persistenceService = syncPersistenceService {
+            let stats = persistenceService.persistedStats(deviceId: device.id.uuidString)
+            batteryLevelSubject.send(stats.batteryLevel)
+            lastSyncDateSubject.send(stats.lastSyncDate)
+            return
+        }
+        #endif
+        batteryLevelSubject.send(nil)
+        lastSyncDateSubject.send(nil)
+    }
+
+    private func recordSyncNow() {
+        lastSyncDateSubject.send(Date())
+        #if canImport(SwiftData)
+        if
+            #available(iOS 17, *), let persistenceService = syncPersistenceService,
+            let device = bleRepository.connectedDeviceSubject.value
+        {
+            persistenceService.recordSync(
+                deviceId: device.id.uuidString,
+                deviceName: device.name ?? "Garmin Watch"
+            )
+        }
+        #endif
     }
 
     // MARK: - Downloads
@@ -229,6 +298,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         }
         discoveredFilesSubject.send(files)
         syncStateSubject.send(.fileListReceived(files.count))
+        recordSyncNow()
     }
 
     private func displayName(for item: GDI_Proto_FileAccess_ItemReference) -> String {

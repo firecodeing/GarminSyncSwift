@@ -16,12 +16,15 @@ struct PersistenceModelTests {
         let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: Device.self, configurations: configuration)
         let context = ModelContext(container)
+        let lastSyncDate = Date(timeIntervalSince1970: 1_700_000_000)
         context.insert(
             Device(
                 deviceId: "watch-1",
                 name: "My watch",
                 productName: "vívoactive 5",
-                firmwareVersion: "1.20"
+                firmwareVersion: "1.20",
+                lastSyncDate: lastSyncDate,
+                batteryLevel: 85
             )
         )
         try context.save()
@@ -33,7 +36,8 @@ struct PersistenceModelTests {
         #expect(device.name == "My watch")
         #expect(device.productName == "vívoactive 5")
         #expect(device.firmwareVersion == "1.20")
-        #expect(device.lastSyncDate == nil)
+        #expect(device.lastSyncDate == lastSyncDate)
+        #expect(device.batteryLevel == 85)
     }
 
     @Test

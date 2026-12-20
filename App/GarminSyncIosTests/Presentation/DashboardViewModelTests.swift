@@ -52,6 +52,25 @@ struct DashboardViewModelTests {
     }
 
     @Test
+    func batteryLevelUpdatesFromStateUseCase() {
+        let (sut, stateUseCase, _, _) = makeViewModel()
+
+        stateUseCase.batteryLevelSubject.send(85)
+
+        #expect(sut.batteryLevel == 85)
+    }
+
+    @Test
+    func lastSyncDateUpdatesFromStateUseCase() {
+        let (sut, stateUseCase, _, _) = makeViewModel()
+        let date = Date()
+
+        stateUseCase.lastSyncDateSubject.send(date)
+
+        #expect(sut.lastSyncDate == date)
+    }
+
+    @Test
     func syncForwardsToUseCase() {
         let (sut, _, _, fileListUseCase) = makeViewModel()
 

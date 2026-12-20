@@ -64,6 +64,31 @@ final class SyncPersistenceService {
         try? modelContext.save()
     }
 
+    /// Records that a sync session reached the device, updating its
+    /// last-sync date.
+    func recordSync(deviceId: String, deviceName: String) {
+        guard let device = findOrCreateDevice(deviceId: deviceId, deviceName: deviceName) else { return }
+        device.lastSyncDate = Date()
+        try? modelContext.save()
+    }
+
+    /// Persists the watch battery level for the device.
+    func recordBatteryLevel(_ percent: Int, deviceId: String, deviceName: String) {
+        guard let device = findOrCreateDevice(deviceId: deviceId, deviceName: deviceName) else { return }
+        device.batteryLevel = percent
+        try? modelContext.save()
+    }
+
+    /// Reads the persisted dashboard stats (battery level and last-sync
+    /// date) for a device, or nil values when the device is unknown.
+    func persistedStats(deviceId: String) -> (batteryLevel: Int?, lastSyncDate: Date?) {
+        let descriptor = FetchDescriptor<Device>()
+        guard let device = try? modelContext.fetch(descriptor).first(where: { $0.deviceId == deviceId }) else {
+            return (nil, nil)
+        }
+        return (device.batteryLevel, device.lastSyncDate)
+    }
+
     private func findOrCreateDevice(deviceId: String, deviceName: String) -> Device? {
         let descriptor = FetchDescriptor<Device>()
         guard let device = try? modelContext.fetch(descriptor).first(where: { $0.deviceId == deviceId }) else {

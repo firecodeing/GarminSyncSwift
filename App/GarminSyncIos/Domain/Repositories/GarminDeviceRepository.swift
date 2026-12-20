@@ -1,6 +1,6 @@
 import Combine
 
-@MainActor
+// sourcery: AutoMockable
 protocol GarminDeviceRepository: AnyObject {
     var bluetoothState: AnyPublisher<BluetoothState, Never> { get }
     var connectionState: AnyPublisher<GarminConnectionState, Never> { get }

@@ -1,8 +1,11 @@
 sources:
   - Sources/GarminCore
+  - App/GarminSyncIos/Domain
 templates:
   - Templates
 output: App/GarminSyncIosTests/Generated
 args:
   autoMockableImports:
     - GarminCore
+  autoMockableTestableImports:
+    - GarminSyncIos

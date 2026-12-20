@@ -39,7 +39,7 @@ struct ScanViewModelTests {
 
         sut.reconnectToLastDevice()
 
-        #expect(reconnectUseCase.executeCallCount == 1)
+        #expect(reconnectUseCase.executeVoidCallsCount == 1)
     }
 
     @Test
@@ -92,13 +92,13 @@ struct ScanViewModelTests {
 
     private func makeViewModel() -> (
         ScanViewModel, StubScanStateUseCase, StubStartScanningUseCase,
-        StubStopScanningUseCase, StubConnectGarminDeviceUseCase, StubReconnectLastDeviceUseCase
+        StubStopScanningUseCase, StubConnectGarminDeviceUseCase, ReconnectLastDeviceUseCaseProtocolMock
     ) {
         let stateUseCase = StubScanStateUseCase()
         let startScanningUseCase = StubStartScanningUseCase()
         let stopScanningUseCase = StubStopScanningUseCase()
         let connectUseCase = StubConnectGarminDeviceUseCase()
-        let reconnectUseCase = StubReconnectLastDeviceUseCase()
+        let reconnectUseCase = ReconnectLastDeviceUseCaseProtocolMock()
         let sut = ScanViewModel(
             stateUseCase: stateUseCase,
             startScanningUseCase: startScanningUseCase,

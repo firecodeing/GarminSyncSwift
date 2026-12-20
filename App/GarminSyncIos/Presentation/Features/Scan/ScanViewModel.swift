@@ -13,7 +13,7 @@ final class ScanViewModel: ObservableObject {
     private let startScanningUseCase: StartScanningUseCaseProtocol
     private let stopScanningUseCase: StopScanningUseCaseProtocol
     private let connectUseCase: ConnectGarminDeviceUseCaseProtocol
-    private let reconnectLastDeviceUseCase: ReconnectLastDeviceUseCase
+    private let reconnectLastDeviceUseCase: ReconnectLastDeviceUseCaseProtocol
     private var cancellables: Set<AnyCancellable> = []
 
     init(
@@ -21,7 +21,7 @@ final class ScanViewModel: ObservableObject {
         startScanningUseCase: StartScanningUseCaseProtocol,
         stopScanningUseCase: StopScanningUseCaseProtocol,
         connectUseCase: ConnectGarminDeviceUseCaseProtocol,
-        reconnectLastDeviceUseCase: ReconnectLastDeviceUseCase
+        reconnectLastDeviceUseCase: ReconnectLastDeviceUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.startScanningUseCase = startScanningUseCase

@@ -1,10 +1,10 @@
-@MainActor
-protocol ReconnectLastDeviceUseCase {
+// sourcery: AutoMockable
+protocol ReconnectLastDeviceUseCaseProtocol {
     func execute()
 }
 
 @MainActor
-struct ReconnectLastDevice: ReconnectLastDeviceUseCase {
+struct ReconnectLastDevice: ReconnectLastDeviceUseCaseProtocol {
     private let repository: GarminDeviceRepository
 
     init(repository: GarminDeviceRepository) {

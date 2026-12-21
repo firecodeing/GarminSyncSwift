@@ -9,48 +9,42 @@ struct SettingsView: View {
     let accentColor: Binding<AppAccentColor>
 
     var body: some View {
-        ZStack(alignment: .top) {
-            PageMeshGradient(accent: accentColor.wrappedValue.color)
-            Form {
-                Section {
-                    settingsLink(title: "Device", systemImage: "applewatch") {
-                        DeviceSettingsView(
-                            dashboardViewModel: dashboardViewModel,
-                            scanViewModel: scanViewModel,
-                            registrationViewModel: registrationViewModel
-                        )
-                    }
-                    settingsLink(title: "Sync", systemImage: "arrow.triangle.2.circlepath") {
-                        SyncSettingsView(
-                            dashboardViewModel: dashboardViewModel
-                        )
-                    }
-                    settingsLink(title: "Connection", systemImage: "antenna.radiowaves.left.and.right") {
-                        ConnectionSettingsView()
-                    }
-                    settingsLink(title: "About", systemImage: "info.circle.fill") {
-                        AboutSettingsView()
-                    }
+        Form {
+            Section {
+                settingsLink(title: "Device", systemImage: "applewatch") {
+                    DeviceSettingsView(
+                        dashboardViewModel: dashboardViewModel,
+                        scanViewModel: scanViewModel,
+                        registrationViewModel: registrationViewModel
+                    )
                 }
-                Section("Appearance") {
-                    Picker("Accent Color", selection: accentColor) {
-                        ForEach(AppAccentColor.allCases, id: \.self) { accent in
-                            HStack(spacing: 8) {
-                                Circle()
-                                    .fill(accent.color)
-                                    .frame(width: 16, height: 16)
-                                Text(accent.displayName)
-                            }
-                            .tag(accent)
+                settingsLink(title: "Sync", systemImage: "arrow.triangle.2.circlepath") {
+                    SyncSettingsView(
+                        dashboardViewModel: dashboardViewModel
+                    )
+                }
+                settingsLink(title: "Connection", systemImage: "antenna.radiowaves.left.and_right") {
+                    ConnectionSettingsView()
+                }
+                settingsLink(title: "About", systemImage: "info.circle.fill") {
+                    AboutSettingsView()
+                }
+            }
+            Section("Appearance") {
+                Picker("Accent Color", selection: accentColor) {
+                    ForEach(AppAccentColor.allCases, id: \.self) { accent in
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(accent.color)
+                                .frame(width: 16, height: 16)
+                            Text(accent.displayName)
                         }
+                        .tag(accent)
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
         }
-        .background(Color(.systemGroupedBackground))
         .navigationTitle("Settings")
-        .toolbarBackground(.hidden, for: .navigationBar)
     }
 
     @ViewBuilder

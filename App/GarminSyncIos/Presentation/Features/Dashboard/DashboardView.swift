@@ -5,23 +5,18 @@ import SwiftUI
 struct DashboardView: View {
     @ObservedObject var viewModel: DeviceViewModel
     @ObservedObject var liveViewModel: LiveViewModel
-    let accentColor: Color
     @Binding var selectedTab: AppTab
 
     var body: some View {
-        ZStack(alignment: .top) {
-            PageMeshGradient(accent: accentColor)
-            Group {
-                if viewModel.connectedDevice == nil {
-                    disconnectedCard
-                } else {
-                    summaryContent
-                }
+        Group {
+            if viewModel.connectedDevice == nil {
+                disconnectedCard
+            } else {
+                summaryContent
             }
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Summary")
-        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Sync", systemImage: "arrow.triangle.2.circlepath") {

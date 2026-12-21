@@ -31,7 +31,6 @@ struct ContentView: View {
                         DashboardView(
                             viewModel: dashboardViewModel,
                             liveViewModel: liveViewModel,
-                            accentColor: accentColor,
                             selectedTab: $selectedTab
                         )
                     }

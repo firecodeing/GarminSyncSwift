@@ -20,18 +20,11 @@ struct LiveView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Live Metrics")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if viewModel.isActive {
-                    Button("Stop", role: .destructive) {
-                        viewModel.stop()
-                    }
-                } else {
-                    Button("Start") {
-                        viewModel.start()
-                    }
-                }
-            }
+        .task {
+            viewModel.start()
+        }
+        .onDisappear {
+            viewModel.stop()
         }
     }
 }

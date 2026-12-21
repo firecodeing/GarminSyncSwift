@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Soft mesh gradient header for the tab pages. The palette is derived from
-/// the app accent color blended with fixed companion hues, so the gradient
-/// reacts when the accent color changes in Settings -> Appearance, and the
-/// bottom colors fade toward the page background. Falls back to a linear
-/// gradient on iOS 17, where MeshGradient is unavailable.
+/// Soft accent-colored gradient at the top of the tab pages. The palette is
+/// derived from the app accent color blended with fixed companion hues, so
+/// the gradient reacts when the accent color changes in Settings ->
+/// Appearance. A fade mask makes the bottom of the gradient transparent so
+/// it blends into the page background with no hard edge. Falls back to a
+/// linear gradient on iOS 17, where MeshGradient is unavailable.
 struct PageMeshGradient: View {
     let accent: Color
     let height: CGFloat
@@ -15,10 +16,19 @@ struct PageMeshGradient: View {
     }
 
     var body: some View {
-        if #available(iOS 18.0, *) {
-            meshGradient
-        } else {
-            linearGradient
+        Group {
+            if #available(iOS 18.0, *) {
+                meshGradient
+            } else {
+                linearGradient
+            }
+        }
+        .mask {
+            LinearGradient(
+                colors: [.white, .white, .clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
         }
     }
 

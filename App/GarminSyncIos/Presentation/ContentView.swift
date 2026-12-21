@@ -24,42 +24,39 @@ struct ContentView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            Color(.systemGroupedBackground)
-            PageMeshGradient(accent: accentColor)
-            NavigationStack {
-                if registrationViewModel.isDeviceRegistered {
-                    TabView(selection: $selectedTab) {
-                        DashboardView(
-                            viewModel: dashboardViewModel,
-                            liveViewModel: liveViewModel,
-                            selectedTab: $selectedTab
-                        )
-                        .tabItem {
-                            Label("Summary", systemImage: "heart.text.square.fill")
-                        }
-                        .tag(AppTab.summary)
-                        SettingsView(
-                            dashboardViewModel: dashboardViewModel,
-                            scanViewModel: scanViewModel,
-                            registrationViewModel: registrationViewModel,
-                            accentColor: accentColorBinding
-                        )
-                        .tabItem {
-                            Label("Settings", systemImage: "gearshape.fill")
-                        }
-                        .tag(AppTab.settings)
+        NavigationStack {
+            if registrationViewModel.isDeviceRegistered {
+                TabView(selection: $selectedTab) {
+                    DashboardView(
+                        viewModel: dashboardViewModel,
+                        liveViewModel: liveViewModel,
+                        accentColor: accentColor,
+                        selectedTab: $selectedTab
+                    )
+                    .tabItem {
+                        Label("Summary", systemImage: "heart.text.square.fill")
                     }
-                } else {
-                    ScanView(viewModel: scanViewModel)
+                    .tag(AppTab.summary)
+                    SettingsView(
+                        dashboardViewModel: dashboardViewModel,
+                        scanViewModel: scanViewModel,
+                        registrationViewModel: registrationViewModel,
+                        accentColor: accentColorBinding
+                    )
+                    .tabItem {
+                        Label("Settings", systemImage: "gearshape.fill")
+                    }
+                    .tag(AppTab.settings)
                 }
+            } else {
+                ScanView(viewModel: scanViewModel)
             }
-            .tint(accentColor)
-            .alert("Connection Error", isPresented: errorBinding) {
-                Button("OK") { dashboardViewModel.dismissError() }
-            } message: {
-                Text(dashboardViewModel.errorMessage ?? "")
-            }
+        }
+        .tint(accentColor)
+        .alert("Connection Error", isPresented: errorBinding) {
+            Button("OK") { dashboardViewModel.dismissError() }
+        } message: {
+            Text(dashboardViewModel.errorMessage ?? "")
         }
     }
 

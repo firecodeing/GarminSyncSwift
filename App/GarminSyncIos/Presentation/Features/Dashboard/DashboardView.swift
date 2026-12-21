@@ -5,16 +5,21 @@ import SwiftUI
 struct DashboardView: View {
     @ObservedObject var viewModel: DeviceViewModel
     @ObservedObject var liveViewModel: LiveViewModel
+    let accentColor: Color
     @Binding var selectedTab: AppTab
 
     var body: some View {
-        Group {
-            if viewModel.connectedDevice == nil {
-                disconnectedCard
-            } else {
-                summaryContent
+        ZStack(alignment: .top) {
+            PageMeshGradient(accent: accentColor)
+            Group {
+                if viewModel.connectedDevice == nil {
+                    disconnectedCard
+                } else {
+                    summaryContent
+                }
             }
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("Summary")
         .task {
             viewModel.loadHealthStats()

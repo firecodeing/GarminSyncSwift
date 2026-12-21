@@ -306,8 +306,21 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 level: .error,
                 "gfdi: file transfer status \(status) transferStatus=\(transfer) dataOffset=\(statusMessage.dataOffset)"
             )
-        } else if message is GenericStatusMessage {
-            logger.log(level: .error, "gfdi: generic status message from watch")
+        } else if let protobufStatus = message as? ProtobufStatusMessage {
+            logger.log(
+                level: .error,
+                "gfdi: protobuf status original=\(String(describing: protobufStatus.originalMessage)) status=\(String(describing: protobufStatus.status)) requestId=\(protobufStatus.requestId) statusCode=\(String(describing: protobufStatus.statusCode)) chunk=\(String(describing: protobufStatus.chunkStatus)) offset=\(protobufStatus.dataOffset)"
+            )
+        } else if let generic = message as? GenericStatusMessage {
+            logger.log(
+                level: .error,
+                "gfdi: generic status from watch original=\(String(describing: generic.originalMessage)) id=\(generic.originalMessageId) status=\(String(describing: generic.status))"
+            )
+        } else if let protobuf = message as? ProtobufMessage {
+            logger.log(
+                level: .default,
+                "gfdi: protobuf requestId=\(protobuf.requestId) offset=\(protobuf.dataOffset) total=\(protobuf.totalProtobufLength) bytes=\(protobuf.messageBytes.count)"
+            )
         } else if let unhandled = message as? UnhandledMessage {
             let garminMessage = String(describing: unhandled.garminMessage)
             logger.log(
@@ -391,7 +404,32 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             syncStateSubject.send(.failed(.encodingFailed))
             return
         }
+        var requestInfo = ""
+        if let protobuf = message as? ProtobufMessage {
+            requestInfo = " requestId=\(protobuf.requestId) total=\(protobuf.totalProtobufLength)"
+        }
+        logger.log(level: .default, "sendSmart: \(Self.describeSmart(smart))\(requestInfo)")
         communicator.sendMessage(message.packet)
+    }
+
+    /// Compact description of an outgoing smart message for the sync logs.
+    private static func describeSmart(_ smart: GDI_Proto_Smart_Smart) -> String {
+        if smart.hasFileAccessService {
+            let service = smart.fileAccessService
+            if service.hasItemListRequest { return "fileAccess.itemListRequest" }
+            if service.hasItemListResponse { return "fileAccess.itemListResponse" }
+            if service.hasItemAddedNotification { return "fileAccess.itemAddedNotification" }
+            if service.hasPullItemRequest { return "fileAccess.pullItemRequest" }
+            if service.hasModifyFlagsRequest { return "fileAccess.modifyFlagsRequest" }
+            return "fileAccess.other"
+        }
+        if smart.hasDeviceStatusService {
+            let service = smart.deviceStatusService
+            if service.hasRemoteDeviceBatteryStatusRequest { return "deviceStatus.batteryStatusRequest" }
+            if service.hasRemoteDeviceBatteryStatusResponse { return "deviceStatus.batteryStatusResponse" }
+            return "deviceStatus.other"
+        }
+        return "other"
     }
 
     private func sendGFDI(_ message: GFDIMessage) {

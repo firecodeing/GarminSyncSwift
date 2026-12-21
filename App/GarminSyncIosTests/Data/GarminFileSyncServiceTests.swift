@@ -206,6 +206,39 @@ struct GarminFileSyncServiceTests {
         #expect(pullRequestUids(fixture.transport).isEmpty)
     }
 
+    @Test
+    func requestFileListIsSuppressedDuringSyncedFlagsReset() {
+        let fixture = SyncFixture()
+
+        fixture.service.resetSyncedFlags()
+        fixture.transport.writeDataUInt8VoidReceivedInvocations.removeAll()
+
+        // A sync started while the reset lists the watch items must not
+        // open a second, concurrent item list session: both would share
+        // the handler's pagination state.
+        fixture.service.requestFileList()
+
+        #expect(
+            writtenSmartMessages(fixture.transport).filter {
+                $0.fileAccessService.hasItemListRequest
+            }.isEmpty
+        )
+        #expect(batteryStatusSmartCount(fixture.transport) == 0)
+        #expect(fixture.service.syncStateSubject.value == .idle)
+    }
+
+    @Test
+    func resetSyncedFlagsIsSuppressedDuringParkedSyncStart() {
+        let fixture = SyncFixture(registerGFDI: false)
+
+        // The sync start is parked until the GFDI service is registered;
+        // a reset must not start while that start is pending.
+        fixture.service.requestFileList()
+        fixture.service.resetSyncedFlags()
+
+        #expect(writtenEnvelopes(fixture.transport).isEmpty)
+    }
+
     // MARK: - Download processing (B1/B2, FLAG-9, A5)
 
     @Test

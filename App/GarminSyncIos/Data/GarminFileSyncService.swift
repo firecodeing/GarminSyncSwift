@@ -171,6 +171,13 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// Parked until the GFDI service is registered (M3).
     func requestFileList() {
         logger.log(level: .default, "requestFileList: starting sync session")
+        guard !syncedFlagsResetInFlight else {
+            // A synced-flags reset lists the watch items with its own
+            // pagination session; a concurrent sync list would share and
+            // corrupt that state.
+            logger.log(level: .error, "requestFileList: suppressed (synced-flags reset in progress)")
+            return
+        }
         protobufMessageHandler.resetPagination()
         pendingPullItems = []
         activePullItem = nil
@@ -219,6 +226,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// progress is written to the log. Suppressed while a sync is running.
     func resetSyncedFlags() {
         guard !syncedFlagsResetInFlight else { return }
+        guard !isSyncSessionInProgress else {
+            logger.log(level: .error, "resetSyncedFlags: suppressed (sync in progress)")
+            return
+        }
         guard
             pendingPullItems.isEmpty, activePullItem == nil, transferHandlers.isEmpty,
             fileSyncHandler.pendingDownloads.isEmpty else
@@ -242,6 +253,11 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// Runs the parked sync start once the GFDI service is registered (M3).
     private func tryRunPendingSyncStart() {
         guard let pending = pendingSyncStart else { return }
+        guard !syncedFlagsResetInFlight else {
+            logger.log(level: .error, "tryRunPendingSyncStart: suppressed (synced-flags reset in progress)")
+            pendingSyncStart = nil
+            return
+        }
         guard let communicator = bleRepository.communicator, communicator.hasGFDIHandle else { return }
         pendingSyncStart = nil
         discoveredFilesSubject.send([])

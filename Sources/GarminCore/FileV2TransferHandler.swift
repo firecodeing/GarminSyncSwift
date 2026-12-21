@@ -27,12 +27,23 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     public private(set) var didStart = false
     public private(set) var completedFiles: [FileV2DownloadedData] = []
     /// Called when the transfer service closes and the file data is ready.
-    public var onComplete: ((FileV2DownloadedData) -> Void)?
+    /// A terminal result recorded before this closure was set (a synchronous
+    /// close during init) is delivered as soon as it is assigned.
+    public var onComplete: ((FileV2DownloadedData) -> Void)? {
+        didSet {
+            guard let onComplete, let result = pendingResult else { return }
+            pendingResult = nil
+            onComplete(result)
+        }
+    }
+
     /// Called after each chunk arrives, with the total bytes received so far.
     public var onProgress: ((Int) -> Void)?
 
     private let communicator: CommunicatorV2
     private var didOverflow = false
+    /// Terminal result recorded while `onComplete` was still nil.
+    private var pendingResult: FileV2DownloadedData?
 
     public init(communicator: CommunicatorV2, transferHandle: UInt32) {
         self.communicator = communicator
@@ -66,13 +77,29 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
         // zero-byte close (started or never started) yields a failed file
         // instead of returning silently, so the owner always hears back.
         guard !didOverflow, let inflated = ZlibInflator.inflate(receivedData), !inflated.isEmpty else {
-            let result = FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false)
-            completedFiles.append(result)
-            onComplete?(result)
+            terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
             return
         }
-        let result = FileV2DownloadedData(transferHandle: transferHandle, data: inflated, success: true)
+        terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: inflated, success: true))
+    }
+
+    public func onRegistrationFailed(status: UInt8) {
+        // The watch rejected the registration, so no data will ever arrive:
+        // terminate with the same failed result a zero-byte close yields.
+        // This path and `onClose` are mutually exclusive (a parked callback
+        // is unparked on the registration response), so the handler still
+        // produces exactly one terminal result.
+        terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
+    }
+
+    /// Records the single terminal result and delivers it, either right away
+    /// or later when the owner attaches `onComplete`.
+    private func terminate(with result: FileV2DownloadedData) {
         completedFiles.append(result)
-        onComplete?(result)
+        if let onComplete {
+            onComplete(result)
+        } else {
+            pendingResult = result
+        }
     }
 }

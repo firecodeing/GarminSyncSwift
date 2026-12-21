@@ -1,7 +1,3 @@
-/*  Copyright (C) 2026 Daniele Gobbetti, José Rebelo, Thomas Kuehne
- Swift test port for garmin_sync_ios (GNU Affero General Public License
- version 3). */
-
 import Combine
 import Foundation
 import Testing
@@ -85,6 +81,79 @@ struct SyncPipelineTests {
             if case .downloadingFiles = stage { return true }
             return false
         })
+        cancellable.cancel()
+    }
+
+    @Test
+    func failureLatchesTerminalStageAgainstLaterEvents() {
+        let stub = StubGarminFileSyncRepository()
+        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        var stages: [PipelineStage] = []
+        let cancellable = pipeline.progress.sink { stages.append($0.stage) }
+
+        stub.syncStateSubject.send(.requestingFileList)
+        stub.syncStateSubject.send(.fileListReceived(2))
+        stub.fileProcessingEventsSubject.send(.failed(fileName: "Activity", error: .encodingFailed))
+        let stageCountAtFailure = stages.count
+
+        // The failed session keeps delivering events; while the failure is
+        // latched they emit nothing, so .failed stays the last stage and no
+        // .completed overwrites it.
+        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
+        stub.syncStateSubject.send(.fileListReceived(2))
+        stub.downloadProgressSubject.send(DownloadProgress(fileName: "Activity", bytesReceived: 50, totalBytes: 100))
+
+        #expect(stages.count == stageCountAtFailure)
+        #expect(stages.last == .failed(.encodingFailed))
+        #expect(!stages.contains(.completed))
+
+        // A later failure updates the latched error so the newest one shows.
+        stub.fileProcessingEventsSubject.send(
+            .failed(fileName: "Activity 2", error: .connectionFailed(deviceName: nil))
+        )
+        #expect(stages.last == .failed(.connectionFailed(deviceName: nil)))
+        cancellable.cancel()
+    }
+
+    @Test
+    func syncStateFailureAlsoLatchesTerminalStage() {
+        let stub = StubGarminFileSyncRepository()
+        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        var stages: [PipelineStage] = []
+        let cancellable = pipeline.progress.sink { stages.append($0.stage) }
+
+        stub.syncStateSubject.send(.requestingFileList)
+        stub.syncStateSubject.send(.fileListReceived(1))
+        stub.syncStateSubject.send(.failed(.connectionFailed(deviceName: "Watch")))
+        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+
+        #expect(stages.last == .failed(.connectionFailed(deviceName: "Watch")))
+        #expect(!stages.contains(.completed))
+        cancellable.cancel()
+    }
+
+    @Test
+    func newSessionAfterFailureCompletesNormally() {
+        let stub = StubGarminFileSyncRepository()
+        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        var stages: [PipelineStage] = []
+        let cancellable = pipeline.progress.sink { stages.append($0.stage) }
+
+        stub.syncStateSubject.send(.requestingFileList)
+        stub.syncStateSubject.send(.fileListReceived(2))
+        stub.fileProcessingEventsSubject.send(.failed(fileName: "Activity", error: .encodingFailed))
+        // The failed session keeps delivering events; they must not complete it.
+        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
+
+        // A new session starts clean and completes normally.
+        stub.syncStateSubject.send(.requestingFileList)
+        stub.syncStateSubject.send(.fileListReceived(1))
+        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+
+        #expect(stages.last == .completed)
+        #expect(stages.filter { $0 == .completed }.count == 1)
         cancellable.cancel()
     }
 }

@@ -33,6 +33,16 @@ struct FileV2TransferHandlerTests {
         return [0x00] + writer.bytes
     }
 
+    private func rejectedRegisterResponsePacket(_ service: CommunicatorService) -> [UInt8] {
+        var writer = MessageWriter()
+        writer.writeByte(HandleRequestType.registerMLResp.rawValue)
+        writer.writeLong(HandleManagementMessage.clientID)
+        writer.writeShort(service.rawValue)
+        writer.writeByte(1)
+        writer.writeByte(0)
+        return [0x00] + writer.bytes
+    }
+
     private func closeHandleResponsePacket(_ service: CommunicatorService, handle: UInt8) -> [UInt8] {
         var writer = MessageWriter()
         writer.writeByte(HandleRequestType.closeHandleResp.rawValue)
@@ -79,6 +89,35 @@ struct FileV2TransferHandlerTests {
         try #require(handlers[6].completedFiles.count == 1)
         #expect(handlers[6].completedFiles[0].transferHandle == 6)
         #expect(handlers[6].completedFiles[0].success == false)
+        // The close happened synchronously during init, before the owner
+        // attached onComplete: the recorded result is re-delivered now.
+        var delivered: [FileV2DownloadedData] = []
+        handlers[6].onComplete = { delivered.append($0) }
+        try #require(delivered.count == 1)
+        #expect(delivered[0].transferHandle == 6)
+        #expect(delivered[0].success == false)
+        #expect(delivered[0].data.isEmpty)
+    }
+
+    @Test
+    func rejectedRegistrationYieldsFailedFile() throws {
+        let (communicator, _) = makeCommunicator()
+        let handler = FileV2TransferHandler(communicator: communicator, transferHandle: 7)
+        var completed: [FileV2DownloadedData] = []
+        handler.onComplete = { completed.append($0) }
+
+        // The watch rejects the file-transfer service registration with a
+        // non-zero status; the handler must terminate with one failed file.
+        _ = communicator.didReceive(from: receive, rejectedRegisterResponsePacket(.fileTransfer2))
+
+        try #require(handler.completedFiles.count == 1)
+        #expect(handler.completedFiles[0].transferHandle == 7)
+        #expect(handler.completedFiles[0].success == false)
+        #expect(handler.completedFiles[0].data.isEmpty)
+        try #require(completed.count == 1)
+        #expect(completed[0].transferHandle == 7)
+        #expect(completed[0].success == false)
+        #expect(!handler.didStart)
     }
 
     @Test

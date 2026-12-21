@@ -52,8 +52,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// once per connection (M2); a new communicator re-arms it.
     private weak var gfdiReadyInitCommunicator: CommunicatorV2?
 
-    /// The legacy-flush setting use case (B4 toggle). Nil defaults to enabled,
-    /// matching Android's PREF_GARMIN_LEGACY_SYNC_FLUSH default.
+    /// The legacy-flush setting use case (B4 toggle). Nil defaults to
+    /// disabled: direct V2 file list, because some watch firmwares freeze
+    /// on the legacy sync request (Gadgetbridge #6700).
     var legacySyncFlushSettingUseCase: LegacySyncFlushSettingUseCaseProtocol?
 
     /// Writes non-FIT downloads to the export directory (A5).
@@ -230,7 +231,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         if batteryRequest {
             sendSmart(protobufMessageHandler.requestBatteryStatus())
         }
-        let legacyFlush = legacySyncFlushSettingUseCase?.isEnabled ?? true
+        let legacyFlush = legacySyncFlushSettingUseCase?.isEnabled ?? false
         guard legacyFlush else {
             // #6700: some firmwares freeze on the legacy sync request; request
             // the V2 file list directly, skipping the legacy sequence.

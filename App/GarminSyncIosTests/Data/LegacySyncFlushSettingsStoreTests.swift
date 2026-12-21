@@ -5,13 +5,15 @@ import Testing
 @MainActor
 struct LegacySyncFlushSettingsStoreTests {
     @Test
-    func defaultsToTrueWhenKeyIsAbsent() {
+    func defaultsToFalseWhenKeyIsAbsent() {
         let (defaults, suiteName) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let store = LegacySyncFlushSettingsStore(defaults: defaults)
 
-        // Matches Android's PREF_GARMIN_LEGACY_SYNC_FLUSH default.
-        #expect(store.legacySyncFlushEnabled == true)
+        // Default OFF: some watch firmwares freeze on the legacy sync
+        // request (Gadgetbridge #6700); the sync starts with the direct V2
+        // file list unless the user enables the toggle in Settings → Sync.
+        #expect(store.legacySyncFlushEnabled == false)
     }
 
     @Test

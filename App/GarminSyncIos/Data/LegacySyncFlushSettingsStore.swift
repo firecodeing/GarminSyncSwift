@@ -12,8 +12,11 @@ final class LegacySyncFlushSettingsStore: LegacySyncFlushSettingsRepository {
 
     var legacySyncFlushEnabled: Bool {
         get {
-            // Default true, matching Android's PREF_GARMIN_LEGACY_SYNC_FLUSH.
-            defaults.object(forKey: Self.legacySyncFlushKey) as? Bool ?? true
+            // Default OFF: some watch firmwares freeze on the legacy sync
+            // request (Gadgetbridge #6700), stalling the sync before the V2
+            // file list. Users can enable the legacy sequence via the toggle
+            // in Settings → Sync.
+            defaults.object(forKey: Self.legacySyncFlushKey) as? Bool ?? false
         }
         set {
             defaults.set(newValue, forKey: Self.legacySyncFlushKey)

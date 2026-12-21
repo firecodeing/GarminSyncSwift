@@ -42,8 +42,9 @@ See [ROADMAP.md](ROADMAP.md) for the migration roadmap and
 
 Watch-to-phone sync follows the Gadetbridge flow:
 
-- A legacy sync-start handshake runs before the file list. It can be turned
-  off with the **Legacy sync flush** switch in Settings → Sync.
+- A legacy sync-start handshake can run before the file list. It is **off by
+  default** (some watch firmwares freeze on it) and can be enabled with the
+  **Legacy sync flush** switch in Settings → Sync.
 - Files download one at a time, and each file is marked synced on the watch
   right after it downloads and imports successfully.
 - A file that fails is skipped without retry: it stays unsynced on the watch

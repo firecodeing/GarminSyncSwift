@@ -18,6 +18,10 @@ final class SyncPipeline: SyncPipelineProtocol {
     private var cancellables: Set<AnyCancellable> = []
     private var totalFiles = 0
     private var processedFiles = 0
+    /// Terminal failure of the current sync session. While set, every
+    /// non-failure event emits nothing, so the last emitted stage stays
+    /// .failed and the dashboard is not busy. Reset when a new session starts.
+    private var latchedFailure: GarminSyncError?
 
     var progress: AnyPublisher<PipelineProgress, Never> {
         progressSubject.eraseToAnyPublisher()
@@ -54,12 +58,13 @@ final class SyncPipeline: SyncPipelineProtocol {
     private func handleSyncState(_ state: GarminSyncState) {
         switch state {
         case .idle:
+            resetSession()
             emitProgress(stage: .idle, stageFraction: 0, overallFraction: 0)
         case .requestingFileList:
-            totalFiles = 0
-            processedFiles = 0
+            resetSession()
             emitProgress(stage: .requestingFiles, stageFraction: 0, overallFraction: 0.1)
         case .fileListReceived(let count):
+            guard latchedFailure == nil else { return }
             // The reported count is cumulative and monotonic within a sync
             // session: pagination pages and item-added notifications extend
             // the total instead of restarting it, so the processed counter
@@ -72,12 +77,12 @@ final class SyncPipeline: SyncPipelineProtocol {
                 emitProgress(stage: .downloadingFiles(total: count), stageFraction: 0, overallFraction: 0.2)
             }
         case .failed(let error):
-            emitProgress(stage: .failed(error), stageFraction: 0, overallFraction: 0)
+            latchFailure(error)
         }
     }
 
     private func handleDownloadProgress(_ progress: DownloadProgress?) {
-        guard let progress, totalFiles > 0 else { return }
+        guard latchedFailure == nil, let progress, totalFiles > 0 else { return }
         let stageFraction = progress.fraction
         let overallFraction = 0.2 + 0.4 * stageFraction
         emitProgress(
@@ -90,18 +95,21 @@ final class SyncPipeline: SyncPipelineProtocol {
     private func handleFileProcessingEvent(_ event: FileProcessingEvent) {
         switch event {
         case .downloaded(let fileName):
+            guard latchedFailure == nil else { return }
             emitProgress(
                 stage: .processingLocally(current: fileName, total: totalFiles),
                 stageFraction: 0,
                 overallFraction: 0.6
             )
         case .persistedLocally(let fileName):
+            guard latchedFailure == nil else { return }
             emitProgress(
                 stage: .processingLocally(current: fileName, total: totalFiles),
                 stageFraction: 0.5,
                 overallFraction: 0.7
             )
         case .exportedToHealthKit(let fileName):
+            guard latchedFailure == nil else { return }
             processedFiles += 1
             let stageFraction = totalFiles > 0 ? Double(processedFiles) / Double(totalFiles) : 1
             let overallFraction = 0.7 + 0.3 * stageFraction
@@ -115,8 +123,23 @@ final class SyncPipeline: SyncPipelineProtocol {
                 )
             }
         case .failed(_, let error):
-            emitProgress(stage: .failed(error), stageFraction: 0, overallFraction: 0)
+            latchFailure(error)
         }
+    }
+
+    /// Latches the terminal failure of the session and emits it. A later
+    /// failure updates the latched error so the most recent one stays visible.
+    private func latchFailure(_ error: GarminSyncError) {
+        latchedFailure = error
+        emitProgress(stage: .failed(error), stageFraction: 0, overallFraction: 0)
+    }
+
+    /// Starts a clean session: the latch and both counters are reset so a
+    /// fully successful sync can reach .completed again.
+    private func resetSession() {
+        latchedFailure = nil
+        totalFiles = 0
+        processedFiles = 0
     }
 
     private func emitProgress(stage: PipelineStage, stageFraction: Double, overallFraction: Double) {

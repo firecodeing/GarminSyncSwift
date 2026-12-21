@@ -11,10 +11,10 @@ sleep, HRV, vitals), and exports health data to HealthKit.
 
 The protocol core, BLE transport, communicator v2, file sync, FIT parsing
 (activities, monitoring, sleep, HRV, vitals), and SwiftData persistence
-models are implemented and unit-tested (228 package tests). The SwiftUI app
-shell with scan, dashboard, live metrics, and settings screens exists. Still
-to come:
-HealthKit export, background sync, and a real-watch smoke test.
+models are implemented and unit-tested (268 package tests). The SwiftUI app
+shell with scan, dashboard, live metrics, and settings screens exists, and
+synced health data is exported to HealthKit. Still to come: background sync
+and a real-watch smoke test.
 
 - [x] COBS codec (Garmin framing variant) — `Sources/GarminCore/CobsCoDec.swift`
 - [x] GFDI/FIT CRC-16 — `Sources/GarminCore/ChecksumCalculator.swift`
@@ -30,7 +30,8 @@ HealthKit export, background sync, and a real-watch smoke test.
       user-started sessions (heart rate, steps, calories, floors, body
       battery; display-only). Metrics the watch does not support are
       hidden from the live screen.
-- [ ] HealthKit export + background sync
+- [x] HealthKit export of synced health data
+- [ ] Background sync (real-watch smoke test pending)
 
 See [ROADMAP.md](ROADMAP.md) for the migration roadmap and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the target architecture.

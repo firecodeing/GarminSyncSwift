@@ -56,6 +56,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// The communicator the GFDI-ready hook ran for, so it runs once per
     /// connection; a new communicator re-arms it.
     private weak var gfdiReadyInitCommunicator: CommunicatorV2?
+    /// The communicator the device-information identity reply was sent
+    /// for, so it goes out once per connection.
+    private weak var deviceInfoReplyCommunicator: CommunicatorV2?
 
     /// Writes non-FIT downloads to the export directory (A5).
     var fileExportRepository: (any GarminFileExportRepository)?
@@ -160,6 +163,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         syncedFlagsResetInFlight = false
         stopRequested = false
         gfdiReadyInitCommunicator = nil
+        deviceInfoReplyCommunicator = nil
         downloadProgressSubject.send(nil)
         syncStateSubject.send(.idle)
         discoveredFilesSubject.send([])
@@ -359,15 +363,22 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
         // 3. Reply — the device-information reply carries the real identity
         //    (M1), and the advertised max packet size is forwarded to the
-        //    handlers unconditionally (M6.1, FLAG-2).
+        //    handlers unconditionally (M6.1, FLAG-2). Android never answers
+        //    an incoming device-information message (its parsed instances
+        //    never generate outgoing packets); answering every periodic one
+        //    makes the watch abort the file list transfer, so the identity
+        //    reply goes out once per connection instead.
         if let deviceInfo = message as? DeviceInformationMessage {
-            let identity = deviceInformationIdentity ?? Self.currentDeviceIdentity()
-            if let reply = try? deviceInfo.makeReplyPacket(
-                bluetoothName: identity.bluetoothName,
-                manufacturer: identity.manufacturer,
-                device: identity.device
-            ) {
-                communicator.sendMessage(reply)
+            if deviceInfoReplyCommunicator !== communicator {
+                deviceInfoReplyCommunicator = communicator
+                let identity = deviceInformationIdentity ?? Self.currentDeviceIdentity()
+                if let reply = try? deviceInfo.makeReplyPacket(
+                    bluetoothName: identity.bluetoothName,
+                    manufacturer: identity.manufacturer,
+                    device: identity.device
+                ) {
+                    communicator.sendMessage(reply)
+                }
             }
             protobufMessageHandler.setMaxPacketSize(Int(deviceInfo.maxPacketSize))
             fileTransferHandler.maxPacketSize = Int(deviceInfo.maxPacketSize)

@@ -186,19 +186,68 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
-    func failedPullRemovesItemSoNextTransferPairsCorrectly() throws {
+    func failedPullHaltsSyncSoNextTransferIsNotPaired() throws {
         let service = makeServiceWithCommunicator()
         let failedItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
         let pulledItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_4")
 
         // The watch lists two pullable files; both pull requests go out.
         service.handleGFIDPacket(try itemListPacket(items: [failedItem, pulledItem]))
-        // The first pull fails; the failed item must leave the pending queue.
+        // The first pull fails: the sync halts, so no further transfer is
+        // paired even when its handle arrives.
         service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
-        // The second pull succeeds with transfer handle 102.
         service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 102))
 
-        #expect(service.transferHandleToItem[102]?.uid == pulledItem.uid)
+        #expect(service.transferHandleToItem[102] == nil)
+    }
+
+    @Test
+    func firstFailureHaltsSyncSoLaterFilesAreNotProcessed() async throws {
+        let transport = CommunicatorTransportMock()
+        let repository = BLEGarminRepository(createCentral: false)
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        repository.communicator = communicator
+        registerGFDIHandle(communicator)
+        let service = GarminFileSyncService(bleRepository: repository)
+
+        var events: [FileProcessingEvent] = []
+        let cancellable = service.fileProcessingEvents.sink { events.append($0) }
+
+        let failedItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
+        let nextItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_4")
+
+        // The watch lists two pullable files; both pull requests go out.
+        service.handleGFIDPacket(try itemListPacket(items: [failedItem, nextItem]))
+
+        // The first pull fails: the sync halts with a single failure event.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+        #expect(events.count == 1)
+        #expect(containsFailedEvent(events))
+
+        // The second pull response arrives with a transfer handle, but the
+        // halted sync never pairs it; only the packet ack reaches the watch.
+        var writesBefore = transport.writeDataUInt8VoidReceivedInvocations.count
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 102))
+        #expect(service.transferHandleToItem[102] == nil)
+        #expect(transport.writeDataUInt8VoidReceivedInvocations.count == writesBefore + 1)
+
+        // A newly discovered file after the halt triggers no new pull
+        // request; only the packet ack reaches the watch.
+        let lateItem = itemWithUidAndType(uidMost: 103, typeName: "fit_type_4")
+        writesBefore = transport.writeDataUInt8VoidReceivedInvocations.count
+        service.handleGFIDPacket(try itemListPacket(items: [lateItem]))
+        #expect(transport.writeDataUInt8VoidReceivedInvocations.count == writesBefore + 1)
+
+        // The in-flight transfer for the second file completes: its result is
+        // discarded — no further events and no modify-flags write.
+        writesBefore = transport.writeDataUInt8VoidReceivedInvocations.count
+        await service.processDownloadedFile(
+            result: FileV2DownloadedData(transferHandle: 102, data: Self.monitoringFitFile, success: true),
+            handle: 102
+        )
+        #expect(events.count == 1)
+        #expect(transport.writeDataUInt8VoidReceivedInvocations.count == writesBefore)
+        cancellable.cancel()
     }
 
     @Test

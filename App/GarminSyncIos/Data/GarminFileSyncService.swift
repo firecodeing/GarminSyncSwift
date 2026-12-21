@@ -17,6 +17,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private let protobufMessageHandler = ProtobufMessageHandler()
     private var cancellables: Set<AnyCancellable> = []
     private var pendingFileListRequest = false
+    /// Set when the first failure of the session halts the sync: no further
+    /// file is requested, downloaded, processed, exported, or marked synced.
+    private var syncHalted = false
     private var pullableFileCount = 0
     private var pendingPullItems: [GDI_Proto_FileAccess_ItemReference] = []
     private var transferHandlers: [UInt32: FileV2TransferHandler] = [:]
@@ -84,6 +87,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     func reset() {
         protobufMessageHandler.reset()
         pendingFileListRequest = false
+        syncHalted = false
         pullableFileCount = 0
         pendingPullItems = []
         transferHandlers = [:]
@@ -101,6 +105,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     func requestFileList() {
         protobufMessageHandler.resetPagination()
         pendingPullItems = []
+        syncHalted = false
         pullableFileCount = 0
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
@@ -139,6 +144,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private func sendSmart(_ smart: GDI_Proto_Smart_Smart) {
         guard let communicator = bleRepository.communicator else { return }
         guard let message = protobufMessageHandler.wrap(smart) else {
+            // The sync cannot continue without a wrapped message: halt it.
+            halt()
             syncStateSubject.send(.failed(.encodingFailed))
             return
         }
@@ -196,9 +203,26 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     // MARK: - Downloads
 
+    /// Halts the current sync session: no further file is requested,
+    /// downloaded, processed, exported, or marked synced. A new session
+    /// (`requestFileList`) or `reset()` clears the halt.
+    private func halt() {
+        syncHalted = true
+        pendingPullItems = []
+    }
+
+    /// Terminates the session with the first failure. Later failures in the
+    /// same session are dropped so the sync ends with a single failure alert.
+    private func haltWithFailure(fileName: String, error: GarminSyncError) {
+        guard !syncHalted else { return }
+        halt()
+        fileProcessingEventsSubject.send(.failed(fileName: fileName, error: error))
+    }
+
     /// Consumes failed pull-item responses recorded by the file sync handler:
     /// the failed item leaves `pendingPullItems` so its transfer can never be
-    /// mispaired with another file, and a terminal `.failed` event is emitted.
+    /// mispaired with another file, and the first failure halts the session
+    /// with a terminal `.failed` event.
     private func processDownloadedEvents() {
         guard fileSyncHandler.downloadedEvents.count > lastSeenDownloadedEventCount else { return }
         let newEvents = fileSyncHandler.downloadedEvents[lastSeenDownloadedEventCount...]
@@ -207,13 +231,12 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             guard let item = event.item else { continue }
             pendingPullItems.removeAll { $0.uid == item.uid }
             let fileName = displayName(for: item)
-            fileProcessingEventsSubject.send(
-                .failed(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
-            )
+            haltWithFailure(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
         }
     }
 
     private func processPendingDownloads() {
+        guard !syncHalted else { return }
         guard fileSyncHandler.pendingDownloads.count > lastSeenPendingDownloadCount else { return }
         let newDownloads = fileSyncHandler.pendingDownloads[lastSeenPendingDownloadCount...]
         lastSeenPendingDownloadCount = fileSyncHandler.pendingDownloads.count
@@ -226,6 +249,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     }
 
     private func processAwaitingTransferHandles() {
+        guard !syncHalted else { return }
         // The cursor only advances past transfers that were actually paired
         // (or already own a handler): a transfer that cannot be paired yet
         // because no pull item is outstanding stays in place and is retried
@@ -270,15 +294,17 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             transferHandlers.removeValue(forKey: handle)
             transferHandleToItem.removeValue(forKey: handle)
         }
+        // A halted session discards in-flight transfer results: their items
+        // stay unsynced and no event is emitted.
+        guard !syncHalted else { return }
         let item = transferHandleToItem[handle]
         let fileName = item.map { displayName(for: $0) } ?? "Unknown item"
         guard result.success, !result.data.isEmpty, let item, item.hasDataType else {
             // Every download outcome terminates the item: a failed or empty
             // transfer, or an unidentifiable item, fails instead of returning
-            // silently so the sync UI never hangs on a dropped file.
-            fileProcessingEventsSubject.send(
-                .failed(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
-            )
+            // silently so the sync UI never hangs on a dropped file. The
+            // failure halts the session.
+            haltWithFailure(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
             return
         }
         fileProcessingEventsSubject.send(.downloaded(fileName: fileName))
@@ -304,9 +330,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 return
             }
             if case .sleep(let sleepData) = parsed, fileType == .sleep, sleepData.session == nil {
-                fileProcessingEventsSubject.send(
-                    .failed(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
-                )
+                haltWithFailure(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
                 return
             }
             #if canImport(SwiftData)
@@ -328,17 +352,16 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             }
         } catch {
             // A parse failure leaves the item un-synced so it is retried on
-            // the next sync.
-            fileProcessingEventsSubject.send(
-                .failed(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
-            )
+            // the next sync, and halts the current session.
+            haltWithFailure(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
         }
     }
 
     /// Exports the data types that already have a HealthKit representation.
     /// New data types are persisted locally only.
     /// Returns true when the file finished processing so the caller can emit
-    /// the completion event; export failures send .failed and return false.
+    /// the completion event; export failures halt the session with .failed
+    /// and return false.
     private func exportToHealthKit(_ parsed: FitParseResult, fileName: String) async -> Bool {
         guard let healthKit = healthKitRepository else { return true }
         do {
@@ -373,14 +396,14 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             }
             return true
         } catch {
-            fileProcessingEventsSubject.send(
-                .failed(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
-            )
+            haltWithFailure(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
             return false
         }
     }
 
     private func markItemSynced(_ item: GDI_Proto_FileAccess_ItemReference) {
+        // No modify-flags write after the session has halted.
+        guard !syncHalted else { return }
         guard let service = fileSyncHandler.markSynced(item) else { return }
         var replySmart = GDI_Proto_Smart_Smart()
         replySmart.fileAccessService = service

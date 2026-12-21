@@ -12,13 +12,14 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 
 | Module | Purpose | Android counterpart |
 |---|---|---|
-| `GarminCore` | GFDI framing (COBS), CRC-16, XXTEA, message layer, GDI protobuf types, FIT file parsing (typed parsers over the FIT Swift SDK) | `service/devices/garmin/` (framing + `messages/`) |
+| `GarminCore` | GFDI framing (COBS), CRC-16, XXTEA, message layer, GDI protobuf types, FIT file parsing (typed parsers over the FIT Swift SDK), real-time metrics sessions | `service/devices/garmin/` (framing + `messages/`) |
 | `GarminProtobuf` | SwiftProtobuf-generated GDI messages, subset in `Protos/garmin/`, plus the `FileSyncServiceHandler`/`ProtobufMessageHandler` message handlers | `GBProtobufGenerator/src/main/proto/garmin/*.proto` |
 | FIT encoding (planned) | FIT file encoding via the official Garmin FIT Swift SDK (parsing is implemented in `GarminCore`) | `service/devices/garmin/fit/` |
 | `GarminDevice` (planned) | Session, auth negotiation, file sync engine (communicator v2 core already in `GarminCore`) | `GarminSupport.java`, `FileTransferHandler` |
 | `BLEKit` | CoreBluetooth central + ML transport (scan, connect, state restoration, reconnect backoff) | `service/btle/` |
-| `Persistence` | SwiftData models (device, activity samples and records, workouts and laps, sleep sessions and assessments, vitals such as stress, HRV, weight and blood pressure, PAI); HealthKit export planned | GreenDAO schema, `devices/garmin/*SampleProvider` |
-| App | SwiftUI UI, scan/pair/dashboard/settings, clean architecture (Presentation/Domain/Data) | Android app UI |
+| `Persistence` | SwiftData models (device, activity samples and records, workouts and laps, sleep sessions and assessments, vitals such as stress, HRV, weight and blood pressure, PAI) | GreenDAO schema, `devices/garmin/*SampleProvider` |
+| `HealthKitExport` | HealthKit export of synced data to Apple Health (workouts, heart rate, steps, energy, distance, HRV, weight, body composition, sleep); iOS 17+, depends on `GarminCore` and `Persistence` | None — iOS HealthKit only |
+| App | SwiftUI UI, scan/pair/dashboard/live metrics/settings, clean architecture (Presentation/Domain/Data) | Android app UI |
 
 ## Dependencies
 
@@ -63,9 +64,12 @@ Data (Repository + Service Implementations)
 Dependencies flow inward only: `Presentation → Domain → Data`. The Data layer
 is wired at the app entry point (`GarminSyncIosApp.swift`).
 
-The app opens on a Dashboard tab, next to a Scan tab for pairing a watch. The
-dashboard visualizes synced health data — such as heart rate history and
-daily activity charts — and provides sync and connection controls.
+The app has Dashboard, Scan, and Settings tabs — Scan appears only when no
+device is registered, for pairing a watch. The dashboard visualizes synced
+health data — such as heart rate history and daily activity charts — and
+provides sync and connection controls, plus a Live Metrics screen that
+streams real-time metrics (heart rate, steps, active and passive calories,
+floors, body battery) from the watch with start/stop controls.
 
 ### Use case principles
 
@@ -118,7 +122,7 @@ Two Sourcery configs exist:
 | Config | Sources | Output |
 |---|---|---|
 | `.sourcery.yml` | `Sources/GarminCore` | `Tests/GarminCoreTests/Generated` |
-| `.sourcery-app.yml` | `Sources/GarminCore`, `App/GarminSyncIos/Domain` | `App/GarminSyncIosTests/Generated` |
+| `.sourcery-app.yml` | `Sources/GarminCore`, `App/GarminSyncIos/Domain`, `App/GarminSyncIos/Data` | `App/GarminSyncIosTests/Generated` |
 
 Both use the `Templates/AutoMockable.stencil` template.
 

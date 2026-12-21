@@ -5,11 +5,8 @@
 SWIFTLINT ?= swiftlint
 SWIFTFORMAT ?= swiftformat
 SOURCERY ?= sourcery
-XCODEBUILD ?= xcodebuild
-XCODEPROJ ?= App/GarminSyncIos.xcodeproj
-SCHEME ?= GarminSyncIos
 
-.PHONY: configure check lint format lint-fix format-fix build test mocks signing-settings
+.PHONY: configure check lint format lint-fix format-fix mocks signing-settings
 
 configure: mocks signing-settings ## Regenerate the Xcode project from App/project.yml
 	cd App && xcodegen
@@ -47,11 +44,3 @@ format-fix: ## Apply SwiftFormat formatting
 mocks: ## Regenerate Sourcery test doubles for both test targets
 	$(SOURCERY)
 	$(SOURCERY) --config .sourcery-app.yml
-
-build: configure ## Build the iOS app for the simulator
-	$(XCODEBUILD) -project $(XCODEPROJ) -scheme $(SCHEME) \
-		-destination 'platform=iOS Simulator,name=iPhone 17' build
-
-test: configure ## Run iOS app unit tests on the simulator
-	$(XCODEBUILD) test -project $(XCODEPROJ) -scheme $(SCHEME) \
-		-destination 'platform=iOS Simulator,name=iPhone 17'

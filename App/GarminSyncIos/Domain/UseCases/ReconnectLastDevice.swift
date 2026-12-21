@@ -5,7 +5,7 @@ protocol ReconnectLastDeviceUseCaseProtocol {
 }
 
 @MainActor
-struct ReconnectLastDevice: ReconnectLastDeviceUseCaseProtocol {
+struct ReconnectLastDeviceUseCase: ReconnectLastDeviceUseCaseProtocol {
     private let repository: GarminDeviceRepository
 
     init(repository: GarminDeviceRepository) {

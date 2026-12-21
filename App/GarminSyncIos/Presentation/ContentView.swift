@@ -24,7 +24,7 @@ struct ContentView: View {
     }
 
     var body: some View {
-        Group {
+        ZStack {
             if registrationViewModel.isDeviceRegistered {
                 TabView(selection: $selectedTab) {
                     NavigationStack {
@@ -52,23 +52,17 @@ struct ContentView: View {
                     }
                     .tag(AppTab.settings)
                 }
-                .tint(accentColor)
-                .alert("Connection Error", isPresented: errorBinding) {
-                    Button("OK") { dashboardViewModel.dismissError() }
-                } message: {
-                    Text(dashboardViewModel.errorMessage ?? "")
-                }
             } else {
                 NavigationStack {
                     ScanView(viewModel: scanViewModel)
                 }
-                .tint(accentColor)
-                .alert("Connection Error", isPresented: errorBinding) {
-                    Button("OK") { dashboardViewModel.dismissError() }
-                } message: {
-                    Text(dashboardViewModel.errorMessage ?? "")
-                }
             }
+        }
+        .tint(accentColor)
+        .alert("Connection Error", isPresented: errorBinding) {
+            Button("OK") { dashboardViewModel.dismissError() }
+        } message: {
+            Text(dashboardViewModel.errorMessage ?? "")
         }
     }
 

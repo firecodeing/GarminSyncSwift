@@ -53,8 +53,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// page deactivates the reset mode in the file sync handler.
     private var syncedFlagsResetInFlight = false
     private var syncedFlagsClearedCount = 0
-    /// The communicator the GFDI-ready initialization ran for, so it runs
-    /// once per connection (M2); a new communicator re-arms it.
+    /// The communicator the GFDI-ready hook ran for, so it runs once per
+    /// connection; a new communicator re-arms it.
     private weak var gfdiReadyInitCommunicator: CommunicatorV2?
 
     /// Writes non-FIT downloads to the export directory (A5).
@@ -278,19 +278,16 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         tryRunPendingSyncStart()
     }
 
-    /// GFDI-ready initialization, once per connection (M2): the sync-relevant
-    /// messages of Android's `completeInitialization`, in its order —
-    /// supported file types, sync ready, battery status. The remaining init
-    /// messages are push/control features, out of scope. Then the parked sync
-    /// start runs (M3).
+    /// GFDI-ready hook, once per connection: runs the parked sync start (M3).
+    /// The Android `completeInitialization` message burst (supported file
+    /// types, sync ready, battery status) is deliberately NOT sent: the
+    /// pre-parity flow started the sync without it, and with it the watch
+    /// never answers the V2 file list request.
     private func handleGFDIReady() {
         guard let communicator = bleRepository.communicator else { return }
         guard gfdiReadyInitCommunicator !== communicator else { return }
         gfdiReadyInitCommunicator = communicator
-        logger.log(level: .default, "handleGFDIReady: sending GFDI-ready initialization")
-        sendGFDI(SupportedFileTypesMessage())
-        sendGFDI(SystemEventMessage(eventType: .syncReady, value: nil))
-        sendSmart(protobufMessageHandler.requestBatteryStatus())
+        logger.log(level: .default, "handleGFDIReady: GFDI service ready")
         tryRunPendingSyncStart()
     }
 
@@ -340,6 +337,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
         // 2. Ack — processing-derived for protobuf messages (AC-9).
         if let ack = ackFor(message) {
+            logger.log(level: .default, "sendAck: \(Self.hex(ack))")
             communicator.sendMessage(ack)
         }
 
@@ -410,6 +408,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         }
         logger.log(level: .default, "sendSmart: \(Self.describeSmart(smart))\(requestInfo)")
         communicator.sendMessage(message.packet)
+    }
+
+    private static func hex(_ bytes: [UInt8]) -> String {
+        bytes.map { String(format: "%02x", $0) }.joined()
     }
 
     /// Compact description of an outgoing smart message for the sync logs.

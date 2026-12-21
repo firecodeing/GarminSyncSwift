@@ -16,6 +16,7 @@
 
 import Foundation
 import GarminCore
+import OSLog
 
 /// Port of the protobuf slice of Gadgetbridge's `ProtocolBufferHandler`: a
 /// ``MessageHandler`` that reassembles chunked `ProtobufMessage` payloads,
@@ -26,6 +27,8 @@ import GarminCore
 /// ``wrap(_:)`` so request ids stay unique across follow-ups and
 /// service-initiated messages.
 public final class ProtobufMessageHandler: MessageHandler {
+    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "protobuf")
+
     /// Called with each incoming file-access service before it is elaborated.
     public var onFileAccessService: ((GDI_Proto_FileAccess_Service) -> Void)?
 
@@ -209,6 +212,9 @@ public final class ProtobufMessageHandler: MessageHandler {
     /// complete messages, KEPT / NO_ERROR for chunks).
     private func processCompletePayload(_ bytes: [UInt8], for protobuf: ProtobufMessage) -> GFDIMessage? {
         guard let smart = parseSmart(bytes) else {
+            logger.error(
+                "protobuf: unparseable payload (\(bytes.count) bytes), acking DISCARDED: \(Self.hex(bytes.prefix(64)))"
+            )
             setDiscardedAck(for: protobuf)
             return nil
         }
@@ -225,11 +231,16 @@ public final class ProtobufMessageHandler: MessageHandler {
             reply = replies.first
         }
         guard processed else {
+            logger.error("protobuf: no handled service in payload, acking DISCARDED")
             setDiscardedAck(for: protobuf)
             return nil
         }
         guard let reply else { return nil }
         return wrap(reply)
+    }
+
+    private static func hex(_ bytes: some Sequence<UInt8>) -> String {
+        bytes.map { String(format: "%02x", $0) }.joined()
     }
 
     private func setDiscardedAck(for protobuf: ProtobufMessage) {

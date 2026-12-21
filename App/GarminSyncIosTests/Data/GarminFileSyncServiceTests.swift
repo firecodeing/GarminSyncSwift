@@ -668,21 +668,18 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
-    func gFDIReadyInitializationRunsOncePerConnection() {
+    func gFDIReadySendsNoInitializationBurst() {
         let fixture = SyncFixture(registerGFDI: false)
 
         registerGFDIHandle(fixture.communicator)
 
-        // M2: the GFDI-ready initialization sends the supported file types
-        // request, the sync-ready event, and a battery status request.
-        #expect(supportedFileTypesRequestCount(fixture.transport) == 1)
-        #expect(systemEvents(fixture.transport).filter { $0 == .syncReady }.count == 1)
-        #expect(batteryStatusSmartCount(fixture.transport) >= 1)
-
-        // Once per connection: a repeated ready signal sends nothing again.
-        fixture.repository.onGFDIReady?()
-        #expect(supportedFileTypesRequestCount(fixture.transport) == 1)
-        #expect(systemEvents(fixture.transport).filter { $0 == .syncReady }.count == 1)
+        // The GFDI-ready hook sends no init messages: the Android
+        // completeInitialization burst correlates with the file list request
+        // going unanswered on the test watch.
+        #expect(supportedFileTypesRequestCount(fixture.transport) == 0)
+        #expect(!systemEvents(fixture.transport).contains(.syncReady))
+        #expect(batteryStatusSmartCount(fixture.transport) == 0)
+        #expect(writtenEnvelopes(fixture.transport).isEmpty)
     }
 
     @Test
@@ -699,9 +696,9 @@ struct GarminFileSyncServiceTests {
         // the parked start follows it.
         registerGFDIHandle(fixture.communicator)
 
-        #expect(supportedFileTypesRequestCount(fixture.transport) == 1)
-        #expect(systemEvents(fixture.transport).contains(.syncReady))
-        #expect(batteryStatusSmartCount(fixture.transport) == 2) // init + parked start
+        #expect(supportedFileTypesRequestCount(fixture.transport) == 0)
+        #expect(!systemEvents(fixture.transport).contains(.syncReady))
+        #expect(batteryStatusSmartCount(fixture.transport) == 1) // parked start only
         #expect(
             writtenSmartMessages(fixture.transport).contains { smart in
                 smart.fileAccessService.hasItemListRequest

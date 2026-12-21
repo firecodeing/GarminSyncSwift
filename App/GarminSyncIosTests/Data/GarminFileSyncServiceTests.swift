@@ -191,7 +191,8 @@ struct GarminFileSyncServiceTests {
         let failedItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
         let pulledItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_4")
 
-        // The watch lists two pullable files; both pull requests go out.
+        // The watch lists two pullable files; only the first pull request
+        // goes out (files are requested one at a time).
         service.handleGFIDPacket(try itemListPacket(items: [failedItem, pulledItem]))
         // The first pull fails: the sync halts, so no further transfer is
         // paired even when its handle arrives.
@@ -216,7 +217,8 @@ struct GarminFileSyncServiceTests {
         let failedItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
         let nextItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_4")
 
-        // The watch lists two pullable files; both pull requests go out.
+        // The watch lists two pullable files; only the first pull request
+        // goes out (files are requested one at a time).
         service.handleGFIDPacket(try itemListPacket(items: [failedItem, nextItem]))
 
         // The first pull fails: the sync halts with a single failure event.
@@ -248,6 +250,28 @@ struct GarminFileSyncServiceTests {
         #expect(events.count == 1)
         #expect(transport.writeDataUInt8VoidReceivedInvocations.count == writesBefore)
         cancellable.cancel()
+    }
+
+    @Test
+    func itemListRequestsFilesOneAtATime() throws {
+        let transport = CommunicatorTransportMock()
+        let repository = BLEGarminRepository(createCentral: false)
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        repository.communicator = communicator
+        registerGFDIHandle(communicator)
+        let service = GarminFileSyncService(bleRepository: repository)
+
+        let items = [
+            itemWithUidAndType(uidMost: 101, typeName: "fit_type_4"),
+            itemWithUidAndType(uidMost: 102, typeName: "fit_type_4"),
+            itemWithUidAndType(uidMost: 103, typeName: "fit_type_4"),
+        ]
+        service.handleGFIDPacket(try itemListPacket(items: items))
+
+        // One ack for the packet plus exactly one pull request: the watch
+        // rejects batches of simultaneous pull requests, so files must be
+        // requested one at a time. A batch implementation writes 4.
+        #expect(transport.writeDataUInt8VoidReceivedInvocations.count == 2)
     }
 
     @Test

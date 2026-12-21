@@ -24,6 +24,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private var syncHalted = false
     private var pullableFileCount = 0
     private var pendingPullItems: [GDI_Proto_FileAccess_ItemReference] = []
+    /// The single pull request in flight, if any. Files are requested strictly
+    /// one at a time: the watch rejects batches of simultaneous pull requests.
+    private var activePullItem: GDI_Proto_FileAccess_ItemReference?
     private var transferHandlers: [UInt32: FileV2TransferHandler] = [:]
     var transferHandleToItem: [UInt32: GDI_Proto_FileAccess_ItemReference] = [:]
     private var lastSeenPendingDownloadCount = 0
@@ -93,6 +96,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         syncHalted = false
         pullableFileCount = 0
         pendingPullItems = []
+        activePullItem = nil
         transferHandlers = [:]
         transferHandleToItem = [:]
         lastSeenPendingDownloadCount = 0
@@ -109,6 +113,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         logger.log(level: .default, "requestFileList: starting sync session")
         protobufMessageHandler.resetPagination()
         pendingPullItems = []
+        activePullItem = nil
         syncHalted = false
         pullableFileCount = 0
         lastSeenPendingDownloadCount = 0
@@ -142,6 +147,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         }
         processDownloadedEvents()
         processPendingDownloads()
+        processDownloadQueue()
         processAwaitingTransferHandles()
     }
 
@@ -215,6 +221,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         logger.log(level: .default, "halt: sync flow halted")
         syncHalted = true
         pendingPullItems = []
+        activePullItem = nil
     }
 
     /// Terminates the session with the first failure. Later failures in the
@@ -238,9 +245,17 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         let newEvents = fileSyncHandler.downloadedEvents[lastSeenDownloadedEventCount...]
         lastSeenDownloadedEventCount = fileSyncHandler.downloadedEvents.count
         for event in newEvents where !event.success {
+            if syncHalted {
+                // The session is already halted: drain the remaining failure
+                // responses silently so the logs stay readable.
+                continue
+            }
             guard let item = event.item else {
                 logger.log(level: .error, "processDownloadedEvents: failed response without item")
                 continue
+            }
+            if activePullItem?.uid == item.uid {
+                activePullItem = nil
             }
             pendingPullItems.removeAll { $0.uid == item.uid }
             let fileName = displayName(for: item)
@@ -257,13 +272,31 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         guard fileSyncHandler.pendingDownloads.count > lastSeenPendingDownloadCount else { return }
         let newDownloads = fileSyncHandler.pendingDownloads[lastSeenPendingDownloadCount...]
         lastSeenPendingDownloadCount = fileSyncHandler.pendingDownloads.count
-        logger.log(level: .default, "processPendingDownloads: batch of \(newDownloads.count) item(s)")
-        for item in newDownloads {
-            pendingPullItems.append(item)
-            var replySmart = GDI_Proto_Smart_Smart()
-            replySmart.fileAccessService = fileSyncHandler.requestFile(item)
-            sendSmart(replySmart)
-        }
+        pendingPullItems.append(contentsOf: newDownloads)
+        logger.log(
+            level: .default,
+            "processPendingDownloads: queued \(newDownloads.count) item(s), queue \(pendingPullItems.count)"
+        )
+    }
+
+    /// Requests files strictly one at a time, matching the reference
+    /// Gadgetbridge flow: a new pull request goes out only when no pull
+    /// request and no transfer are in flight. The watch rejects batches of
+    /// simultaneous pull requests, so flooding the queue fails every download.
+    private func processDownloadQueue() {
+        guard !syncHalted else { return }
+        guard activePullItem == nil, transferHandlers.isEmpty else { return }
+        guard !pendingPullItems.isEmpty else { return }
+        let item = pendingPullItems.removeFirst()
+        activePullItem = item
+        let uidDescription = "\(item.uid.mostSignificant)-\(item.uid.leastSignificant)"
+        logger.log(
+            level: .default,
+            "processDownloadQueue: requesting uid \(uidDescription) \(displayName(for: item))"
+        )
+        var replySmart = GDI_Proto_Smart_Smart()
+        replySmart.fileAccessService = fileSyncHandler.requestFile(item)
+        sendSmart(replySmart)
     }
 
     private func processAwaitingTransferHandles() {
@@ -282,11 +315,11 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 index += 1
                 continue
             }
-            guard !pendingPullItems.isEmpty else {
-                logger.log(level: .default, "awaiting handle \(handle) skipped (no pending pull items)")
+            guard let item = activePullItem else {
+                logger.log(level: .default, "awaiting handle \(handle) skipped (no active pull request)")
                 break
             }
-            let item = pendingPullItems.removeFirst()
+            activePullItem = nil
             transferHandleToItem[handle] = item
             let handler = FileV2TransferHandler(communicator: communicator, transferHandle: handle)
             let fileName = displayName(for: item)
@@ -321,6 +354,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         defer {
             transferHandlers.removeValue(forKey: handle)
             transferHandleToItem.removeValue(forKey: handle)
+            // The transfer slot is free again: request the next file.
+            processDownloadQueue()
         }
         // A halted session discards in-flight transfer results: their items
         // stay unsynced and no event is emitted.

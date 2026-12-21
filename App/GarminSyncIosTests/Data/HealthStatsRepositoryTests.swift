@@ -24,13 +24,23 @@ struct HealthStatsRepositoryTests {
         timestamp: Date,
         heartRate: Int? = nil,
         steps: Int? = nil,
-        calories: Double? = nil
+        calories: Double? = nil,
+        activeCalories: Int? = nil,
+        moderateMinutes: Int? = nil,
+        vigorousMinutes: Int? = nil,
+        distance: Double? = nil,
+        ascent: Double? = nil
     ) {
         service.modelContext.insert(ActivitySample(
             timestamp: timestamp,
             heartRate: heartRate,
             calories: calories,
+            activeCalories: activeCalories,
             steps: steps,
+            distance: distance,
+            ascent: ascent,
+            moderateActivityMinutes: moderateMinutes,
+            vigorousActivityMinutes: vigorousMinutes,
             device: device
         ))
     }
@@ -103,17 +113,35 @@ struct HealthStatsRepositoryTests {
         let device = insertDevice(service, deviceId: "device-1")
         let calendar = Calendar.current
         let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))
-        insertSample(service, device: device, timestamp: day.addingTimeInterval(3_600), steps: 100, calories: 10)
-        insertSample(service, device: device, timestamp: day.addingTimeInterval(7_200), steps: 250, calories: 30)
+        insertSample(
+            service, device: device, timestamp: day.addingTimeInterval(3_600),
+            steps: 100, calories: 10, activeCalories: 5, moderateMinutes: 10,
+            vigorousMinutes: 2, distance: 500, ascent: 20
+        )
+        insertSample(
+            service, device: device, timestamp: day.addingTimeInterval(7_200),
+            steps: 250, calories: 30, activeCalories: 12, moderateMinutes: 25,
+            vigorousMinutes: 5, distance: 900, ascent: 45
+        )
         let nextDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day
-        insertSample(service, device: device, timestamp: nextDay.addingTimeInterval(3_600), steps: 50, calories: 5)
+        insertSample(
+            service, device: device, timestamp: nextDay.addingTimeInterval(3_600),
+            steps: 50, calories: 5, activeCalories: 3, moderateMinutes: 4,
+            vigorousMinutes: 1, distance: 200, ascent: 10
+        )
         try service.modelContext.save()
 
         let totals = await service.dailyActivityTotals(deviceId: "device-1", since: day)
 
         #expect(totals.count == 2)
-        #expect(totals[0] == DailyActivityTotal(date: day, steps: 250, calories: 30))
-        #expect(totals[1] == DailyActivityTotal(date: nextDay, steps: 50, calories: 5))
+        #expect(totals[0] == DailyActivityTotal(
+            date: day, steps: 250, calories: 30, activeCalories: 12,
+            moderateMinutes: 25, vigorousMinutes: 5, distance: 900, ascent: 45
+        ))
+        #expect(totals[1] == DailyActivityTotal(
+            date: nextDay, steps: 50, calories: 5, activeCalories: 3,
+            moderateMinutes: 4, vigorousMinutes: 1, distance: 200, ascent: 10
+        ))
     }
 
     @Test
@@ -122,7 +150,10 @@ struct HealthStatsRepositoryTests {
         let deviceOne = insertDevice(service, deviceId: "device-1")
         let deviceTwo = insertDevice(service, deviceId: "device-2")
         let timestamp = Date(timeIntervalSince1970: 1_000_000)
-        insertSample(service, device: deviceOne, timestamp: timestamp, heartRate: 100, steps: 10)
+        insertSample(
+            service, device: deviceOne, timestamp: timestamp,
+            heartRate: 100, steps: 10, activeCalories: 4, distance: 100
+        )
         insertSample(service, device: deviceTwo, timestamp: timestamp, heartRate: 200, steps: 20)
         try service.modelContext.save()
 
@@ -135,7 +166,9 @@ struct HealthStatsRepositoryTests {
         #expect(totals == [DailyActivityTotal(
             date: Calendar.current.startOfDay(for: timestamp),
             steps: 10,
-            calories: nil
+            calories: nil,
+            activeCalories: 4,
+            distance: 100
         )])
     }
 

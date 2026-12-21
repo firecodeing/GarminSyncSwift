@@ -22,17 +22,108 @@ struct DashboardView: View {
         }
     }
 
+    /// Overview cards in the confirmed order: Activity, Heart Rate, Live Metrics.
     private var summaryContent: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                liveMetricsCard
+                activityCard
                 heartRateCard
-                DashboardChartsView(
-                    heartRateHistory: viewModel.heartRateHistory,
-                    dailyActivity: viewModel.dailyActivity
-                )
+                liveMetricsCard
             }
             .padding()
+        }
+    }
+
+    /// The most recent day that has any synced activity data.
+    private var latestActivityTotal: DailyActivityTotal? {
+        viewModel.dailyActivity.last { total in
+            total.steps != nil || total.calories != nil || total.activeCalories != nil
+                || total.distance != nil || total.ascent != nil
+        }
+    }
+
+    private var activityCard: some View {
+        CategoryCardView(
+            destination: ActivityDetailView(dailyActivity: viewModel.dailyActivity),
+            icon: "flame.fill",
+            iconTint: Color(.systemOrange),
+            title: "Activity",
+            timestamp: viewModel.lastSyncDate.map { "Synced \(formatShortDate($0))" }
+        ) {
+            HStack(alignment: .center, spacing: 16) {
+                if let total = latestActivityTotal {
+                    metricColumns(for: total)
+                }
+                Spacer(minLength: 0)
+                ActivityRingsView(
+                    activeCalories: latestActivityTotal?.activeCalories,
+                    moderateMinutes: latestActivityTotal?.moderateMinutes,
+                    vigorousMinutes: latestActivityTotal?.vigorousMinutes
+                )
+            }
+        }
+    }
+
+    /// Metric columns (steps, calories, floors climbed, distance) for a day,
+    /// with colored small labels and large values.
+    @ViewBuilder
+    private func metricColumns(for total: DailyActivityTotal) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 24) {
+                metricColumn(
+                    label: "Steps",
+                    value: total.steps.map { formatInteger($0) } ?? "—",
+                    tint: Color(.systemBlue)
+                )
+                metricColumn(
+                    label: "Calories",
+                    value: total.calories.map { formatNumber($0) } ?? "—",
+                    tint: Color(.systemOrange)
+                )
+            }
+            HStack(alignment: .top, spacing: 24) {
+                metricColumn(
+                    label: "Floors climbed",
+                    value: total.ascent.map { formatNumber($0) } ?? "—",
+                    tint: Color(.systemGreen)
+                )
+                metricColumn(
+                    label: "Distance",
+                    value: total.distance.map { formatDistance($0) } ?? "—",
+                    tint: Color(.systemPurple)
+                )
+            }
+        }
+    }
+
+    private func metricColumn(label: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(tint)
+            Text(value)
+                .font(.title3.bold())
+        }
+    }
+
+    @ViewBuilder
+    private var heartRateCard: some View {
+        if let point = viewModel.lastHeartRate {
+            CategoryCardView(
+                destination: HeartRateDetailView(heartRateHistory: viewModel.heartRateHistory),
+                icon: "heart.fill",
+                iconTint: Color(.systemRed),
+                title: "Heart Rate",
+                timestamp: "Sampled \(formatShortDate(point.timestamp))"
+            ) {
+                Text("\(point.heartRate) bpm")
+                    .font(.title2.bold())
+            }
+        } else {
+            placeholderCard(
+                title: String(localized: "Heart Rate"),
+                message: String(localized: "No synced data yet")
+            )
         }
     }
 
@@ -81,24 +172,6 @@ struct DashboardView: View {
         }
     }
 
-    @ViewBuilder
-    private var heartRateCard: some View {
-        if let point = viewModel.lastHeartRate {
-            MetricCardView(
-                title: String(localized: "Last Synced HR"),
-                value: "\(point.heartRate) bpm",
-                systemImage: "heart.fill",
-                tint: .red,
-                subtitle: "Sampled \(formatDate(point.timestamp))"
-            )
-        } else {
-            placeholderCard(
-                title: String(localized: "Heart Rate"),
-                message: String(localized: "No synced data yet")
-            )
-        }
-    }
-
     private func placeholderCard(title: String, message: String) -> some View {
         CardSurface {
             VStack(alignment: .leading, spacing: 8) {
@@ -132,10 +205,29 @@ struct DashboardView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func formatDate(_ date: Date) -> String {
+    private func formatShortDate(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
+        formatter.dateFormat = "MMM d, HH:mm"
         return formatter.string(from: date)
+    }
+
+    private func formatInteger(_ value: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+    private func formatNumber(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 1
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+    private func formatDistance(_ meters: Double) -> String {
+        if meters >= 1000 {
+            return "\(formatNumber(meters / 1000)) km"
+        }
+        return "\(formatInteger(Int(meters))) m"
     }
 }

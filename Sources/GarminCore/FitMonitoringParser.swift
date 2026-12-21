@@ -94,6 +94,7 @@ public final class FitMonitoringParser {
             date: resolvedDate(mesg: mesg),
             heartRate: mesg.getHeartRate(),
             calories: mesg.getCalories(),
+            activeCalories: mesg.getActiveCalories(),
             steps: steps,
             distance: mesg.getDistance(),
             cycles: mesg.getCycles(),

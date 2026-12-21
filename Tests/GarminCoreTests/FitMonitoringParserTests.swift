@@ -117,7 +117,8 @@ struct FitMonitoringParserTests {
 
     static func monitoringFixture(
         fullTimestamp: UInt32?,
-        entries: [UInt16?]
+        entries: [UInt16?],
+        activeCalories: UInt16? = nil
     ) throws -> [UInt8] {
         let encoder = Encoder()
         encoder.write(mesg: try fileIdMesg())
@@ -126,6 +127,9 @@ struct FitMonitoringParserTests {
             let first = MonitoringMesg()
             try first.setTimestamp(DateTime(timestamp: fullTimestamp))
             try first.setHeartRate(60)
+            if let activeCalories {
+                try first.setActiveCalories(activeCalories)
+            }
             encoder.write(mesg: first)
         }
 
@@ -134,10 +138,38 @@ struct FitMonitoringParserTests {
             if let timestamp16 = entry {
                 try mesg.setTimestamp16(timestamp16)
             }
+            if let activeCalories {
+                try mesg.setActiveCalories(activeCalories)
+            }
             encoder.write(mesg: mesg)
         }
 
         return [UInt8](encoder.close())
+    }
+
+    @Test
+    func monitoringSampleCarriesActiveCalories() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(Self.monitoringFixture(
+            fullTimestamp: 3_600,
+            entries: [3_720],
+            activeCalories: 250
+        ))
+
+        #expect(parser.samples.count == 2)
+        #expect(parser.samples.allSatisfy { $0.activeCalories == 250 })
+    }
+
+    @Test
+    func monitoringSampleWithoutActiveCaloriesFieldHasNil() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(Self.monitoringFixture(
+            fullTimestamp: 3_600,
+            entries: [3_720]
+        ))
+
+        #expect(parser.samples.count == 2)
+        #expect(parser.samples.allSatisfy { $0.activeCalories == nil })
     }
 
     @Test

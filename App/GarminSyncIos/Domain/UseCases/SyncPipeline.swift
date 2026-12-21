@@ -142,6 +142,25 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
             }
         case .failed(_, let error):
             latchFailure(error)
+        case .allFilesProcessed(let failedFileNames):
+            guard latchedFailure == nil else {
+                logger.log(level: .default, "event allFilesProcessed: suppressed (failure latched)")
+                return
+            }
+            if failedFileNames.isEmpty {
+                // The download queue drained without failures: complete the
+                // sync unless the pipeline already reached .completed (for
+                // example an empty file list), avoiding a duplicate completion.
+                guard progressSubject.value.stage != .completed else {
+                    logger.log(level: .default, "event allFilesProcessed: already completed, suppressed")
+                    return
+                }
+                emitProgress(stage: .completed, stageFraction: 1, overallFraction: 1)
+            } else {
+                // One summary alert lists every file that failed after all
+                // retries; the latch keeps it to exactly one emission.
+                latchFailure(.filesFailedToSync(failedFileNames: failedFileNames))
+            }
         }
     }
 

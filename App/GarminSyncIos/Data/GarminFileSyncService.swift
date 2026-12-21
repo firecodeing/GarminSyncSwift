@@ -19,9 +19,18 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private let protobufMessageHandler = ProtobufMessageHandler()
     private var cancellables: Set<AnyCancellable> = []
     private var pendingFileListRequest = false
-    /// Set when the first failure of the session halts the sync: no further
-    /// file is requested, downloaded, processed, exported, or marked synced.
-    private var syncHalted = false
+    /// Names of the files whose transfers failed after all retries. They
+    /// stay unsynced on the watch and are reported once in the
+    /// `.allFilesProcessed` summary when the download queue drains.
+    private var failedFileNames: [String] = []
+    /// Identity of the item currently being transferred, used to count
+    /// retries of the same file: "\(uid.mostSignificant)-\(uid.leastSignificant)".
+    private var retryItemKey: String?
+    private var retryCount = 0
+    private let maxTransferRetries = 2
+    /// Set once the download queue has fully drained and the
+    /// `.allFilesProcessed` summary has been sent for this session.
+    private var downloadPhaseFinished = false
     private var pullableFileCount = 0
     private var pendingPullItems: [GDI_Proto_FileAccess_ItemReference] = []
     /// The single pull request in flight, if any. Files are requested strictly
@@ -93,7 +102,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         logger.log(level: .default, "reset: clearing sync session state")
         protobufMessageHandler.reset()
         pendingFileListRequest = false
-        syncHalted = false
+        failedFileNames = []
+        retryItemKey = nil
+        retryCount = 0
+        downloadPhaseFinished = false
         pullableFileCount = 0
         pendingPullItems = []
         activePullItem = nil
@@ -114,7 +126,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         protobufMessageHandler.resetPagination()
         pendingPullItems = []
         activePullItem = nil
-        syncHalted = false
+        failedFileNames = []
+        retryItemKey = nil
+        retryCount = 0
+        downloadPhaseFinished = false
         pullableFileCount = 0
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
@@ -140,16 +155,19 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         guard let communicator = bleRepository.communicator else { return }
         guard let message = try? GFDIParser.parseIncoming(packet) else { return }
         if let statusMessage = message as? FileTransferDataStatusMessage {
+            let status = String(describing: statusMessage.status)
+            let transfer = String(describing: statusMessage.transferStatus)
             logger.log(
                 level: .error,
-                "gfdi: file transfer status \(String(describing: statusMessage.status)) transferStatus=\(String(describing: statusMessage.transferStatus)) dataOffset=\(statusMessage.dataOffset)"
+                "gfdi: file transfer status \(status) transferStatus=\(transfer) dataOffset=\(statusMessage.dataOffset)"
             )
         } else if message is GenericStatusMessage {
             logger.log(level: .error, "gfdi: generic status message from watch")
         } else if let unhandled = message as? UnhandledMessage {
+            let garminMessage = String(describing: unhandled.garminMessage)
             logger.log(
                 level: .error,
-                "gfdi: unhandled message rawType=\(unhandled.rawMessageType) garminMessage=\(String(describing: unhandled.garminMessage))"
+                "gfdi: unhandled message rawType=\(unhandled.rawMessageType) garminMessage=\(garminMessage)"
             )
         } else {
             logger.log(level: .default, "gfdi: received \(String(describing: type(of: message)))")
@@ -164,14 +182,14 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         processPendingDownloads()
         processDownloadQueue()
         processAwaitingTransferHandles()
+        finishDownloadPhaseIfDrained()
     }
 
     private func sendSmart(_ smart: GDI_Proto_Smart_Smart) {
         guard let communicator = bleRepository.communicator else { return }
         guard let message = protobufMessageHandler.wrap(smart) else {
-            // The sync cannot continue without a wrapped message: halt it.
-            logger.log(level: .error, "sendSmart: wrap failed; halting sync")
-            halt()
+            // The sync cannot continue without a wrapped message.
+            logger.log(level: .error, "sendSmart: wrap failed; failing sync")
             syncStateSubject.send(.failed(.encodingFailed))
             return
         }
@@ -229,42 +247,58 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     // MARK: - Downloads
 
-    /// Halts the current sync session: no further file is requested,
-    /// downloaded, processed, exported, or marked synced. A new session
-    /// (`requestFileList`) or `reset()` clears the halt.
-    private func halt() {
-        logger.log(level: .default, "halt: sync flow halted")
-        syncHalted = true
-        pendingPullItems = []
-        activePullItem = nil
-    }
-
-    /// Terminates the session with the first failure. Later failures in the
-    /// same session are dropped so the sync ends with a single failure alert.
-    private func haltWithFailure(fileName: String, error: GarminSyncError) {
-        guard !syncHalted else {
-            logger.log(level: .default, "haltWithFailure: \(fileName) suppressed (already halted)")
+    /// Retry-then-skip bookkeeping for a failed transfer of `item`: while
+    /// the item is the one being retried and retries remain, it goes back to
+    /// the front of the pending queue for another attempt; once retries are
+    /// exhausted the file is recorded as failed and the sync continues with
+    /// the next file. No per-file event is emitted either way.
+    private func handleTransferFailure(
+        item: GDI_Proto_FileAccess_ItemReference,
+        fileName: String
+    ) {
+        let key = "\(item.uid.mostSignificant)-\(item.uid.leastSignificant)"
+        if retryItemKey == key, retryCount < maxTransferRetries {
+            retryCount += 1
+            pendingPullItems.insert(item, at: 0)
+            logger.log(level: .default, "retry \(self.retryCount)/\(self.maxTransferRetries): \(fileName)")
             return
         }
-        logger.log(level: .error, "haltWithFailure: \(fileName) \(error)")
-        halt()
-        fileProcessingEventsSubject.send(.failed(fileName: fileName, error: error))
+        failedFileNames.append(fileName)
+        resetRetryTracking()
+        logger.log(level: .error, "skipping \(fileName): no retries left, continuing with the next file")
+    }
+
+    private func resetRetryTracking() {
+        retryItemKey = nil
+        retryCount = 0
+    }
+
+    /// Sends the single `.allFilesProcessed` summary once the download queue
+    /// has fully drained: no pending item, no active pull request, no
+    /// transfer in flight, and every queued download consumed. The summary
+    /// carries the names of the files that failed after all retries so the
+    /// pipeline emits exactly one alert for the session.
+    private func finishDownloadPhaseIfDrained() {
+        guard !downloadPhaseFinished else { return }
+        guard pendingPullItems.isEmpty, activePullItem == nil, transferHandlers.isEmpty else { return }
+        guard lastSeenPendingDownloadCount == fileSyncHandler.pendingDownloads.count else { return }
+        downloadPhaseFinished = true
+        logger.log(
+            level: .default,
+            "finishDownloadPhaseIfDrained: queue drained, \(self.failedFileNames.count) failed file(s)"
+        )
+        fileProcessingEventsSubject.send(.allFilesProcessed(failedFileNames: failedFileNames))
     }
 
     /// Consumes failed pull-item responses recorded by the file sync handler:
     /// the failed item leaves `pendingPullItems` so its transfer can never be
-    /// mispaired with another file, and the first failure halts the session
-    /// with a terminal `.failed` event.
+    /// mispaired with another file, and the item goes through the
+    /// retry-then-skip bookkeeping instead of halting the session.
     private func processDownloadedEvents() {
         guard fileSyncHandler.downloadedEvents.count > lastSeenDownloadedEventCount else { return }
         let newEvents = fileSyncHandler.downloadedEvents[lastSeenDownloadedEventCount...]
         lastSeenDownloadedEventCount = fileSyncHandler.downloadedEvents.count
         for event in newEvents where !event.success {
-            if syncHalted {
-                // The session is already halted: drain the remaining failure
-                // responses silently so the logs stay readable.
-                continue
-            }
             guard let item = event.item else {
                 logger.log(level: .error, "processDownloadedEvents: failed response without item")
                 continue
@@ -278,16 +312,19 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 level: .error,
                 "failed pull-item uid \(item.uid.mostSignificant)-\(item.uid.leastSignificant) \(fileName)"
             )
-            haltWithFailure(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
+            handleTransferFailure(item: item, fileName: fileName)
         }
     }
 
     private func processPendingDownloads() {
-        guard !syncHalted else { return }
         guard fileSyncHandler.pendingDownloads.count > lastSeenPendingDownloadCount else { return }
         let newDownloads = fileSyncHandler.pendingDownloads[lastSeenPendingDownloadCount...]
         lastSeenPendingDownloadCount = fileSyncHandler.pendingDownloads.count
         pendingPullItems.append(contentsOf: newDownloads)
+        // New downloads arrived: re-arm the drain detection so the summary
+        // fires at the true end of the session rather than at an earlier
+        // momentarily empty queue.
+        downloadPhaseFinished = false
         logger.log(
             level: .default,
             "processPendingDownloads: queued \(newDownloads.count) item(s), queue \(self.pendingPullItems.count)"
@@ -299,12 +336,17 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// request and no transfer are in flight. The watch rejects batches of
     /// simultaneous pull requests, so flooding the queue fails every download.
     private func processDownloadQueue() {
-        guard !syncHalted else { return }
         guard activePullItem == nil, transferHandlers.isEmpty else { return }
         guard !pendingPullItems.isEmpty else { return }
         let item = pendingPullItems.removeFirst()
         activePullItem = item
         let uidDescription = "\(item.uid.mostSignificant)-\(item.uid.leastSignificant)"
+        // Retry tracking follows the active item: re-requesting the same
+        // item keeps its retry count, while a different item starts fresh.
+        if retryItemKey != uidDescription {
+            retryItemKey = uidDescription
+            retryCount = 0
+        }
         logger.log(
             level: .default,
             "processDownloadQueue: requesting uid \(uidDescription) \(self.displayName(for: item))"
@@ -315,10 +357,6 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     }
 
     private func processAwaitingTransferHandles() {
-        guard !syncHalted else {
-            logger.log(level: .default, "processAwaitingTransferHandles: suppressed (sync halted)")
-            return
-        }
         // The cursor only advances past transfers that were actually paired
         // (or already own a handler): a transfer that cannot be paired yet
         // because no pull item is outstanding stays in place and is retried
@@ -371,28 +409,29 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             transferHandleToItem.removeValue(forKey: handle)
             // The transfer slot is free again: request the next file.
             processDownloadQueue()
+            finishDownloadPhaseIfDrained()
         }
-        // A halted session discards in-flight transfer results: their items
-        // stay unsynced and no event is emitted.
-        guard !syncHalted else {
-            logger.log(level: .default, "processDownloadedFile: suppressed (sync halted), handle \(handle)")
+        guard let item = transferHandleToItem[handle], item.hasDataType else {
+            // Without an identifiable item there is nothing to retry or
+            // record: log the result and drop it.
+            logger.log(level: .error, "processDownloadedFile: unidentifiable item for handle \(handle)")
             return
         }
-        let item = transferHandleToItem[handle]
-        let fileName = item.map { displayName(for: $0) } ?? "Unknown item"
-        guard result.success, !result.data.isEmpty, let item, item.hasDataType else {
-            // Every download outcome terminates the item: a failed or empty
-            // transfer, or an unidentifiable item, fails instead of returning
-            // silently so the sync UI never hangs on a dropped file. The
-            // failure halts the session.
+        let fileName = displayName(for: item)
+        guard result.success, !result.data.isEmpty else {
+            // A failed or empty transfer is retried, then skipped: the file
+            // stays unsynced and the sync continues with the next file.
             logger.log(
                 level: .error,
                 "download failed: \(fileName) bytes=\(result.data.count) handle=\(handle) ok=\(result.success)"
             )
-            haltWithFailure(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
+            handleTransferFailure(item: item, fileName: fileName)
             return
         }
         logger.log(level: .default, "download ok: \(fileName) bytes=\(result.data.count) handle=\(handle)")
+        // The download succeeded: retry tracking starts over with the next
+        // item, so any later processing failure skips this file directly.
+        resetRetryTracking()
         fileProcessingEventsSubject.send(.downloaded(fileName: fileName))
         let typeName: String?
         if item.dataType.hasGdxmlString {
@@ -420,7 +459,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             }
             if case .sleep(let sleepData) = parsed, fileType == .sleep, sleepData.session == nil {
                 logger.log(level: .error, "processDownloadedFile: \(fileName) sleep data has no session")
-                haltWithFailure(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
+                handleTransferFailure(item: item, fileName: fileName)
                 return
             }
             #if canImport(SwiftData)
@@ -443,20 +482,21 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 markItemSynced(item)
             } else {
                 logger.log(level: .default, "processDownloadedFile: \(fileName) HealthKit export failed")
+                handleTransferFailure(item: item, fileName: fileName)
             }
         } catch {
             // A parse failure leaves the item un-synced so it is retried on
-            // the next sync, and halts the current session.
+            // the next sync; the file is recorded as failed for the summary.
             logger.log(level: .error, "processDownloadedFile: \(fileName) parse error \(error)")
-            haltWithFailure(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
+            handleTransferFailure(item: item, fileName: fileName)
         }
     }
 
     /// Exports the data types that already have a HealthKit representation.
     /// New data types are persisted locally only.
     /// Returns true when the file finished processing so the caller can emit
-    /// the completion event; export failures halt the session with .failed
-    /// and return false.
+    /// the completion event; export failures are recorded as skipped files
+    /// by the caller and return false.
     private func exportToHealthKit(_ parsed: FitParseResult, fileName: String) async -> Bool {
         guard let healthKit = healthKitRepository else { return true }
         do {
@@ -492,20 +532,11 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             return true
         } catch {
             logger.log(level: .error, "exportToHealthKit: \(fileName) \(error)")
-            haltWithFailure(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
             return false
         }
     }
 
     private func markItemSynced(_ item: GDI_Proto_FileAccess_ItemReference) {
-        // No modify-flags write after the session has halted.
-        guard !syncHalted else {
-            logger.log(
-                level: .default,
-                "markItemSynced: uid \(item.uid.mostSignificant)-\(item.uid.leastSignificant) skipped (sync halted)"
-            )
-            return
-        }
         logger.log(level: .default, "markItemSynced: uid \(item.uid.mostSignificant)-\(item.uid.leastSignificant)")
         guard let service = fileSyncHandler.markSynced(item) else { return }
         var replySmart = GDI_Proto_Smart_Smart()

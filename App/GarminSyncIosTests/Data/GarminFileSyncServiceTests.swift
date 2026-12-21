@@ -60,13 +60,19 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
-    func parseFailureLeavesItemUnsynced() async {
+    func parseFailureRecordsFileAsFailedWithoutEvent() async {
         let transport = CommunicatorTransportMock()
         let repository = BLEGarminRepository(createCentral: false)
-        repository.communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        repository.communicator = communicator
+        registerGFDIHandle(communicator)
         let service = GarminFileSyncService(bleRepository: repository)
         let handle: UInt32 = 42
         var item = GDI_Proto_FileAccess_ItemReference()
+        var uid = GDI_Proto_DataTypes_UUID()
+        uid.mostSignificant = 1
+        uid.leastSignificant = 1
+        item.uid = uid
         var dataType = GDI_Proto_FileAccess_DataType()
         dataType.gdxmlString = "fit_type_4"
         item.dataType = dataType
@@ -74,24 +80,24 @@ struct GarminFileSyncServiceTests {
 
         var events: [FileProcessingEvent] = []
         let cancellable = service.fileProcessingEvents.sink { events.append($0) }
+        let baselineWriteCount = transport.writeDataUInt8VoidReceivedInvocations.count
 
         await service.processDownloadedFile(
             result: FileV2DownloadedData(transferHandle: handle, data: [0x00, 0x01, 0x02, 0x03], success: true),
             handle: handle
         )
 
-        #expect(events.contains { event in
-            if case .failed = event {
-                return true
-            }
-            return false
-        })
-        #expect(transport.writeDataUInt8VoidReceivedInvocations.isEmpty)
+        // A parse failure never emits a per-file failure event: the file is
+        // recorded for the single end-of-queue summary instead.
+        #expect(!containsFailedEvent(events))
+        #expect(allFilesProcessedSummaries(events) == [["Activity"]])
+        // The item stays unsynced: no modify-flags request reaches the watch.
+        #expect(transport.writeDataUInt8VoidReceivedInvocations.count == baselineWriteCount)
         cancellable.cancel()
     }
 
     @Test
-    func failedDownloadResultEmitsFailedEvent() async {
+    func failedDownloadResultIsRecordedAsFailedWithoutEvent() async {
         let repository = BLEGarminRepository(createCentral: false)
         let service = GarminFileSyncService(bleRepository: repository)
         let handle: UInt32 = 42
@@ -109,22 +115,16 @@ struct GarminFileSyncServiceTests {
             handle: handle
         )
 
-        #expect(containsFailedEvent(events))
+        // Outside an active transfer the file is recorded for the drain
+        // summary; no per-file failure event is emitted.
+        #expect(!containsFailedEvent(events))
         #expect(!containsCompletionEvent(events))
-        // The failure names the file instead of reporting an encoding error.
-        #expect(events.contains { event in
-            if case .failed(let fileName, let error) = event {
-                if case .fileProcessingFailed(let errorFileName) = error {
-                    return fileName == errorFileName
-                }
-            }
-            return false
-        })
+        #expect(allFilesProcessedSummaries(events) == [["Activity"]])
         cancellable.cancel()
     }
 
     @Test
-    func emptyDownloadDataEmitsFailedEvent() async {
+    func emptyDownloadDataIsRecordedAsFailedWithoutEvent() async {
         let repository = BLEGarminRepository(createCentral: false)
         let service = GarminFileSyncService(bleRepository: repository)
         let handle: UInt32 = 42
@@ -142,13 +142,14 @@ struct GarminFileSyncServiceTests {
             handle: handle
         )
 
-        #expect(containsFailedEvent(events))
+        #expect(!containsFailedEvent(events))
         #expect(!containsCompletionEvent(events))
+        #expect(allFilesProcessedSummaries(events) == [["Activity"]])
         cancellable.cancel()
     }
 
     @Test
-    func exportFailureWritesNoModifyFlagsPacket() async {
+    func exportFailureRecordsFileAsFailedWithoutModifyFlags() async {
         let transport = CommunicatorTransportMock()
         let repository = BLEGarminRepository(createCentral: false)
         let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
@@ -178,32 +179,153 @@ struct GarminFileSyncServiceTests {
             handle: handle
         )
 
-        #expect(containsFailedEvent(events))
+        // The export failure is recorded for the drain summary; no per-file
+        // failure event is emitted.
+        #expect(!containsFailedEvent(events))
         #expect(!containsCompletionEvent(events))
+        #expect(allFilesProcessedSummaries(events) == [["Monitor"]])
         // The item stays unsynced: no modify-flags request reaches the watch.
         #expect(transport.writeDataUInt8VoidReceivedInvocations.count == baselineWriteCount)
         cancellable.cancel()
     }
 
     @Test
-    func failedPullHaltsSyncSoNextTransferIsNotPaired() throws {
-        let service = makeServiceWithCommunicator()
+    func failedPullRetriesSameItemThenSkipsAndPairsNextItem() throws {
+        let transport = CommunicatorTransportMock()
+        let repository = BLEGarminRepository(createCentral: false)
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        repository.communicator = communicator
+        registerGFDIHandle(communicator)
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
+        let service = GarminFileSyncService(bleRepository: repository)
+
+        var events: [FileProcessingEvent] = []
+        let cancellable = service.fileProcessingEvents.sink { events.append($0) }
+
         let failedItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
-        let pulledItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_4")
+        let pulledItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_32")
 
         // The watch lists two pullable files; only the first pull request
         // goes out (files are requested one at a time).
         service.handleGFIDPacket(try itemListPacket(items: [failedItem, pulledItem]))
-        // The first pull fails: the sync halts, so no further transfer is
-        // paired even when its handle arrives.
-        service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
-        service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 102))
+        #expect(pullRequestUids(transport) == [101])
 
-        #expect(service.transferHandleToItem[102] == nil)
+        // A rejected pull-item request retries the same item.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+        #expect(pullRequestUids(transport) == [101, 101])
+        #expect(service.transferHandleToItem.isEmpty)
+        #expect(!containsFailedEvent(events))
+
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+        #expect(pullRequestUids(transport) == [101, 101, 101])
+
+        // Retries are exhausted: the file is skipped and recorded, and the
+        // next item is requested instead.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+        #expect(pullRequestUids(transport) == [101, 101, 101, 102])
+        #expect(!containsFailedEvent(events))
+        #expect(allFilesProcessedSummaries(events).isEmpty)
+
+        // The next item's transfer pairs normally: the sync did not halt.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 202))
+        #expect(service.transferHandleToItem[202]?.uid == pulledItem.uid)
+        cancellable.cancel()
     }
 
     @Test
-    func firstFailureHaltsSyncSoLaterFilesAreNotProcessed() async throws {
+    func failedPullOfLastItemSkipsAndDrainsWithSummary() throws {
+        let transport = CommunicatorTransportMock()
+        let repository = BLEGarminRepository(createCentral: false)
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        repository.communicator = communicator
+        registerGFDIHandle(communicator)
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
+        let service = GarminFileSyncService(bleRepository: repository)
+
+        var events: [FileProcessingEvent] = []
+        let cancellable = service.fileProcessingEvents.sink { events.append($0) }
+
+        let failedItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
+        service.handleGFIDPacket(try itemListPacket(items: [failedItem]))
+
+        // Three failed pull responses: two retries, then the skip.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+
+        #expect(pullRequestUids(transport) == [101, 101, 101])
+        #expect(!containsFailedEvent(events))
+        // The queue is fully drained: one summary carries the skipped file.
+        #expect(allFilesProcessedSummaries(events) == [["Activity"]])
+        cancellable.cancel()
+    }
+
+    @Test
+    func failedDownloadRetriesSameItemThenSkipsAndContinues() async throws {
+        let transport = CommunicatorTransportMock()
+        let repository = BLEGarminRepository(createCentral: false)
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        repository.communicator = communicator
+        registerGFDIHandle(communicator)
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
+        let service = GarminFileSyncService(bleRepository: repository)
+
+        var events: [FileProcessingEvent] = []
+        let cancellable = service.fileProcessingEvents.sink { events.append($0) }
+
+        let failedItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
+        let nextItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_32")
+
+        // The watch lists two pullable files; only the first pull request
+        // goes out (files are requested one at a time).
+        service.handleGFIDPacket(try itemListPacket(items: [failedItem, nextItem]))
+        #expect(pullRequestUids(transport) == [101])
+
+        // The first transfer fails: the same item is retried, not skipped.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 201))
+        #expect(service.transferHandleToItem[201]?.uid == failedItem.uid)
+        await service.processDownloadedFile(
+            result: FileV2DownloadedData(transferHandle: 201, data: [], success: false),
+            handle: 201
+        )
+        #expect(pullRequestUids(transport) == [101, 101])
+        #expect(!containsFailedEvent(events))
+        #expect(allFilesProcessedSummaries(events).isEmpty)
+
+        // The second failure spends the last retry on the same item.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 202))
+        await service.processDownloadedFile(
+            result: FileV2DownloadedData(transferHandle: 202, data: [0x00], success: false),
+            handle: 202
+        )
+        #expect(pullRequestUids(transport) == [101, 101, 101])
+
+        // The third failure exhausts the retries: the file is skipped and
+        // recorded, and the next item is requested.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 203))
+        await service.processDownloadedFile(
+            result: FileV2DownloadedData(transferHandle: 203, data: [], success: false),
+            handle: 203
+        )
+        #expect(pullRequestUids(transport) == [101, 101, 101, 102])
+        #expect(!containsFailedEvent(events))
+        #expect(allFilesProcessedSummaries(events).isEmpty)
+
+        // The next item downloads and processes successfully; when the queue
+        // drains, exactly one summary carries the skipped file's name.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 204))
+        #expect(service.transferHandleToItem[204]?.uid == nextItem.uid)
+        await service.processDownloadedFile(
+            result: FileV2DownloadedData(transferHandle: 204, data: Self.monitoringFitFile, success: true),
+            handle: 204
+        )
+        #expect(allFilesProcessedSummaries(events) == [["Activity"]])
+        #expect(!containsFailedEvent(events))
+        cancellable.cancel()
+    }
+
+    @Test
+    func queueDrainWithoutFailuresEmitsEmptySummary() async throws {
         let transport = CommunicatorTransportMock()
         let repository = BLEGarminRepository(createCentral: false)
         let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
@@ -214,41 +336,19 @@ struct GarminFileSyncServiceTests {
         var events: [FileProcessingEvent] = []
         let cancellable = service.fileProcessingEvents.sink { events.append($0) }
 
-        let failedItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
-        let nextItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_4")
+        let item = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
+        service.handleGFIDPacket(try itemListPacket(items: [item]))
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 201))
+        #expect(service.transferHandleToItem[201]?.uid == item.uid)
 
-        // The watch lists two pullable files; only the first pull request
-        // goes out (files are requested one at a time).
-        service.handleGFIDPacket(try itemListPacket(items: [failedItem, nextItem]))
-
-        // The first pull fails: the sync halts with a single failure event.
-        service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
-        #expect(events.count == 1)
-        #expect(containsFailedEvent(events))
-
-        // The second pull response arrives with a transfer handle, but the
-        // halted sync never pairs it; only the packet ack reaches the watch.
-        var writesBefore = transport.writeDataUInt8VoidReceivedInvocations.count
-        service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 102))
-        #expect(service.transferHandleToItem[102] == nil)
-        #expect(transport.writeDataUInt8VoidReceivedInvocations.count == writesBefore + 1)
-
-        // A newly discovered file after the halt triggers no new pull
-        // request; only the packet ack reaches the watch.
-        let lateItem = itemWithUidAndType(uidMost: 103, typeName: "fit_type_4")
-        writesBefore = transport.writeDataUInt8VoidReceivedInvocations.count
-        service.handleGFIDPacket(try itemListPacket(items: [lateItem]))
-        #expect(transport.writeDataUInt8VoidReceivedInvocations.count == writesBefore + 1)
-
-        // The in-flight transfer for the second file completes: its result is
-        // discarded — no further events and no modify-flags write.
-        writesBefore = transport.writeDataUInt8VoidReceivedInvocations.count
         await service.processDownloadedFile(
-            result: FileV2DownloadedData(transferHandle: 102, data: Self.monitoringFitFile, success: true),
-            handle: 102
+            result: FileV2DownloadedData(transferHandle: 201, data: Self.monitoringFitFile, success: true),
+            handle: 201
         )
-        #expect(events.count == 1)
-        #expect(transport.writeDataUInt8VoidReceivedInvocations.count == writesBefore)
+
+        // The queue drained with every file synced: one summary, empty list.
+        #expect(allFilesProcessedSummaries(events) == [[]])
+        #expect(!containsFailedEvent(events))
         cancellable.cancel()
     }
 
@@ -295,19 +395,22 @@ struct GarminFileSyncServiceTests {
         var events: [FileProcessingEvent] = []
         let cancellable = service.fileProcessingEvents.sink { events.append($0) }
 
-        // Session 1: the watch lists a file and its pull fails.
+        // Session 1: the watch lists a file and its pull fails; the retry
+        // request goes out without any failure event.
         let failedItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
         service.handleGFIDPacket(try itemListPacket(items: [failedItem]))
         service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
-        #expect(containsFailedEvent(events))
+        #expect(!containsFailedEvent(events))
+        #expect(allFilesProcessedSummaries(events).isEmpty)
 
         // Session 2: a new sync starts; the previous session's failure must
-        // not be replayed as a fresh error.
+        // not be replayed as a fresh error or summary.
         service.requestFileList()
         events.removeAll()
         service.handleGFIDPacket(try itemListPacket(items: [failedItem]))
 
         #expect(!containsFailedEvent(events))
+        #expect(allFilesProcessedSummaries(events).isEmpty)
         cancellable.cancel()
     }
 
@@ -445,7 +548,7 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
-    func sendsFailedEventWithoutCompletionEventWhenHrvExportFails() async {
+    func recordsFileAsFailedWhenHrvExportFails() async {
         let healthKit = HealthKitRepositoryMock()
         healthKit.exportHrvSampleSampleExportedHrvSampleVoidThrowableError = TestError.testError
         let events = await downloadAndCollectEvents(
@@ -454,12 +557,15 @@ struct GarminFileSyncServiceTests {
             healthKit: healthKit
         )
 
-        #expect(containsFailedEvent(events))
+        // The export failure is recorded for the drain summary; no per-file
+        // failure event and no completion event are emitted.
+        #expect(!containsFailedEvent(events))
         #expect(!containsCompletionEvent(events))
+        #expect(allFilesProcessedSummaries(events) == [["HRV Status"]])
     }
 
     @Test
-    func sendsFailedEventWithoutCompletionEventWhenWeightExportFails() async {
+    func recordsFileAsFailedWhenWeightExportFails() async {
         let healthKit = HealthKitRepositoryMock()
         healthKit.exportWeightSampleSampleExportedWeightSampleVoidThrowableError = TestError.testError
         let events = await downloadAndCollectEvents(
@@ -468,8 +574,9 @@ struct GarminFileSyncServiceTests {
             healthKit: healthKit
         )
 
-        #expect(containsFailedEvent(events))
+        #expect(!containsFailedEvent(events))
         #expect(!containsCompletionEvent(events))
+        #expect(allFilesProcessedSummaries(events) == [["Weight"]])
     }
 
     @Test
@@ -500,7 +607,7 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
-    func sendsFailedEventWithoutCompletionEventWhenHealthKitExportFails() async {
+    func recordsFileAsFailedWhenHealthKitExportFails() async {
         let healthKit = HealthKitRepositoryMock()
         healthKit.failActivitySampleExport()
         let events = await downloadAndCollectEvents(
@@ -509,8 +616,9 @@ struct GarminFileSyncServiceTests {
             healthKit: healthKit
         )
 
-        #expect(containsFailedEvent(events))
+        #expect(!containsFailedEvent(events))
         #expect(!containsCompletionEvent(events))
+        #expect(allFilesProcessedSummaries(events) == [["Monitor"]])
     }
 
     @Test
@@ -730,6 +838,39 @@ struct GarminFileSyncServiceTests {
         )
     }
 
+    /// Decodes every GFDI protobuf message written to the transport since
+    /// the invocation list was last cleared and returns the parsed Smart
+    /// payloads in write order. Handle-management writes must be cleared
+    /// first: only `sendMessage` output (handle byte plus COBS fragments)
+    /// is part of the stream decoded here.
+    private func writtenSmartMessages(_ transport: CommunicatorTransportMock) -> [GDI_Proto_Smart_Smart] {
+        var fragments: [UInt8] = []
+        for invocation in transport.writeDataUInt8VoidReceivedInvocations {
+            fragments.append(contentsOf: invocation.dropFirst())
+        }
+        let decoder = CobsCoDec()
+        decoder.receivedBytes(fragments)
+        var messages: [GDI_Proto_Smart_Smart] = []
+        while let packet = decoder.retrieveMessage() {
+            guard let parsed = try? GFDIParser.parseIncoming(packet) else { continue }
+            guard let protobuf = parsed as? ProtobufMessage else { continue }
+            guard let smart = try? GDI_Proto_Smart_Smart(serializedData: Data(protobuf.messageBytes)) else {
+                continue
+            }
+            messages.append(smart)
+        }
+        return messages
+    }
+
+    /// The uids of every pull-item request written to the watch so far, in
+    /// write order. Used to assert that a failure re-requests the same file
+    /// and that the next file is requested once retries are exhausted.
+    private func pullRequestUids(_ transport: CommunicatorTransportMock) -> [UInt64] {
+        writtenSmartMessages(transport)
+            .filter { $0.fileAccessService.hasPullItemRequest }
+            .map { $0.fileAccessService.pullItemRequest.item.uid.mostSignificant }
+    }
+
     private func containsCompletionEvent(_ events: [FileProcessingEvent]) -> Bool {
         events.contains { event in
             if case .exportedToHealthKit = event { return true }
@@ -741,6 +882,15 @@ struct GarminFileSyncServiceTests {
         events.contains { event in
             if case .failed = event { return true }
             return false
+        }
+    }
+
+    /// The failed-file lists carried by every `.allFilesProcessed` summary
+    /// emitted so far, in emission order.
+    private func allFilesProcessedSummaries(_ events: [FileProcessingEvent]) -> [[String]] {
+        events.compactMap { event in
+            if case .allFilesProcessed(let failedFileNames) = event { return failedFileNames }
+            return nil
         }
     }
 }

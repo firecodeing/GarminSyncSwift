@@ -315,6 +315,16 @@
         }
       }
     },
+    "Could not sync %d file(s): %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not sync %d file(s): %@"
+          }
+        }
+      }
+    },
     "Courses" : {
 
     },

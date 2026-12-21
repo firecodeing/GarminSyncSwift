@@ -36,21 +36,21 @@ be committed. After changing `project.yml` or adding source files under
 cd App && xcodegen
 ```
 
-Or use the Makefile targets: `make configure` (regenerate), `make build`
-(build for simulator), `make test` (run iOS unit tests).
+Use `make configure` to regenerate.
 
 The app target `GarminSyncIos` (iOS, SwiftUI) depends on the local package
-products `GarminCore`, `GarminProtobuf`, and `BLEKit`.
+products `GarminCore`, `GarminProtobuf`, `BLEKit`, `Persistence`, and
+`HealthKitExport`.
 
 ## Building and testing the iOS app
 
-Prefer the Xcode MCP tools (`mcp_xcode.*`) over `xcodebuild` for building,
-testing, and inspecting the iOS app. The MCP tools integrate with Xcode and
-provide better error reporting and test result parsing. Available tools include
-`mcp_xcode.BuildProject`, `mcp_xcode.RunAllTests`, `mcp_xcode.RunSomeTests`,
-`mcp_xcode.GetBuildLog`, and `mcp_xcode.XcodeListRunDestinations`.
-
-Use `xcodebuild` only as a fallback when the MCP tools are unavailable.
+Always use the Xcode MCP tools (`mcp_xcode.*`) for building, testing, and
+inspecting the iOS app — never `xcodebuild` directly. The MCP tools integrate
+with Xcode and provide better error reporting and test result parsing.
+Available tools include `mcp_xcode.BuildProject`, `mcp_xcode.RunAllTests`,
+`mcp_xcode.RunSomeTests`, `mcp_xcode.GetBuildLog`, and
+`mcp_xcode.XcodeListRunDestinations`. If the MCP tools are unavailable, report
+that instead of falling back to `xcodebuild`.
 
 For device builds, copy `signing.env.example` to `signing.env` and fill in your
 Apple Developer team ID. `signing.env` and the generated `App/signing.yml` are

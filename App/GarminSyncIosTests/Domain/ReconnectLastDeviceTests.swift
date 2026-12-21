@@ -6,7 +6,7 @@ struct ReconnectLastDeviceTests {
     @Test
     func executeForwardsToRepository() {
         let repository = StubGarminDeviceRepository()
-        let sut = ReconnectLastDevice(repository: repository)
+        let sut = ReconnectLastDeviceUseCase(repository: repository)
 
         sut.execute()
 

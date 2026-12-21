@@ -21,7 +21,7 @@ final class DeviceViewModel: ObservableObject {
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol
-    private let syncPipeline: SyncPipelineProtocol
+    private let syncPipeline: SyncPipelineUseCaseProtocol
     private let liveSessionUseCase: LiveSessionUseCaseProtocol
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private var cancellables: Set<AnyCancellable> = []
@@ -30,7 +30,7 @@ final class DeviceViewModel: ObservableObject {
     init(
         stateUseCase: DashboardStateUseCaseProtocol,
         disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol,
-        syncPipeline: SyncPipelineProtocol,
+        syncPipeline: SyncPipelineUseCaseProtocol,
         liveSessionUseCase: LiveSessionUseCaseProtocol,
         healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     ) {

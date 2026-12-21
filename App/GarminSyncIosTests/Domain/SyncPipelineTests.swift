@@ -8,7 +8,7 @@ struct SyncPipelineTests {
     @Test
     func midSyncUnchangedCountUpdateDoesNotResetProgress() {
         let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
@@ -31,7 +31,7 @@ struct SyncPipelineTests {
     @Test
     func paginationPageWithLargerCountStillCompletes() {
         let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
@@ -50,7 +50,7 @@ struct SyncPipelineTests {
     @Test
     func newFileDiscoveredMidSyncExtendsTotalAndCompletesAfterLastExport() {
         let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
@@ -69,7 +69,7 @@ struct SyncPipelineTests {
     @Test
     func emptyInitialListCompletesImmediately() {
         let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
@@ -87,7 +87,7 @@ struct SyncPipelineTests {
     @Test
     func failureLatchesTerminalStageAgainstLaterEvents() {
         let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
@@ -119,7 +119,7 @@ struct SyncPipelineTests {
     @Test
     func syncStateFailureAlsoLatchesTerminalStage() {
         let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
@@ -136,7 +136,7 @@ struct SyncPipelineTests {
     @Test
     func newSessionAfterFailureCompletesNormally() {
         let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 

@@ -206,7 +206,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         for event in newEvents where !event.success {
             guard let item = event.item else { continue }
             pendingPullItems.removeAll { $0.uid == item.uid }
-            fileProcessingEventsSubject.send(.failed(fileName: displayName(for: item), error: .encodingFailed))
+            let fileName = displayName(for: item)
+            fileProcessingEventsSubject.send(
+                .failed(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
+            )
         }
     }
 
@@ -273,7 +276,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             // Every download outcome terminates the item: a failed or empty
             // transfer, or an unidentifiable item, fails instead of returning
             // silently so the sync UI never hangs on a dropped file.
-            fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
+            fileProcessingEventsSubject.send(
+                .failed(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
+            )
             return
         }
         fileProcessingEventsSubject.send(.downloaded(fileName: fileName))
@@ -299,7 +304,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 return
             }
             if case .sleep(let sleepData) = parsed, fileType == .sleep, sleepData.session == nil {
-                fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
+                fileProcessingEventsSubject.send(
+                    .failed(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
+                )
                 return
             }
             #if canImport(SwiftData)
@@ -322,7 +329,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         } catch {
             // A parse failure leaves the item un-synced so it is retried on
             // the next sync.
-            fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
+            fileProcessingEventsSubject.send(
+                .failed(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
+            )
         }
     }
 
@@ -364,7 +373,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             }
             return true
         } catch {
-            fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
+            fileProcessingEventsSubject.send(
+                .failed(fileName: fileName, error: .fileProcessingFailed(fileName: fileName))
+            )
             return false
         }
     }

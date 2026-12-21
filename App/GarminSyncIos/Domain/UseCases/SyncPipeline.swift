@@ -127,9 +127,12 @@ final class SyncPipeline: SyncPipelineProtocol {
         }
     }
 
-    /// Latches the terminal failure of the session and emits it. A later
-    /// failure updates the latched error so the most recent one stays visible.
+    /// Latches the terminal failure of the session and emits it exactly
+    /// once. The first failure of a session is emitted; later failures in
+    /// the same session are dropped so the dashboard presents a single
+    /// alert instead of one per failed file.
     private func latchFailure(_ error: GarminSyncError) {
+        guard latchedFailure == nil else { return }
         latchedFailure = error
         emitProgress(stage: .failed(error), stageFraction: 0, overallFraction: 0)
     }

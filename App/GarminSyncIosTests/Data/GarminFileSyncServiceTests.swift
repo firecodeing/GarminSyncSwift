@@ -111,6 +111,15 @@ struct GarminFileSyncServiceTests {
 
         #expect(containsFailedEvent(events))
         #expect(!containsCompletionEvent(events))
+        // The failure names the file instead of reporting an encoding error.
+        #expect(events.contains { event in
+            if case .failed(let fileName, let error) = event {
+                if case .fileProcessingFailed(let errorFileName) = error {
+                    return fileName == errorFileName
+                }
+            }
+            return false
+        })
         cancellable.cancel()
     }
 
@@ -145,8 +154,8 @@ struct GarminFileSyncServiceTests {
         let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
         repository.communicator = communicator
         registerGFDIHandle(communicator)
-        let healthKit = StubHealthKitRepository()
-        healthKit.shouldThrowError = true
+        let healthKit = HealthKitRepositoryMock()
+        healthKit.failActivitySampleExport()
         let service = GarminFileSyncService(bleRepository: repository)
         service.healthKitRepository = healthKit
         let handle: UInt32 = 42

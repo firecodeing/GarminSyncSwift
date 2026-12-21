@@ -93,7 +93,9 @@ struct SyncPipelineTests {
 
         stub.syncStateSubject.send(.requestingFileList)
         stub.syncStateSubject.send(.fileListReceived(2))
-        stub.fileProcessingEventsSubject.send(.failed(fileName: "Activity", error: .encodingFailed))
+        stub.fileProcessingEventsSubject.send(
+            .failed(fileName: "Activity", error: .fileProcessingFailed(fileName: "Activity"))
+        )
         let stageCountAtFailure = stages.count
 
         // The failed session keeps delivering events; while the failure is
@@ -105,14 +107,46 @@ struct SyncPipelineTests {
         stub.downloadProgressSubject.send(DownloadProgress(fileName: "Activity", bytesReceived: 50, totalBytes: 100))
 
         #expect(stages.count == stageCountAtFailure)
-        #expect(stages.last == .failed(.encodingFailed))
+        #expect(stages.last == .failed(.fileProcessingFailed(fileName: "Activity")))
         #expect(!stages.contains(.completed))
 
-        // A later failure updates the latched error so the newest one shows.
+        // A later failure in the same session neither re-emits nor replaces
+        // the latched error: the first failure stays the visible one.
         stub.fileProcessingEventsSubject.send(
             .failed(fileName: "Activity 2", error: .connectionFailed(deviceName: nil))
         )
-        #expect(stages.last == .failed(.connectionFailed(deviceName: nil)))
+        #expect(stages.count == stageCountAtFailure)
+        #expect(stages.last == .failed(.fileProcessingFailed(fileName: "Activity")))
+        cancellable.cancel()
+    }
+
+    @Test
+    func multipleFailedFileEventsEmitFailedStageOnce() {
+        let stub = StubGarminFileSyncRepository()
+        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        var stages: [PipelineStage] = []
+        let cancellable = pipeline.progress.sink { stages.append($0.stage) }
+
+        stub.syncStateSubject.send(.requestingFileList)
+        stub.syncStateSubject.send(.fileListReceived(3))
+        // Three files fail in one session: the terminal .failed stage must
+        // be emitted exactly once, carrying the first failure.
+        stub.fileProcessingEventsSubject.send(
+            .failed(fileName: "Activity", error: .fileProcessingFailed(fileName: "Activity"))
+        )
+        stub.fileProcessingEventsSubject.send(
+            .failed(fileName: "Activity 2", error: .fileProcessingFailed(fileName: "Activity 2"))
+        )
+        stub.fileProcessingEventsSubject.send(
+            .failed(fileName: "Activity 3", error: .fileProcessingFailed(fileName: "Activity 3"))
+        )
+
+        let failedStages = stages.filter { stage in
+            if case .failed = stage { return true }
+            return false
+        }
+        #expect(failedStages.count == 1)
+        #expect(stages.last == .failed(.fileProcessingFailed(fileName: "Activity")))
         cancellable.cancel()
     }
 
@@ -142,7 +176,9 @@ struct SyncPipelineTests {
 
         stub.syncStateSubject.send(.requestingFileList)
         stub.syncStateSubject.send(.fileListReceived(2))
-        stub.fileProcessingEventsSubject.send(.failed(fileName: "Activity", error: .encodingFailed))
+        stub.fileProcessingEventsSubject.send(
+            .failed(fileName: "Activity", error: .fileProcessingFailed(fileName: "Activity"))
+        )
         // The failed session keeps delivering events; they must not complete it.
         stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
         stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))

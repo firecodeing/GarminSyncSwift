@@ -1,131 +1,56 @@
 {
+  "version" : "1.0",
   "sourceLanguage" : "en",
   "strings" : {
-    "%@ bar chart: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ bar chart: %2$@"
-          }
-        }
-      }
-    },
-    "%@, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@, %2$@"
-          }
-        }
-      }
-    },
-    "%d" : {
-
-    },
-    "%d / %d bytes (%d%%)" : {
-      "extractionState" : "stale",
+    "OK" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d / %d bytes (%d%%)"
+            "value" : "OK"
           }
         }
       }
     },
-    "%d bpm" : {
-
-    },
-    "%d dBm" : {
+    "Scan" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d dBm"
+            "value" : "Scan"
           }
         }
       }
     },
-    "%d kcal" : {
-
-    },
-    "%d up / %d down" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$d up / %2$d down"
-          }
-        }
-      }
-    },
-    "%d%%" : {
+    "Stop" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d%%"
+            "value" : "Stop"
           }
         }
       }
     },
-    "%d%% complete" : {
-
-    },
-    "%lld bpm" : {
-
-    },
-    "About" : {
+    "Settings" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "About"
+            "value" : "Settings"
           }
         }
       }
     },
-    "Accent Color" : {
-
-    },
-    "Active Calories" : {
-
-    },
-    "Activity" : {
-
-    },
-    "Adjustments" : {
-
-    },
-    "Alert" : {
-
-    },
-    "Appearance" : {
-
-    },
-    "Area Courses" : {
-
-    },
-    "Bat Swing" : {
-
-    },
-    "Battery" : {
+    "Connection Error" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Battery"
+            "value" : "Connection Error"
           }
         }
       }
-    },
-    "Benchmark" : {
-
-    },
-    "Blood Pressure" : {
-
     },
     "Bluetooth Off" : {
       "localizations" : {
@@ -137,42 +62,132 @@
         }
       }
     },
-    "Body Battery" : {
-
-    },
-    "COM Act" : {
-
-    },
-    "Calendar" : {
-
-    },
-    "Challenge Result" : {
-
-    },
-    "Change Device" : {
-
-    },
-    "Changelog" : {
-
-    },
-    "Chrono Round" : {
-
-    },
-    "Chrono Scorecard" : {
-
-    },
-    "Chrono Shot" : {
-
-    },
-    "Clubs" : {
-
-    },
-    "Connect automatically" : {
+    "Turn on Bluetooth to scan for Garmin devices." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect automatically"
+            "value" : "Turn on Bluetooth to scan for Garmin devices."
+          }
+        }
+      }
+    },
+    "Scanning for Devices" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanning for Devices"
+          }
+        }
+      }
+    },
+    "No Devices Found" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Devices Found"
+          }
+        }
+      }
+    },
+    "Keep your Garmin watch nearby." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep your Garmin watch nearby."
+          }
+        }
+      }
+    },
+    "Tap Scan to look for Garmin watches." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap Scan to look for Garmin watches."
+          }
+        }
+      }
+    },
+    "Unknown Device" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown Device"
+          }
+        }
+      }
+    },
+    "%d dBm" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d dBm"
+          }
+        }
+      }
+    },
+    "Device" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device"
+          }
+        }
+      }
+    },
+    "Status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        }
+      }
+    },
+    "Battery" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery"
+          }
+        }
+      }
+    },
+    "Last Sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last Sync"
+          }
+        }
+      }
+    },
+    "Sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync"
+          }
+        }
+      }
+    },
+    "Disconnect" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect"
           }
         }
       }
@@ -187,12 +202,102 @@
         }
       }
     },
+    "Reconnecting…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecting…"
+          }
+        }
+      }
+    },
     "Connecting…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connecting…"
+          }
+        }
+      }
+    },
+    "Disconnected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnected"
+          }
+        }
+      }
+    },
+    "Idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idle"
+          }
+        }
+      }
+    },
+    "Requesting file list…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requesting file list…"
+          }
+        }
+      }
+    },
+    "Received %d file(s)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Received %d file(s)"
+          }
+        }
+      }
+    },
+    "Failed: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed: %@"
+          }
+        }
+      }
+    },
+    "%d%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d%%"
+          }
+        }
+      }
+    },
+    "Never" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never"
+          }
+        }
+      }
+    },
+    "%d / %d bytes (%d%%)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d / %d bytes (%d%%)"
           }
         }
       }
@@ -207,12 +312,52 @@
         }
       }
     },
-    "Connection Error" : {
+    "Connect automatically" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connection Error"
+            "value" : "Connect automatically"
+          }
+        }
+      }
+    },
+    "Sync when connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync when connected"
+          }
+        }
+      }
+    },
+    "About" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About"
+          }
+        }
+      }
+    },
+    "Version" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version"
+          }
+        }
+      }
+    },
+    "Failed to connect to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to connect to %@"
           }
         }
       }
@@ -236,618 +381,6 @@
           }
         }
       }
-    },
-    "Courses" : {
-
-    },
-    "Day" : {
-
-    },
-    "Debug" : {
-
-    },
-    "Device" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Device"
-          }
-        }
-      }
-    },
-    "Device XML" : {
-
-    },
-    "Directory" : {
-
-    },
-    "Disconnect" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disconnect"
-          }
-        }
-      }
-    },
-    "Disconnected" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disconnected"
-          }
-        }
-      }
-    },
-    "Dive Plan" : {
-
-    },
-    "Download Course" : {
-
-    },
-    "Downloading files (%d total)…" : {
-
-    },
-    "ECG" : {
-
-    },
-    "Error Shutdown Reports" : {
-
-    },
-    "Exporting %@ to HealthKit…" : {
-
-    },
-    "FBT Backup" : {
-
-    },
-    "FBT PTD Backup" : {
-
-    },
-    "Failed to connect to %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed to connect to %@"
-          }
-        }
-      }
-    },
-    "Failed: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed: %@"
-          }
-        }
-      }
-    },
-    "Floors" : {
-
-    },
-    "Forget Device" : {
-
-    },
-    "Garmin Blue" : {
-
-    },
-    "Gear" : {
-
-    },
-    "Glucose" : {
-
-    },
-    "Goals" : {
-
-    },
-    "Golf" : {
-
-    },
-    "Golf Scorecard" : {
-
-    },
-    "Green" : {
-
-    },
-    "HMD" : {
-
-    },
-    "HRV Status" : {
-
-    },
-    "HSA" : {
-
-    },
-    "HSA Data" : {
-
-    },
-    "Heart Rate" : {
-
-    },
-    "Heart Rate (bpm)" : {
-
-    },
-    "Heart Rate (last 24 h)" : {
-
-    },
-    "Heart rate line chart for the last 24 hours with %lld samples" : {
-
-    },
-    "IQ Error Reports" : {
-
-    },
-    "Idle" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Idle"
-          }
-        }
-      }
-    },
-    "KPI" : {
-
-    },
-    "Keep your Garmin watch nearby." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep your Garmin watch nearby."
-          }
-        }
-      }
-    },
-    "Last Sync" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last Sync"
-          }
-        }
-      }
-    },
-    "Live Metrics" : {
-
-    },
-    "Location" : {
-
-    },
-    "MLT Sport" : {
-
-    },
-    "Map" : {
-
-    },
-    "Metrics" : {
-
-    },
-    "Monitor" : {
-
-    },
-    "Monitor A" : {
-
-    },
-    "Monitor Daily" : {
-
-    },
-    "Muscle Map" : {
-
-    },
-    "Never" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Never"
-          }
-        }
-      }
-    },
-    "No Devices Found" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No Devices Found"
-          }
-        }
-      }
-    },
-    "No synced data yet" : {
-
-    },
-    "OK" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OK"
-          }
-        }
-      }
-    },
-    "Open Settings" : {
-
-    },
-    "Open Settings to reconnect your watch or sync your data." : {
-
-    },
-    "Orange" : {
-
-    },
-    "PRG" : {
-
-    },
-    "Pace Bands" : {
-
-    },
-    "Passive Calories" : {
-
-    },
-    "Pink" : {
-
-    },
-    "Power Guidance" : {
-
-    },
-    "Processing %@ locally…" : {
-
-    },
-    "Purple" : {
-
-    },
-    "Real-time metrics from your watch while the Live Metrics screen is open" : {
-
-    },
-    "Received %d file(s)" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Received %d file(s)"
-          }
-        }
-      }
-    },
-    "Reconnect" : {
-
-    },
-    "Reconnecting…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reconnecting…"
-          }
-        }
-      }
-    },
-    "Records" : {
-
-    },
-    "Requesting file list…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Requesting file list…"
-          }
-        }
-      }
-    },
-    "Roster" : {
-
-    },
-    "Running Track" : {
-
-    },
-    "SLP Disr" : {
-
-    },
-    "Scan" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scan"
-          }
-        }
-      }
-    },
-    "Scan for Devices" : {
-
-    },
-    "Scanning for Devices" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanning for Devices"
-          }
-        }
-      }
-    },
-    "Schedule" : {
-
-    },
-    "Schedules" : {
-
-    },
-    "Score" : {
-
-    },
-    "Segment List" : {
-
-    },
-    "Segments" : {
-
-    },
-    "Selected" : {
-
-    },
-    "Settings" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Settings"
-          }
-        }
-      }
-    },
-    "Skin Temperature" : {
-
-    },
-    "Sleep" : {
-
-    },
-    "Software" : {
-
-    },
-    "Sports" : {
-
-    },
-    "Sports Backup" : {
-
-    },
-    "Status" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Status"
-          }
-        }
-      }
-    },
-    "Steps" : {
-
-    },
-    "Stop" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stop"
-          }
-        }
-      }
-    },
-    "Summary" : {
-
-    },
-    "Sync" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync"
-          }
-        }
-      }
-    },
-    "Sync completed" : {
-
-    },
-    "Sync when connected" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync when connected"
-          }
-        }
-      }
-    },
-    "System Blue" : {
-
-    },
-    "Tap Scan to look for Garmin watches." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap Scan to look for Garmin watches."
-          }
-        }
-      }
-    },
-    "Time" : {
-
-    },
-    "Total Calories" : {
-
-    },
-    "Totals" : {
-
-    },
-    "Tracking Events" : {
-
-    },
-    "Tracking Records" : {
-
-    },
-    "Turn on Bluetooth to scan for Garmin devices." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn on Bluetooth to scan for Garmin devices."
-          }
-        }
-      }
-    },
-    "Type 16" : {
-
-    },
-    "Type 17" : {
-
-    },
-    "Type 18" : {
-
-    },
-    "Type 19" : {
-
-    },
-    "Type 24" : {
-
-    },
-    "Type 26" : {
-
-    },
-    "Type 27" : {
-
-    },
-    "Type 42" : {
-
-    },
-    "Type 43" : {
-
-    },
-    "Type 64" : {
-
-    },
-    "Type 66" : {
-
-    },
-    "Type 67" : {
-
-    },
-    "Type 75" : {
-
-    },
-    "Type 76" : {
-
-    },
-    "Type 78" : {
-
-    },
-    "Type 80" : {
-
-    },
-    "Type 81" : {
-
-    },
-    "Type 83" : {
-
-    },
-    "Type 85" : {
-
-    },
-    "Type 86" : {
-
-    },
-    "Type 88" : {
-
-    },
-    "Type 89" : {
-
-    },
-    "Type 90" : {
-
-    },
-    "Type 91" : {
-
-    },
-    "Type 92" : {
-
-    },
-    "Type 93" : {
-
-    },
-    "Type 94" : {
-
-    },
-    "Type 95" : {
-
-    },
-    "Type 96" : {
-
-    },
-    "Type 97" : {
-
-    },
-    "Type 98" : {
-
-    },
-    "Type 99" : {
-
-    },
-    "ULF Logs" : {
-
-    },
-    "Unknown" : {
-
-    },
-    "Unknown 31" : {
-
-    },
-    "Unknown Device" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown Device"
-          }
-        }
-      }
-    },
-    "User Behavior Log" : {
-
-    },
-    "Vector" : {
-
-    },
-    "Version" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Version"
-          }
-        }
-      }
-    },
-    "Waiting for data…" : {
-
-    },
-    "Watch Not Connected" : {
-
-    },
-    "Weight" : {
-
-    },
-    "Workouts" : {
-
     }
-  },
-  "version" : "1.0"
+  }
 }

@@ -359,6 +359,7 @@ struct GarminFileSyncServiceTests {
         let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
         repository.communicator = communicator
         registerGFDIHandle(communicator)
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
         let service = GarminFileSyncService(bleRepository: repository)
 
         let items = [
@@ -368,10 +369,10 @@ struct GarminFileSyncServiceTests {
         ]
         service.handleGFIDPacket(try itemListPacket(items: items))
 
-        // One ack for the packet plus exactly one pull request: the watch
+        // Exactly one pull request goes out, for the first item: the watch
         // rejects batches of simultaneous pull requests, so files must be
-        // requested one at a time. A batch implementation writes 4.
-        #expect(transport.writeDataUInt8VoidReceivedInvocations.count == 2)
+        // requested one at a time. A batch implementation requests all three.
+        #expect(pullRequestUids(transport) == [101])
     }
 
     @Test

@@ -7,7 +7,8 @@ import Testing
 struct DeviceRegistrationUseCaseTests {
     @Test
     func executeReturnsSnapshotWithPublisher() {
-        let store = StubDeviceRegistrationRepository()
+        let store = DeviceRegistrationRepositoryMock()
+        store.underlyingIsDeviceRegisteredPublisher = Just(false).eraseToAnyPublisher()
         let sut = DeviceRegistrationUseCase(store: store)
 
         let snapshot = sut.execute()
@@ -17,7 +18,11 @@ struct DeviceRegistrationUseCaseTests {
 
     @Test
     func snapshotPublisherReflectsStoreState() {
-        let store = StubDeviceRegistrationRepository()
+        let store = DeviceRegistrationRepositoryMock()
+        let subject = CurrentValueSubject<Bool, Never>(false)
+        store.underlyingIsDeviceRegisteredPublisher = subject.eraseToAnyPublisher()
+        store.markDeviceRegisteredVoidClosure = { subject.send(true) }
+        store.forgetDeviceVoidClosure = { subject.send(false) }
         let sut = DeviceRegistrationUseCase(store: store)
         let snapshot = sut.execute()
 

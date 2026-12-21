@@ -10,7 +10,7 @@ struct BackgroundSyncManagerTests {
     func lastConnectedDeviceIdStoresValue() {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = MockBackgroundTaskScheduler()
-        let store = StubDeviceRegistrationRepository()
+        let store = DeviceRegistrationRepositoryMock()
         let manager = BackgroundSyncManager(
             repository: repository,
             store: store,
@@ -28,7 +28,7 @@ struct BackgroundSyncManagerTests {
     func lastConnectedDeviceIdCanBeCleared() {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = MockBackgroundTaskScheduler()
-        let store = StubDeviceRegistrationRepository()
+        let store = DeviceRegistrationRepositoryMock()
         let manager = BackgroundSyncManager(
             repository: repository,
             store: store,
@@ -46,7 +46,7 @@ struct BackgroundSyncManagerTests {
     func lastConnectedDeviceIdReturnsNilWhenNotSet() {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = MockBackgroundTaskScheduler()
-        let store = StubDeviceRegistrationRepository()
+        let store = DeviceRegistrationRepositoryMock()
         let manager = BackgroundSyncManager(
             repository: repository,
             store: store,
@@ -60,7 +60,10 @@ struct BackgroundSyncManagerTests {
     func bluetoothPoweredOffClearsPersistedId() {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = MockBackgroundTaskScheduler()
-        let store = StubDeviceRegistrationRepository()
+        let store = DeviceRegistrationRepositoryMock()
+        store.updateLastConnectedDeviceDeviceGarminDeviceVoidClosure = { device in
+            store.lastConnectedDeviceId = device?.id
+        }
         let manager = BackgroundSyncManager(
             repository: repository,
             store: store,
@@ -77,16 +80,21 @@ struct BackgroundSyncManagerTests {
     @Test
     func connectionMarksDeviceRegisteredAndDisconnectKeepsFlag() {
         let repository = StubGarminDeviceRepository()
-        let store = StubDeviceRegistrationRepository()
+        let store = DeviceRegistrationRepositoryMock()
         let scheduler = MockBackgroundTaskScheduler()
         let manager = BackgroundSyncManager(repository: repository, store: store, scheduler: scheduler)
         let device = GarminDevice(id: UUID(), name: "Test Device")
+        store.underlyingIsDeviceRegistered = false
+        store.markDeviceRegisteredVoidClosure = { store.underlyingIsDeviceRegistered = true }
+        store.updateLastConnectedDeviceDeviceGarminDeviceVoidClosure = { device in
+            store.lastConnectedDeviceId = device?.id
+        }
 
         repository.connectedDeviceSubject.send(device)
 
         #expect(manager.lastConnectedDeviceId == device.id)
         #expect(store.isDeviceRegistered)
-        #expect(store.markDeviceRegisteredCallCount == 1)
+        #expect(store.markDeviceRegisteredVoidCallsCount == 1)
 
         repository.connectedDeviceSubject.send(nil)
 
@@ -100,7 +108,7 @@ struct BackgroundSyncManagerTests {
         let scheduler = MockBackgroundTaskScheduler()
         _ = BackgroundSyncManager(
             repository: repository,
-            store: StubDeviceRegistrationRepository(),
+            store: DeviceRegistrationRepositoryMock(),
             scheduler: scheduler
         )
 
@@ -113,7 +121,7 @@ struct BackgroundSyncManagerTests {
         let scheduler = MockBackgroundTaskScheduler()
         let manager = BackgroundSyncManager(
             repository: repository,
-            store: StubDeviceRegistrationRepository(),
+            store: DeviceRegistrationRepositoryMock(),
             scheduler: scheduler
         )
 
@@ -129,7 +137,7 @@ struct BackgroundSyncManagerTests {
         let scheduler = MockBackgroundTaskScheduler()
         let manager = BackgroundSyncManager(
             repository: repository,
-            store: StubDeviceRegistrationRepository(),
+            store: DeviceRegistrationRepositoryMock(),
             scheduler: scheduler
         )
 

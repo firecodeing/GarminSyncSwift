@@ -1,27 +1,31 @@
 import Testing
 @testable import GarminSyncIos
 
+private enum TestError: Error {
+    case testError
+}
+
 @MainActor
 struct RequestHealthKitAuthorizationTests {
     @Test
     func executeForwardsToRepository() async throws {
-        let repository = StubHealthKitRepository()
+        let repository = HealthKitRepositoryMock()
         let sut = RequestHealthKitAuthorizationUseCase(repository: repository)
 
         try await sut.execute()
 
-        #expect(repository.requestAuthorizationCallCount == 1)
+        #expect(repository.requestAuthorizationVoidCallsCount == 1)
     }
 
     @Test
     func executePropagatesError() async {
-        let repository = StubHealthKitRepository()
-        repository.shouldThrowError = true
+        let repository = HealthKitRepositoryMock()
+        repository.requestAuthorizationVoidThrowableError = TestError.testError
         let sut = RequestHealthKitAuthorizationUseCase(repository: repository)
 
-        await #expect(throws: StubError.testError) {
+        await #expect(throws: TestError.testError) {
             try await sut.execute()
         }
-        #expect(repository.requestAuthorizationCallCount == 1)
+        #expect(repository.requestAuthorizationVoidCallsCount == 1)
     }
 }

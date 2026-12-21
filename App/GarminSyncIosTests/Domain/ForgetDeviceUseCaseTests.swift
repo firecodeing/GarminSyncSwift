@@ -5,14 +5,15 @@ import Testing
 struct ForgetDeviceUseCaseTests {
     @Test
     func executeCallsStoreForgetDevice() {
-        let store = StubDeviceRegistrationRepository()
-        store.markDeviceRegistered()
+        let store = DeviceRegistrationRepositoryMock()
+        store.underlyingIsDeviceRegistered = true
+        store.forgetDeviceVoidClosure = { store.underlyingIsDeviceRegistered = false }
         #expect(store.isDeviceRegistered)
 
         let sut = ForgetDeviceUseCase(store: store)
         sut.execute()
 
         #expect(!store.isDeviceRegistered)
-        #expect(store.forgetDeviceCallCount == 1)
+        #expect(store.forgetDeviceVoidCallsCount == 1)
     }
 }

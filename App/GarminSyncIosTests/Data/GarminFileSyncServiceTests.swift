@@ -340,13 +340,19 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
-    func discoveredFilesContainsAllItemsRegardlessOfPullability() throws {
+    func discoveredFilesContainsOnlyPullableItems() throws {
         let service = makeServiceWithCommunicator()
         let items = mixedPullableItems()
 
         service.handleGFIDPacket(try itemListPacket(items: items))
 
-        #expect(service.discoveredFilesSubject.value.count == items.count)
+        // Only the three pullable items are listed (activity, weight, and
+        // the weight entry resolved through the response name map);
+        // non-pullable items such as workouts, settings, and unknown types
+        // are hidden, and every listed file has a resolvable name.
+        let names = service.discoveredFilesSubject.value.map(\.name)
+        #expect(names.count == 3)
+        #expect(!names.contains("Unknown item"))
     }
 
     @Test
@@ -365,7 +371,7 @@ struct GarminFileSyncServiceTests {
 
         #expect(states.contains(.fileListReceived(1)))
         #expect(service.syncStateSubject.value == .fileListReceived(2))
-        #expect(service.discoveredFilesSubject.value.count == 3)
+        #expect(service.discoveredFilesSubject.value.count == 2)
         cancellable.cancel()
     }
 
@@ -379,7 +385,7 @@ struct GarminFileSyncServiceTests {
         ]))
 
         #expect(service.syncStateSubject.value == .fileListReceived(1))
-        #expect(service.discoveredFilesSubject.value.count == 2)
+        #expect(service.discoveredFilesSubject.value.count == 1)
     }
 
     @Test

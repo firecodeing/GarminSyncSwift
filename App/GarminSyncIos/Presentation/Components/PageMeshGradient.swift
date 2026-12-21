@@ -29,7 +29,12 @@ struct PageMeshGradient: View {
         .ignoresSafeArea(.all, edges: .top)
         .mask {
             LinearGradient(
-                colors: [.white, .white, .clear],
+                gradient: Gradient(stops: [
+                    .init(.white, location: 0.0),
+                    .init(.white, location: 0.35),
+                    .init(.white.opacity(0.5), location: 0.65),
+                    .init(.clear, location: 1.0),
+                ]),
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -59,20 +64,16 @@ struct PageMeshGradient: View {
     }
 
     /// Palette derived from the accent color with soft companion hues;
-    /// the bottom row fades toward the page background.
+    /// the bottom row is fully transparent so the gradient fades out.
     private var palette: [Color] {
         [
             accent.opacity(0.85), soft(.purple), soft(.pink),
             soft(.orange), accent.opacity(0.45), soft(.blue),
-            faint(.yellow), faint(.pink), faint(.purple),
+            .clear, .clear, .clear,
         ]
     }
 
     private func soft(_ color: Color) -> Color {
         color.opacity(0.4)
-    }
-
-    private func faint(_ color: Color) -> Color {
-        color.opacity(0.22)
     }
 }

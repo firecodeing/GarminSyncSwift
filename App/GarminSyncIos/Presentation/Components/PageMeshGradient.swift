@@ -30,10 +30,10 @@ struct PageMeshGradient: View {
         .mask {
             LinearGradient(
                 gradient: Gradient(stops: [
-                    .init(.white, location: 0.0),
-                    .init(.white, location: 0.35),
-                    .init(.white.opacity(0.5), location: 0.65),
-                    .init(.clear, location: 1.0),
+                    .init(color: .white, location: 0.0),
+                    .init(color: .white, location: 0.35),
+                    .init(color: .white.opacity(0.5), location: 0.65),
+                    .init(color: .clear, location: 1.0),
                 ]),
                 startPoint: .top,
                 endPoint: .bottom

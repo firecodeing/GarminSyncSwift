@@ -21,7 +21,7 @@ struct DashboardView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Summary")
-        .toolbarBackground(Color.clear, for: .navigationBar)
+        .transparentNavigationBar()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Sync", systemImage: "arrow.triangle.2.circlepath") {

@@ -21,14 +21,14 @@ import SwiftData
 @available(iOS 17, macOS 14, *)
 public enum PersistenceMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
-        [PersistenceSchemaV1.self, PersistenceSchemaV2.self]
+        // Only the latest schema version is kept: there are no data
+        // migrations (users reinstall the app fresh), so the store is
+        // created directly with the latest schema and no stages exist.
+        [PersistenceSchemaV3.self]
     }
 
     public static var stages: [MigrationStage] {
-        // Every change between the two schema versions is additive: new
-        // optional attributes and new models, so a lightweight migration
-        // preserves all existing rows.
-        [.lightweight(fromVersion: PersistenceSchemaV1.self, toVersion: PersistenceSchemaV2.self)]
+        []
     }
 }
 #endif

@@ -33,9 +33,15 @@ struct DashboardHealthStatsTests {
         let repository = HealthStatsRepositoryMock()
         repository.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReturnValue = []
         repository.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = [
-            DailyActivityTotal(date: tooOld, steps: 100, calories: 40),
-            DailyActivityTotal(date: today, steps: 500, calories: 120),
-            DailyActivityTotal(date: weekStart, steps: 300, calories: 80),
+            DailyActivityTotal(date: tooOld, steps: 100, calories: 40, activeCalories: 25),
+            DailyActivityTotal(
+                date: today, steps: 500, calories: 120, activeCalories: 80,
+                moderateMinutes: 20, vigorousMinutes: 5, distance: 5_000, ascent: 120
+            ),
+            DailyActivityTotal(
+                date: weekStart, steps: 300, calories: 80, activeCalories: 60,
+                moderateMinutes: 15, distance: 3_000
+            ),
         ]
         let useCase = DashboardHealthStats(repository: repository)
 

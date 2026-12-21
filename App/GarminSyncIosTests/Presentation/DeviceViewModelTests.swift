@@ -141,7 +141,10 @@ struct DeviceViewModelTests {
         let snapshot = DashboardHealthStatsSnapshot(
             lastHeartRate: point,
             heartRateHistory: [point],
-            dailyActivity: [DailyActivityTotal(date: Date(), steps: 100, calories: 50)]
+            dailyActivity: [DailyActivityTotal(
+                date: Date(), steps: 100, calories: 50, activeCalories: 30,
+                moderateMinutes: 10, vigorousMinutes: 2, distance: 800, ascent: 25
+            )]
         )
         healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue = snapshot
 

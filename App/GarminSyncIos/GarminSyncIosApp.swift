@@ -63,6 +63,7 @@ struct GarminSyncIosApp: App {
             fileSyncRepository: fileSyncService
         )
         let syncPipeline = SyncPipelineUseCase(fileSyncRepository: fileSyncService)
+        let resetSyncedFlagsUseCase = ResetSyncedFlagsUseCase(repository: fileSyncService)
         let liveSessionUseCase = LiveSessionUseCase(repository: liveMetricsService)
         let dashboardHealthStats = DashboardHealthStats(repository: healthStatsRepository)
         let myDayStats = MyDayStats(repository: myDayStatsRepository)
@@ -92,6 +93,7 @@ struct GarminSyncIosApp: App {
             stateUseCase: dashboardStateUseCase,
             disconnectUseCase: disconnectUseCase,
             syncPipeline: syncPipeline,
+            resetSyncedFlagsUseCase: resetSyncedFlagsUseCase,
             liveSessionUseCase: liveSessionUseCase,
             healthStatsUseCase: dashboardHealthStats,
             myDayStatsUseCase: myDayStats,

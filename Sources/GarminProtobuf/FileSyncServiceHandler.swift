@@ -25,6 +25,11 @@ public final class FileSyncServiceHandler {
     public private(set) var downloadedEvents: [FileV2DownloadedEvent] = []
     public private(set) var awaitingTransferHandles: [UInt32] = []
     public private(set) var syncButtonPressed = false
+    /// True while a synced-flags reset session lists every item on the
+    /// watch, including items already marked synced, so their flags can be
+    /// cleared. Item list responses are not turned into downloads while
+    /// the reset is active.
+    public private(set) var syncedFlagsResetActive = false
 
     private var nextPageId: UInt32?
     private var cursorId: UInt32?
@@ -48,6 +53,7 @@ public final class FileSyncServiceHandler {
         nextPageId = nil
         pendingPullRequests = []
         downloadedEvents = []
+        syncedFlagsResetActive = false
     }
 
     public func handle(_ fileSyncService: GDI_Proto_FileAccess_Service) -> [GDI_Proto_FileAccess_Service] {
@@ -69,9 +75,25 @@ public final class FileSyncServiceHandler {
     }
 
     public func requestFileList() -> GDI_Proto_Smart_Smart {
+        fileListRequest(excludingSynced: true)
+    }
+
+    /// Starts a session that lists every item on the watch, including items
+    /// already marked synced, so their synced flag can be cleared with
+    /// ``clearSyncedFlags(_:)``. While the reset is active, item list
+    /// responses are not turned into downloads and pagination keeps
+    /// requesting items without the synced-flag exclusion.
+    public func beginSyncedFlagsReset() -> GDI_Proto_Smart_Smart {
+        syncedFlagsResetActive = true
+        return fileListRequest(excludingSynced: false)
+    }
+
+    private func fileListRequest(excludingSynced: Bool) -> GDI_Proto_Smart_Smart {
         var request = GDI_Proto_FileAccess_ItemListRequest()
         let flags = syncedFlagUuid()
-        request.excludeAllFlags = [flags]
+        if excludingSynced {
+            request.excludeAllFlags = [flags]
+        }
         request.getFlags = [flags]
         if let cursorId {
             request.sessionID = cursorId
@@ -120,6 +142,21 @@ public final class FileSyncServiceHandler {
         return service
     }
 
+    /// Builds the request that clears the synced flag of one item, the
+    /// inverse of ``markSynced(_:)``: the item becomes pullable again on
+    /// the next file list request.
+    public func clearSyncedFlags(
+        _ item: GDI_Proto_FileAccess_ItemReference
+    ) -> GDI_Proto_FileAccess_Service {
+        var request = GDI_Proto_FileAccess_ModifyFlagsRequest()
+        request.uid = item.uid
+        request.clearFlags_p = [syncedFlagUuid()]
+
+        var service = GDI_Proto_FileAccess_Service()
+        service.modifyFlagsRequest = request
+        return service
+    }
+
     private func syncedFlagUuid() -> GDI_Proto_DataTypes_UUID {
         var uuid = GDI_Proto_DataTypes_UUID()
         uuid.mostSignificant = Self.flagsSynced
@@ -137,6 +174,7 @@ public final class FileSyncServiceHandler {
     }
 
     private func handleItemAddedNotification(_ notification: GDI_Proto_FileAccess_ItemAddedNotification) {
+        guard !syncedFlagsResetActive else { return }
         for file in notification.items {
             guard file.hasDataType else {
                 continue
@@ -148,29 +186,35 @@ public final class FileSyncServiceHandler {
     private func handleItemListResponse(
         _ response: GDI_Proto_FileAccess_ItemListResponse
     ) -> GDI_Proto_FileAccess_Service? {
-        var nameMap: [UInt32: String] = [:]
-        for file in response.items {
-            guard file.hasDataType else {
-                continue
-            }
-            let dataType = file.dataType
-            if dataType.hasGdxmlStringKey, dataType.hasGdxmlString {
-                nameMap[dataType.gdxmlStringKey] = dataType.gdxmlString
-            }
+        if !syncedFlagsResetActive {
+            var nameMap: [UInt32: String] = [:]
+            for file in response.items {
+                guard file.hasDataType else {
+                    continue
+                }
+                let dataType = file.dataType
+                if dataType.hasGdxmlStringKey, dataType.hasGdxmlString {
+                    nameMap[dataType.gdxmlStringKey] = dataType.gdxmlString
+                }
 
-            let typeName = dataType.hasGdxmlString
-                ? dataType.gdxmlString
-                : nameMap[dataType.gdxmlStringKey]
+                let typeName = dataType.hasGdxmlString
+                    ? dataType.gdxmlString
+                    : nameMap[dataType.gdxmlStringKey]
 
-            conditionallyDownload(file, rawTypeName: typeName)
+                conditionallyDownload(file, rawTypeName: typeName)
+            }
         }
 
         nextPageId = response.nextTransactionID
 
         cursorId = response.hasSessionID ? response.sessionID : nil
         if cursorId != nil {
-            return requestFileList().fileAccessService
+            let request = syncedFlagsResetActive
+                ? fileListRequest(excludingSynced: false)
+                : requestFileList()
+            return request.fileAccessService
         }
+        syncedFlagsResetActive = false
         return nil
     }
 

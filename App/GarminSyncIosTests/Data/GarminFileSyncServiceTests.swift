@@ -325,6 +325,46 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
+    func resetSyncedFlagsClearsSyncedFlagOnEveryListedItem() throws {
+        let transport = CommunicatorTransportMock()
+        let repository = BLEGarminRepository(createCentral: false)
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        repository.communicator = communicator
+        registerGFDIHandle(communicator)
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
+        let service = GarminFileSyncService(bleRepository: repository)
+
+        let firstItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
+        let secondItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_32")
+
+        service.resetSyncedFlags()
+
+        // The reset lists every item, including ones already marked
+        // synced: the list request must not exclude the synced flag.
+        let listRequests = writtenSmartMessages(transport).filter {
+            $0.fileAccessService.hasItemListRequest
+        }
+        #expect(listRequests.count == 1)
+        #expect(listRequests.first?.fileAccessService.itemListRequest.excludeAllFlags.isEmpty == true)
+
+        // The listed items get their synced flag cleared instead of being
+        // queued for download.
+        service.handleGFIDPacket(try itemListPacket(items: [firstItem, secondItem]))
+
+        let flagClears = writtenSmartMessages(transport).filter {
+            $0.fileAccessService.hasModifyFlagsRequest
+        }
+        #expect(
+            flagClears.map { $0.fileAccessService.modifyFlagsRequest.uid.mostSignificant } == [101, 102]
+        )
+        for request in flagClears.map(\.fileAccessService.modifyFlagsRequest) {
+            #expect(request.clearFlags_p.map { $0.mostSignificant } == [FileSyncServiceHandler.flagsSynced])
+            #expect(request.setFlags.isEmpty)
+        }
+        #expect(pullRequestUids(transport).isEmpty)
+    }
+
+    @Test
     func queueDrainWithoutFailuresEmitsEmptySummary() async throws {
         let transport = CommunicatorTransportMock()
         let repository = BLEGarminRepository(createCentral: false)

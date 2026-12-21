@@ -12,4 +12,5 @@ protocol GarminFileSyncRepository: AnyObject {
     var lastSyncDate: AnyPublisher<Date?, Never> { get }
 
     func requestFileList()
+    func resetSyncedFlags()
 }

@@ -24,6 +24,7 @@ final class DeviceViewModel: ObservableObject {
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol
     private let syncPipeline: SyncPipelineUseCaseProtocol
+    private let resetSyncedFlagsUseCase: ResetSyncedFlagsUseCaseProtocol
     private let liveSessionUseCase: LiveSessionUseCaseProtocol
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private let myDayStatsUseCase: MyDayStatsUseCaseProtocol
@@ -36,6 +37,7 @@ final class DeviceViewModel: ObservableObject {
         stateUseCase: DashboardStateUseCaseProtocol,
         disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol,
         syncPipeline: SyncPipelineUseCaseProtocol,
+        resetSyncedFlagsUseCase: ResetSyncedFlagsUseCaseProtocol,
         liveSessionUseCase: LiveSessionUseCaseProtocol,
         healthStatsUseCase: DashboardHealthStatsUseCaseProtocol,
         myDayStatsUseCase: MyDayStatsUseCaseProtocol,
@@ -44,6 +46,7 @@ final class DeviceViewModel: ObservableObject {
         self.stateUseCase = stateUseCase
         self.disconnectUseCase = disconnectUseCase
         self.syncPipeline = syncPipeline
+        self.resetSyncedFlagsUseCase = resetSyncedFlagsUseCase
         self.liveSessionUseCase = liveSessionUseCase
         self.healthStatsUseCase = healthStatsUseCase
         self.myDayStatsUseCase = myDayStatsUseCase
@@ -148,6 +151,10 @@ final class DeviceViewModel: ObservableObject {
 
     func sync() {
         syncPipeline.execute()
+    }
+
+    func resetSyncedFlags() {
+        resetSyncedFlagsUseCase.execute()
     }
 
     func dismissError() {

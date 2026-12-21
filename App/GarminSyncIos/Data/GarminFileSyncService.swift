@@ -41,6 +41,11 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private var lastSeenPendingDownloadCount = 0
     private var lastSeenAwaitingHandleCount = 0
     private var lastSeenDownloadedEventCount = 0
+    /// True while a synced-flags reset session is listing the watch items;
+    /// the synced flag of every listed item is cleared until the final
+    /// page deactivates the reset mode in the file sync handler.
+    private var syncedFlagsResetInFlight = false
+    private var syncedFlagsClearedCount = 0
 
     /// The file sync handler owned by the protobuf message handler.
     private var fileSyncHandler: FileSyncServiceHandler {
@@ -114,6 +119,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
         lastSeenDownloadedEventCount = 0
+        syncedFlagsResetInFlight = false
         downloadProgressSubject.send(nil)
         syncStateSubject.send(.idle)
         discoveredFilesSubject.send([])
@@ -134,9 +140,36 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
         lastSeenDownloadedEventCount = 0
+        syncedFlagsResetInFlight = false
         pendingFileListRequest = true
         requestHealthKitAuthIfNeeded()
         sendPendingFileListRequest()
+    }
+
+    /// Marks every file on the watch as not synced: lists all items,
+    /// including the ones already marked synced, and clears their synced
+    /// flag so the next sync pulls them again. Debug/reset action; the
+    /// progress is written to the log. Suppressed while a sync is running.
+    func resetSyncedFlags() {
+        guard !syncedFlagsResetInFlight else { return }
+        guard
+            pendingPullItems.isEmpty, activePullItem == nil, transferHandlers.isEmpty,
+            fileSyncHandler.pendingDownloads.isEmpty else
+        {
+            logger.log(level: .error, "resetSyncedFlags: suppressed (sync in progress)")
+            return
+        }
+        guard let communicator = bleRepository.communicator, communicator.hasGFDIHandle else {
+            logger.log(level: .error, "resetSyncedFlags: suppressed (no GFDI connection)")
+            return
+        }
+        syncedFlagsResetInFlight = true
+        syncedFlagsClearedCount = 0
+        // The reset is not a sync session: keep the download-phase drain
+        // detection from emitting a completion event for it.
+        downloadPhaseFinished = true
+        logger.log(level: .default, "resetSyncedFlags: requesting all items including synced")
+        sendSmart(fileSyncHandler.beginSyncedFlagsReset())
     }
 
     private func sendPendingFileListRequest() {
@@ -183,6 +216,13 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         processDownloadQueue()
         processAwaitingTransferHandles()
         finishDownloadPhaseIfDrained()
+        if syncedFlagsResetInFlight, !fileSyncHandler.syncedFlagsResetActive {
+            syncedFlagsResetInFlight = false
+            logger.log(
+                level: .default,
+                "resetSyncedFlags: complete, \(self.syncedFlagsClearedCount) item(s) marked as not synced"
+            )
+        }
     }
 
     private func sendSmart(_ smart: GDI_Proto_Smart_Smart) {
@@ -544,7 +584,35 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         sendSmart(replySmart)
     }
 
+    private func sendClearSyncedFlags(_ item: GDI_Proto_FileAccess_ItemReference) {
+        logger.log(
+            level: .default,
+            "sendClearSyncedFlags: uid \(item.uid.mostSignificant)-\(item.uid.leastSignificant)"
+        )
+        var replySmart = GDI_Proto_Smart_Smart()
+        replySmart.fileAccessService = fileSyncHandler.clearSyncedFlags(item)
+        sendSmart(replySmart)
+    }
+
     private func collectDiscoveredFiles(from service: GDI_Proto_FileAccess_Service) {
+        if syncedFlagsResetInFlight {
+            // A synced-flags reset session is running: clear the synced
+            // flag of every listed item instead of collecting files for
+            // the sync list. This callback runs before the file sync
+            // handler elaborates the response, so the final page is still
+            // covered even though it deactivates the reset mode.
+            if service.hasItemListResponse {
+                for item in service.itemListResponse.items {
+                    sendClearSyncedFlags(item)
+                    syncedFlagsClearedCount += 1
+                }
+                logger.log(
+                    level: .default,
+                    "resetSyncedFlags: page cleared, \(self.syncedFlagsClearedCount) item(s) total"
+                )
+            }
+            return
+        }
         var files = discoveredFilesSubject.value
         if service.hasItemListResponse {
             pendingFileListRequest = false

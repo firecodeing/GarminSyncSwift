@@ -18,6 +18,13 @@ struct SyncSettingsView: View {
                     dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
                 )
                 .prominentGlassButtonStyle()
+                Button("Mark All as Not Synced") {
+                    dashboardViewModel.resetSyncedFlags()
+                }
+                .disabled(
+                    dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
+                )
+                .prominentGlassButtonStyle()
                 syncCard
                 ForEach(Array(dashboardViewModel.discoveredFiles.enumerated()), id: \.offset) { _, file in
                     Label(file.name, systemImage: "doc")

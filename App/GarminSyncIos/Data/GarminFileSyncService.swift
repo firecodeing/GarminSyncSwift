@@ -605,6 +605,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// simultaneous pull requests, so flooding the queue fails every download.
     private func processDownloadQueue() {
         guard !stopRequested else { return }
+        // The watch rejects a file pull while an item list page is still
+        // streaming: serialize pulls behind the protobuf transfer.
+        guard !protobufMessageHandler.isReassembling else { return }
         guard activePullItem == nil, transferHandlers.isEmpty else { return }
         guard !pendingPullItems.isEmpty else { return }
         let item = pendingPullItems.removeFirst()
@@ -623,7 +626,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         // The cursor only advances past transfers that were actually paired
         // (or already own a handler): a transfer that cannot be paired yet
         // because no pull item is outstanding stays in place and is retried
-        // on the next GFDI packet.
+        // on the next GFDI packet. Pairing also starts the V2 transfer,
+        // which the watch rejects while an item list page is streaming.
+        guard !protobufMessageHandler.isReassembling else { return }
         var index = lastSeenAwaitingHandleCount
         while index < fileSyncHandler.awaitingTransferHandles.count {
             let handle = fileSyncHandler.awaitingTransferHandles[index]

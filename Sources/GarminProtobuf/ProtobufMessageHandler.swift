@@ -52,6 +52,13 @@ public final class ProtobufMessageHandler: MessageHandler {
     public private(set) var maxChunkSize = 375
 
     private var incomingChunks: [UInt16: IncomingProtobufChunks] = [:]
+    /// True while a chunked incoming protobuf payload (an item list page)
+    /// is partially received. The watch rejects file transfer starts while
+    /// such a transfer is in flight, so owners defer pulls and V2 starts.
+    public var isReassembling: Bool {
+        !incomingChunks.isEmpty
+    }
+
     /// Outgoing fragments awaiting acknowledgement, keyed by request id
     /// (Android `chunkedFragmentsMap`). FLAG-3 (replicated): fragments are
     /// kept on non-OK statuses and are never cleaned on reset, so a watch

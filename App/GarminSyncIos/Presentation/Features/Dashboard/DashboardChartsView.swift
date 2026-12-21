@@ -81,11 +81,11 @@ struct DashboardChartsView: View {
     }
 
     private func chartCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            content()
+        CardSurface {
+            VStack(alignment: .leading, spacing: 8) {
+                content()
+            }
         }
-        .padding()
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func accessibilitySummary(for points: [BarPoint]) -> String {

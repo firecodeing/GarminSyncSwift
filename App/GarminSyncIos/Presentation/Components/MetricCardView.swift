@@ -25,24 +25,24 @@ public struct MetricCardView: View {
     }
 
     public var body: some View {
-        HStack(spacing: 12) {
-            badge
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(value)
-                    .font(.title2.bold())
-                if let subtitle {
-                    Text(subtitle)
+        CardSurface {
+            HStack(spacing: 12) {
+                badge
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    Text(value)
+                        .font(.title2.bold())
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                Spacer()
             }
-            Spacer()
         }
-        .padding()
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(value)")
     }

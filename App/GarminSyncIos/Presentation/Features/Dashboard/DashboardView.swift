@@ -37,40 +37,48 @@ struct DashboardView: View {
     }
 
     private var liveMetricsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Live Metrics")
-                .font(.headline)
-            if viewModel.isLiveMetricsActive {
-                ForEach(liveViewModel.metricRows, id: \.title) { row in
-                    MetricCardView(
-                        title: row.title,
-                        value: row.value,
-                        systemImage: row.systemImage,
-                        tint: row.tint
-                    )
+        CardSurface {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Live Metrics")
+                        .font(.headline)
+                    Spacer()
+                    if viewModel.isLiveMetricsActive {
+                        Button("Stop", role: .destructive) {
+                            viewModel.stopLiveMetrics()
+                        }
+                        .buttonStyle(.bordered)
+                    } else {
+                        Button("Start") {
+                            viewModel.startLiveMetrics()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(viewModel.connectionState != .connected)
+                    }
                 }
-            }
-            HStack(spacing: 12) {
                 if viewModel.isLiveMetricsActive {
-                    Button("Stop Live Metrics", role: .destructive) {
-                        viewModel.stopLiveMetrics()
+                    ForEach(liveViewModel.metricRows, id: \.title) { row in
+                        MetricCardView(
+                            title: row.title,
+                            value: row.value,
+                            systemImage: row.systemImage,
+                            tint: row.tint
+                        )
                     }
-                    .buttonStyle(.borderedProminent)
-                } else {
-                    Button("Start Live Metrics") {
-                        viewModel.startLiveMetrics()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(viewModel.connectionState != .connected)
                 }
-                Spacer()
-                NavigationLink("Open Live Metrics") {
+                NavigationLink {
                     LiveView(viewModel: liveViewModel)
+                } label: {
+                    HStack {
+                        Text("Open Live Metrics")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
-        .padding()
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
     @ViewBuilder
@@ -92,34 +100,34 @@ struct DashboardView: View {
     }
 
     private func placeholderCard(title: String, message: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.headline)
-            Text(message)
-                .foregroundStyle(.secondary)
+        CardSurface {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title)
+                    .font(.headline)
+                Text(message)
+                    .foregroundStyle(.secondary)
+            }
         }
-        .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var disconnectedCard: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "figure.run.circle")
-                .font(.system(size: 48))
-                .foregroundStyle(.secondary)
-            Text("Watch Not Connected")
-                .font(.headline)
-            Text("Open Settings to reconnect your watch or sync your data.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-            Button("Open Settings") {
-                selectedTab = .settings
+        CardSurface {
+            VStack(spacing: 16) {
+                Image(systemName: "figure.run.circle")
+                    .font(.system(size: 48))
+                    .foregroundStyle(.secondary)
+                Text("Watch Not Connected")
+                    .font(.headline)
+                Text("Open Settings to reconnect your watch or sync your data.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                Button("Open Settings") {
+                    selectedTab = .settings
+                }
+                .buttonStyle(.borderedProminent)
             }
-            .buttonStyle(.borderedProminent)
         }
-        .padding(24)
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

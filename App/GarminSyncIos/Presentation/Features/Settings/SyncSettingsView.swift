@@ -27,25 +27,25 @@ struct SyncSettingsView: View {
     }
 
     private var syncCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            pipelineStepper
-            ProgressView(value: dashboardViewModel.pipelineProgress.overallFraction)
-                .tint(Color.accentColor)
-            Text(
-                String(
-                    format: NSLocalizedString("%d%% complete", comment: ""),
-                    Int(dashboardViewModel.pipelineProgress.overallFraction * 100)
+        CardSurface {
+            VStack(alignment: .leading, spacing: 12) {
+                pipelineStepper
+                ProgressView(value: dashboardViewModel.pipelineProgress.overallFraction)
+                    .tint(Color.accentColor)
+                Text(
+                    String(
+                        format: NSLocalizedString("%d%% complete", comment: ""),
+                        Int(dashboardViewModel.pipelineProgress.overallFraction * 100)
+                    )
                 )
-            )
-            .foregroundStyle(.secondary)
-            tintedStatusRow(
-                title: "Status",
-                value: pipelineStatusText,
-                systemImage: "arrow.triangle.2.circlepath"
-            )
+                .foregroundStyle(.secondary)
+                tintedStatusRow(
+                    title: "Status",
+                    value: pipelineStatusText,
+                    systemImage: "arrow.triangle.2.circlepath"
+                )
+            }
         }
-        .padding()
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var pipelineStepper: some View {

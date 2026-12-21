@@ -105,19 +105,19 @@ struct ScanView: View {
     }
 
     private func deviceCard(for device: GarminDevice) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(device.name ?? String(localized: "Unknown Device"))
-                    .font(.headline)
-                Text(device.id.uuidString)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        CardSurface {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(device.name ?? String(localized: "Unknown Device"))
+                        .font(.headline)
+                    Text(device.id.uuidString)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                signalBadge(for: device.rssi)
             }
-            Spacer()
-            signalBadge(for: device.rssi)
         }
-        .padding()
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func signalBadge(for rssi: Int) -> some View {

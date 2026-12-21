@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 struct ScanView: View {
     @ObservedObject var viewModel: ScanViewModel
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Group {
@@ -15,6 +16,8 @@ struct ScanView: View {
                 deviceList
             }
         }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Scan for Devices")
         .toolbar {
             if viewModel.hasLastKnownDevice && !viewModel.isScanning {
                 ToolbarItem(placement: .topBarLeading) {
@@ -41,6 +44,8 @@ struct ScanView: View {
         .onChange(of: viewModel.connectedDevice) { _, device in
             if device == nil {
                 viewModel.startScanning()
+            } else {
+                dismiss()
             }
         }
         .onDisappear {
@@ -85,24 +90,49 @@ struct ScanView: View {
     }
 
     private var deviceList: some View {
-        List(viewModel.discoveredDevices, id: \.id) { device in
-            Button {
-                viewModel.connect(to: device)
-            } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(device.name ?? String(localized: "Unknown Device"))
-                            .font(.headline)
-                        Text(device.id.uuidString)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                ForEach(viewModel.discoveredDevices, id: \.id) { device in
+                    Button {
+                        viewModel.connect(to: device)
+                    } label: {
+                        deviceCard(for: device)
                     }
-                    Spacer()
-                    Text(String(format: NSLocalizedString("%d dBm", comment: ""), device.rssi))
+                }
+            }
+            .padding()
+        }
+    }
+
+    private func deviceCard(for device: GarminDevice) -> some View {
+        CardSurface {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(device.name ?? String(localized: "Unknown Device"))
+                        .font(.headline)
+                    Text(device.id.uuidString)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                Spacer()
+                signalBadge(for: device.rssi)
             }
         }
+    }
+
+    private func signalBadge(for rssi: Int) -> some View {
+        let tint = signalTint(for: rssi)
+        return Text(String(format: NSLocalizedString("%d dBm", comment: ""), rssi))
+            .font(.caption.bold())
+            .foregroundStyle(tint)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(tint.opacity(0.15), in: Capsule())
+    }
+
+    private func signalTint(for rssi: Int) -> Color {
+        if rssi >= -60 { return .green }
+        if rssi >= -75 { return .orange }
+        return .red
     }
 }

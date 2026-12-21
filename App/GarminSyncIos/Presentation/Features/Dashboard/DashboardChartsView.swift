@@ -6,7 +6,7 @@ struct DashboardChartsView: View {
     let dailyActivity: [DailyActivityTotal]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(spacing: 16) {
             heartRateSection
             stepsSection
             caloriesSection
@@ -14,9 +14,10 @@ struct DashboardChartsView: View {
     }
 
     private var heartRateSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        chartCard {
             Text("Heart Rate (last 24 h)")
                 .font(.headline)
+                .foregroundStyle(.red)
             if heartRateHistory.isEmpty {
                 emptyPlaceholder
             } else {
@@ -25,6 +26,7 @@ struct DashboardChartsView: View {
                         x: .value("Time", point.timestamp),
                         y: .value("Heart Rate (bpm)", point.heartRate)
                     )
+                    .foregroundStyle(.red)
                 }
                 .frame(height: 160)
                 .accessibilityLabel(
@@ -38,6 +40,7 @@ struct DashboardChartsView: View {
         barSection(
             title: "Steps (last 7 days)",
             unit: "Steps",
+            tint: .green,
             points: dailyActivity.compactMap { total in
                 total.steps.map { BarPoint(day: total.date, value: Double($0)) }
             }
@@ -48,6 +51,7 @@ struct DashboardChartsView: View {
         barSection(
             title: "Calories (last 7 days)",
             unit: "Calories",
+            tint: .orange,
             points: dailyActivity.compactMap { total in
                 total.calories.map { BarPoint(day: total.date, value: $0) }
             }
@@ -55,10 +59,11 @@ struct DashboardChartsView: View {
     }
 
     @ViewBuilder
-    private func barSection(title: String, unit: String, points: [BarPoint]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func barSection(title: String, unit: String, tint: Color, points: [BarPoint]) -> some View {
+        chartCard {
             Text(title)
                 .font(.headline)
+                .foregroundStyle(tint)
             if points.isEmpty {
                 emptyPlaceholder
             } else {
@@ -67,9 +72,18 @@ struct DashboardChartsView: View {
                         x: .value("Day", point.day),
                         y: .value(unit, point.value)
                     )
+                    .foregroundStyle(tint)
                 }
                 .frame(height: 160)
                 .accessibilityLabel("\(title) bar chart: \(accessibilitySummary(for: points))")
+            }
+        }
+    }
+
+    private func chartCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        CardSurface {
+            VStack(alignment: .leading, spacing: 8) {
+                content()
             }
         }
     }

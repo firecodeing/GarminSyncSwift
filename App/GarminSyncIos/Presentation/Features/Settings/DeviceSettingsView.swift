@@ -12,26 +12,21 @@ struct DeviceSettingsView: View {
     var body: some View {
         Form {
             Section("Device") {
-                Label(
-                    dashboardViewModel.connectedDevice?.name ?? String(localized: "Unknown Device"),
-                    systemImage: "figure.run.circle.fill"
-                )
-                Label(
-                    dashboardViewModel.connectedDevice?.id.uuidString ?? "—",
-                    systemImage: "number"
-                )
-                Label(connectionStatus, systemImage: "antenna.radiowaves.left.and.right")
-            }
-            Section("Status") {
-                statusRow(title: "Battery", value: batteryText, systemImage: batterySymbol)
+                deviceCard
             }
             Section {
+                if dashboardViewModel.connectedDevice == nil {
+                    Button("Scan for Devices") {
+                        showsScan = true
+                    }
+                } else {
+                    Button("Change Device") {
+                        dashboardViewModel.disconnect()
+                        showsScan = true
+                    }
+                }
                 Button("Disconnect", role: .destructive) {
                     dashboardViewModel.disconnect()
-                }
-                Button("Change Device") {
-                    dashboardViewModel.disconnect()
-                    showsScan = true
                 }
                 Button("Forget Device", role: .destructive) {
                     dashboardViewModel.disconnect()
@@ -42,6 +37,63 @@ struct DeviceSettingsView: View {
         .navigationTitle("Device")
         .navigationDestination(isPresented: $showsScan) {
             ScanView(viewModel: scanViewModel)
+        }
+    }
+
+    private var deviceCard: some View {
+        CardSurface {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Image(systemName: "figure.run.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(Color.accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(deviceName)
+                            .font(.headline)
+                        Text(deviceUUID)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    statusBadge
+                }
+                HStack(spacing: 8) {
+                    Image(systemName: batterySymbol)
+                        .foregroundStyle(Color.accentColor)
+                    Text("Battery")
+                    Spacer()
+                    Text(batteryText)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var deviceName: String {
+        dashboardViewModel.connectedDevice?.name ?? String(localized: "Unknown Device")
+    }
+
+    private var deviceUUID: String {
+        dashboardViewModel.connectedDevice?.id.uuidString ?? "—"
+    }
+
+    private var statusBadge: some View {
+        Text(connectionStatus)
+            .font(.caption.bold())
+            .foregroundStyle(statusColor)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(statusColor.opacity(0.15), in: Capsule())
+    }
+
+    private var statusColor: Color {
+        switch dashboardViewModel.connectionState {
+        case .connected:
+            return .green
+        case .connecting, .reconnecting:
+            return .orange
+        case .disconnected:
+            return .gray
         }
     }
 
@@ -70,15 +122,6 @@ struct DeviceSettingsView: View {
         case ..<50: return "battery.50"
         case ..<75: return "battery.75"
         default: return "battery.100"
-        }
-    }
-
-    private func statusRow(title: LocalizedStringKey, value: String, systemImage: String) -> some View {
-        HStack {
-            Label(title, systemImage: systemImage)
-            Spacer()
-            Text(value)
-                .foregroundStyle(.secondary)
         }
     }
 }

@@ -6,30 +6,64 @@ struct SettingsView: View {
     @ObservedObject var dashboardViewModel: DeviceViewModel
     @ObservedObject var scanViewModel: ScanViewModel
     @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
+    let accentColor: Binding<AppAccentColor>
 
     var body: some View {
         Form {
             Section {
-                NavigationLink("Device") {
+                settingsLink(title: "Device", systemImage: "applewatch") {
                     DeviceSettingsView(
                         dashboardViewModel: dashboardViewModel,
                         scanViewModel: scanViewModel,
                         registrationViewModel: registrationViewModel
                     )
                 }
-                NavigationLink("Sync") {
+                settingsLink(title: "Sync", systemImage: "arrow.triangle.2.circlepath") {
                     SyncSettingsView(
                         dashboardViewModel: dashboardViewModel
                     )
                 }
-                NavigationLink("Connection") {
+                settingsLink(title: "Connection", systemImage: "antenna.radiowaves.left.and.right") {
                     ConnectionSettingsView()
                 }
-                NavigationLink("About") {
+                settingsLink(title: "About", systemImage: "info.circle.fill") {
                     AboutSettingsView()
+                }
+            }
+            Section("Appearance") {
+                Picker("Accent Color", selection: accentColor) {
+                    ForEach(AppAccentColor.allCases, id: \.self) { accent in
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(accent.color)
+                                .frame(width: 16, height: 16)
+                            Text(accent.displayName)
+                        }
+                        .tag(accent)
+                    }
                 }
             }
         }
         .navigationTitle("Settings")
+    }
+
+    @ViewBuilder
+    private func settingsLink<Content: View>(
+        title: LocalizedStringKey,
+        systemImage: String,
+        @ViewBuilder destination: () -> Content
+    ) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 28, height: 28)
+                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 7))
+                Text(title)
+            }
+        }
     }
 }

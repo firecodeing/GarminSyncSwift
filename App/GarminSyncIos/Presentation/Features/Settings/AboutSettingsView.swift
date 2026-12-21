@@ -6,7 +6,12 @@ struct AboutSettingsView: View {
     var body: some View {
         Form {
             Section("About") {
-                HStack {
+                HStack(spacing: 12) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 28, height: 28)
+                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 7))
                     Text("Version")
                     Spacer()
                     Text(appVersion)

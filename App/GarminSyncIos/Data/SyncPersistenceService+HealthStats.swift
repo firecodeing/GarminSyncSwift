@@ -37,7 +37,12 @@ extension SyncPersistenceService: HealthStatsRepository {
             return DailyActivityTotal(
                 date: day,
                 steps: samples.compactMap(\.steps).max(),
-                calories: samples.compactMap(\.calories).max()
+                calories: samples.compactMap(\.calories).max(),
+                activeCalories: samples.compactMap(\.activeCalories).max().map { Double($0) },
+                moderateMinutes: samples.compactMap(\.moderateActivityMinutes).max(),
+                vigorousMinutes: samples.compactMap(\.vigorousActivityMinutes).max(),
+                distance: samples.compactMap(\.distance).max(),
+                ascent: samples.compactMap(\.ascent).max()
             )
         }
     }

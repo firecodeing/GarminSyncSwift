@@ -24,6 +24,7 @@ public final class ActivitySample {
     public var timestamp: Date
     public var heartRate: Int?
     public var calories: Double?
+    public var activeCalories: Int?
     public var steps: Int?
     public var distance: Double?
     public var activeTime: Double?
@@ -39,6 +40,7 @@ public final class ActivitySample {
         timestamp: Date,
         heartRate: Int? = nil,
         calories: Double? = nil,
+        activeCalories: Int? = nil,
         steps: Int? = nil,
         distance: Double? = nil,
         activeTime: Double? = nil,
@@ -52,6 +54,7 @@ public final class ActivitySample {
         self.timestamp = timestamp
         self.heartRate = heartRate
         self.calories = calories
+        self.activeCalories = activeCalories
         self.steps = steps
         self.distance = distance
         self.activeTime = activeTime

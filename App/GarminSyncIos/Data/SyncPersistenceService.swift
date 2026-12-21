@@ -147,6 +147,7 @@ final class SyncPersistenceService {
                 timestamp: date,
                 heartRate: sample.heartRate.map { Int($0) },
                 calories: sample.calories.map { Double($0) },
+                activeCalories: sample.activeCalories.map { Int($0) },
                 steps: sample.steps.map { Int($0) },
                 distance: sample.distance,
                 activeTime: sample.activeTime,

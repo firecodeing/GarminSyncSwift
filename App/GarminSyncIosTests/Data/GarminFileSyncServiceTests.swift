@@ -111,6 +111,15 @@ struct GarminFileSyncServiceTests {
 
         #expect(containsFailedEvent(events))
         #expect(!containsCompletionEvent(events))
+        // The failure names the file instead of reporting an encoding error.
+        #expect(events.contains { event in
+            if case .failed(let fileName, let error) = event {
+                if case .fileProcessingFailed(let errorFileName) = error {
+                    return fileName == errorFileName
+                }
+            }
+            return false
+        })
         cancellable.cancel()
     }
 

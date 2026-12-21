@@ -69,6 +69,8 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     }
 
     public func onMessage(_ value: [UInt8]) {
+        let preview = value.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " ")
+        logger.log(level: .default, "onMessage: handle \(self.transferHandle) chunk \(value.count) bytes \(preview)")
         guard !didOverflow else { return }
         guard receivedData.count + value.count <= Self.maxBufferedDataSize else {
             receivedData = []

@@ -146,6 +146,11 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             )
         } else if message is GenericStatusMessage {
             logger.log(level: .error, "gfdi: generic status message from watch")
+        } else if let unhandled = message as? UnhandledMessage {
+            logger.log(
+                level: .error,
+                "gfdi: unhandled message rawType=\(unhandled.rawMessageType) garminMessage=\(String(describing: unhandled.garminMessage))"
+            )
         } else {
             logger.log(level: .default, "gfdi: received \(String(describing: type(of: message)))")
         }

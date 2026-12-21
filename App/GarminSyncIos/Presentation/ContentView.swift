@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @MainActor
 struct ContentView: View {
@@ -59,13 +60,26 @@ struct ContentView: View {
                 Text(dashboardViewModel.errorMessage ?? "")
             }
 
-            PageMeshGradient(accent: accentColor, height: 120)
+            PageMeshGradient(accent: accentColor, height: statusBarHeight)
                 .allowsHitTesting(false)
         }
     }
 
     private var accentColor: Color {
         AppAccentColor(rawValue: accentColorPreference)?.color ?? AppAccentColor.systemBlue.color
+    }
+
+    /// Height of the system status bar, read from the key window's safe area
+    /// insets (the root GeometryReader reports zero insets on this OS). The
+    /// gradient strip covers exactly the status bar area and nothing below it.
+    private var statusBarHeight: CGFloat {
+        guard
+            let window = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .flatMap({ $0.windows })
+                .first(where: \.isKeyWindow),
+            window.safeAreaInsets.top > 0 else { return 54 }
+        return window.safeAreaInsets.top
     }
 
     private var accentColorBinding: Binding<AppAccentColor> {

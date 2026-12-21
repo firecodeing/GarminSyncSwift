@@ -52,11 +52,13 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     public init(communicator: CommunicatorV2, transferHandle: UInt32) {
         self.communicator = communicator
         self.transferHandle = transferHandle
+        logger.log(level: .default, "init: startTransfer for handle \(self.transferHandle)")
         communicator.startTransfer(self)
     }
 
     public func onConnect(_ writer: ServiceWriter) {
         didStart = true
+        logger.log(level: .default, "onConnect: handle \(self.transferHandle) connected")
         var request: [UInt8] = [0x00, 0x00]
         request.append(UInt8(truncatingIfNeeded: transferHandle))
         request.append(UInt8(truncatingIfNeeded: transferHandle >> 8))
@@ -77,6 +79,8 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     }
 
     public func onClose() {
+        let closeSummary = "didStart=\(didStart) bytes=\(receivedData.count) overflow=\(didOverflow)"
+        logger.log(level: .default, "onClose: handle \(self.transferHandle) \(closeSummary)")
         // Every close terminates the transfer with exactly one result: a
         // zero-byte close (started or never started) yields a failed file
         // instead of returning silently, so the owner always hears back.

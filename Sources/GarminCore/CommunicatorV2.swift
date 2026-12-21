@@ -15,8 +15,10 @@
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
 import Foundation
+import OSLog
 
 public final class CommunicatorV2 {
+    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "transfer")
     public private(set) var maxWriteSize: Int
     public private(set) var receiveCharacteristic: UUID?
     public private(set) var transmitCharacteristic: UUID?
@@ -84,9 +86,11 @@ public final class CommunicatorV2 {
             handleByService[$0] == nil && pendingCallbacks[$0] == nil
         }
         guard let service = free.first else {
+            logger.log(level: .error, "startTransfer: no free file-transfer service; closing callback synchronously")
             callback.onClose()
             return
         }
+        logger.log(level: .default, "startTransfer: registered service \(String(describing: service))")
         pendingCallbacks[service] = callback
         registerService(service)
     }

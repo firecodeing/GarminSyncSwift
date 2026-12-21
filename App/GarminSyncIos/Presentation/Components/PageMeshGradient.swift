@@ -5,9 +5,9 @@ import SwiftUI
 /// from the app accent color blended with fixed companion hues, so it reacts
 /// when the accent color changes in Settings -> Appearance. A fade mask makes
 /// the bottom of the gradient transparent so it blends into the background
-/// with no hard edge. The view extends only behind the top safe area, so it
-/// reaches under the status bar without pushing into the tab bar. Falls back
-/// to a linear gradient on iOS 17, where MeshGradient is unavailable.
+/// with no hard edge. Falls back to a linear gradient on iOS 17, where
+/// MeshGradient is unavailable. Callers apply `.ignoresSafeArea()` to extend
+/// it under the status bar and navigation bar.
 struct PageMeshGradient: View {
     let accent: Color
     let height: CGFloat
@@ -26,7 +26,6 @@ struct PageMeshGradient: View {
             }
         }
         .frame(height: height)
-        .ignoresSafeArea(.all, edges: .top)
         .mask {
             LinearGradient(
                 gradient: Gradient(stops: [

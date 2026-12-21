@@ -10,7 +10,10 @@ struct DashboardView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
+            // Applied here (outermost) so the gradient extends under the
+            // status bar and the transparent navigation bar.
             PageMeshGradient(accent: accentColor)
+                .ignoresSafeArea()
             Group {
                 if viewModel.connectedDevice == nil {
                     disconnectedCard
@@ -21,6 +24,7 @@ struct DashboardView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Summary")
+        .navigationBarTitleDisplayMode(.inline)
         .transparentNavigationBar()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

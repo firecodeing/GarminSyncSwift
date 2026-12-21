@@ -841,12 +841,15 @@ struct GarminFileSyncServiceTests {
 
     /// Decodes every GFDI protobuf message written to the transport since
     /// the invocation list was last cleared and returns the parsed Smart
-    /// payloads in write order. Handle-management writes must be cleared
-    /// first: only `sendMessage` output (handle byte plus COBS fragments)
-    /// is part of the stream decoded here.
+    /// payloads in write order. Only `sendMessage` output (service handle
+    /// byte plus COBS fragments) is part of the stream decoded here:
+    /// handle-management writes (handle 0, e.g. the service registration
+    /// that `startTransfer` triggers) are raw bytes and would corrupt the
+    /// COBS decode stream, so they are skipped instead of cleared manually.
     private func writtenSmartMessages(_ transport: CommunicatorTransportMock) -> [GDI_Proto_Smart_Smart] {
         var fragments: [UInt8] = []
         for invocation in transport.writeDataUInt8VoidReceivedInvocations {
+            guard let handle = invocation.first, handle != 0 else { continue }
             fragments.append(contentsOf: invocation.dropFirst())
         }
         let decoder = CobsCoDec()

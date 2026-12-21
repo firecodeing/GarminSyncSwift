@@ -41,30 +41,28 @@ struct DeviceSettingsView: View {
     }
 
     private var deviceCard: some View {
-        CardSurface {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    Image(systemName: "figure.run.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(Color.accentColor)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(deviceName)
-                            .font(.headline)
-                        Text(deviceUUID)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    statusBadge
-                }
-                HStack(spacing: 8) {
-                    Image(systemName: batterySymbol)
-                        .foregroundStyle(Color.accentColor)
-                    Text("Battery")
-                    Spacer()
-                    Text(batteryText)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "figure.run.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(Color.accentColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(deviceName)
+                        .font(.headline)
+                    Text(deviceUUID)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                Spacer()
+                statusBadge
+            }
+            HStack(spacing: 8) {
+                Image(systemName: batterySymbol)
+                    .foregroundStyle(Color.accentColor)
+                Text("Battery")
+                Spacer()
+                Text(batteryText)
+                    .foregroundStyle(.secondary)
             }
         }
     }

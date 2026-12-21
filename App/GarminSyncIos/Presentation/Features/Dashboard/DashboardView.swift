@@ -52,6 +52,37 @@ struct DashboardView: View {
         }
     }
 
+    /// The two rings of the Activity card, outermost first: Move (the day's
+    /// active calories against the daily goal) and Exercise (the day's
+    /// intensive minutes against the daily goal). Goals and tints are the
+    /// shared constants on ActivityRingsView.
+    private var activityRings: [ActivityRingsView.Ring] {
+        [
+            ActivityRingsView.Ring(
+                label: "Move",
+                value: latestActivityTotal?.activeCalories,
+                goal: ActivityRingsView.moveGoalCalories,
+                unit: "KCAL",
+                color: ActivityRingsView.moveRingColor
+            ),
+            ActivityRingsView.Ring(
+                label: "Exercise",
+                value: intensiveMinutes,
+                goal: ActivityRingsView.exerciseGoalMinutes,
+                unit: "MIN",
+                color: ActivityRingsView.exerciseRingColor
+            ),
+        ]
+    }
+
+    /// Intensive minutes: moderate + vigorous samples of the day. Nil only
+    /// when both samples are missing, so a partial day still counts.
+    private var intensiveMinutes: Double? {
+        guard let total = latestActivityTotal else { return nil }
+        guard total.moderateMinutes != nil || total.vigorousMinutes != nil else { return nil }
+        return Double((total.moderateMinutes ?? 0) + (total.vigorousMinutes ?? 0))
+    }
+
     private var activityCard: some View {
         CategoryCardView(
             destination: ActivityDetailView(dailyActivity: viewModel.dailyActivity),
@@ -60,16 +91,11 @@ struct DashboardView: View {
             title: "Activity",
             timestamp: viewModel.lastSyncDate.map { "Synced \(formatShortDate($0))" }
         ) {
-            HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 if let total = latestActivityTotal {
                     metricColumns(for: total)
                 }
-                Spacer(minLength: 0)
-                ActivityRingsView(
-                    activeCalories: latestActivityTotal?.activeCalories,
-                    moderateMinutes: latestActivityTotal?.moderateMinutes,
-                    vigorousMinutes: latestActivityTotal?.vigorousMinutes
-                )
+                ActivityRingsView(rings: activityRings)
             }
         }
         .frame(maxWidth: .infinity)

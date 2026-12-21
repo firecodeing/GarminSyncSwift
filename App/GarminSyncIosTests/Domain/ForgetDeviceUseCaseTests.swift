@@ -1,4 +1,3 @@
-import Foundation
 import Testing
 @testable import GarminSyncIos
 
@@ -6,15 +5,15 @@ import Testing
 struct ForgetDeviceUseCaseTests {
     @Test
     func executeCallsStoreForgetDevice() {
-        UserDefaults.standard.removeObject(forKey: "hasRegisteredDevice")
-        let store = DeviceRegistrationStore()
-        store.markDeviceRegistered()
+        let store = DeviceRegistrationRepositoryMock()
+        store.underlyingIsDeviceRegistered = true
+        store.forgetDeviceVoidClosure = { store.underlyingIsDeviceRegistered = false }
         #expect(store.isDeviceRegistered)
 
         let sut = ForgetDeviceUseCase(store: store)
         sut.execute()
 
         #expect(!store.isDeviceRegistered)
-        #expect(!UserDefaults.standard.bool(forKey: "hasRegisteredDevice"))
+        #expect(store.forgetDeviceVoidCallsCount == 1)
     }
 }

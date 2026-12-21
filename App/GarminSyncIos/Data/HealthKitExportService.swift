@@ -55,16 +55,62 @@ final class HealthKitExportService: HealthKitRepository, Sendable {
         )
     }
 
-    func exportSleepSession(_ session: FitSleepSession) async throws {
-        try await exporter.exportSleepSession(session)
+    func exportSleepSession(_ session: ExportedSleepSession) async throws {
+        try await exporter.exportSleepSession(fitSleepSession(from: session))
     }
 
-    func exportHrvSample(_ sample: FitHrvSample) async throws {
-        try await exporter.exportHrvSample(sample)
+    func exportHrvSample(_ sample: ExportedHrvSample) async throws {
+        try await exporter.exportHrvSample(fitHrvSample(from: sample))
     }
 
-    func exportWeightSample(_ sample: FitWeightSample) async throws {
-        try await exporter.exportWeightSample(sample)
+    func exportWeightSample(_ sample: ExportedWeightSample) async throws {
+        try await exporter.exportWeightSample(fitWeightSample(from: sample))
+    }
+
+    // MARK: - Domain to FIT mapping
+
+    /// Converts a domain sleep session back into the FIT model required by
+    /// `HealthKitExporter`, preserving every field losslessly.
+    private func fitSleepSession(from session: ExportedSleepSession) -> FitSleepSession {
+        FitSleepSession(
+            inBedStartDate: session.inBedStartDate,
+            inBedEndDate: session.inBedEndDate,
+            events: session.events.map { event in
+                FitSleepEvent(
+                    startDate: event.startDate,
+                    endDate: event.endDate,
+                    stage: fitSleepStage(from: event.stage)
+                )
+            }
+        )
+    }
+
+    private func fitSleepStage(from stage: ExportedSleepStage) -> SleepStage {
+        switch stage {
+        case .awake:
+            return .awake
+        case .light:
+            return .light
+        case .deep:
+            return .deep
+        case .rem:
+            return .rem
+        }
+    }
+
+    private func fitHrvSample(from sample: ExportedHrvSample) -> FitHrvSample {
+        FitHrvSample(timestamp: sample.timestamp, value: sample.value)
+    }
+
+    private func fitWeightSample(from sample: ExportedWeightSample) -> FitWeightSample {
+        FitWeightSample(
+            date: sample.date,
+            weight: sample.weight,
+            percentFat: sample.percentFat,
+            bmi: sample.bmi,
+            muscleMass: sample.muscleMass,
+            boneMass: sample.boneMass
+        )
     }
 }
 #endif

@@ -7,13 +7,13 @@ final class BackgroundSyncManager {
     static let taskIdentifier = "com.garminsync.GarminSyncIos.backgroundSync"
 
     private let repository: GarminDeviceRepository
-    private let store: DeviceRegistrationStore
+    private let store: DeviceRegistrationRepository
     private let scheduler: BackgroundTaskSchedulerProtocol
     private var cancellables: Set<AnyCancellable> = []
 
     init(
         repository: GarminDeviceRepository,
-        store: DeviceRegistrationStore,
+        store: DeviceRegistrationRepository,
         scheduler: BackgroundTaskSchedulerProtocol = BGTaskSchedulerWrapper()
     ) {
         self.repository = repository

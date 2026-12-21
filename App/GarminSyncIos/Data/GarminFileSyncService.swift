@@ -314,16 +314,16 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 }
             case .sleep(let data):
                 guard let session = data.session else { return true }
-                try await healthKit.exportSleepSession(session)
+                try await healthKit.exportSleepSession(exportedSleepSession(from: session))
             case .hrv(let data):
                 for sample in data.hrvSamples {
-                    try await healthKit.exportHrvSample(sample)
+                    try await healthKit.exportHrvSample(exportedHrvSample(from: sample))
                 }
             case .vitals(let data):
                 // Blood pressure samples are not exported to HealthKit;
                 // they stay persisted locally only.
                 for sample in data.weights {
-                    try await healthKit.exportWeightSample(sample)
+                    try await healthKit.exportWeightSample(exportedWeightSample(from: sample))
                 }
             default:
                 break
@@ -448,5 +448,51 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         Task {
             try? await useCase.execute()
         }
+    }
+
+    // MARK: - HealthKit export mapping
+
+    /// Converts a parsed FIT sleep session into the domain entity exported
+    /// through `HealthKitRepository`, preserving every field losslessly.
+    private func exportedSleepSession(from session: FitSleepSession) -> ExportedSleepSession {
+        ExportedSleepSession(
+            inBedStartDate: session.inBedStartDate,
+            inBedEndDate: session.inBedEndDate,
+            events: session.events.map { event in
+                ExportedSleepEvent(
+                    startDate: event.startDate,
+                    endDate: event.endDate,
+                    stage: exportedSleepStage(from: event.stage)
+                )
+            }
+        )
+    }
+
+    private func exportedSleepStage(from stage: SleepStage) -> ExportedSleepStage {
+        switch stage {
+        case .awake:
+            return .awake
+        case .light:
+            return .light
+        case .deep:
+            return .deep
+        case .rem:
+            return .rem
+        }
+    }
+
+    private func exportedHrvSample(from sample: FitHrvSample) -> ExportedHrvSample {
+        ExportedHrvSample(timestamp: sample.timestamp, value: sample.value)
+    }
+
+    private func exportedWeightSample(from sample: FitWeightSample) -> ExportedWeightSample {
+        ExportedWeightSample(
+            date: sample.date,
+            weight: sample.weight,
+            percentFat: sample.percentFat,
+            bmi: sample.bmi,
+            muscleMass: sample.muscleMass,
+            boneMass: sample.boneMass
+        )
     }
 }

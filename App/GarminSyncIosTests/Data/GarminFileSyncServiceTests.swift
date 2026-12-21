@@ -5,6 +5,10 @@ import Testing
 @testable import GarminCore
 @testable import GarminSyncIos
 
+private enum TestError: Error {
+    case testError
+}
+
 @MainActor
 struct GarminFileSyncServiceTests {
     @Test
@@ -33,7 +37,7 @@ struct GarminFileSyncServiceTests {
     @Test
     func requestFileListTriggersHealthKitAuthOnce() async {
         let repository = BLEGarminRepository(createCentral: false)
-        let healthKit = StubHealthKitRepository()
+        let healthKit = HealthKitRepositoryMock()
         let service = GarminFileSyncService(bleRepository: repository)
         service.healthKitRepository = healthKit
 
@@ -42,7 +46,7 @@ struct GarminFileSyncServiceTests {
 
         try? await Task.sleep(nanoseconds: 100_000_000)
 
-        #expect(healthKit.requestAuthorizationCallCount == 1)
+        #expect(healthKit.requestAuthorizationVoidCallsCount == 1)
     }
 
     @Test
@@ -169,28 +173,28 @@ struct GarminFileSyncServiceTests {
 
     @Test
     func exportsHrvSamplesForHrvFile() async {
-        let healthKit = StubHealthKitRepository()
+        let healthKit = HealthKitRepositoryMock()
         let events = await downloadAndCollectEvents(
             named: "fit_type_68",
             data: Self.hrvFitFile,
             healthKit: healthKit
         )
 
-        #expect(healthKit.exportHrvSampleCallCount == 2)
+        #expect(healthKit.exportHrvSampleSampleExportedHrvSampleVoidCallsCount == 2)
         #expect(containsCompletionEvent(events))
         #expect(!containsFailedEvent(events))
     }
 
     @Test
     func exportsWeightSamplesForWeightFile() async {
-        let healthKit = StubHealthKitRepository()
+        let healthKit = HealthKitRepositoryMock()
         let events = await downloadAndCollectEvents(
             named: "fit_type_9",
             data: Self.weightFitFile,
             healthKit: healthKit
         )
 
-        #expect(healthKit.exportWeightSampleCallCount == 1)
+        #expect(healthKit.exportWeightSampleSampleExportedWeightSampleVoidCallsCount == 1)
         #expect(containsCompletionEvent(events))
         #expect(!containsFailedEvent(events))
     }
@@ -199,24 +203,24 @@ struct GarminFileSyncServiceTests {
     func doesNotExportBloodPressureSamplesForBloodPressureFile() async {
         // Blood pressure export is dropped: the file still completes, but no
         // HealthKit export call is made for its samples.
-        let healthKit = StubHealthKitRepository()
+        let healthKit = HealthKitRepositoryMock()
         let events = await downloadAndCollectEvents(
             named: "fit_type_14",
             data: Self.bloodPressureFitFile,
             healthKit: healthKit
         )
 
-        #expect(healthKit.exportWeightSampleCallCount == 0)
-        #expect(healthKit.exportHrvSampleCallCount == 0)
-        #expect(healthKit.exportActivitySampleCallCount == 0)
+        #expect(healthKit.exportWeightSampleSampleExportedWeightSampleVoidCallsCount == 0)
+        #expect(healthKit.exportHrvSampleSampleExportedHrvSampleVoidCallsCount == 0)
+        #expect(healthKit.activitySampleExportCallsCount == 0)
         #expect(containsCompletionEvent(events))
         #expect(!containsFailedEvent(events))
     }
 
     @Test
     func sendsFailedEventWithoutCompletionEventWhenHrvExportFails() async {
-        let healthKit = StubHealthKitRepository()
-        healthKit.shouldThrowError = true
+        let healthKit = HealthKitRepositoryMock()
+        healthKit.exportHrvSampleSampleExportedHrvSampleVoidThrowableError = TestError.testError
         let events = await downloadAndCollectEvents(
             named: "fit_type_68",
             data: Self.hrvFitFile,
@@ -229,8 +233,8 @@ struct GarminFileSyncServiceTests {
 
     @Test
     func sendsFailedEventWithoutCompletionEventWhenWeightExportFails() async {
-        let healthKit = StubHealthKitRepository()
-        healthKit.shouldThrowError = true
+        let healthKit = HealthKitRepositoryMock()
+        healthKit.exportWeightSampleSampleExportedWeightSampleVoidThrowableError = TestError.testError
         let events = await downloadAndCollectEvents(
             named: "fit_type_9",
             data: Self.weightFitFile,
@@ -243,7 +247,7 @@ struct GarminFileSyncServiceTests {
 
     @Test
     func sendsCompletionEventForMonitoringFileWithoutSamples() async {
-        let healthKit = StubHealthKitRepository()
+        let healthKit = HealthKitRepositoryMock()
         let events = await downloadAndCollectEvents(
             named: "fit_type_32",
             data: Self.emptyFitFile,
@@ -251,27 +255,27 @@ struct GarminFileSyncServiceTests {
         )
 
         #expect(containsCompletionEvent(events))
-        #expect(healthKit.exportActivitySampleCallCount == 0)
+        #expect(healthKit.activitySampleExportCallsCount == 0)
     }
 
     @Test
     func sendsCompletionEventAfterSuccessfulHealthKitExport() async {
-        let healthKit = StubHealthKitRepository()
+        let healthKit = HealthKitRepositoryMock()
         let events = await downloadAndCollectEvents(
             named: "fit_type_32",
             data: Self.monitoringFitFile,
             healthKit: healthKit
         )
 
-        #expect(healthKit.exportActivitySampleCallCount == 1)
+        #expect(healthKit.activitySampleExportCallsCount == 1)
         #expect(containsCompletionEvent(events))
         #expect(!containsFailedEvent(events))
     }
 
     @Test
     func sendsFailedEventWithoutCompletionEventWhenHealthKitExportFails() async {
-        let healthKit = StubHealthKitRepository()
-        healthKit.shouldThrowError = true
+        let healthKit = HealthKitRepositoryMock()
+        healthKit.failActivitySampleExport()
         let events = await downloadAndCollectEvents(
             named: "fit_type_32",
             data: Self.monitoringFitFile,
@@ -461,5 +465,16 @@ struct GarminFileSyncServiceTests {
             if case .failed = event { return true }
             return false
         }
+    }
+}
+
+extension HealthKitRepositoryMock {
+    fileprivate var activitySampleExportCallsCount: Int {
+        exportActivitySampleTimestampDateHeartRateIntCaloriesDoubleStepsIntDistanceDoubleActiveTimeDoubleVoidCallsCount
+    }
+
+    fileprivate func failActivitySampleExport() {
+        exportActivitySampleTimestampDateHeartRateIntCaloriesDoubleStepsIntDistanceDoubleActiveTimeDoubleVoidClosure =
+            { _, _, _, _, _, _ in throw TestError.testError }
     }
 }

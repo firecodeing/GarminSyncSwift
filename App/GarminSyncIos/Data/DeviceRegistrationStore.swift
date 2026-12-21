@@ -2,7 +2,7 @@ import Combine
 import Foundation
 
 @MainActor
-final class DeviceRegistrationStore {
+final class DeviceRegistrationStore: DeviceRegistrationRepository {
     private static let lastDeviceIdKey = "lastConnectedDeviceId"
     private static let hasRegisteredDeviceKey = "hasRegisteredDevice"
 

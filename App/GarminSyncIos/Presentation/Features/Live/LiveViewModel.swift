@@ -48,9 +48,25 @@ final class LiveViewModel: ObservableObject {
             (
                 .calories,
                 LiveMetricRow(
-                    title: String(localized: "Calories"),
+                    title: String(localized: "Total Calories"),
                     value: caloriesText,
                     systemImage: "flame.fill"
+                )
+            ),
+            (
+                .calories,
+                LiveMetricRow(
+                    title: String(localized: "Active Calories"),
+                    value: activeCaloriesText,
+                    systemImage: "flame"
+                )
+            ),
+            (
+                .calories,
+                LiveMetricRow(
+                    title: String(localized: "Passive Calories"),
+                    value: passiveCaloriesText,
+                    systemImage: "flame.circle.fill"
                 )
             ),
             (
@@ -97,6 +113,18 @@ final class LiveViewModel: ObservableObject {
     private var caloriesText: String {
         guard let value = snapshot?.calories else { return waitingText }
         return String(format: NSLocalizedString("%d kcal", comment: ""), value)
+    }
+
+    private var activeCaloriesText: String {
+        guard let value = snapshot?.activeCalories else { return waitingText }
+        return String(format: NSLocalizedString("%d kcal", comment: ""), value)
+    }
+
+    private var passiveCaloriesText: String {
+        guard let total = snapshot?.calories, let active = snapshot?.activeCalories else {
+            return waitingText
+        }
+        return String(format: NSLocalizedString("%d kcal", comment: ""), total - active)
     }
 
     private var floorsText: String {

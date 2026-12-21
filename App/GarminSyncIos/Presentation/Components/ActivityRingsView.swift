@@ -58,13 +58,18 @@ struct ActivityRingsView: View {
 
     /// One ring's data. `value` is nil when the day has no synced sample for
     /// this ring; nil renders as missing, never as a fabricated number.
+    /// `id` is derived from `label` (unique per ring: "Move", "Exercise") so
+    /// ForEach preserves view identity across recomputes — a fresh UUID per
+    /// instance would tear down and rebuild the ring views, truncating the
+    /// appear animation when data refreshes mid-animation.
     struct Ring: Identifiable {
-        let id = UUID()
         let label: String
         let value: Double?
         let goal: Double
         let unit: String
         let color: Color
+
+        var id: String { label }
 
         /// Fill fraction clamped to [0, 1]. Missing data, a non-positive goal,
         /// or a negative value render as an empty ring.

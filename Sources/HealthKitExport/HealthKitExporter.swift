@@ -160,27 +160,20 @@ public final class HealthKitExporter: @unchecked Sendable {
         }
     }
 
-    /// Export a parsed sleep session with individual sleep events.
+    /// Export a parsed sleep session with individual sleep events. Each event
+    /// is written as one sleep analysis category sample with the HealthKit
+    /// value mapped from its stage.
     public func exportSleepSession(_ session: FitSleepSession) async throws {
         guard let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else { return }
         for event in session.events {
-            guard let value = Self.healthKitSleepValue(for: event.stage) else { continue }
+            let value = HealthKitSleepValue.value(for: event.stage)
             let sample = HKCategorySample(
                 type: sleepType,
-                value: value,
+                value: value.rawValue,
                 start: event.startDate,
                 end: event.endDate
             )
             try await healthStore.save(sample)
-        }
-    }
-
-    private static func healthKitSleepValue(for stage: SleepStage) -> Int? {
-        switch stage {
-        case .awake: return 2
-        case .light: return 4
-        case .deep: return 5
-        case .rem: return 6
         }
     }
 

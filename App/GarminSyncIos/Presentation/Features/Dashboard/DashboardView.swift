@@ -131,48 +131,18 @@ struct DashboardView: View {
         }
     }
 
+    /// Pure entry point: the whole card pushes the Live Metrics screen,
+    /// which starts the session on appear and stops it when dismissed.
     private var liveMetricsCard: some View {
-        CardSurface {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Live Metrics")
-                        .font(.headline)
-                    Spacer()
-                    if viewModel.isLiveMetricsActive {
-                        Button("Stop", role: .destructive) {
-                            viewModel.stopLiveMetrics()
-                        }
-                        .buttonStyle(.bordered)
-                    } else {
-                        Button("Start") {
-                            viewModel.startLiveMetrics()
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(viewModel.connectionState != .connected)
-                    }
-                }
-                if viewModel.isLiveMetricsActive {
-                    ForEach(liveViewModel.metricRows, id: \.title) { row in
-                        MetricCardView(
-                            title: row.title,
-                            value: row.value,
-                            systemImage: row.systemImage,
-                            tint: row.tint
-                        )
-                    }
-                }
-                NavigationLink {
-                    LiveView(viewModel: liveViewModel)
-                } label: {
-                    HStack {
-                        Text("Open Live Metrics")
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
+        CategoryCardView(
+            destination: LiveView(viewModel: liveViewModel),
+            icon: "waveform",
+            iconTint: Color(.systemTeal),
+            title: "Live Metrics"
+        ) {
+            Text("Real-time metrics from your watch while the Live Metrics screen is open")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
     }

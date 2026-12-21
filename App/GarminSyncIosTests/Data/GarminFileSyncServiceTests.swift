@@ -145,8 +145,8 @@ struct GarminFileSyncServiceTests {
         let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
         repository.communicator = communicator
         registerGFDIHandle(communicator)
-        let healthKit = StubHealthKitRepository()
-        healthKit.shouldThrowError = true
+        let healthKit = HealthKitRepositoryMock()
+        healthKit.failActivitySampleExport()
         let service = GarminFileSyncService(bleRepository: repository)
         service.healthKitRepository = healthKit
         let handle: UInt32 = 42

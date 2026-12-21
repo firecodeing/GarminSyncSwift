@@ -62,7 +62,8 @@ final class LiveViewModel: ObservableObject {
                 LiveMetricRow(
                     title: String(localized: "Active Calories"),
                     value: activeCaloriesText,
-                    systemImage: "flame"
+                    systemImage: "flame",
+                    tint: .orange
                 )
             ),
             (
@@ -70,7 +71,8 @@ final class LiveViewModel: ObservableObject {
                 LiveMetricRow(
                     title: String(localized: "Passive Calories"),
                     value: passiveCaloriesText,
-                    systemImage: "flame.circle.fill"
+                    systemImage: "flame.circle.fill",
+                    tint: .orange
                 )
             ),
             (

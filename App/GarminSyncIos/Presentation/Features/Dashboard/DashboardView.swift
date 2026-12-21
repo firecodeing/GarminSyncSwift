@@ -5,18 +5,27 @@ import SwiftUI
 struct DashboardView: View {
     @ObservedObject var viewModel: DeviceViewModel
     @ObservedObject var liveViewModel: LiveViewModel
+    let accentColor: Color
     @Binding var selectedTab: AppTab
 
     var body: some View {
-        Group {
-            if viewModel.connectedDevice == nil {
-                disconnectedCard
-            } else {
-                summaryContent
+        ZStack(alignment: .top) {
+            // Applied here (outermost) so the gradient extends under the
+            // status bar and the transparent navigation bar.
+            PageMeshGradient(accent: accentColor)
+                .ignoresSafeArea()
+            Group {
+                if viewModel.connectedDevice == nil {
+                    disconnectedCard
+                } else {
+                    summaryContent
+                }
             }
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Summary")
+        .navigationBarTitleDisplayMode(.inline)
+        .transparentNavigationBar()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Sync", systemImage: "arrow.triangle.2.circlepath") {
@@ -42,6 +51,7 @@ struct DashboardView: View {
             }
             .padding()
         }
+        .scrollContentBackground(.hidden)
     }
 
     /// The most recent day that has any synced activity data.

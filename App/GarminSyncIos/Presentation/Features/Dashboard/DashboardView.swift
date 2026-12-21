@@ -23,9 +23,11 @@ struct DashboardView: View {
     }
 
     /// Overview cards in the confirmed order: Activity, Heart Rate, Live Metrics.
+    /// VStack (not LazyVStack) so the stack fills the scroll view's width and
+    /// proposes that full width to every card child.
     private var summaryContent: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 16) {
                 activityCard
                 heartRateCard
                 liveMetricsCard
@@ -62,6 +64,7 @@ struct DashboardView: View {
                 )
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
     /// Metric columns (steps, calories, floors climbed, distance) for a day,
@@ -119,6 +122,7 @@ struct DashboardView: View {
                 Text("\(point.heartRate) bpm")
                     .font(.title2.bold())
             }
+            .frame(maxWidth: .infinity)
         } else {
             placeholderCard(
                 title: String(localized: "Heart Rate"),
@@ -170,6 +174,7 @@ struct DashboardView: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func placeholderCard(title: String, message: String) -> some View {

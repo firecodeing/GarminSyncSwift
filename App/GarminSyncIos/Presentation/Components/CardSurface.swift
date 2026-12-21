@@ -6,18 +6,20 @@ import SwiftUI
 struct CardSurface<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
 
+    private let cornerRadius: CGFloat
     private let content: Content
 
-    init(@ViewBuilder content: () -> Content) {
+    init(cornerRadius: CGFloat = 12, @ViewBuilder content: () -> Content) {
+        self.cornerRadius = cornerRadius
         self.content = content()
     }
 
     var body: some View {
         content
             .padding()
-            .background(cardBackground, in: RoundedRectangle(cornerRadius: 12))
+            .background(cardBackground, in: RoundedRectangle(cornerRadius: cornerRadius))
             .overlay {
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: cornerRadius)
                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
             }
     }

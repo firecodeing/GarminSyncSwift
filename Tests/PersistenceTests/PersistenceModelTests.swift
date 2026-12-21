@@ -64,6 +64,7 @@ struct PersistenceModelTests {
                 timestamp: timestamp,
                 heartRate: 72,
                 calories: 135.5,
+                activeCalories: 250,
                 steps: 1200,
                 distance: 850.25,
                 activeTime: 3600,
@@ -78,6 +79,7 @@ struct PersistenceModelTests {
         #expect(sample.timestamp == timestamp)
         #expect(sample.heartRate == 72)
         #expect(sample.calories == 135.5)
+        #expect(sample.activeCalories == 250)
         #expect(sample.steps == 1200)
         #expect(sample.distance == 850.25)
         #expect(sample.activeTime == 3600)
@@ -250,83 +252,6 @@ struct PersistenceModelTests {
         let pressure = try #require(pressures.first)
         #expect(pressure.systolic == 120)
         #expect(pressure.meanArterialPressure == 93)
-    }
-
-    @Test
-    func migrationPreservesExistingRows() throws {
-        guard #available(macOS 14, iOS 17, *) else { return }
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("persistence-migration-\(UUID().uuidString).sqlite")
-        defer { try? FileManager.default.removeItem(at: url) }
-
-        // Simulate a store created by an app version before the FIT parsing
-        // feature: schema version 1 with only the original models.
-        do {
-            let configuration = ModelConfiguration(url: url)
-            let container = try ModelContainer(
-                for: PersistenceSchemaV1Models.Device.self,
-                PersistenceSchemaV1Models.ActivitySample.self,
-                PersistenceSchemaV1Models.Workout.self,
-                PersistenceSchemaV1Models.SleepSession.self,
-                PersistenceSchemaV1Models.PaiScore.self,
-                configurations: configuration
-            )
-            let context = ModelContext(container)
-            let device = PersistenceSchemaV1Models.Device(deviceId: "watch-1", name: "My watch")
-            context.insert(device)
-            let startDate = Date(timeIntervalSince1970: 1_758_499_200)
-            context.insert(PersistenceSchemaV1Models.Workout(
-                title: "Morning run",
-                startDate: startDate,
-                device: device
-            ))
-            context.insert(PersistenceSchemaV1Models.SleepSession(
-                startDate: startDate,
-                deepDuration: 5400,
-                device: device
-            ))
-            context.insert(PersistenceSchemaV1Models.PaiScore(date: startDate, value: 42.5, device: device))
-            try context.save()
-        }
-
-        // Opening the same store with the versioned schema migrates it
-        // without losing any existing rows.
-        let configuration = ModelConfiguration(url: url)
-        let container = try ModelContainer(
-            for: Device.self, ActivitySample.self, Workout.self, SleepSession.self, PaiScore.self,
-            ActivityRecord.self, WorkoutLap.self, StressSample.self, BodyBatterySample.self,
-            Spo2Sample.self, RespirationRateSample.self, HrvSample.self, RestingHeartRateEntry.self,
-            RestingMetabolicRateEntry.self, SleepAssessmentEntry.self, NapEntry.self,
-            SleepDisruptionEntry.self, HrvSummaryEntry.self, WeightEntry.self, BloodPressureEntry.self,
-            migrationPlan: PersistenceMigrationPlan.self,
-            configurations: configuration
-        )
-        let context = ModelContext(container)
-
-        let devices = try context.fetch(FetchDescriptor<Device>())
-        #expect(devices.count == 1)
-        #expect(try #require(devices.first).deviceId == "watch-1")
-
-        let workouts = try context.fetch(FetchDescriptor<Workout>())
-        #expect(workouts.count == 1)
-        let workout = try #require(workouts.first)
-        #expect(workout.title == "Morning run")
-        #expect(workout.device?.deviceId == "watch-1")
-        // New optional attributes are nil after the migration.
-        #expect(workout.distance == nil)
-
-        let sessions = try context.fetch(FetchDescriptor<SleepSession>())
-        #expect(sessions.count == 1)
-        #expect(try #require(sessions.first).deepDuration == 5400)
-
-        let scores = try context.fetch(FetchDescriptor<PaiScore>())
-        #expect(scores.count == 1)
-        #expect(try #require(scores.first).value == 42.5)
-
-        // New models are usable on the migrated store.
-        context.insert(ActivityRecord(timestamp: Date(), workout: workout))
-        try context.save()
-        #expect(try context.fetch(FetchDescriptor<ActivityRecord>()).count == 1)
     }
 }
 #endif

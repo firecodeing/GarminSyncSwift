@@ -20,6 +20,7 @@ public struct FitMonitoringSample: Equatable, Sendable {
     public let date: Date?
     public let heartRate: UInt8?
     public let calories: UInt16?
+    public let activeCalories: UInt16?
     public let steps: UInt32?
     public let distance: Double?
     public let cycles: Double?
@@ -33,6 +34,7 @@ public struct FitMonitoringSample: Equatable, Sendable {
         date: Date?,
         heartRate: UInt8?,
         calories: UInt16?,
+        activeCalories: UInt16?,
         steps: UInt32?,
         distance: Double?,
         cycles: Double?,
@@ -45,6 +47,7 @@ public struct FitMonitoringSample: Equatable, Sendable {
         self.date = date
         self.heartRate = heartRate
         self.calories = calories
+        self.activeCalories = activeCalories
         self.steps = steps
         self.distance = distance
         self.cycles = cycles

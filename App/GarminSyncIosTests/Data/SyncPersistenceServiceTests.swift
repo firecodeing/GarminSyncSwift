@@ -54,6 +54,7 @@ struct SyncPersistenceServiceTests {
         let samples = try service.modelContext.fetch(FetchDescriptor<ActivitySample>())
         #expect(samples.count == 1)
         #expect(samples.first?.heartRate == 120)
+        #expect(samples.first?.activeCalories == 75)
         #expect(samples.first?.steps == 100)
 
         let restingHeartRates = try service.modelContext.fetch(FetchDescriptor<RestingHeartRateEntry>())
@@ -240,6 +241,7 @@ struct SyncPersistenceServiceTests {
                 date: date,
                 heartRate: 120,
                 calories: 10,
+                activeCalories: 75,
                 steps: 100,
                 distance: 50,
                 cycles: nil,

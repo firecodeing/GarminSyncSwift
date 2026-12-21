@@ -7,17 +7,16 @@ import Testing
 struct SyncPipelineTests {
     @Test
     func midSyncUnchangedCountUpdateDoesNotResetProgress() {
-        let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
+        let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
-        stub.syncStateSubject.send(.requestingFileList)
-        stub.syncStateSubject.send(.fileListReceived(2))
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(2))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
         // A mid-sync update repeats the same cumulative count.
-        stub.syncStateSubject.send(.fileListReceived(2))
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
+        syncStateSubject.send(.fileListReceived(2))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
 
         #expect(stages.last == .completed)
         let downloadingStages = stages.filter { stage in
@@ -30,18 +29,17 @@ struct SyncPipelineTests {
 
     @Test
     func paginationPageWithLargerCountStillCompletes() {
-        let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
+        let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
-        stub.syncStateSubject.send(.requestingFileList)
-        stub.syncStateSubject.send(.fileListReceived(2))
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(2))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
         // A pagination page extends the cumulative total after an export.
-        stub.syncStateSubject.send(.fileListReceived(3))
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 3"))
+        syncStateSubject.send(.fileListReceived(3))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 3"))
 
         #expect(stages.last == .completed)
         cancellable.cancel()
@@ -49,17 +47,16 @@ struct SyncPipelineTests {
 
     @Test
     func newFileDiscoveredMidSyncExtendsTotalAndCompletesAfterLastExport() {
-        let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
+        let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
-        stub.syncStateSubject.send(.requestingFileList)
-        stub.syncStateSubject.send(.fileListReceived(1))
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(1))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
         // A newly discovered file arrives while the first export finished.
-        stub.syncStateSubject.send(.fileListReceived(2))
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
+        syncStateSubject.send(.fileListReceived(2))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
 
         #expect(stages.contains(.downloadingFiles(total: 2)))
         #expect(stages.last == .completed)
@@ -68,13 +65,12 @@ struct SyncPipelineTests {
 
     @Test
     func emptyInitialListCompletesImmediately() {
-        let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
+        let (pipeline, syncStateSubject, _, _) = makePipeline()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
-        stub.syncStateSubject.send(.requestingFileList)
-        stub.syncStateSubject.send(.fileListReceived(0))
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(0))
 
         #expect(stages.last == .completed)
         #expect(!stages.contains { stage in
@@ -86,14 +82,13 @@ struct SyncPipelineTests {
 
     @Test
     func failureLatchesTerminalStageAgainstLaterEvents() {
-        let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
+        let (pipeline, syncStateSubject, downloadProgressSubject, fileProcessingEventsSubject) = makePipeline()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
-        stub.syncStateSubject.send(.requestingFileList)
-        stub.syncStateSubject.send(.fileListReceived(2))
-        stub.fileProcessingEventsSubject.send(
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(2))
+        fileProcessingEventsSubject.send(
             .failed(fileName: "Activity", error: .fileProcessingFailed(fileName: "Activity"))
         )
         let stageCountAtFailure = stages.count
@@ -101,10 +96,10 @@ struct SyncPipelineTests {
         // The failed session keeps delivering events; while the failure is
         // latched they emit nothing, so .failed stays the last stage and no
         // .completed overwrites it.
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
-        stub.syncStateSubject.send(.fileListReceived(2))
-        stub.downloadProgressSubject.send(DownloadProgress(fileName: "Activity", bytesReceived: 50, totalBytes: 100))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
+        syncStateSubject.send(.fileListReceived(2))
+        downloadProgressSubject.send(DownloadProgress(fileName: "Activity", bytesReceived: 50, totalBytes: 100))
 
         #expect(stages.count == stageCountAtFailure)
         #expect(stages.last == .failed(.fileProcessingFailed(fileName: "Activity")))
@@ -112,7 +107,7 @@ struct SyncPipelineTests {
 
         // A later failure in the same session neither re-emits nor replaces
         // the latched error: the first failure stays the visible one.
-        stub.fileProcessingEventsSubject.send(
+        fileProcessingEventsSubject.send(
             .failed(fileName: "Activity 2", error: .connectionFailed(deviceName: nil))
         )
         #expect(stages.count == stageCountAtFailure)
@@ -122,22 +117,21 @@ struct SyncPipelineTests {
 
     @Test
     func multipleFailedFileEventsEmitFailedStageOnce() {
-        let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipeline(fileSyncRepository: stub)
+        let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
-        stub.syncStateSubject.send(.requestingFileList)
-        stub.syncStateSubject.send(.fileListReceived(3))
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(3))
         // Three files fail in one session: the terminal .failed stage must
         // be emitted exactly once, carrying the first failure.
-        stub.fileProcessingEventsSubject.send(
+        fileProcessingEventsSubject.send(
             .failed(fileName: "Activity", error: .fileProcessingFailed(fileName: "Activity"))
         )
-        stub.fileProcessingEventsSubject.send(
+        fileProcessingEventsSubject.send(
             .failed(fileName: "Activity 2", error: .fileProcessingFailed(fileName: "Activity 2"))
         )
-        stub.fileProcessingEventsSubject.send(
+        fileProcessingEventsSubject.send(
             .failed(fileName: "Activity 3", error: .fileProcessingFailed(fileName: "Activity 3"))
         )
 
@@ -152,15 +146,14 @@ struct SyncPipelineTests {
 
     @Test
     func syncStateFailureAlsoLatchesTerminalStage() {
-        let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
+        let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
-        stub.syncStateSubject.send(.requestingFileList)
-        stub.syncStateSubject.send(.fileListReceived(1))
-        stub.syncStateSubject.send(.failed(.connectionFailed(deviceName: "Watch")))
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(1))
+        syncStateSubject.send(.failed(.connectionFailed(deviceName: "Watch")))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
 
         #expect(stages.last == .failed(.connectionFailed(deviceName: "Watch")))
         #expect(!stages.contains(.completed))
@@ -169,27 +162,43 @@ struct SyncPipelineTests {
 
     @Test
     func newSessionAfterFailureCompletesNormally() {
-        let stub = StubGarminFileSyncRepository()
-        let pipeline = SyncPipelineUseCase(fileSyncRepository: stub)
+        let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
-        stub.syncStateSubject.send(.requestingFileList)
-        stub.syncStateSubject.send(.fileListReceived(2))
-        stub.fileProcessingEventsSubject.send(
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(2))
+        fileProcessingEventsSubject.send(
             .failed(fileName: "Activity", error: .fileProcessingFailed(fileName: "Activity"))
         )
         // The failed session keeps delivering events; they must not complete it.
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
 
         // A new session starts clean and completes normally.
-        stub.syncStateSubject.send(.requestingFileList)
-        stub.syncStateSubject.send(.fileListReceived(1))
-        stub.fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(1))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
 
         #expect(stages.last == .completed)
         #expect(stages.filter { $0 == .completed }.count == 1)
         cancellable.cancel()
+    }
+
+    private func makePipeline() -> (
+        SyncPipelineUseCase,
+        PassthroughSubject<GarminSyncState, Never>,
+        PassthroughSubject<DownloadProgress?, Never>,
+        PassthroughSubject<FileProcessingEvent, Never>
+    ) {
+        let repository = GarminFileSyncRepositoryMock()
+        let syncStateSubject = PassthroughSubject<GarminSyncState, Never>()
+        let downloadProgressSubject = PassthroughSubject<DownloadProgress?, Never>()
+        let fileProcessingEventsSubject = PassthroughSubject<FileProcessingEvent, Never>()
+        repository.underlyingSyncState = syncStateSubject.eraseToAnyPublisher()
+        repository.underlyingDownloadProgress = downloadProgressSubject.eraseToAnyPublisher()
+        repository.underlyingFileProcessingEvents = fileProcessingEventsSubject.eraseToAnyPublisher()
+        let pipeline = SyncPipelineUseCase(fileSyncRepository: repository)
+        return (pipeline, syncStateSubject, downloadProgressSubject, fileProcessingEventsSubject)
     }
 }

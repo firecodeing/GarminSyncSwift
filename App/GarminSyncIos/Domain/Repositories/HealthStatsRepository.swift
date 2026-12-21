@@ -1,5 +1,6 @@
 import Foundation
 
+// sourcery: AutoMockable
 @MainActor
 protocol HealthStatsRepository {
     /// The most recent synced heart-rate sample for the device, or nil when

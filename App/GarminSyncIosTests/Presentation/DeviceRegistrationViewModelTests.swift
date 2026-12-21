@@ -6,15 +6,19 @@ import Testing
 struct DeviceRegistrationViewModelTests {
     @Test
     func publishedFlagFollowsUseCasePublisher() {
-        let useCase = StubDeviceRegistrationUseCase()
-        let forgetUseCase = StubForgetDeviceUseCase()
+        let useCase = DeviceRegistrationUseCaseProtocolMock()
+        let isDeviceRegisteredSubject = CurrentValueSubject<Bool, Never>(false)
+        useCase.executeDeviceRegistrationSnapshotReturnValue = DeviceRegistrationSnapshot(
+            isDeviceRegistered: isDeviceRegisteredSubject.eraseToAnyPublisher()
+        )
+        let forgetUseCase = ForgetDeviceUseCaseProtocolMock()
         let sut = DeviceRegistrationViewModel(useCase: useCase, forgetDeviceUseCase: forgetUseCase)
         #expect(sut.isDeviceRegistered == false)
 
-        useCase.isDeviceRegisteredSubject.send(true)
+        isDeviceRegisteredSubject.send(true)
         #expect(sut.isDeviceRegistered == true)
 
-        useCase.isDeviceRegisteredSubject.send(false)
+        isDeviceRegisteredSubject.send(false)
         #expect(sut.isDeviceRegistered == false)
     }
 
@@ -32,12 +36,16 @@ struct DeviceRegistrationViewModelTests {
 
     @Test
     func forgetDeviceCallsUseCase() {
-        let useCase = StubDeviceRegistrationUseCase()
-        let forgetUseCase = StubForgetDeviceUseCase()
+        let useCase = DeviceRegistrationUseCaseProtocolMock()
+        let isDeviceRegisteredSubject = CurrentValueSubject<Bool, Never>(false)
+        useCase.executeDeviceRegistrationSnapshotReturnValue = DeviceRegistrationSnapshot(
+            isDeviceRegistered: isDeviceRegisteredSubject.eraseToAnyPublisher()
+        )
+        let forgetUseCase = ForgetDeviceUseCaseProtocolMock()
         let sut = DeviceRegistrationViewModel(useCase: useCase, forgetDeviceUseCase: forgetUseCase)
 
         sut.forgetDevice()
 
-        #expect(forgetUseCase.executeCallCount == 1)
+        #expect(forgetUseCase.executeVoidCallsCount == 1)
     }
 }

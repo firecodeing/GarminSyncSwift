@@ -5,11 +5,11 @@ import Testing
 struct StopScanningTests {
     @Test
     func executeForwardsToRepository() {
-        let repository = StubGarminDeviceRepository()
+        let repository = GarminDeviceRepositoryMock()
         let sut = StopScanningUseCase(repository: repository)
 
         sut.execute()
 
-        #expect(repository.stopScanningCallCount == 1)
+        #expect(repository.stopScanningVoidCallsCount == 1)
     }
 }

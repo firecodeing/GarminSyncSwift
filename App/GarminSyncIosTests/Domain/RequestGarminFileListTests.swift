@@ -5,11 +5,11 @@ import Testing
 struct RequestGarminFileListTests {
     @Test
     func executeForwardsToRepository() {
-        let repository = StubGarminFileSyncRepository()
+        let repository = GarminFileSyncRepositoryMock()
         let sut = RequestGarminFileListUseCase(repository: repository)
 
         sut.execute()
 
-        #expect(repository.requestFileListCallCount == 1)
+        #expect(repository.requestFileListVoidCallsCount == 1)
     }
 }

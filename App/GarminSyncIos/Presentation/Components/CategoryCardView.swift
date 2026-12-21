@@ -38,6 +38,7 @@ struct CategoryCardView<Content: View>: View {
                     header
                     content
                 }
+                .foregroundStyle(.primary)
             }
         }
     }

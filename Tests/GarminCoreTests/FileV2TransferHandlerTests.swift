@@ -64,7 +64,7 @@ struct FileV2TransferHandlerTests {
     }
 
     @Test
-    func exhaustedServicesSignalCloseWithoutStart() {
+    func exhaustedServicesSignalCloseWithoutStart() throws {
         let (communicator, _) = makeCommunicator()
         var handlers: [FileV2TransferHandler] = []
         for index in 0..<7 {
@@ -73,18 +73,29 @@ struct FileV2TransferHandlerTests {
 
         #expect(handlers.prefix(6).allSatisfy { !$0.didStart })
         #expect(!handlers[6].didStart)
-        #expect(handlers.allSatisfy { $0.completedFiles.isEmpty })
+        #expect(handlers.prefix(6).allSatisfy { $0.completedFiles.isEmpty })
+        // The never-started handler is closed immediately by startTransfer
+        // and terminates with one failed file.
+        try #require(handlers[6].completedFiles.count == 1)
+        #expect(handlers[6].completedFiles[0].transferHandle == 6)
+        #expect(handlers[6].completedFiles[0].success == false)
     }
 
     @Test
-    func emptyTransferYieldsNoFiles() {
+    func emptyTransferYieldsFailedFile() throws {
         let (communicator, _) = makeCommunicator()
         let handler = FileV2TransferHandler(communicator: communicator, transferHandle: 7)
+        var completed: [FileV2DownloadedData] = []
+        handler.onComplete = { completed.append($0) }
         connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
 
         _ = communicator.didReceive(from: receive, closeHandleResponsePacket(.fileTransfer2, handle: 0x05))
 
-        #expect(handler.completedFiles.isEmpty)
+        try #require(handler.completedFiles.count == 1)
+        #expect(handler.completedFiles[0].transferHandle == 7)
+        #expect(handler.completedFiles[0].success == false)
+        #expect(handler.completedFiles[0].data.isEmpty)
+        #expect(completed.count == 1)
         #expect(handler.receivedData.isEmpty)
     }
 

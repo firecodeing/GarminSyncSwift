@@ -56,13 +56,19 @@ final class SyncPipeline: SyncPipelineProtocol {
         case .idle:
             emitProgress(stage: .idle, stageFraction: 0, overallFraction: 0)
         case .requestingFileList:
+            totalFiles = 0
+            processedFiles = 0
             emitProgress(stage: .requestingFiles, stageFraction: 0, overallFraction: 0.1)
         case .fileListReceived(let count):
+            // The reported count is cumulative and monotonic within a sync
+            // session: pagination pages and item-added notifications extend
+            // the total instead of restarting it, so the processed counter
+            // must survive every update.
+            let grew = count > totalFiles
             totalFiles = count
-            processedFiles = 0
-            if count == 0 {
+            if processedFiles >= totalFiles {
                 emitProgress(stage: .completed, stageFraction: 1, overallFraction: 1)
-            } else {
+            } else if grew {
                 emitProgress(stage: .downloadingFiles(total: count), stageFraction: 0, overallFraction: 0.2)
             }
         case .failed(let error):

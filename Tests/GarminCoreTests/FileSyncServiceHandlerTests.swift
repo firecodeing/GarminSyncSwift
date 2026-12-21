@@ -178,6 +178,72 @@ struct FileSyncServiceHandlerTests {
     }
 
     @Test
+    func pullItemResponseFailureSignalsDownloadedEventWithRequestedItem() {
+        let handler = FileSyncServiceHandler()
+        let item = makeItem(uidMost: 7, uidLeast: 8, gdxmlString: "FIT_TYPE_4")
+        _ = handler.requestFile(item)
+
+        var response = GDI_Proto_FileAccess_PullItemDataResponse()
+        response.result = .noAvailableResources
+
+        var service = GDI_Proto_FileAccess_Service()
+        service.pullItemResponse = response
+        _ = handler.handle(service)
+
+        #expect(handler.awaitingTransferHandles.isEmpty)
+        #expect(handler.downloadedEvents == [FileV2DownloadedEvent(item: item, success: false)])
+    }
+
+    @Test
+    func pullItemResponsesPopPendingRequestsInOrder() {
+        let handler = FileSyncServiceHandler()
+        let firstItem = makeItem(uidMost: 1, uidLeast: 1, gdxmlString: "FIT_TYPE_4")
+        let secondItem = makeItem(uidMost: 2, uidLeast: 2, gdxmlString: "FIT_TYPE_4")
+        _ = handler.requestFile(firstItem)
+        _ = handler.requestFile(secondItem)
+
+        var successResponse = GDI_Proto_FileAccess_PullItemDataResponse()
+        successResponse.result = .success
+        successResponse.transferHandle = 42
+        var successService = GDI_Proto_FileAccess_Service()
+        successService.pullItemResponse = successResponse
+        _ = handler.handle(successService)
+
+        #expect(handler.awaitingTransferHandles == [42])
+        #expect(handler.downloadedEvents.isEmpty)
+
+        // The success response popped the first request, so this failure
+        // belongs to the second item.
+        var failureResponse = GDI_Proto_FileAccess_PullItemDataResponse()
+        failureResponse.result = .noAvailableResources
+        var failureService = GDI_Proto_FileAccess_Service()
+        failureService.pullItemResponse = failureResponse
+        _ = handler.handle(failureService)
+
+        #expect(handler.downloadedEvents == [FileV2DownloadedEvent(item: secondItem, success: false)])
+    }
+
+    @Test
+    func resetPaginationClearsRecordedDownloadedEvents() {
+        let handler = FileSyncServiceHandler()
+        let item = makeItem(uidMost: 7, uidLeast: 8, gdxmlString: "FIT_TYPE_4")
+        _ = handler.requestFile(item)
+
+        var response = GDI_Proto_FileAccess_PullItemDataResponse()
+        response.result = .noAvailableResources
+        var service = GDI_Proto_FileAccess_Service()
+        service.pullItemResponse = response
+        _ = handler.handle(service)
+
+        #expect(handler.downloadedEvents == [FileV2DownloadedEvent(item: item, success: false)])
+
+        handler.resetPagination()
+
+        // A new sync session must not replay the previous session's failures.
+        #expect(handler.downloadedEvents.isEmpty)
+    }
+
+    @Test
     func transferStatusRequestRepliesWithNextTransferPriority() {
         let handler = FileSyncServiceHandler()
         var service = GDI_Proto_FileAccess_Service()

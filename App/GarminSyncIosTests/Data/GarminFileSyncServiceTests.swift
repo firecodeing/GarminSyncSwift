@@ -87,6 +87,145 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
+    func failedDownloadResultEmitsFailedEvent() async {
+        let repository = BLEGarminRepository(createCentral: false)
+        let service = GarminFileSyncService(bleRepository: repository)
+        let handle: UInt32 = 42
+        var item = GDI_Proto_FileAccess_ItemReference()
+        var dataType = GDI_Proto_FileAccess_DataType()
+        dataType.gdxmlString = "fit_type_4"
+        item.dataType = dataType
+        service.transferHandleToItem[handle] = item
+
+        var events: [FileProcessingEvent] = []
+        let cancellable = service.fileProcessingEvents.sink { events.append($0) }
+
+        await service.processDownloadedFile(
+            result: FileV2DownloadedData(transferHandle: handle, data: [0x00, 0x01], success: false),
+            handle: handle
+        )
+
+        #expect(containsFailedEvent(events))
+        #expect(!containsCompletionEvent(events))
+        cancellable.cancel()
+    }
+
+    @Test
+    func emptyDownloadDataEmitsFailedEvent() async {
+        let repository = BLEGarminRepository(createCentral: false)
+        let service = GarminFileSyncService(bleRepository: repository)
+        let handle: UInt32 = 42
+        var item = GDI_Proto_FileAccess_ItemReference()
+        var dataType = GDI_Proto_FileAccess_DataType()
+        dataType.gdxmlString = "fit_type_4"
+        item.dataType = dataType
+        service.transferHandleToItem[handle] = item
+
+        var events: [FileProcessingEvent] = []
+        let cancellable = service.fileProcessingEvents.sink { events.append($0) }
+
+        await service.processDownloadedFile(
+            result: FileV2DownloadedData(transferHandle: handle, data: [], success: true),
+            handle: handle
+        )
+
+        #expect(containsFailedEvent(events))
+        #expect(!containsCompletionEvent(events))
+        cancellable.cancel()
+    }
+
+    @Test
+    func exportFailureWritesNoModifyFlagsPacket() async {
+        let transport = CommunicatorTransportMock()
+        let repository = BLEGarminRepository(createCentral: false)
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        repository.communicator = communicator
+        registerGFDIHandle(communicator)
+        let healthKit = StubHealthKitRepository()
+        healthKit.shouldThrowError = true
+        let service = GarminFileSyncService(bleRepository: repository)
+        service.healthKitRepository = healthKit
+        let handle: UInt32 = 42
+        var item = GDI_Proto_FileAccess_ItemReference()
+        var uid = GDI_Proto_DataTypes_UUID()
+        uid.mostSignificant = 1
+        uid.leastSignificant = 1
+        item.uid = uid
+        var dataType = GDI_Proto_FileAccess_DataType()
+        dataType.gdxmlString = "fit_type_32"
+        item.dataType = dataType
+        service.transferHandleToItem[handle] = item
+
+        var events: [FileProcessingEvent] = []
+        let cancellable = service.fileProcessingEvents.sink { events.append($0) }
+        let baselineWriteCount = transport.writeDataUInt8VoidReceivedInvocations.count
+
+        await service.processDownloadedFile(
+            result: FileV2DownloadedData(transferHandle: handle, data: Self.monitoringFitFile, success: true),
+            handle: handle
+        )
+
+        #expect(containsFailedEvent(events))
+        #expect(!containsCompletionEvent(events))
+        // The item stays unsynced: no modify-flags request reaches the watch.
+        #expect(transport.writeDataUInt8VoidReceivedInvocations.count == baselineWriteCount)
+        cancellable.cancel()
+    }
+
+    @Test
+    func failedPullRemovesItemSoNextTransferPairsCorrectly() throws {
+        let service = makeServiceWithCommunicator()
+        let failedItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
+        let pulledItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_4")
+
+        // The watch lists two pullable files; both pull requests go out.
+        service.handleGFIDPacket(try itemListPacket(items: [failedItem, pulledItem]))
+        // The first pull fails; the failed item must leave the pending queue.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+        // The second pull succeeds with transfer handle 102.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 102))
+
+        #expect(service.transferHandleToItem[102]?.uid == pulledItem.uid)
+    }
+
+    @Test
+    func awaitingTransferWithoutPendingItemIsRetriedWhenItemArrives() throws {
+        let service = makeServiceWithCommunicator()
+
+        // A transfer handle arrives while no pull item is outstanding.
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 103))
+        #expect(service.transferHandleToItem[103] == nil)
+
+        // A newly discovered file arrives; the pending transfer pairs with it.
+        let discoveredItem = itemWithUidAndType(uidMost: 103, typeName: "fit_type_4")
+        service.handleGFIDPacket(try itemListPacket(items: [discoveredItem]))
+
+        #expect(service.transferHandleToItem[103]?.uid == discoveredItem.uid)
+    }
+
+    @Test
+    func newSyncSessionDoesNotReplayStaleFailedPullEvents() throws {
+        let service = makeServiceWithCommunicator()
+        var events: [FileProcessingEvent] = []
+        let cancellable = service.fileProcessingEvents.sink { events.append($0) }
+
+        // Session 1: the watch lists a file and its pull fails.
+        let failedItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
+        service.handleGFIDPacket(try itemListPacket(items: [failedItem]))
+        service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+        #expect(containsFailedEvent(events))
+
+        // Session 2: a new sync starts; the previous session's failure must
+        // not be replayed as a fresh error.
+        service.requestFileList()
+        events.removeAll()
+        service.handleGFIDPacket(try itemListPacket(items: [failedItem]))
+
+        #expect(!containsFailedEvent(events))
+        cancellable.cancel()
+    }
+
+    @Test
     func discoveredFilesPublisherEmits() {
         let repository = BLEGarminRepository(createCentral: false)
         let service = GarminFileSyncService(bleRepository: repository)
@@ -429,6 +568,56 @@ struct GarminFileSyncServiceTests {
         var service = GDI_Proto_FileAccess_Service()
         service.itemAddedNotification = notification
         return try protobufPacket(for: service)
+    }
+
+    private func pullItemResponsePacket(
+        result: GDI_Proto_FileAccess_ItemAccessResult,
+        transferHandle: UInt32 = 0
+    ) throws -> [UInt8] {
+        var response = GDI_Proto_FileAccess_PullItemDataResponse()
+        response.result = result
+        response.transferHandle = transferHandle
+        var service = GDI_Proto_FileAccess_Service()
+        service.pullItemResponse = response
+        return try protobufPacket(for: service)
+    }
+
+    private func itemWithUidAndType(
+        uidMost: UInt64,
+        typeName: String
+    ) -> GDI_Proto_FileAccess_ItemReference {
+        var item = GDI_Proto_FileAccess_ItemReference()
+        var uid = GDI_Proto_DataTypes_UUID()
+        uid.mostSignificant = uidMost
+        uid.leastSignificant = 1
+        item.uid = uid
+        var dataType = GDI_Proto_FileAccess_DataType()
+        dataType.gdxmlString = typeName
+        item.dataType = dataType
+        return item
+    }
+
+    /// Registers the GFDI service handle on the communicator so outgoing
+    /// messages actually reach the transport mock.
+    private func registerGFDIHandle(_ communicator: CommunicatorV2) {
+        let receive = characteristicUUID("6A4E2810-667B-11E3-949A-0800200C9A66")
+        let transmit = characteristicUUID("6A4E2820-667B-11E3-949A-0800200C9A66")
+        _ = communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
+        var writer = MessageWriter()
+        writer.writeByte(HandleRequestType.registerMLResp.rawValue)
+        writer.writeLong(HandleManagementMessage.clientID)
+        writer.writeShort(CommunicatorService.gfdi.rawValue)
+        writer.writeByte(0)
+        writer.writeByte(0x01)
+        _ = communicator.didReceive(from: receive, [0x00] + writer.bytes)
+    }
+
+    private func characteristicUUID(_ string: String) -> UUID {
+        guard let uuid = UUID(uuidString: string) else {
+            Issue.record("Invalid test UUID: \(string)")
+            return UUID()
+        }
+        return uuid
     }
 
     /// Wraps a file access service into a complete incoming GFDI protobuf

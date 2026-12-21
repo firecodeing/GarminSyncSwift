@@ -23,6 +23,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     var transferHandleToItem: [UInt32: GDI_Proto_FileAccess_ItemReference] = [:]
     private var lastSeenPendingDownloadCount = 0
     private var lastSeenAwaitingHandleCount = 0
+    private var lastSeenDownloadedEventCount = 0
 
     /// The file sync handler owned by the protobuf message handler.
     private var fileSyncHandler: FileSyncServiceHandler {
@@ -89,6 +90,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         transferHandleToItem = [:]
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
+        lastSeenDownloadedEventCount = 0
         downloadProgressSubject.send(nil)
         syncStateSubject.send(.idle)
         discoveredFilesSubject.send([])
@@ -102,6 +104,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         pullableFileCount = 0
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
+        lastSeenDownloadedEventCount = 0
         pendingFileListRequest = true
         requestHealthKitAuthIfNeeded()
         sendPendingFileListRequest()
@@ -128,6 +131,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         if let followup = messageHandlerChain.handle(message), let bytes = followup.outgoingMessage {
             communicator.sendMessage(bytes)
         }
+        processDownloadedEvents()
         processPendingDownloads()
         processAwaitingTransferHandles()
     }
@@ -192,6 +196,20 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     // MARK: - Downloads
 
+    /// Consumes failed pull-item responses recorded by the file sync handler:
+    /// the failed item leaves `pendingPullItems` so its transfer can never be
+    /// mispaired with another file, and a terminal `.failed` event is emitted.
+    private func processDownloadedEvents() {
+        guard fileSyncHandler.downloadedEvents.count > lastSeenDownloadedEventCount else { return }
+        let newEvents = fileSyncHandler.downloadedEvents[lastSeenDownloadedEventCount...]
+        lastSeenDownloadedEventCount = fileSyncHandler.downloadedEvents.count
+        for event in newEvents where !event.success {
+            guard let item = event.item else { continue }
+            pendingPullItems.removeAll { $0.uid == item.uid }
+            fileProcessingEventsSubject.send(.failed(fileName: displayName(for: item), error: .encodingFailed))
+        }
+    }
+
     private func processPendingDownloads() {
         guard fileSyncHandler.pendingDownloads.count > lastSeenPendingDownloadCount else { return }
         let newDownloads = fileSyncHandler.pendingDownloads[lastSeenPendingDownloadCount...]
@@ -205,12 +223,18 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     }
 
     private func processAwaitingTransferHandles() {
-        guard fileSyncHandler.awaitingTransferHandles.count > lastSeenAwaitingHandleCount else { return }
-        let newHandles = fileSyncHandler.awaitingTransferHandles[lastSeenAwaitingHandleCount...]
-        lastSeenAwaitingHandleCount = fileSyncHandler.awaitingTransferHandles.count
-        for handle in newHandles {
-            guard let communicator = bleRepository.communicator, transferHandlers[handle] == nil else { continue }
-            guard !pendingPullItems.isEmpty else { continue }
+        // The cursor only advances past transfers that were actually paired
+        // (or already own a handler): a transfer that cannot be paired yet
+        // because no pull item is outstanding stays in place and is retried
+        // on the next GFDI packet.
+        var index = lastSeenAwaitingHandleCount
+        while index < fileSyncHandler.awaitingTransferHandles.count {
+            let handle = fileSyncHandler.awaitingTransferHandles[index]
+            guard let communicator = bleRepository.communicator, transferHandlers[handle] == nil else {
+                index += 1
+                continue
+            }
+            guard !pendingPullItems.isEmpty else { break }
             let item = pendingPullItems.removeFirst()
             transferHandleToItem[handle] = item
             let handler = FileV2TransferHandler(communicator: communicator, transferHandle: handle)
@@ -233,7 +257,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 }
             }
             transferHandlers[handle] = handler
+            index += 1
         }
+        lastSeenAwaitingHandleCount = index
     }
 
     func processDownloadedFile(result: FileV2DownloadedData, handle: UInt32) async {
@@ -241,9 +267,15 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             transferHandlers.removeValue(forKey: handle)
             transferHandleToItem.removeValue(forKey: handle)
         }
-        guard result.success, !result.data.isEmpty else { return }
-        guard let item = transferHandleToItem[handle], item.hasDataType else { return }
-        let fileName = displayName(for: item)
+        let item = transferHandleToItem[handle]
+        let fileName = item.map { displayName(for: $0) } ?? "Unknown item"
+        guard result.success, !result.data.isEmpty, let item, item.hasDataType else {
+            // Every download outcome terminates the item: a failed or empty
+            // transfer, or an unidentifiable item, fails instead of returning
+            // silently so the sync UI never hangs on a dropped file.
+            fileProcessingEventsSubject.send(.failed(fileName: fileName, error: .encodingFailed))
+            return
+        }
         fileProcessingEventsSubject.send(.downloaded(fileName: fileName))
         let typeName: String?
         if item.dataType.hasGdxmlString {
@@ -283,8 +315,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             #endif
             if await exportToHealthKit(parsed, fileName: fileName) {
                 fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
+                // Only a successful HealthKit export marks the item synced on
+                // the watch; on failure it stays unsynced for the next sync.
+                markItemSynced(item)
             }
-            markItemSynced(item)
         } catch {
             // A parse failure leaves the item un-synced so it is retried on
             // the next sync.

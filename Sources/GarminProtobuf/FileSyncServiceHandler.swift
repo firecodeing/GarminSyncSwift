@@ -28,16 +28,26 @@ public final class FileSyncServiceHandler {
 
     private var nextPageId: UInt32?
     private var cursorId: UInt32?
+    /// Items with an outstanding pull request, in request order. Each pull
+    /// item response pops the oldest entry so a failed response can be
+    /// attributed to the item it belongs to.
+    private var pendingPullRequests: [GDI_Proto_FileAccess_ItemReference] = []
 
     public init(fetchUnknownFiles: Bool = false) {
         self.fetchUnknownFiles = fetchUnknownFiles
     }
 
     /// Clears pagination state so the next `requestFileList()` starts
-    /// from the beginning instead of resuming a previous session.
+    /// from the beginning instead of resuming a previous session. Outstanding
+    /// pull requests are dropped as well: they belonged to the previous
+    /// session and must not attribute a later response to a stale item.
+    /// Recorded download events are cleared too, so a new sync session
+    /// never replays a previous session's failures.
     public func resetPagination() {
         cursorId = nil
         nextPageId = nil
+        pendingPullRequests = []
+        downloadedEvents = []
     }
 
     public func handle(_ fileSyncService: GDI_Proto_FileAccess_Service) -> [GDI_Proto_FileAccess_Service] {
@@ -78,6 +88,7 @@ public final class FileSyncServiceHandler {
     }
 
     public func requestFile(_ item: GDI_Proto_FileAccess_ItemReference) -> GDI_Proto_FileAccess_Service {
+        pendingPullRequests.append(item)
         var pullRequest = GDI_Proto_FileAccess_PullItemDataRequest()
         pullRequest.item = item
         pullRequest.priority = 24
@@ -164,8 +175,9 @@ public final class FileSyncServiceHandler {
     }
 
     private func handlePullItemResponse(_ response: GDI_Proto_FileAccess_PullItemDataResponse) {
+        let item = pendingPullRequests.isEmpty ? nil : pendingPullRequests.removeFirst()
         guard response.result == .success else {
-            downloadedEvents.append(FileV2DownloadedEvent(item: nil, success: false))
+            downloadedEvents.append(FileV2DownloadedEvent(item: item, success: false))
             return
         }
         awaitingTransferHandles.append(response.transferHandle)

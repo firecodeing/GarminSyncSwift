@@ -62,7 +62,9 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     }
 
     public func onClose() {
-        guard didOverflow || !receivedData.isEmpty else { return }
+        // Every close terminates the transfer with exactly one result: a
+        // zero-byte close (started or never started) yields a failed file
+        // instead of returning silently, so the owner always hears back.
         guard !didOverflow, let inflated = ZlibInflator.inflate(receivedData), !inflated.isEmpty else {
             let result = FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false)
             completedFiles.append(result)

@@ -13,21 +13,16 @@ struct GarminSyncIosApp: App {
     private var persistenceService: SyncPersistenceService?
     #endif
     private let alertPresenter: TransientAlertRepository
-    private let legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
 
     init() {
         let bleRepository = BLEGarminRepository()
         let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)
         let liveMetricsService = LiveMetricsService(bleRepository: bleRepository)
 
-        // Settings, export directory, and transient alerts (B4, A5, FLAG-9).
-        let legacySyncFlushStore = LegacySyncFlushSettingsStore()
-        let legacySyncFlushSetting = LegacySyncFlushSettingUseCase(repository: legacySyncFlushStore)
-        fileSyncService.legacySyncFlushSettingUseCase = legacySyncFlushSetting
+        // Export directory and transient alerts (A5, FLAG-9).
         fileSyncService.fileExportRepository = FileExportDirectoryStore()
         let alertPresenter = TransientAlertPresenter()
         fileSyncService.presentTransientAlertUseCase = PresentTransientAlertUseCase(repository: alertPresenter)
-        self.legacySyncFlushSetting = legacySyncFlushSetting
         self.alertPresenter = alertPresenter
 
         let healthStatsRepository: any HealthStatsRepository
@@ -142,8 +137,7 @@ struct GarminSyncIosApp: App {
                 liveViewModel: liveViewModel,
                 insightsViewModel: insightsViewModel,
                 registrationViewModel: registrationViewModel,
-                alertPresenter: alertPresenter,
-                legacySyncFlushSetting: legacySyncFlushSetting
+                alertPresenter: alertPresenter
             )
             #endif
         }

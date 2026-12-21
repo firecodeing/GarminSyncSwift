@@ -23,11 +23,6 @@ public final class FileTransferHandler: MessageHandler {
     public private(set) var downloadedEvents: [FileDownloadedEvent] = []
     public private(set) var resumableDownload: FileFragment?
 
-    /// The last fetch state of the legacy sync-start state machine, used for
-    /// the "not relevant" guard on `SupportedFileTypesStatusMessage`
-    /// (Android `previousFetchState`).
-    public private(set) var previousFetchState: FileFetchState?
-
     /// Called when the legacy directory download completes: in new sync
     /// protocol mode the directory entries are ignored and the owner
     /// requests the V2 file list instead (Android `parseDirectoryEntries`).
@@ -45,16 +40,6 @@ public final class FileTransferHandler: MessageHandler {
 
     public init(fetchUnknownFiles: Bool = false) {
         self.fetchUnknownFiles = fetchUnknownFiles
-    }
-
-    /// The legacy sync-start fetch states (Android `FileFetchState`).
-    public enum FileFetchState {
-        /// GB initiates the download (phone or watch sync button).
-        case gbPull
-        /// The gadget sent a legacy sync request.
-        case gfdiSynchronization
-        case gfdiFilterStatus
-        case gfdiSupportedFileTypesStatus
     }
 
     public var isDownloading: Bool {
@@ -150,67 +135,10 @@ public final class FileTransferHandler: MessageHandler {
         return drained
     }
 
-    // MARK: - Sync-start state machine
-
-    /// Port of Android's `nextSyncStep`: advances the legacy sync-start state
-    /// machine and returns the message to send next, if any. The
-    /// legacy-flush toggle decision (request the V2 file list directly instead
-    /// of running the filter sequence) is made by the caller, because wrapping
-    /// the V2 request belongs to the protobuf layer.
-    public func nextSyncStep(_ currentFetchState: FileFetchState) -> GFDIMessage? {
-        switch currentFetchState {
-        case .gbPull:
-            previousFetchState = .gbPull
-            // Fall through to the filter step, like Android's GB_PULL case
-            // when the legacy sync flush is enabled.
-            return filterStep()
-        case .gfdiSynchronization:
-            return filterStep()
-        case .gfdiFilterStatus:
-            previousFetchState = .gfdiFilterStatus
-            return SupportedFileTypesMessage()
-        case .gfdiSupportedFileTypesStatus:
-            guard previousFetchState == .gfdiFilterStatus else {
-                // The initial connection initialization also requests file
-                // types: not relevant, nothing is sent.
-                return nil
-            }
-            previousFetchState = .gfdiSupportedFileTypesStatus
-            downloadFragment = FileFragment(directoryEntry: DirectoryEntry(
-                fileIndex: 0,
-                filetype: .directory,
-                fileNumber: 0,
-                specificFlags: 0,
-                fileFlags: 0,
-                fileSize: 0,
-                fileDate: nil
-            ))
-            return DownloadRequestMessage(fileIndex: 0, dataSize: 0, requestType: .new)
-        }
-    }
-
-    /// The filter step shared by the GB_PULL fall-through and the watch's
-    /// synchronization message. Android defers the send via
-    /// `runWhenUploadIdle`; iOS has no upload queue, so the filter message is
-    /// returned directly.
-    private func filterStep() -> GFDIMessage {
-        previousFetchState = .gfdiSynchronization
-        return FilterMessage(filterType: .onlyNew)
-    }
-
     // MARK: - Elaboration
 
     @discardableResult
     public func elaborate(_ message: GFDIMessage) throws -> [GFDIMessage] {
-        if let sync = message as? SynchronizationMessage {
-            return sync.shouldProceed ? singular(nextSyncStep(.gfdiSynchronization)) : []
-        }
-        if message is FilterStatusMessage {
-            return singular(nextSyncStep(.gfdiFilterStatus))
-        }
-        if message is SupportedFileTypesStatusMessage {
-            return singular(nextSyncStep(.gfdiSupportedFileTypesStatus))
-        }
         if let status = message as? DownloadRequestStatusMessage {
             return try processDownloadRequestStatus(status)
         }
@@ -230,10 +158,6 @@ public final class FileTransferHandler: MessageHandler {
             conditionallyDownload(available.directoryEntry)
         }
         return []
-    }
-
-    private func singular(_ message: GFDIMessage?) -> [GFDIMessage] {
-        message.map { [$0] } ?? []
     }
 
     private func processDownloadRequestStatus(_ status: DownloadRequestStatusMessage) throws -> [GFDIMessage] {

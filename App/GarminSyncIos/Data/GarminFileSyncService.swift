@@ -17,9 +17,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private let bleRepository: BLEGarminRepository
     private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "sync")
     private let messageHandlerChain = MessageHandlerChain()
-    /// The V1 GFDI transfer machinery, driving the legacy sync-start sequence
-    /// (filter → supported file types → directory → V2 file list). Registered
-    /// first in the chain, like Android's message handler order.
+    /// The V1 GFDI transfer machinery (directory entries and V1 transfer
+    /// status/chunk handling). Registered first in the chain, like Android's
+    /// message handler order.
     private let fileTransferHandler = FileTransferHandler()
     private let protobufMessageHandler = ProtobufMessageHandler()
     private var cancellables: Set<AnyCancellable> = []
@@ -28,7 +28,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private var pendingSyncStart: PendingSyncStart?
     /// Set once the file list phase has started (first item list response or
     /// item added notification), so the drain check cannot fire prematurely
-    /// during the legacy start sequence.
+    /// during session start.
     private var fileListPhaseStarted = false
     /// Set once the download queue has fully drained and the completion event
     /// has been sent for this session.
@@ -56,11 +56,6 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// The communicator the GFDI-ready initialization ran for, so it runs
     /// once per connection (M2); a new communicator re-arms it.
     private weak var gfdiReadyInitCommunicator: CommunicatorV2?
-
-    /// The legacy-flush setting use case (B4 toggle). Nil defaults to
-    /// disabled: direct V2 file list, because some watch firmwares freeze
-    /// on the legacy sync request (Gadgetbridge #6700).
-    var legacySyncFlushSettingUseCase: LegacySyncFlushSettingUseCaseProtocol?
 
     /// Writes non-FIT downloads to the export directory (A5).
     var fileExportRepository: (any GarminFileExportRepository)?
@@ -98,7 +93,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         messageHandlerChain.register(fileTransferHandler)
         messageHandlerChain.register(protobufMessageHandler)
         fileTransferHandler.onDirectoryReceived = { [weak self] in
-            // The legacy directory completed: request the V2 file list
+            // A directory entry arrived: request the V2 file list
             // (sent during elaboration, like Android's side-effect send).
             self?.requestV2FileList()
         }
@@ -172,8 +167,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     // MARK: - File sync
 
-    /// Phone sync button (TYPE_SYNC): battery status request + start per the
-    /// legacy-flush toggle. Parked until the GFDI service is registered (M3).
+    /// Phone sync button (TYPE_SYNC): battery status request + start.
+    /// Parked until the GFDI service is registered (M3).
     func requestFileList() {
         logger.log(level: .default, "requestFileList: starting sync session")
         protobufMessageHandler.resetPagination()
@@ -254,36 +249,29 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         startSyncSession(batteryRequest: pending == .phoneButton)
     }
 
-    /// Starts the sync-start sequence per the legacy-flush toggle (B4):
-    /// `batteryRequest` is true only for the phone sync button (TYPE_SYNC);
-    /// the watch-initiated triggers never request a battery status (M5). No
-    /// session-active guard: a re-entrant start mid-session re-runs the
-    /// sequence exactly like Android (FLAG-4).
+    /// Starts the sync session: `batteryRequest` is true only for the phone
+    /// sync button (TYPE_SYNC); the watch-initiated triggers never request a
+    /// battery status (M5). No session-active guard: a re-entrant start
+    /// mid-session re-runs the sequence exactly like Android (FLAG-4).
+    /// Gadgetbridge #6700: some firmwares freeze on the legacy GFDI sync
+    /// request, so the sync always starts with the direct V2 file list; the
+    /// legacy sequence is not implemented.
     private func startSyncSession(batteryRequest: Bool) {
         guard let communicator = bleRepository.communicator, communicator.hasGFDIHandle else { return }
         if batteryRequest {
             sendSmart(protobufMessageHandler.requestBatteryStatus())
         }
-        let legacyFlush = legacySyncFlushSettingUseCase?.isEnabled ?? false
-        guard legacyFlush else {
-            // #6700: some firmwares freeze on the legacy sync request; request
-            // the V2 file list directly, skipping the legacy sequence.
-            requestV2FileList()
-            return
-        }
-        if let step = fileTransferHandler.nextSyncStep(.gbPull) {
-            sendGFDI(step)
-        }
+        requestV2FileList()
     }
 
-    /// Sends the V2 file list request: the sync start with the legacy flush
-    /// disabled, and the step after a completed legacy directory download.
+    /// Sends the V2 file list request: the sync start, and the step after a
+    /// directory entry notification.
     private func requestV2FileList() {
         sendSmart(fileSyncHandler.requestFileList())
     }
 
     /// The watch sync button maps to Android's `onFetchRecordedData(TYPE_ALL)`:
-    /// start per the toggle with NO battery status request (M5).
+    /// start with NO battery status request (M5).
     private func handleWatchSyncButton() {
         stopRequested = false
         pendingSyncStart = .watchButton
@@ -479,8 +467,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// once the download queue has fully drained: no pending item, no active
     /// pull request, no transfer in flight, and every queued download
     /// consumed. The drain is only possible after the file list phase
-    /// started, so the legacy start sequence cannot drain prematurely. Runs
-    /// only at incoming GFDI packets (FLAG-7).
+    /// started, so it cannot fire during session start. Runs only at
+    /// incoming GFDI packets (FLAG-7).
     private func finishDownloadPhaseIfDrained() {
         guard !downloadPhaseFinished else { return }
         guard fileListPhaseStarted else { return }

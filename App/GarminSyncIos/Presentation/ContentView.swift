@@ -11,7 +11,6 @@ struct ContentView: View {
     let persistenceService: SyncPersistenceService?
     #endif
     let alertPresenter: TransientAlertRepository
-    let legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
 
     @AppStorage("accentColorPreference") private var accentColorPreference: String =
         AppAccentColor.systemBlue.rawValue
@@ -45,8 +44,7 @@ struct ContentView: View {
         liveViewModel: LiveViewModel,
         insightsViewModel: InsightsViewModel,
         registrationViewModel: DeviceRegistrationViewModel,
-        alertPresenter: TransientAlertRepository,
-        legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
+        alertPresenter: TransientAlertRepository
     ) {
         _scanViewModel = ObservedObject(wrappedValue: scanViewModel)
         _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
@@ -54,7 +52,6 @@ struct ContentView: View {
         _insightsViewModel = ObservedObject(wrappedValue: insightsViewModel)
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
         self.alertPresenter = alertPresenter
-        self.legacySyncFlushSetting = legacySyncFlushSetting
     }
     #endif
 
@@ -96,8 +93,7 @@ struct ContentView: View {
                             dashboardViewModel: dashboardViewModel,
                             scanViewModel: scanViewModel,
                             registrationViewModel: registrationViewModel,
-                            accentColor: accentColorBinding,
-                            legacySyncFlushSetting: legacySyncFlushSetting
+                            accentColor: accentColorBinding
                         )
                         #endif
                     }

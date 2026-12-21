@@ -42,9 +42,8 @@ See [ROADMAP.md](ROADMAP.md) for the migration roadmap and
 
 Watch-to-phone sync follows the Gadetbridge flow:
 
-- A legacy sync-start handshake can run before the file list. It is **off by
-  default** (some watch firmwares freeze on it) and can be enabled with the
-  **Legacy sync flush** switch in Settings → Sync.
+- The sync starts with a direct request for the watch's file list; the legacy
+  GFDI sync handshake is not used (some watch firmwares freeze on it).
 - Files download one at a time, and each file is marked synced on the watch
   right after it downloads and imports successfully.
 - A file that fails is skipped without retry: it stays unsynced on the watch
@@ -131,7 +130,7 @@ When no watch is registered, the app opens on a scan page as the main
 screen with no tab bar; once a watch connects, the three-tab interface
 appears automatically, and scanning also remains reachable from Settings →
 Device. The Sync sub-page offers a manual sync, shows sync progress and the
-watch's discovered file list, and includes the Legacy sync flush toggle. The
+watch's discovered file list. The
 accent color is customizable in Settings → Appearance and
 persists across launches.
 

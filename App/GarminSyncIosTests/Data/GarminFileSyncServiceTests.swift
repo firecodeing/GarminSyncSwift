@@ -626,62 +626,14 @@ struct GarminFileSyncServiceTests {
     // MARK: - Sync start sequences (M2, M3, M5, B4, AC-1, M6.1)
 
     @Test
-    func phoneButtonStartSendsBatteryRequestThenLegacyFilterStep() {
-        let fixture = SyncFixture()
-        let settings = LegacySyncFlushSettingUseCaseProtocolMock()
-        settings.underlyingIsEnabled = true
-        fixture.service.legacySyncFlushSettingUseCase = settings
-
-        fixture.service.requestFileList()
-
-        // The phone sync button requests a battery status first, then starts
-        // the legacy GFDI sequence with the toggle explicitly enabled: the
-        // filter step.
-        #expect(batteryStatusSmartCount(fixture.transport) == 1)
-        #expect(filterTypes(fixture.transport) == [.onlyNew])
-        #expect(fixture.service.syncStateSubject.value == .requestingFileList)
-
-        let envelopes = writtenEnvelopes(fixture.transport)
-        let batteryIndex = envelopes.firstIndex { $0.messageType == GarminMessageId.protobufRequest.rawValue }
-        let filterIndex = envelopes.firstIndex { $0.messageType == GarminMessageId.filter.rawValue }
-        #expect(batteryIndex != nil && filterIndex != nil)
-        #expect(batteryIndex! < filterIndex!)
-    }
-
-    @Test
-    func legacyFlushDisabledRequestsV2FileListDirectly() {
-        let fixture = SyncFixture()
-        let settings = LegacySyncFlushSettingUseCaseProtocolMock()
-        settings.underlyingIsEnabled = false
-        fixture.service.legacySyncFlushSettingUseCase = settings
-
-        fixture.service.requestFileList()
-
-        // B4: with the legacy flush disabled the V2 file list request goes
-        // out directly, skipping the legacy filter sequence. The phone
-        // button still requests the battery status.
-        #expect(batteryStatusSmartCount(fixture.transport) == 1)
-        #expect(
-            writtenSmartMessages(fixture.transport).contains { smart in
-                smart.fileAccessService.hasItemListRequest
-            }
-        )
-        #expect(filterTypes(fixture.transport).isEmpty)
-    }
-
-    @Test
     func defaultSyncStartRequestsV2FileListDirectly() {
         let fixture = SyncFixture()
-        // No settings use case is injected: a missing use case means the
-        // legacy flush is OFF, so the sync starts with the direct V2 file
-        // list (Gadgetbridge #6700: some firmwares freeze on the legacy
-        // sync request).
 
         fixture.service.requestFileList()
 
-        // The phone button still requests the battery status, then the V2
-        // file list request goes out directly, skipping the legacy filter
-        // sequence.
+        // The phone button requests the battery status, then the V2 file
+        // list request goes out directly; the legacy filter sequence is not
+        // implemented (Gadgetbridge #6700: some firmwares freeze on it).
         #expect(batteryStatusSmartCount(fixture.transport) == 1)
         #expect(
             writtenSmartMessages(fixture.transport).contains { smart in
@@ -695,15 +647,18 @@ struct GarminFileSyncServiceTests {
     @Test
     func watchButtonStartSendsNoBatteryRequest() throws {
         let fixture = SyncFixture()
-        let settings = LegacySyncFlushSettingUseCaseProtocolMock()
-        settings.underlyingIsEnabled = true
-        fixture.service.legacySyncFlushSettingUseCase = settings
 
         // The watch sync button maps to Android's onFetchRecordedData(TYPE_ALL):
-        // start per the toggle with NO battery status request (M5).
+        // start with NO battery status request (M5), directly with the V2
+        // file list (the legacy filter sequence is not implemented).
         fixture.service.handleGFIDPacket(try syncButtonPacket())
 
-        #expect(filterTypes(fixture.transport) == [.onlyNew])
+        #expect(
+            writtenSmartMessages(fixture.transport).contains { smart in
+                smart.fileAccessService.hasItemListRequest
+            }
+        )
+        #expect(filterTypes(fixture.transport).isEmpty)
         #expect(
             !writtenSmartMessages(fixture.transport).contains { smart in
                 smart.deviceStatusService.hasRemoteDeviceBatteryStatusRequest
@@ -733,9 +688,6 @@ struct GarminFileSyncServiceTests {
     @Test
     func parkedPhoneButtonStartRunsOnGFDIReady() {
         let fixture = SyncFixture(registerGFDI: false)
-        let settings = LegacySyncFlushSettingUseCaseProtocolMock()
-        settings.underlyingIsEnabled = true
-        fixture.service.legacySyncFlushSettingUseCase = settings
 
         // The sync button pressed before the GFDI service is registered:
         // the start is parked and nothing is sent (M3).
@@ -750,7 +702,12 @@ struct GarminFileSyncServiceTests {
         #expect(supportedFileTypesRequestCount(fixture.transport) == 1)
         #expect(systemEvents(fixture.transport).contains(.syncReady))
         #expect(batteryStatusSmartCount(fixture.transport) == 2) // init + parked start
-        #expect(filterTypes(fixture.transport) == [.onlyNew])
+        #expect(
+            writtenSmartMessages(fixture.transport).contains { smart in
+                smart.fileAccessService.hasItemListRequest
+            }
+        )
+        #expect(filterTypes(fixture.transport).isEmpty)
         #expect(fixture.service.syncStateSubject.value == .requestingFileList)
     }
 
@@ -774,9 +731,6 @@ struct GarminFileSyncServiceTests {
     @Test
     func deviceInformationMaxPacketSizeIsForwardedToProtobufHandler() throws {
         let fixture = SyncFixture()
-        let settings = LegacySyncFlushSettingUseCaseProtocolMock()
-        settings.underlyingIsEnabled = true
-        fixture.service.legacySyncFlushSettingUseCase = settings
 
         // M6.1 / FLAG-2: the advertised max packet size is forwarded
         // unconditionally; 23 yields a max chunk size of 3.

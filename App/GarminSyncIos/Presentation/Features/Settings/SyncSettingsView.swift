@@ -4,16 +4,9 @@ import SwiftUI
 @MainActor
 struct SyncSettingsView: View {
     @ObservedObject var dashboardViewModel: DeviceViewModel
-    let legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
-    @State private var legacySyncFlushEnabled: Bool
 
-    init(
-        dashboardViewModel: DeviceViewModel,
-        legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
-    ) {
+    init(dashboardViewModel: DeviceViewModel) {
         _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
-        self.legacySyncFlushSetting = legacySyncFlushSetting
-        _legacySyncFlushEnabled = State(wrappedValue: legacySyncFlushSetting.isEnabled)
     }
 
     var body: some View {
@@ -53,18 +46,6 @@ struct SyncSettingsView: View {
             }
         }
         .navigationTitle("Sync")
-    }
-
-    /// The legacy sync flush toggle (B4): writes through to the settings use
-    /// case, which persists the value the sync service reads at sync start.
-    private var legacySyncFlushBinding: Binding<Bool> {
-        Binding(
-            get: { legacySyncFlushEnabled },
-            set: {
-                legacySyncFlushEnabled = $0
-                legacySyncFlushSetting.setEnabled($0)
-            }
-        )
     }
 
     private var syncCard: some View {

@@ -24,39 +24,51 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
             if registrationViewModel.isDeviceRegistered {
                 TabView(selection: $selectedTab) {
-                    DashboardView(
-                        viewModel: dashboardViewModel,
-                        liveViewModel: liveViewModel,
-                        accentColor: accentColor,
-                        selectedTab: $selectedTab
-                    )
+                    NavigationStack {
+                        DashboardView(
+                            viewModel: dashboardViewModel,
+                            liveViewModel: liveViewModel,
+                            accentColor: accentColor,
+                            selectedTab: $selectedTab
+                        )
+                    }
                     .tabItem {
                         Label("Summary", systemImage: "heart.text.square.fill")
                     }
                     .tag(AppTab.summary)
-                    SettingsView(
-                        dashboardViewModel: dashboardViewModel,
-                        scanViewModel: scanViewModel,
-                        registrationViewModel: registrationViewModel,
-                        accentColor: accentColorBinding
-                    )
+                    NavigationStack {
+                        SettingsView(
+                            dashboardViewModel: dashboardViewModel,
+                            scanViewModel: scanViewModel,
+                            registrationViewModel: registrationViewModel,
+                            accentColor: accentColorBinding
+                        )
+                    }
                     .tabItem {
                         Label("Settings", systemImage: "gearshape.fill")
                     }
                     .tag(AppTab.settings)
                 }
+                .tint(accentColor)
+                .alert("Connection Error", isPresented: errorBinding) {
+                    Button("OK") { dashboardViewModel.dismissError() }
+                } message: {
+                    Text(dashboardViewModel.errorMessage ?? "")
+                }
             } else {
-                ScanView(viewModel: scanViewModel)
+                NavigationStack {
+                    ScanView(viewModel: scanViewModel)
+                }
+                .tint(accentColor)
+                .alert("Connection Error", isPresented: errorBinding) {
+                    Button("OK") { dashboardViewModel.dismissError() }
+                } message: {
+                    Text(dashboardViewModel.errorMessage ?? "")
+                }
             }
-        }
-        .tint(accentColor)
-        .alert("Connection Error", isPresented: errorBinding) {
-            Button("OK") { dashboardViewModel.dismissError() }
-        } message: {
-            Text(dashboardViewModel.errorMessage ?? "")
         }
     }
 

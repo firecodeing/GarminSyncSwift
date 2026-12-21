@@ -50,6 +50,7 @@ struct SettingsView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Settings")
+        .toolbarBackground(.hidden, for: .navigationBar)
     }
 
     @ViewBuilder

@@ -84,7 +84,9 @@ covering device management, sync, connection preferences, and app
 information. The Summary tab is an overview of three cards: an Activity card
 with Move and Exercise progress rings (active calories and intensive
 minutes) plus daily metric columns, a Heart Rate card, and a Live Metrics
-card. The Activity and Heart Rate cards open detail pages with interactive
+card. A Sync button in the tab's top bar starts a manual sync and is enabled
+only while the watch is connected and no sync is running. The Activity and
+Heart Rate cards open detail pages with interactive
 charts — tap or drag along a chart to inspect the exact date and value of a
 data point. When no watch is registered, the app opens on a scan page as the
 main screen with no tab bar; once a watch connects, the two-tab interface

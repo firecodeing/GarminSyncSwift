@@ -7,6 +7,7 @@ import OSLog
 protocol SyncPipelineUseCaseProtocol: AnyObject {
     var progress: AnyPublisher<PipelineProgress, Never> { get }
     func execute()
+    func stopSync()
 }
 
 // sourcery: AutoMockable
@@ -53,6 +54,13 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
 
     func execute() {
         fileSyncRepository.requestFileList()
+    }
+
+    /// Graceful stop of the current sync session: the repository drops the
+    /// queued items and ends the session idle at the drain, so the pipeline
+    /// returns to .idle without a failure.
+    func stopSync() {
+        fileSyncRepository.requestStopSync()
     }
 
     // MARK: - Event handlers

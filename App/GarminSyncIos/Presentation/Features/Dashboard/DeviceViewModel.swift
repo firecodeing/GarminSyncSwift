@@ -153,6 +153,10 @@ final class DeviceViewModel: ObservableObject {
         syncPipeline.execute()
     }
 
+    func stopSync() {
+        syncPipeline.stopSync()
+    }
+
     func resetSyncedFlags() {
         resetSyncedFlagsUseCase.execute()
     }

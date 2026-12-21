@@ -899,6 +899,177 @@ struct GarminFileSyncServiceTests {
         #expect(!containsFailedEvent(events))
     }
 
+    // MARK: - Graceful stop
+
+    @Test
+    func stopMidDownloadFinishesInflightFileMarksItSyncedAndEndsIdle() async throws {
+        let fixture = SyncFixture()
+
+        var events: [FileProcessingEvent] = []
+        let cancellable = fixture.service.fileProcessingEvents.sink { events.append($0) }
+
+        let firstItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
+        let queuedItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_32")
+        fixture.service.handleGFIDPacket(try itemListPacket(items: [firstItem, queuedItem]))
+        #expect(pullRequestUids(fixture.transport) == [101])
+
+        // The pull response pairs the transfer with the in-flight item.
+        fixture.service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 201))
+        #expect(fixture.service.transferHandleToItem[201]?.uid == firstItem.uid)
+
+        // The user stops mid-download: the queued item is dropped.
+        fixture.service.requestStopSync()
+
+        // The in-flight transfer runs to completion and its item is marked
+        // synced; no queued item's pull request goes out after the stop.
+        await fixture.service.processDownloadedFile(
+            result: FileV2DownloadedData(transferHandle: 201, data: Self.monitoringFitFile, success: true),
+            handle: 201
+        )
+        #expect(modifyFlagsRequests(fixture.transport).count == 1)
+        #expect(pullRequestUids(fixture.transport) == [101])
+
+        // The next incoming packet drains the stopped session: sync-complete
+        // to the watch and the session ends idle, without the completion
+        // event.
+        fixture.service.handleGFIDPacket(try itemAddedPacket(items: []))
+
+        #expect(systemEvents(fixture.transport).contains(.syncComplete))
+        #expect(fixture.service.syncStateSubject.value == .idle)
+        #expect(!events.contains { event in
+            if case .allFilesProcessed = event { return true }
+            return false
+        })
+        cancellable.cancel()
+    }
+
+    @Test
+    func stopMidFileListDropsQueuedItemsSendsNoNewPullAndEndsIdle() throws {
+        let fixture = SyncFixture()
+
+        var states: [GarminSyncState] = []
+        let stateCancellable = fixture.service.syncState.sink { states.append($0) }
+        var events: [FileProcessingEvent] = []
+        let eventCancellable = fixture.service.fileProcessingEvents.sink { events.append($0) }
+
+        let firstItem = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
+        let queuedItem = itemWithUidAndType(uidMost: 102, typeName: "fit_type_32")
+        fixture.service.handleGFIDPacket(try itemListPacket(items: [firstItem, queuedItem]))
+        #expect(pullRequestUids(fixture.transport) == [101])
+
+        // The user stops while the file list phase is still delivering.
+        fixture.service.requestStopSync()
+
+        // The outstanding pull fails; the stopped session must not request
+        // the queued item and must end idle at the drain.
+        fixture.service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+
+        #expect(pullRequestUids(fixture.transport) == [101])
+        #expect(systemEvents(fixture.transport).contains(.syncComplete))
+        #expect(fixture.service.syncStateSubject.value == .idle)
+        #expect(states.last == .idle)
+        #expect(!states.contains { state in
+            if case .failed = state { return true }
+            return false
+        })
+        #expect(!events.contains { event in
+            if case .allFilesProcessed = event { return true }
+            return false
+        })
+        stateCancellable.cancel()
+        eventCancellable.cancel()
+    }
+
+    @Test
+    func paginationPageAfterStopSendsNoFileListReceivedAndNoPull() throws {
+        let fixture = SyncFixture()
+
+        var states: [GarminSyncState] = []
+        let cancellable = fixture.service.syncState.sink { states.append($0) }
+
+        let item = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
+        fixture.service.handleGFIDPacket(try itemListPacket(items: [item]))
+        #expect(pullRequestUids(fixture.transport) == [101])
+
+        fixture.service.requestStopSync()
+        let stateCountAtStop = states.count
+
+        // A pagination page arriving after the stop: no .fileListReceived
+        // state, no new pull request, and the discovered list does not grow.
+        fixture.service.handleGFIDPacket(try itemListPacket(items: [
+            itemWithUidAndType(uidMost: 103, typeName: "fit_type_32"),
+        ]))
+
+        #expect(states.count == stateCountAtStop)
+        #expect(pullRequestUids(fixture.transport) == [101])
+        #expect(fixture.service.discoveredFilesSubject.value.count == 1)
+        cancellable.cancel()
+    }
+
+    @Test
+    func requestStopSyncWithoutActiveSessionIsNoOp() throws {
+        let fixture = SyncFixture()
+
+        fixture.service.requestStopSync()
+
+        // No session is active: no state changes and nothing is sent.
+        #expect(fixture.service.syncStateSubject.value == .idle)
+        #expect(writtenEnvelopes(fixture.transport).isEmpty)
+
+        // The stop did not leak into later traffic: a file list response
+        // still reports and pulls normally.
+        fixture.service.handleGFIDPacket(try itemListPacket(items: [
+            itemWithUidAndType(uidMost: 101, typeName: "fit_type_32"),
+        ]))
+        #expect(fixture.service.syncStateSubject.value == .fileListReceived(1))
+        #expect(pullRequestUids(fixture.transport) == [101])
+    }
+
+    @Test
+    func requestStopSyncAfterCompletedSessionIsNoOp() throws {
+        let fixture = SyncFixture()
+
+        // Complete a session normally: the single pull fails, the queue
+        // drains, and the session completes.
+        fixture.service.handleGFIDPacket(try itemListPacket(items: [
+            itemWithUidAndType(uidMost: 101, typeName: "fit_type_32"),
+        ]))
+        fixture.service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+        #expect(systemEvents(fixture.transport).contains(.syncComplete))
+        #expect(fixture.service.syncStateSubject.value == .fileListReceived(1))
+
+        // The session is over: the stop changes nothing.
+        let envelopesAtStop = writtenEnvelopes(fixture.transport).count
+        fixture.service.requestStopSync()
+
+        #expect(writtenEnvelopes(fixture.transport).count == envelopesAtStop)
+        #expect(fixture.service.syncStateSubject.value == .fileListReceived(1))
+    }
+
+    @Test
+    func cleanRestartAfterStopRequestsFilesFresh() async throws {
+        let fixture = SyncFixture()
+        let item = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
+
+        // Session 1: stopped mid-download, ends idle.
+        fixture.service.handleGFIDPacket(try itemListPacket(items: [item]))
+        fixture.service.handleGFIDPacket(try pullItemResponsePacket(result: .success, transferHandle: 201))
+        fixture.service.requestStopSync()
+        await fixture.service.processDownloadedFile(
+            result: FileV2DownloadedData(transferHandle: 201, data: Self.monitoringFitFile, success: true),
+            handle: 201
+        )
+        fixture.service.handleGFIDPacket(try itemAddedPacket(items: []))
+        #expect(fixture.service.syncStateSubject.value == .idle)
+
+        // Session 2: a new sync requests the file fresh.
+        fixture.service.requestFileList()
+        fixture.service.handleGFIDPacket(try itemListPacket(items: [item]))
+
+        #expect(pullRequestUids(fixture.transport) == [101, 101])
+        #expect(fixture.service.syncStateSubject.value == .fileListReceived(1))
+    }
+
     // MARK: - Fixtures
 
     /// Minimal valid FIT file: header plus CRC, no data messages.

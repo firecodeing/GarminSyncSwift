@@ -86,6 +86,15 @@ struct DeviceViewModelTests {
     }
 
     @Test
+    func stopSyncForwardsToSyncPipeline() {
+        let (sut, _, syncPipeline, _, _, _, _, _, _, _, _, _, _) = makeViewModel()
+
+        sut.stopSync()
+
+        #expect(syncPipeline.stopSyncVoidCallsCount == 1)
+    }
+
+    @Test
     func isSyncBusyReturnsTrueWhenPipelineActive() {
         let (sut, _, _, _, _, _, _, _, _, _, progressSubject, _, _, _) = makeViewModel()
         let progress = PipelineProgress(

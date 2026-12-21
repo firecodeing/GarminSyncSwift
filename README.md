@@ -50,6 +50,9 @@ Watch-to-phone sync follows the Gadetbridge flow:
 - A file that fails is skipped without retry: it stays unsynced on the watch
   and is fetched again on the next sync.
 - Pressing the sync button on the watch starts a sync.
+- While a sync is running, a **Stop** button next to Sync stops it gracefully:
+  the file currently downloading finishes, no new files are requested, and the
+  session ends as idle — already-synced files are kept.
 - Downloads that are not FIT files (for example KPI, golf scorecard, backup,
   and GPS data) are saved to an export folder on the device instead of being
   discarded.

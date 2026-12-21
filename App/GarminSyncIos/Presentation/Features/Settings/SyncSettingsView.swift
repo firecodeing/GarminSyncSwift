@@ -22,8 +22,17 @@ struct SyncSettingsView: View {
                 statusRow(title: "Last Sync", value: lastSyncText, systemImage: "clock")
             }
             Section("Sync") {
-                Button("Sync") {
-                    dashboardViewModel.sync()
+                HStack {
+                    Button("Sync") {
+                        dashboardViewModel.sync()
+                    }
+                    .disabled(
+                        dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
+                    )
+                    Button("Stop") {
+                        dashboardViewModel.stopSync()
+                    }
+                    .disabled(!dashboardViewModel.isSyncBusy)
                 }
                 .disabled(
                     dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy

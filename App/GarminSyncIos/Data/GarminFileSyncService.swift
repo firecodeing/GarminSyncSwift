@@ -33,6 +33,11 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// Set once the download queue has fully drained and the completion event
     /// has been sent for this session.
     private var downloadPhaseFinished = false
+    /// True once the user requested a stop of the current sync session: no
+    /// new pull requests go out, newly listed items are not queued, and the
+    /// session ends idle at the drain instead of completing. Cleared when a
+    /// new session is requested or the service resets.
+    private var stopRequested = false
     private var pullableFileCount = 0
     private var pendingPullItems: [GDI_Proto_FileAccess_ItemReference] = []
     /// The single pull request in flight, if any. Files are requested strictly
@@ -158,6 +163,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         lastSeenAwaitingHandleCount = 0
         lastSeenDownloadedEventCount = 0
         syncedFlagsResetInFlight = false
+        stopRequested = false
         gfdiReadyInitCommunicator = nil
         downloadProgressSubject.send(nil)
         syncStateSubject.send(.idle)
@@ -180,9 +186,36 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         lastSeenAwaitingHandleCount = 0
         lastSeenDownloadedEventCount = 0
         syncedFlagsResetInFlight = false
+        stopRequested = false
         requestHealthKitAuthIfNeeded()
         pendingSyncStart = .phoneButton
         tryRunPendingSyncStart()
+    }
+
+    /// Graceful stop of the current sync session: the in-flight transfer runs
+    /// to completion and its item is marked synced, no new pull request goes
+    /// out, newly listed items are not queued, and the session ends idle at
+    /// the drain. A no-op without an active session or during a
+    /// synced-flags reset.
+    func requestStopSync() {
+        guard isSyncSessionInProgress else { return }
+        logger.log(level: .default, "requestStopSync: stopping the current sync session")
+        stopRequested = true
+        pendingPullItems = []
+    }
+
+    /// True while a sync session is in progress: the start was requested and
+    /// the session has not drained. A fresh service, a finished session, and
+    /// a synced-flags reset are not sessions.
+    private var isSyncSessionInProgress: Bool {
+        guard !downloadPhaseFinished, !syncedFlagsResetInFlight else { return false }
+        if pendingSyncStart != nil { return true }
+        switch syncStateSubject.value {
+        case .requestingFileList, .fileListReceived:
+            return true
+        case .idle, .failed:
+            return false
+        }
     }
 
     /// Marks every file on the watch as not synced: lists all items,
@@ -252,6 +285,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// The watch sync button maps to Android's `onFetchRecordedData(TYPE_ALL)`:
     /// start per the toggle with NO battery status request (M5).
     private func handleWatchSyncButton() {
+        stopRequested = false
         pendingSyncStart = .watchButton
         tryRunPendingSyncStart()
     }
@@ -456,7 +490,14 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         logger.log(level: .default, "finishDownloadPhaseIfDrained: queue drained")
         // M4: the watch is told first, then the pipeline completion event.
         sendGFDI(SystemEventMessage(eventType: .syncComplete, value: nil))
-        fileProcessingEventsSubject.send(.allFilesProcessed)
+        if stopRequested {
+            // A user-requested stop ends the session as idle, not as a
+            // completion: the pipeline returns to .idle and the files that
+            // were not synced stay unsynced for the next session.
+            syncStateSubject.send(.idle)
+        } else {
+            fileProcessingEventsSubject.send(.allFilesProcessed)
+        }
     }
 
     /// Consumes failed pull-item responses recorded by the file sync handler:
@@ -488,6 +529,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         guard fileSyncHandler.pendingDownloads.count > lastSeenPendingDownloadCount else { return }
         let newDownloads = fileSyncHandler.pendingDownloads[lastSeenPendingDownloadCount...]
         lastSeenPendingDownloadCount = fileSyncHandler.pendingDownloads.count
+        // A stopped session consumes the listed items without queueing them:
+        // the cursor still advances so the drain check can fire, and the
+        // drain detection is not re-armed.
+        guard !stopRequested else { return }
         pendingPullItems.append(contentsOf: newDownloads)
         // New downloads arrived: re-arm the drain detection so the completion
         // fires at the true end of the session rather than at an earlier
@@ -504,6 +549,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// request and no transfer are in flight. The watch rejects batches of
     /// simultaneous pull requests, so flooding the queue fails every download.
     private func processDownloadQueue() {
+        guard !stopRequested else { return }
         guard activePullItem == nil, transferHandlers.isEmpty else { return }
         guard !pendingPullItems.isEmpty else { return }
         let item = pendingPullItems.removeFirst()
@@ -832,6 +878,13 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                     "resetSyncedFlags: page cleared, \(self.syncedFlagsClearedCount) item(s) total"
                 )
             }
+            return
+        }
+        if stopRequested {
+            // A stopped session no longer reports the file list: the pipeline
+            // stays idle and late pagination pages cannot push it out of
+            // .idle. The synced-flags reset branch above stays authoritative
+            // because a reset and a stop are never active together.
             return
         }
         var files = discoveredFilesSubject.value

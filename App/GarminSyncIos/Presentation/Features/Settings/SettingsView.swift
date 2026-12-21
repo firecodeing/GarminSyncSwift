@@ -10,6 +10,7 @@ struct SettingsView: View {
     #if DEBUG
     let persistenceService: SyncPersistenceService?
     #endif
+    let legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
 
     var body: some View {
         Form {
@@ -23,7 +24,8 @@ struct SettingsView: View {
                 }
                 settingsLink(title: "Sync", systemImage: "arrow.triangle.2.circlepath") {
                     SyncSettingsView(
-                        dashboardViewModel: dashboardViewModel
+                        dashboardViewModel: dashboardViewModel,
+                        legacySyncFlushSetting: legacySyncFlushSetting
                     )
                 }
                 settingsLink(title: "Connection", systemImage: "antenna.radiowaves.left.and.right") {

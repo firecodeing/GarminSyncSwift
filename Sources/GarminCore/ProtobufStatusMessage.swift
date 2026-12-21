@@ -82,6 +82,24 @@ public struct ProtobufStatusMessage: GFDIMessage, Equatable, Sendable {
         )
     }
 
+    /// The ack sent for an unprocessable incoming protobuf Smart: the chunk
+    /// is discarded and the request id is unknown to the watch (AC-9).
+    public static func discardedAcknowledgement(
+        for originalMessage: GarminMessageId,
+        requestId: UInt16,
+        dataOffset: UInt32
+    ) -> ProtobufStatusMessage {
+        ProtobufStatusMessage(
+            originalMessage: originalMessage,
+            status: .ack,
+            requestId: requestId,
+            dataOffset: dataOffset,
+            chunkStatus: .discarded,
+            statusCode: .unknownRequestId,
+            sendOutgoing: true
+        )
+    }
+
     public var isOK: Bool {
         status == .ack && chunkStatus == .kept && statusCode == .noError
     }

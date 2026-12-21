@@ -14,21 +14,47 @@
  You should have received a copy of the GNU Affero General Public License
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
-public final class FileTransferHandler {
+import OSLog
+
+public final class FileTransferHandler: MessageHandler {
     public var maxPacketSize = 375
     public let fetchUnknownFiles: Bool
 
-    public private(set) var pendingDownloads: [DirectoryEntry] = []
     public private(set) var downloadedEvents: [FileDownloadedEvent] = []
-    public private(set) var lastDirectoryContainedFitFiles = false
     public private(set) var resumableDownload: FileFragment?
+
+    /// The last fetch state of the legacy sync-start state machine, used for
+    /// the "not relevant" guard on `SupportedFileTypesStatusMessage`
+    /// (Android `previousFetchState`).
+    public private(set) var previousFetchState: FileFetchState?
+
+    /// Called when the legacy directory download completes: in new sync
+    /// protocol mode the directory entries are ignored and the owner
+    /// requests the V2 file list instead (Android `parseDirectoryEntries`).
+    /// Also fired by a `FileAvailableMessage` carrying a directory entry.
+    public var onDirectoryReceived: (() -> Void)?
+
+    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "transfer")
 
     private var downloadFragment: FileFragment?
     private var uploadFragment: FileFragment?
     private var pendingUploads: [FileFragment] = []
+    /// Follow-up messages beyond the first one produced by ``handle(_:)``,
+    /// drained by the owner after the message handler chain runs.
+    private var pendingFollowUps: [GFDIMessage] = []
 
     public init(fetchUnknownFiles: Bool = false) {
         self.fetchUnknownFiles = fetchUnknownFiles
+    }
+
+    /// The legacy sync-start fetch states (Android `FileFetchState`).
+    public enum FileFetchState {
+        /// GB initiates the download (phone or watch sync button).
+        case gbPull
+        /// The gadget sent a legacy sync request.
+        case gfdiSynchronization
+        case gfdiFilterStatus
+        case gfdiSupportedFileTypesStatus
     }
 
     public var isDownloading: Bool {
@@ -99,8 +125,92 @@ public final class FileTransferHandler {
         )
     }
 
+    // MARK: - MessageHandler conformance
+
+    /// ``MessageHandler`` conformance: a non-throwing entry point that
+    /// elaborates the message and returns the first follow-up message to
+    /// send, if any. Additional follow-ups are queued in
+    /// ``drainPendingFollowUps()``; elaboration errors are logged and produce
+    /// no follow-up.
     @discardableResult
-    public func handle(_ message: GFDIMessage) throws -> [GFDIMessage] {
+    public func handle(_ message: GFDIMessage) -> GFDIMessage? {
+        guard let followups = try? elaborate(message) else {
+            logger.error("handle: elaboration failed for \(String(describing: type(of: message)))")
+            return nil
+        }
+        pendingFollowUps.append(contentsOf: followups.dropFirst())
+        return followups.first
+    }
+
+    /// Returns and clears the additional follow-up messages queued by
+    /// ``handle(_:)``.
+    public func drainPendingFollowUps() -> [GFDIMessage] {
+        let drained = pendingFollowUps
+        pendingFollowUps = []
+        return drained
+    }
+
+    // MARK: - Sync-start state machine
+
+    /// Port of Android's `nextSyncStep`: advances the legacy sync-start state
+    /// machine and returns the message to send next, if any. The
+    /// legacy-flush toggle decision (request the V2 file list directly instead
+    /// of running the filter sequence) is made by the caller, because wrapping
+    /// the V2 request belongs to the protobuf layer.
+    public func nextSyncStep(_ currentFetchState: FileFetchState) -> GFDIMessage? {
+        switch currentFetchState {
+        case .gbPull:
+            previousFetchState = .gbPull
+            // Fall through to the filter step, like Android's GB_PULL case
+            // when the legacy sync flush is enabled.
+            return filterStep()
+        case .gfdiSynchronization:
+            return filterStep()
+        case .gfdiFilterStatus:
+            previousFetchState = .gfdiFilterStatus
+            return SupportedFileTypesMessage()
+        case .gfdiSupportedFileTypesStatus:
+            guard previousFetchState == .gfdiFilterStatus else {
+                // The initial connection initialization also requests file
+                // types: not relevant, nothing is sent.
+                return nil
+            }
+            previousFetchState = .gfdiSupportedFileTypesStatus
+            downloadFragment = FileFragment(directoryEntry: DirectoryEntry(
+                fileIndex: 0,
+                filetype: .directory,
+                fileNumber: 0,
+                specificFlags: 0,
+                fileFlags: 0,
+                fileSize: 0,
+                fileDate: nil
+            ))
+            return DownloadRequestMessage(fileIndex: 0, dataSize: 0, requestType: .new)
+        }
+    }
+
+    /// The filter step shared by the GB_PULL fall-through and the watch's
+    /// synchronization message. Android defers the send via
+    /// `runWhenUploadIdle`; iOS has no upload queue, so the filter message is
+    /// returned directly.
+    private func filterStep() -> GFDIMessage {
+        previousFetchState = .gfdiSynchronization
+        return FilterMessage(filterType: .onlyNew)
+    }
+
+    // MARK: - Elaboration
+
+    @discardableResult
+    public func elaborate(_ message: GFDIMessage) throws -> [GFDIMessage] {
+        if let sync = message as? SynchronizationMessage {
+            return sync.shouldProceed ? singular(nextSyncStep(.gfdiSynchronization)) : []
+        }
+        if message is FilterStatusMessage {
+            return singular(nextSyncStep(.gfdiFilterStatus))
+        }
+        if message is SupportedFileTypesStatusMessage {
+            return singular(nextSyncStep(.gfdiSupportedFileTypesStatus))
+        }
         if let status = message as? DownloadRequestStatusMessage {
             return try processDownloadRequestStatus(status)
         }
@@ -120,6 +230,10 @@ public final class FileTransferHandler {
             conditionallyDownload(available.directoryEntry)
         }
         return []
+    }
+
+    private func singular(_ message: GFDIMessage?) -> [GFDIMessage] {
+        message.map { [$0] } ?? []
     }
 
     private func processDownloadRequestStatus(_ status: DownloadRequestStatusMessage) throws -> [GFDIMessage] {
@@ -160,7 +274,11 @@ public final class FileTransferHandler {
 
     private func completeDownload(_ fragment: FileFragment) throws {
         if fragment.directoryEntry.filetype == .directory {
-            try parseDirectoryEntries(fragment)
+            // New sync protocol mode (the app's only mode): the directory
+            // entries are ignored and the V2 file list is requested instead
+            // (Android `parseDirectoryEntries`). No download event is
+            // recorded for the directory itself.
+            onDirectoryReceived?()
         } else {
             downloadedEvents.append(
                 FileDownloadedEvent(
@@ -173,28 +291,21 @@ public final class FileTransferHandler {
         downloadFragment = nil
     }
 
-    private func parseDirectoryEntries(_ fragment: FileFragment) throws {
-        guard fragment.data.count % 16 == 0 else {
-            throw FileTransferError.invalidDirectoryLength(fragment.data.count)
-        }
-        var reader = MessageReader(fragment.data)
-        var hasFitFiles = false
-        while reader.remaining > 0 {
-            let entry = try DirectoryEntry.parse(&reader)
-            hasFitFiles = hasFitFiles || (entry.filetype?.isFitFile ?? false)
-            conditionallyDownload(entry)
-        }
-        lastDirectoryContainedFitFiles = hasFitFiles
-        downloadedEvents.append(
-            FileDownloadedEvent(directoryEntry: fragment.directoryEntry, data: fragment.data, success: true)
-        )
-    }
-
     private func conditionallyDownload(_ entry: DirectoryEntry) {
         guard !entry.isAllNull else { return }
         guard let filetype = entry.filetype else { return }
         guard filetype == .directory || filetype.pull || fetchUnknownFiles else { return }
-        pendingDownloads.append(entry)
+        // New sync protocol mode: a directory entry triggers the V2 file list
+        // request; every other entry is logged and ignored (Android's
+        // `addFileToDownloadList`).
+        if filetype == .directory {
+            onDirectoryReceived?()
+        } else {
+            let typeDescription = String(describing: filetype)
+            logger.warning(
+                "Ignoring directory entry \(entry.fileIndex) of type \(typeDescription) in new sync protocol"
+            )
+        }
     }
 
     private func startOrQueue(_ fragment: FileFragment) -> CreateFileMessage {

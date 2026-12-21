@@ -211,33 +211,34 @@ struct SyncPipelineTests {
         syncStateSubject.send(.requestingFileList)
         syncStateSubject.send(.fileListReceived(1))
         // The download queue drained with no failed files: the sync completes.
-        fileProcessingEventsSubject.send(.allFilesProcessed(failedFileNames: []))
+        fileProcessingEventsSubject.send(.allFilesProcessed)
 
         #expect(stages.last == .completed)
         cancellable.cancel()
     }
 
     @Test
-    func failureDrainEmitsOneSummaryFailedStage() {
+    func drainWithoutFailedFileSummaryCompletesSync() {
         let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
         syncStateSubject.send(.requestingFileList)
         syncStateSubject.send(.fileListReceived(2))
-        // The queue drained with two failed files: exactly one summary alert.
-        fileProcessingEventsSubject.send(.allFilesProcessed(failedFileNames: ["Activity", "Weight"]))
-        let stageCountAtDrain = stages.count
+        // B1: Android has no failed-file summary — per-file failures are
+        // log-only and the drain event carries no failure list, so the sync
+        // completes instead of latching a failure stage.
+        fileProcessingEventsSubject.send(.allFilesProcessed)
 
-        #expect(stages.last == .failed(.filesFailedToSync(failedFileNames: ["Activity", "Weight"])))
-        #expect(stages.filter { stage in
+        #expect(stages.last == .completed)
+        #expect(!stages.contains { stage in
             if case .failed = stage { return true }
             return false
-        }.count == 1)
+        })
 
-        // Later events in the same session are suppressed by the latch.
-        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
-        fileProcessingEventsSubject.send(.allFilesProcessed(failedFileNames: ["Activity"]))
+        // A repeated drain event does not emit a duplicate completion.
+        let stageCountAtDrain = stages.count
+        fileProcessingEventsSubject.send(.allFilesProcessed)
         #expect(stages.count == stageCountAtDrain)
         cancellable.cancel()
     }
@@ -253,8 +254,8 @@ struct SyncPipelineTests {
         syncStateSubject.send(.fileListReceived(0))
         #expect(stages.last == .completed)
 
-        // The drain summary for the empty list must not emit .completed again.
-        fileProcessingEventsSubject.send(.allFilesProcessed(failedFileNames: []))
+        // The drain event for the empty list must not emit .completed again.
+        fileProcessingEventsSubject.send(.allFilesProcessed)
 
         #expect(stages.filter { $0 == .completed }.count == 1)
         cancellable.cancel()

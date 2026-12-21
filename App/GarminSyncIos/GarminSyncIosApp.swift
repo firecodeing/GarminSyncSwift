@@ -12,11 +12,23 @@ struct GarminSyncIosApp: App {
     #if DEBUG
     private var persistenceService: SyncPersistenceService?
     #endif
+    private let alertPresenter: TransientAlertRepository
+    private let legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
 
     init() {
         let bleRepository = BLEGarminRepository()
         let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)
         let liveMetricsService = LiveMetricsService(bleRepository: bleRepository)
+
+        // Settings, export directory, and transient alerts (B4, A5, FLAG-9).
+        let legacySyncFlushStore = LegacySyncFlushSettingsStore()
+        let legacySyncFlushSetting = LegacySyncFlushSettingUseCase(repository: legacySyncFlushStore)
+        fileSyncService.legacySyncFlushSettingUseCase = legacySyncFlushSetting
+        fileSyncService.fileExportRepository = FileExportDirectoryStore()
+        let alertPresenter = TransientAlertPresenter()
+        fileSyncService.presentTransientAlertUseCase = PresentTransientAlertUseCase(repository: alertPresenter)
+        self.legacySyncFlushSetting = legacySyncFlushSetting
+        self.alertPresenter = alertPresenter
 
         let healthStatsRepository: any HealthStatsRepository
         let myDayStatsRepository: any MyDayStatsRepository
@@ -119,7 +131,9 @@ struct GarminSyncIosApp: App {
                 liveViewModel: liveViewModel,
                 insightsViewModel: insightsViewModel,
                 registrationViewModel: registrationViewModel,
-                persistenceService: persistenceService
+                persistenceService: persistenceService,
+                alertPresenter: alertPresenter,
+                legacySyncFlushSetting: legacySyncFlushSetting
             )
             #else
             ContentView(
@@ -127,7 +141,9 @@ struct GarminSyncIosApp: App {
                 dashboardViewModel: dashboardViewModel,
                 liveViewModel: liveViewModel,
                 insightsViewModel: insightsViewModel,
-                registrationViewModel: registrationViewModel
+                registrationViewModel: registrationViewModel,
+                alertPresenter: alertPresenter,
+                legacySyncFlushSetting: legacySyncFlushSetting
             )
             #endif
         }

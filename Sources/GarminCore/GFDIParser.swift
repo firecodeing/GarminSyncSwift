@@ -55,6 +55,15 @@ public enum GFDIParser {
                 if originalMessage == .setFileFlag && statusReader.remaining >= 5 {
                     return try SetFileFlagsStatusMessage.parseIncoming(&statusReader, originalMessage: originalMessage)
                 }
+                if originalMessage == .filter && statusReader.remaining >= 1 {
+                    return try FilterStatusMessage.parseIncoming(&statusReader, originalMessage: originalMessage)
+                }
+                if originalMessage == .supportedFileTypesRequest && statusReader.remaining >= 1 {
+                    return try SupportedFileTypesStatusMessage.parseIncoming(
+                        &statusReader,
+                        originalMessage: originalMessage
+                    )
+                }
                 return try GenericStatusMessage.parseIncoming(&reader)
             }
             if garminMessage == .deviceInformation {

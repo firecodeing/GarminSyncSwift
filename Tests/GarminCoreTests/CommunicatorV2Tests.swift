@@ -450,4 +450,30 @@ struct CommunicatorV2Tests {
 
         #expect(callback.onCloseVoidCallsCount == 1)
     }
+
+    /// Replicates Gadgetbridge's CommunicatorV2Test
+    /// shortGfdiRegisterResponseRoutesOutgoingMessages with the exact vector
+    /// captured on a Forerunner 235: a 14-byte register response without the
+    /// reliable flag routes outgoing GFDI messages with the service handle
+    /// byte plus COBS encoding.
+    @Test
+    func gadgetbridgeCapturedShortRegisterResponseRoutesOutgoingMessages() {
+        let transport = CommunicatorTransportMock()
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
+        // Forerunner 235 capture from Gadgetbridge's CommunicatorV2Test:
+        // handle 0, registerMLResp (1), clientID 2, service GFDI (1),
+        // status 0, handle 2, no reliable byte.
+        communicator.didReceive(
+            from: receive,
+            [0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02]
+        )
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
+
+        communicator.sendMessage([1, 2, 3])
+
+        let written = transport.writeDataUInt8VoidReceivedInvocations
+        #expect(written.count == 1)
+        #expect(written.first == [0x02] + CobsCoDec.encode([1, 2, 3]))
+    }
 }

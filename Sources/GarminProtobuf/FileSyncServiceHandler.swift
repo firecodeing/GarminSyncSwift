@@ -15,21 +15,30 @@
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
 import GarminCore
+import OSLog
 
 public final class FileSyncServiceHandler {
     public static let flagsSynced: UInt64 = 42_405
+
+    /// Called when the watch's sync-button notification arrives (M5). The
+    /// owner starts the sync session like Android's
+    /// `onFetchRecordedData(TYPE_ALL)`: per the legacy-flush toggle, with no
+    /// battery status request. Replaces the former `syncButtonPressed` flag,
+    /// which nothing consumed.
+    public var onSyncButtonPressed: (() -> Void)?
 
     public let fetchUnknownFiles: Bool
 
     public private(set) var pendingDownloads: [GDI_Proto_FileAccess_ItemReference] = []
     public private(set) var downloadedEvents: [FileV2DownloadedEvent] = []
     public private(set) var awaitingTransferHandles: [UInt32] = []
-    public private(set) var syncButtonPressed = false
     /// True while a synced-flags reset session lists every item on the
     /// watch, including items already marked synced, so their flags can be
     /// cleared. Item list responses are not turned into downloads while
     /// the reset is active.
     public private(set) var syncedFlagsResetActive = false
+
+    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "filesync")
 
     private var nextPageId: UInt32?
     private var cursorId: UInt32?
@@ -66,10 +75,21 @@ public final class FileSyncServiceHandler {
             }
         } else if fileSyncService.hasPullItemResponse {
             handlePullItemResponse(fileSyncService.pullItemResponse)
+        } else if fileSyncService.hasModifyFlagsResponse {
+            // Log-only branch (M7): Android logs it, no action required.
+            logger.debug("Got file modified flags: no action required")
         } else if fileSyncService.hasTransferStatusRequest {
             replies.append(transferStatusResponse())
+        } else if fileSyncService.hasItemUpdatedNotification {
+            // Log-only branch (M7): Android logs it, no action required.
+            logger.debug("Got file updated flags: no action required")
         } else if fileSyncService.hasSyncButtonNotification {
-            syncButtonPressed = true
+            onSyncButtonPressed?()
+        } else if fileSyncService.hasResourceUpdateNotification {
+            // Log-only branch (M7): Android logs it, no action required.
+            logger.debug("Got ResourceUpdateNotification: no action required")
+        } else {
+            logger.warning("Unhandled file sync service")
         }
         return replies
     }
@@ -186,6 +206,11 @@ public final class FileSyncServiceHandler {
     private func handleItemListResponse(
         _ response: GDI_Proto_FileAccess_ItemListResponse
     ) -> GDI_Proto_FileAccess_Service? {
+        if !response.hasStatus || response.status != .success {
+            // M7: a non-SUCCESS status is logged while the items are still
+            // processed, exactly like Android.
+            logger.warning("Handling file list response with failed status; processing its items anyway")
+        }
         if !syncedFlagsResetActive {
             var nameMap: [UInt32: String] = [:]
             for file in response.items {
@@ -221,6 +246,7 @@ public final class FileSyncServiceHandler {
     private func handlePullItemResponse(_ response: GDI_Proto_FileAccess_PullItemDataResponse) {
         let item = pendingPullRequests.isEmpty ? nil : pendingPullRequests.removeFirst()
         guard response.result == .success else {
+            logger.warning("File download failed with status \(String(describing: response.result))")
             downloadedEvents.append(FileV2DownloadedEvent(item: item, success: false))
             return
         }

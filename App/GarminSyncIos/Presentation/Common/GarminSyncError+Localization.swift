@@ -16,12 +16,6 @@ extension GarminSyncError {
                 format: NSLocalizedString("Could not sync %@", comment: ""),
                 fileName
             )
-        case .filesFailedToSync(let failedFileNames):
-            return String(
-                format: NSLocalizedString("Could not sync %d file(s): %@", comment: ""),
-                failedFileNames.count,
-                failedFileNames.joined(separator: ", ")
-            )
         }
     }
 }

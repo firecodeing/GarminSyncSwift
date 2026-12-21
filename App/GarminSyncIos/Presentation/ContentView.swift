@@ -10,10 +10,13 @@ struct ContentView: View {
     #if DEBUG
     let persistenceService: SyncPersistenceService?
     #endif
+    let alertPresenter: TransientAlertRepository
+    let legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
 
     @AppStorage("accentColorPreference") private var accentColorPreference: String =
         AppAccentColor.systemBlue.rawValue
     @State private var selectedTab: AppTab = .summary
+    @State private var transientAlert: TransientAlert?
 
     #if DEBUG
     init(
@@ -22,7 +25,9 @@ struct ContentView: View {
         liveViewModel: LiveViewModel,
         insightsViewModel: InsightsViewModel,
         registrationViewModel: DeviceRegistrationViewModel,
-        persistenceService: SyncPersistenceService?
+        persistenceService: SyncPersistenceService?,
+        alertPresenter: TransientAlertRepository,
+        legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
     ) {
         _scanViewModel = ObservedObject(wrappedValue: scanViewModel)
         _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
@@ -30,6 +35,8 @@ struct ContentView: View {
         _insightsViewModel = ObservedObject(wrappedValue: insightsViewModel)
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
         self.persistenceService = persistenceService
+        self.alertPresenter = alertPresenter
+        self.legacySyncFlushSetting = legacySyncFlushSetting
     }
     #else
     init(
@@ -37,13 +44,17 @@ struct ContentView: View {
         dashboardViewModel: DeviceViewModel,
         liveViewModel: LiveViewModel,
         insightsViewModel: InsightsViewModel,
-        registrationViewModel: DeviceRegistrationViewModel
+        registrationViewModel: DeviceRegistrationViewModel,
+        alertPresenter: TransientAlertRepository,
+        legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
     ) {
         _scanViewModel = ObservedObject(wrappedValue: scanViewModel)
         _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
         _liveViewModel = ObservedObject(wrappedValue: liveViewModel)
         _insightsViewModel = ObservedObject(wrappedValue: insightsViewModel)
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
+        self.alertPresenter = alertPresenter
+        self.legacySyncFlushSetting = legacySyncFlushSetting
     }
     #endif
 
@@ -77,14 +88,16 @@ struct ContentView: View {
                             scanViewModel: scanViewModel,
                             registrationViewModel: registrationViewModel,
                             accentColor: accentColorBinding,
-                            persistenceService: persistenceService
+                            persistenceService: persistenceService,
+                            legacySyncFlushSetting: legacySyncFlushSetting
                         )
                         #else
                         SettingsView(
                             dashboardViewModel: dashboardViewModel,
                             scanViewModel: scanViewModel,
                             registrationViewModel: registrationViewModel,
-                            accentColor: accentColorBinding
+                            accentColor: accentColorBinding,
+                            legacySyncFlushSetting: legacySyncFlushSetting
                         )
                         #endif
                     }
@@ -105,6 +118,14 @@ struct ContentView: View {
         } message: {
             Text(dashboardViewModel.errorMessage ?? "")
         }
+        .onReceive(alertPresenter.alerts) { alert in
+            transientAlert = alert
+        }
+        .alert(transientAlert?.title ?? "Sync", isPresented: transientAlertBinding) {
+            Button("OK") { transientAlert = nil }
+        } message: {
+            Text(transientAlert?.message ?? "")
+        }
     }
 
     private var accentColor: Color {
@@ -122,6 +143,13 @@ struct ContentView: View {
         Binding(
             get: { dashboardViewModel.errorMessage != nil },
             set: { if !$0 { dashboardViewModel.dismissError() } }
+        )
+    }
+
+    private var transientAlertBinding: Binding<Bool> {
+        Binding(
+            get: { transientAlert != nil },
+            set: { if !$0 { transientAlert = nil } }
         )
     }
 }

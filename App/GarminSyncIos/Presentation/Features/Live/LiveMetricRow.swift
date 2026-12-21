@@ -7,4 +7,11 @@ struct LiveMetricRow: Equatable {
     let value: String
     let systemImage: String
     let tint: Color
+
+    init(title: String, value: String, systemImage: String, tint: Color = .gray) {
+        self.title = title
+        self.value = value
+        self.systemImage = systemImage
+        self.tint = tint
+    }
 }

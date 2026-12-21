@@ -21,7 +21,8 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     /// FileFragment enforces for GFDI downloads. Legitimate Garmin files are
     /// orders of magnitude smaller and arrive zlib-compressed here, hence
     /// smaller still; exceeding the cap indicates a malicious or compromised
-    /// peripheral streaming data without bound.
+    /// peripheral streaming data without bound. Kept as the documented FLAG-5
+    /// deviation: Android's V2 path has no caps.
     private static let maxBufferedDataSize = 100 * 1024 * 1024
 
     private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "transfer")
@@ -46,6 +47,11 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
 
     private let communicator: CommunicatorV2
     private var didOverflow = false
+    /// Whether the first transfer message has been validated (T1).
+    private var didValidateFirstMessage = false
+    /// Whether a terminal result was already recorded: every transfer
+    /// produces at most one.
+    private var didTerminate = false
     /// Terminal result recorded while `onComplete` was still nil.
     private var pendingResult: FileV2DownloadedData?
 
@@ -71,7 +77,21 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     public func onMessage(_ value: [UInt8]) {
         let preview = value.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " ")
         logger.log(level: .default, "onMessage: handle \(self.transferHandle) chunk \(value.count) bytes \(preview)")
-        guard !didOverflow else { return }
+        guard !didOverflow, !didTerminate else { return }
+        if !didValidateFirstMessage {
+            // T1: the first message on a transfer service must start with
+            // 00 00 00; it is skipped and not buffered into the payload.
+            // Anything else aborts the transfer with a failed result, like
+            // Android's "Got unexpected first message" clearing the current
+            // item.
+            guard value.count >= 3, value[0] == 0x00, value[1] == 0x00, value[2] == 0x00 else {
+                logger.error("onMessage: \(self.transferHandle) got unexpected first message")
+                terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
+                return
+            }
+            didValidateFirstMessage = true
+            return
+        }
         guard receivedData.count + value.count <= Self.maxBufferedDataSize else {
             receivedData = []
             didOverflow = true
@@ -84,12 +104,20 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     public func onClose() {
         let closeSummary = "didStart=\(didStart) bytes=\(receivedData.count) overflow=\(didOverflow)"
         logger.log(level: .default, "onClose: handle \(self.transferHandle) \(closeSummary)")
-        // Every close terminates the transfer with exactly one result: a
-        // zero-byte close (started or never started) yields a failed file
-        // instead of returning silently, so the owner always hears back.
         guard !didOverflow else {
             logger.log(level: .error, "onClose: \(self.transferHandle) overflowed")
             terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
+            return
+        }
+        guard !receivedData.isEmpty else {
+            // FLAG-1 (replicated): a zero-byte close produces no terminal
+            // result — the transfer slot stays occupied and the queue stalls
+            // until disconnect/reconnect resets the state (Android: "File
+            // transfer closed with 0 bytes in the buffer" returns early
+            // without clearing the current item).
+            logger.warning(
+                "onClose: \(self.transferHandle) closed with zero buffered bytes; leaving the transfer slot occupied"
+            )
             return
         }
         guard let inflated = ZlibInflator.inflate(receivedData) else {
@@ -101,7 +129,7 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
             return
         }
         guard !inflated.isEmpty else {
-            logger.log(level: .default, "onClose: \(self.transferHandle) closed with zero bytes")
+            logger.log(level: .error, "onClose: \(self.transferHandle) inflated to zero bytes")
             terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
             return
         }
@@ -111,10 +139,10 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
 
     public func onRegistrationFailed(status: UInt8) {
         // The watch rejected the registration, so no data will ever arrive:
-        // terminate with the same failed result a zero-byte close yields.
+        // terminate with the same failed result an aborted transfer yields.
         // This path and `onClose` are mutually exclusive (a parked callback
         // is unparked on the registration response), so the handler still
-        // produces exactly one terminal result.
+        // produces at most one terminal result.
         logger.log(level: .error, "onRegistrationFailed: \(self.transferHandle) status \(status)")
         terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
     }
@@ -122,6 +150,8 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     /// Records the single terminal result and delivers it, either right away
     /// or later when the owner attaches `onComplete`.
     private func terminate(with result: FileV2DownloadedData) {
+        guard !didTerminate else { return }
+        didTerminate = true
         completedFiles.append(result)
         if let onComplete {
             onComplete(result)

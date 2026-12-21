@@ -32,38 +32,80 @@ public final class ProtobufMessageHandler: MessageHandler {
     /// Called with the remote battery level reported by the watch.
     public var onBatteryLevel: ((Int) -> Void)?
 
-    public var fileSyncHandler = FileSyncServiceHandler()
+    /// Forwards the watch's sync-button notification to the owner (M5); the
+    /// owner starts the sync session without a battery status request.
+    public var onSyncButtonPressed: (() -> Void)? {
+        didSet {
+            fileSyncHandler.onSyncButtonPressed = onSyncButtonPressed
+        }
+    }
+
+    public private(set) var fileSyncHandler = FileSyncServiceHandler()
+
+    /// Outgoing chunk size (M6). Set from the device-information max packet
+    /// size as `maxPacketSize - 20` unconditionally (FLAG-2): a max packet
+    /// size of 20 or less makes the chunk size zero or negative exactly like
+    /// Android, whose chunk split then fails.
+    public private(set) var maxChunkSize = 375
 
     private var incomingChunks: [UInt16: IncomingProtobufChunks] = [:]
+    /// Outgoing fragments awaiting acknowledgement, keyed by request id
+    /// (Android `chunkedFragmentsMap`). FLAG-3 (replicated): fragments are
+    /// kept on non-OK statuses and are never cleaned on reset, so a watch
+    /// that never acknowledges grows the map without bound.
+    private var outgoingFragments: [UInt16: OutgoingProtobufFragment] = [:]
     private var nextRequestId: UInt16 = 1
+    /// The ack override recorded while elaborating the current message
+    /// (AC-9): an unprocessable incoming Smart is acked DISCARDED /
+    /// UNKNOWN_REQUEST_ID instead of the default ack.
+    private var ackOverride: (requestId: UInt16, dataOffset: UInt32, status: ProtobufStatusMessage)?
 
     public init() {}
 
+    /// Applies the device-advertised max packet size: the chunk size becomes
+    /// `maxPacketSize - 20`, applied unconditionally (FLAG-2, AC-22).
+    public func setMaxPacketSize(_ maxPacketSize: Int) {
+        // 20 = 18 bytes for the ProtobufMessage header + 2 bytes for the CRC.
+        maxChunkSize = maxPacketSize - 20
+    }
+
+    /// The ack override recorded while elaborating `message`, if any. The
+    /// owner queries it after the message handler chain runs and sends it
+    /// instead of the message's default ack (AC-9).
+    public func ackOverride(for message: ProtobufMessage) -> ProtobufStatusMessage? {
+        guard
+            let recorded = ackOverride,
+            recorded.requestId == message.requestId,
+            recorded.dataOffset == message.dataOffset else
+        {
+            return nil
+        }
+        return recorded.status
+    }
+
     /// Drops reassembly and pagination state so the next file list request
     /// starts from the beginning instead of resuming a previous session.
+    /// FLAG-3: the outgoing fragments are deliberately kept.
     public func resetPagination() {
         fileSyncHandler.resetPagination()
         incomingChunks = [:]
     }
 
     /// Replaces the file sync handler and drops buffered chunks.
+    /// FLAG-3: the outgoing fragments are deliberately kept.
     public func reset() {
         fileSyncHandler = FileSyncServiceHandler()
+        fileSyncHandler.onSyncButtonPressed = onSyncButtonPressed
         incomingChunks = [:]
     }
 
     public func handle(_ message: GFDIMessage) -> GFDIMessage? {
-        guard let protobuf = message as? ProtobufMessage else { return nil }
-        guard let smart = reassembleProtobuf(protobuf) else { return nil }
-        if smart.hasDeviceStatusService {
-            handleDeviceStatusService(smart.deviceStatusService)
-            return nil
+        ackOverride = nil
+        if let statusMessage = message as? ProtobufStatusMessage {
+            return processIncomingStatus(statusMessage)
         }
-        guard smart.hasFileAccessService else { return nil }
-        let service = smart.fileAccessService
-        onFileAccessService?(service)
-        guard let reply = fileSyncHandler.handle(service).first else { return nil }
-        return wrap(reply)
+        guard let protobuf = message as? ProtobufMessage else { return nil }
+        return processIncomingProtobuf(protobuf)
     }
 
     /// Wraps a file-access service in a `Smart` payload and a protobuf request
@@ -76,18 +118,14 @@ public final class ProtobufMessageHandler: MessageHandler {
     }
 
     /// Wraps a `Smart` payload in a protobuf request message with a fresh
-    /// request id, or nil when the payload cannot be encoded.
+    /// request id, or nil when the payload cannot be encoded. Payloads larger
+    /// than ``maxChunkSize`` are sent as a first chunk (dataOffset 0,
+    /// protobufDataLength = maxChunkSize, totalProtobufLength = full count)
+    /// with the remainder stored per request id, overwriting any existing
+    /// entry for that id (Android `prepareProtobufMessage`, AC-7).
     public func wrap(_ smart: GDI_Proto_Smart_Smart) -> ProtobufMessage? {
         guard let data = try? smart.serializedData() else { return nil }
-        let message = ProtobufMessage(
-            garminMessage: .protobufRequest,
-            requestId: nextRequestId,
-            dataOffset: 0,
-            totalProtobufLength: UInt32(data.count),
-            messageBytes: [UInt8](data)
-        )
-        nextRequestId &+= 1
-        return message
+        return wrapBytes([UInt8](data), garminMessage: .protobufRequest)
     }
 
     /// Builds a `Smart` payload requesting the remote battery status, port of
@@ -100,6 +138,113 @@ public final class ProtobufMessageHandler: MessageHandler {
         return smart
     }
 
+    // MARK: - Outgoing
+
+    private func wrapBytes(_ bytes: [UInt8], garminMessage: GarminMessageId) -> ProtobufMessage? {
+        guard !bytes.isEmpty else { return nil }
+        let requestId = nextRequestId
+        nextRequestId &+= 1
+        if bytes.count > maxChunkSize {
+            // Store the whole payload; the remainder is sent as the watch
+            // acknowledges each chunk. FLAG-2: with maxChunkSize <= 0 the
+            // split below fails exactly like Android's subarray exception.
+            outgoingFragments[requestId] = OutgoingProtobufFragment(bytes: bytes)
+            return ProtobufMessage(
+                garminMessage: garminMessage,
+                requestId: requestId,
+                dataOffset: 0,
+                totalProtobufLength: UInt32(bytes.count),
+                messageBytes: Array(bytes.prefix(maxChunkSize))
+            )
+        }
+        return ProtobufMessage(
+            garminMessage: garminMessage,
+            requestId: requestId,
+            dataOffset: 0,
+            totalProtobufLength: UInt32(bytes.count),
+            messageBytes: bytes
+        )
+    }
+
+    // MARK: - Incoming
+
+    private func processIncomingStatus(_ status: ProtobufStatusMessage) -> GFDIMessage? {
+        // Android ignores non-OK statuses: the stored fragment is kept with
+        // no action (FLAG-3).
+        guard status.isOK else { return nil }
+        guard let fragment = outgoingFragments[status.requestId] else { return nil }
+        guard let originalMessage = status.originalMessage else { return nil }
+        if fragment.totalLength <= Int(status.dataOffset) + maxChunkSize {
+            // Fully acknowledged: the fragment is removed.
+            outgoingFragments.removeValue(forKey: status.requestId)
+            return nil
+        }
+        // Send the next chunk (Android `getNextChunk`): it starts at
+        // dataOffset + maxChunkSize and carries the status message's
+        // original message type.
+        let start = Int(status.dataOffset) + maxChunkSize
+        let length = min(maxChunkSize, fragment.bytes.count - start)
+        return ProtobufMessage(
+            garminMessage: originalMessage,
+            requestId: status.requestId,
+            dataOffset: UInt32(start),
+            totalProtobufLength: UInt32(fragment.totalLength),
+            messageBytes: Array(fragment.bytes[start..<(start + length)])
+        )
+    }
+
+    private func processIncomingProtobuf(_ protobuf: ProtobufMessage) -> GFDIMessage? {
+        switch reassembleProtobuf(protobuf) {
+        case .incomplete:
+            return nil
+        case .complete(let bytes):
+            return processCompletePayload(bytes, for: protobuf)
+        }
+    }
+
+    /// Elaborates a reassembled complete payload. A payload that cannot be
+    /// parsed as a `Smart`, or that carries no handled service, is
+    /// unprocessable: the ack is overridden to DISCARDED / UNKNOWN_REQUEST_ID
+    /// (AC-9). A processed payload keeps its default ack (generic ACK for
+    /// complete messages, KEPT / NO_ERROR for chunks).
+    private func processCompletePayload(_ bytes: [UInt8], for protobuf: ProtobufMessage) -> GFDIMessage? {
+        guard let smart = parseSmart(bytes) else {
+            setDiscardedAck(for: protobuf)
+            return nil
+        }
+        var processed = false
+        var reply: GDI_Proto_FileAccess_Service?
+        if smart.hasDeviceStatusService {
+            handleDeviceStatusService(smart.deviceStatusService)
+            processed = true
+        }
+        if smart.hasFileAccessService {
+            onFileAccessService?(smart.fileAccessService)
+            let replies = fileSyncHandler.handle(smart.fileAccessService)
+            processed = true
+            reply = replies.first
+        }
+        guard processed else {
+            setDiscardedAck(for: protobuf)
+            return nil
+        }
+        guard let reply else { return nil }
+        return wrap(reply)
+    }
+
+    private func setDiscardedAck(for protobuf: ProtobufMessage) {
+        guard let originalMessage = protobuf.garminMessage else { return }
+        ackOverride = (
+            requestId: protobuf.requestId,
+            dataOffset: protobuf.dataOffset,
+            status: .discardedAcknowledgement(
+                for: originalMessage,
+                requestId: protobuf.requestId,
+                dataOffset: protobuf.dataOffset
+            )
+        )
+    }
+
     private func handleDeviceStatusService(_ service: GDI_Proto_DeviceStatus_DeviceStatusService) {
         guard service.hasRemoteDeviceBatteryStatusResponse else { return }
         let response = service.remoteDeviceBatteryStatusResponse
@@ -107,24 +252,49 @@ public final class ProtobufMessageHandler: MessageHandler {
         onBatteryLevel?(Int(response.currentBatteryLevel))
     }
 
-    private func reassembleProtobuf(_ protobuf: ProtobufMessage) -> GDI_Proto_Smart_Smart? {
+    /// Robust range-based reassembly (FLAG-6, kept robust): chunks with
+    /// out-of-bounds or misaligned offsets never complete reassembly and are
+    /// dropped without crashing, and a chunk for an unknown request id with a
+    /// non-zero offset is dropped instead of dereferencing a null fragment
+    /// like Android does. In-bounds chunks merge by declared offset, so the
+    /// reassembled bytes always land at their correct positions.
+    private func reassembleProtobuf(_ protobuf: ProtobufMessage) -> ReassemblyResult {
         if protobuf.isComplete {
-            return parseSmart(protobuf.messageBytes)
+            return .complete(protobuf.messageBytes)
         }
-        var chunks = incomingChunks[protobuf.requestId]
-            ?? IncomingProtobufChunks(expectedTotal: Int(protobuf.totalProtobufLength))
+        if protobuf.dataOffset == 0 {
+            // A new message beginning at offset 0 overwrites any existing
+            // entry for the request id (Android stores new messages at 0).
+            var chunks = IncomingProtobufChunks(expectedTotal: Int(protobuf.totalProtobufLength))
+            chunks.addChunk(offset: protobuf.dataOffset, data: protobuf.messageBytes)
+            if chunks.isComplete {
+                incomingChunks.removeValue(forKey: protobuf.requestId)
+                return .complete(chunks.buffer)
+            }
+            incomingChunks[protobuf.requestId] = chunks
+            return .incomplete
+        }
+        guard var chunks = incomingChunks[protobuf.requestId] else {
+            // Unknown request id with a non-zero offset: dropped (FLAG-6).
+            return .incomplete
+        }
         chunks.addChunk(offset: protobuf.dataOffset, data: protobuf.messageBytes)
         guard chunks.isComplete else {
             incomingChunks[protobuf.requestId] = chunks
-            return nil
+            return .incomplete
         }
         incomingChunks.removeValue(forKey: protobuf.requestId)
-        return parseSmart(chunks.buffer)
+        return .complete(chunks.buffer)
     }
 
     private func parseSmart(_ bytes: [UInt8]) -> GDI_Proto_Smart_Smart? {
         try? GDI_Proto_Smart_Smart(serializedData: Data(bytes))
     }
+}
+
+private enum ReassemblyResult {
+    case incomplete
+    case complete([UInt8])
 }
 
 /// Buffered chunks of an incoming chunked protobuf payload.
@@ -156,5 +326,14 @@ private struct IncomingProtobufChunks {
             covered = max(covered, end)
         }
         return covered >= expectedTotal
+    }
+}
+
+/// A full outgoing payload awaiting chunk acknowledgements.
+private struct OutgoingProtobufFragment {
+    let bytes: [UInt8]
+
+    var totalLength: Int {
+        bytes.count
     }
 }

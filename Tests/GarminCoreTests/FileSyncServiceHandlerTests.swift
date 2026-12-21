@@ -257,15 +257,17 @@ struct FileSyncServiceHandlerTests {
     }
 
     @Test
-    func syncButtonNotificationSetsSyncButtonPressed() {
+    func syncButtonNotificationInvokesCallback() {
         let handler = FileSyncServiceHandler()
+        var callbackCount = 0
+        handler.onSyncButtonPressed = { callbackCount += 1 }
         var service = GDI_Proto_FileAccess_Service()
         service.syncButtonNotification = GDI_Proto_FileAccess_SyncButtonNotification()
 
         let replies = handler.handle(service)
 
         #expect(replies.isEmpty)
-        #expect(handler.syncButtonPressed)
+        #expect(callbackCount == 1)
     }
 
     @Test

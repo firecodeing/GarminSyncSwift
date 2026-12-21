@@ -74,7 +74,7 @@ struct FileV2TransferHandlerTests {
     }
 
     @Test
-    func exhaustedServicesSignalCloseWithoutStart() throws {
+    func exhaustedServicesCloseWithoutStartYieldsNoResult() {
         let (communicator, _) = makeCommunicator()
         var handlers: [FileV2TransferHandler] = []
         for index in 0..<7 {
@@ -83,20 +83,14 @@ struct FileV2TransferHandlerTests {
 
         #expect(handlers.prefix(6).allSatisfy { !$0.didStart })
         #expect(!handlers[6].didStart)
+        // FLAG-1: the synchronous close of the never-started handler is a
+        // zero-byte close, which produces no terminal result — the transfer
+        // slot stays occupied until the session is reset.
         #expect(handlers.prefix(6).allSatisfy { $0.completedFiles.isEmpty })
-        // The never-started handler is closed immediately by startTransfer
-        // and terminates with one failed file.
-        try #require(handlers[6].completedFiles.count == 1)
-        #expect(handlers[6].completedFiles[0].transferHandle == 6)
-        #expect(handlers[6].completedFiles[0].success == false)
-        // The close happened synchronously during init, before the owner
-        // attached onComplete: the recorded result is re-delivered now.
+        #expect(handlers[6].completedFiles.isEmpty)
         var delivered: [FileV2DownloadedData] = []
         handlers[6].onComplete = { delivered.append($0) }
-        try #require(delivered.count == 1)
-        #expect(delivered[0].transferHandle == 6)
-        #expect(delivered[0].success == false)
-        #expect(delivered[0].data.isEmpty)
+        #expect(delivered.isEmpty)
     }
 
     @Test
@@ -121,21 +115,58 @@ struct FileV2TransferHandlerTests {
     }
 
     @Test
-    func emptyTransferYieldsFailedFile() throws {
+    func zeroByteCloseYieldsNoResultAndStallsTheSlot() throws {
         let (communicator, _) = makeCommunicator()
         let handler = FileV2TransferHandler(communicator: communicator, transferHandle: 7)
         var completed: [FileV2DownloadedData] = []
         handler.onComplete = { completed.append($0) }
         connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
 
+        // FLAG-1: a zero-byte close produces no terminal result — the slot
+        // stays occupied (the queue stalls until disconnect/reconnect).
         _ = communicator.didReceive(from: receive, closeHandleResponsePacket(.fileTransfer2, handle: 0x05))
+
+        #expect(handler.completedFiles.isEmpty)
+        #expect(completed.isEmpty)
+        #expect(handler.receivedData.isEmpty)
+    }
+
+    @Test
+    func firstMessageStartingWithZeroBytesIsSkippedNotBuffered() throws {
+        let (communicator, _) = makeCommunicator()
+        let handler = FileV2TransferHandler(communicator: communicator, transferHandle: 7)
+        connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
+
+        // T1: the first message starts with 00 00 00: it is skipped and not
+        // buffered into the payload.
+        _ = communicator.didReceive(from: receive, [0x05, 0x00, 0x00, 0x00])
+        #expect(handler.receivedData.isEmpty)
+    }
+
+    @Test
+    func unexpectedFirstMessageFailsTheTransfer() throws {
+        let (communicator, _) = makeCommunicator()
+        let handler = FileV2TransferHandler(communicator: communicator, transferHandle: 7)
+        var completed: [FileV2DownloadedData] = []
+        handler.onComplete = { completed.append($0) }
+        connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
+
+        // T1: the first message does not start with 00 00 00: the transfer
+        // ends with a failed result.
+        _ = communicator.didReceive(from: receive, [0x05, 0x01, 0x02, 0x03])
 
         try #require(handler.completedFiles.count == 1)
         #expect(handler.completedFiles[0].transferHandle == 7)
         #expect(handler.completedFiles[0].success == false)
         #expect(handler.completedFiles[0].data.isEmpty)
-        #expect(completed.count == 1)
+        try #require(completed.count == 1)
+        #expect(completed[0].success == false)
         #expect(handler.receivedData.isEmpty)
+
+        // The later close produces no second result.
+        _ = communicator.didReceive(from: receive, closeHandleResponsePacket(.fileTransfer2, handle: 0x05))
+        #expect(handler.completedFiles.count == 1)
+        #expect(completed.count == 1)
     }
 
     @Test
@@ -144,6 +175,9 @@ struct FileV2TransferHandlerTests {
         let handler = FileV2TransferHandler(communicator: communicator, transferHandle: 7)
         connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
 
+        // T1: the first message is the skipped 00 00 00 prefix; the next
+        // chunk is not valid zlib data.
+        _ = communicator.didReceive(from: receive, [0x05, 0x00, 0x00, 0x00])
         _ = communicator.didReceive(from: receive, [0x05, 0x01, 0x02, 0x03])
         _ = communicator.didReceive(from: receive, closeHandleResponsePacket(.fileTransfer2, handle: 0x05))
 
@@ -157,6 +191,9 @@ struct FileV2TransferHandlerTests {
         let (communicator, _) = makeCommunicator()
         let handler = FileV2TransferHandler(communicator: communicator, transferHandle: 7)
         connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
+
+        // T1: the first message is the skipped 00 00 00 prefix.
+        handler.onMessage([0x00, 0x00, 0x00])
 
         // Fill the buffer to the handler's 100 MiB cap (maxBufferedDataSize) in 1 MiB chunks.
         let chunk = [UInt8](repeating: 0x41, count: 1024 * 1024)
@@ -190,6 +227,9 @@ struct FileV2TransferHandlerTests {
         let (communicator, _) = makeCommunicator()
         let handler = FileV2TransferHandler(communicator: communicator, transferHandle: 0x4321)
         connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
+
+        // T1: the first message is the skipped 00 00 00 prefix.
+        _ = communicator.didReceive(from: receive, [0x05, 0x00, 0x00, 0x00])
 
         let midpoint = compressed.index(compressed.startIndex, offsetBy: compressed.count / 2)
         _ = communicator.didReceive(from: receive, [0x05] + Array(compressed[..<midpoint]))

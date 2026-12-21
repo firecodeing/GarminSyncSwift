@@ -1,4 +1,4 @@
-/*  Copyright (C) 2024-2026 Daniele Gobbetti, José Rebelo, Thomas Kuehne
+/*  Copyright (C) 2024-2026 José Rebelo, Thomas Kuehne
  Swift test port for garmin_sync_ios, vectors from Gadgetbridge (GNU
  Affero General Public License version 3). */
 
@@ -8,14 +8,104 @@ import Testing
 
 @Suite("File transfer handler")
 struct FileTransferHandlerTests {
-    @Test
-    func directoryListingQueuesOnlyPullableEntries() throws {
-        let handler = FileTransferHandler()
-        let request = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0, filetype: .directory))
-        #expect(request.fileIndex == 0)
-        #expect(request.requestType == .new)
+    // MARK: - Legacy sync-start state machine (B4)
 
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 32))
+    @Test
+    func legacySyncStartSequenceRunsFilterToDirectoryRequest() throws {
+        let handler = FileTransferHandler()
+
+        // GB_PULL with the legacy flush enabled: the filter step is returned.
+        let filter = try #require(handler.nextSyncStep(.gbPull) as? FilterMessage)
+        #expect(filter.filterType == .onlyNew)
+        #expect(handler.previousFetchState == .gfdiSynchronization)
+
+        // FilterStatusMessage: the supported file types request follows.
+        let supportedTypes = try #require(
+            try handler.elaborate(FilterStatusMessage(originalMessage: .filter, status: .ack, unk: 0)).first
+                as? SupportedFileTypesMessage
+        )
+        #expect(supportedTypes.garminMessage == .supportedFileTypesRequest)
+        #expect(handler.previousFetchState == .gfdiFilterStatus)
+
+        // SupportedFileTypesStatusMessage after the filter status: the
+        // directory download request follows.
+        let download = try #require(
+            try handler.elaborate(
+                SupportedFileTypesStatusMessage(
+                    originalMessage: .supportedFileTypesRequest,
+                    status: .ack,
+                    fileTypes: []
+                )
+            ).first as? DownloadRequestMessage
+        )
+        #expect(download.fileIndex == 0)
+        #expect(download.dataSize == 0)
+        #expect(download.requestType == .new)
+        #expect(download.crcSeed == 0)
+        #expect(download.dataOffset == 0)
+        #expect(download.requestFlags == 0)
+        #expect(handler.isDownloading)
+        #expect(handler.previousFetchState == .gfdiSupportedFileTypesStatus)
+    }
+
+    @Test
+    func supportedFileTypesStatusWithoutFilterStatusIsNotRelevant() throws {
+        let handler = FileTransferHandler()
+
+        // No preceding filter status (for example the GFDI-ready
+        // initialization also requests file types): nothing is sent.
+        let replies = try handler.elaborate(
+            SupportedFileTypesStatusMessage(originalMessage: .supportedFileTypesRequest, status: .ack, fileTypes: [])
+        )
+
+        #expect(replies.isEmpty)
+        #expect(!handler.isDownloading)
+    }
+
+    @Test
+    func filterStatusNonAckStillAdvancesToSupportedFileTypes() throws {
+        let handler = FileTransferHandler()
+        _ = handler.nextSyncStep(.gbPull)
+
+        // The official client continues to the next step on a non-ACK status
+        // (compatibility fix).
+        let supportedTypes = try #require(
+            try handler.elaborate(FilterStatusMessage(originalMessage: .filter, status: .nak, unk: 1)).first
+                as? SupportedFileTypesMessage
+        )
+        #expect(supportedTypes.garminMessage == .supportedFileTypesRequest)
+    }
+
+    @Test
+    func synchronizationMessageWithProceedSendsFilter() throws {
+        let handler = FileTransferHandler()
+        let sync = SynchronizationMessage(synchronizationType: .manual, syncBitmask: 0)
+
+        let followup = try #require(try handler.elaborate(sync).first as? FilterMessage)
+
+        #expect(followup.filterType == .onlyNew)
+        #expect(handler.previousFetchState == .gfdiSynchronization)
+    }
+
+    @Test
+    func synchronizationMessageWithoutProceedSendsNothing() throws {
+        let handler = FileTransferHandler()
+        // shouldProceed is false: the type is not manual and no proceed bit is set.
+        let sync = SynchronizationMessage(synchronizationType: .automatic, syncBitmask: 0)
+
+        #expect(try handler.elaborate(sync).isEmpty)
+    }
+
+    // MARK: - Directory download in new sync protocol mode (B4)
+
+    @Test
+    func directoryDownloadCompleteRequestsV2FileList() throws {
+        let handler = FileTransferHandler()
+        var directoryReceived = false
+        handler.onDirectoryReceived = { directoryReceived = true }
+
+        _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0, filetype: .directory))
+        _ = try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 32))
 
         let data = makeDirectoryData([
             makeEntry(fileIndex: 0x10, filetype: .settings, fileSize: 64),
@@ -23,64 +113,55 @@ struct FileTransferHandlerTests {
         ])
         try deliverDownload(handler, data: data)
 
-        #expect(handler.lastDirectoryContainedFitFiles)
-        #expect(handler.pendingDownloads.count == 1)
-        #expect(handler.pendingDownloads.first?.filetype == .activity)
-        #expect(handler.pendingDownloads.first?.fileIndex == 0x11)
-        #expect(handler.pendingDownloads.first?.fileDate == GarminTimeUtils.garminTimestampToDate(1_700_000_000))
+        // In new sync protocol mode the directory entries are ignored and the
+        // V2 file list is requested; no download event is recorded for the
+        // directory itself.
+        #expect(directoryReceived)
+        #expect(handler.downloadedEvents.isEmpty)
         #expect(!handler.isDownloading)
     }
 
     @Test
-    func directoryListingSkipsAllNullAndUnknownTypes() throws {
+    func fileAvailableDirectoryEntryRequestsV2FileList() throws {
         let handler = FileTransferHandler()
-        _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0, filetype: .directory))
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 48))
+        var directoryReceived = false
+        handler.onDirectoryReceived = { directoryReceived = true }
 
-        let data = makeDirectoryData([
-            DirectoryEntry(
-                fileIndex: 0,
-                filetype: .directory,
-                fileNumber: 0,
-                specificFlags: 0,
-                fileFlags: 0,
-                fileSize: 0,
-                fileDate: nil
-            ),
-            makeEntry(fileIndex: 0x12, filetype: nil, fileSize: 10),
-            makeEntry(fileIndex: 0x13, filetype: .monitor, fileSize: 20),
-        ])
-        try deliverDownload(handler, data: data)
+        let message = try #require(try GFDIParser
+            .parseIncoming(fileAvailablePacket(filetype: .directory)) as? FileAvailableMessage)
+        _ = handler.handle(message)
 
-        #expect(handler.pendingDownloads.count == 1)
-        #expect(handler.pendingDownloads.first?.filetype == .monitor)
+        #expect(directoryReceived)
     }
 
     @Test
-    func fetchUnknownFilesQueuesNonPullableEntries() throws {
-        let handler = FileTransferHandler(fetchUnknownFiles: true)
-        _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0, filetype: .directory))
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 16))
+    func fileAvailableNonDirectoryEntryIsIgnoredInNewSyncProtocol() throws {
+        let handler = FileTransferHandler()
+        var directoryReceived = false
+        handler.onDirectoryReceived = { directoryReceived = true }
 
-        let data = makeDirectoryData([
-            makeEntry(fileIndex: 0x14, filetype: .settings, fileSize: 64),
-        ])
-        try deliverDownload(handler, data: data)
+        // A pullable activity entry is logged and ignored: in new sync
+        // protocol mode only directory entries trigger the V2 file list.
+        let message = try #require(try GFDIParser
+            .parseIncoming(fileAvailablePacket(filetype: .activity)) as? FileAvailableMessage)
+        _ = handler.handle(message)
 
-        #expect(handler.pendingDownloads.count == 1)
-        #expect(handler.pendingDownloads.first?.filetype == .settings)
+        #expect(!directoryReceived)
+        #expect(handler.downloadedEvents.isEmpty)
     }
+
+    // MARK: - Downloads
 
     @Test
     func downloadAccumulatesChunksAndCompletes() throws {
         let handler = FileTransferHandler()
         let entry = makeEntry(fileIndex: 0x10, filetype: .activity, fileSize: 4096)
         _ = handler.downloadDirectoryEntry(entry)
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 8))
+        _ = try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 8))
 
         let first = [UInt8](1...5)
         let second = [UInt8](6...8)
-        _ = try handler.handle(FileTransferDataMessage(
+        _ = try handler.elaborate(FileTransferDataMessage(
             payload: first,
             dataOffset: 0,
             crc: ChecksumCalculator.computeCrc(0, first),
@@ -88,7 +169,7 @@ struct FileTransferHandlerTests {
         ))
         #expect(handler.isDownloading)
 
-        try handler.handle(FileTransferDataMessage(
+        try handler.elaborate(FileTransferDataMessage(
             payload: second,
             dataOffset: 5,
             crc: ChecksumCalculator.computeCrc(ChecksumCalculator.computeCrc(0, first), second),
@@ -107,7 +188,7 @@ struct FileTransferHandlerTests {
     func downloadFailureSignalsEventWithoutData() throws {
         let handler = FileTransferHandler()
         _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0x10, filetype: .activity))
-        _ = try handler.handle(makeDownloadStatus(ack: false, maxFileSize: 0))
+        _ = try handler.elaborate(makeDownloadStatus(ack: false, maxFileSize: 0))
 
         #expect(!handler.isDownloading)
         #expect(handler.downloadedEvents.count == 1)
@@ -119,12 +200,12 @@ struct FileTransferHandlerTests {
     func downloadRejectsCrcMismatch() throws {
         let handler = FileTransferHandler()
         _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0x10, filetype: .activity))
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 4))
+        _ = try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 4))
 
         let payload = [UInt8](1...4)
         let expectedCrc = ChecksumCalculator.computeCrc(0, payload)
         #expect(throws: FileTransferError.crcMismatch(expected: expectedCrc, actual: expectedCrc ^ 0xFFFF)) {
-            try handler.handle(FileTransferDataMessage(
+            try handler.elaborate(FileTransferDataMessage(
                 payload: payload,
                 dataOffset: 0,
                 crc: expectedCrc ^ 0xFFFF,
@@ -137,10 +218,10 @@ struct FileTransferHandlerTests {
     func downloadRejectsDuplicateOffset() throws {
         let handler = FileTransferHandler()
         _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0x10, filetype: .activity))
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 8))
+        _ = try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 8))
 
         let payload = [UInt8](1...4)
-        _ = try handler.handle(FileTransferDataMessage(
+        _ = try handler.elaborate(FileTransferDataMessage(
             payload: payload,
             dataOffset: 0,
             crc: ChecksumCalculator.computeCrc(0, payload),
@@ -148,10 +229,10 @@ struct FileTransferHandlerTests {
         ))
 
         #expect(throws: FileTransferError.offsetMismatch(expected: 4, actual: 0)) {
-            try handler.handle(FileTransferDataMessage(
+            try handler.elaborate(FileTransferDataMessage(
                 payload: payload,
                 dataOffset: 0,
-                crc: ChecksumCalculator.computeCrc(0, payload),
+                crc: ChecksumCalculator.computeCrc(ChecksumCalculator.computeCrc(0, payload), payload),
                 sendOutgoing: false
             ))
         }
@@ -161,7 +242,7 @@ struct FileTransferHandlerTests {
     func downloadWithoutActiveFragmentThrows() {
         let handler = FileTransferHandler()
         #expect(throws: FileTransferError.notDownloading) {
-            try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 4))
+            try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 4))
         }
     }
 
@@ -170,10 +251,42 @@ struct FileTransferHandlerTests {
         let handler = FileTransferHandler()
         _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0x10, filetype: .activity))
         #expect(throws: FileTransferError.fileSizeTooLarge(0xFFFFFFFF)) {
-            try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 0xFFFFFFFF))
+            try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 0xFFFFFFFF))
         }
         #expect(handler.isDownloading)
     }
+
+    // MARK: - MessageHandler conformance
+
+    @Test
+    func handleReturnsFirstFollowUpAndQueuesTheRest() throws {
+        let handler = FileTransferHandler()
+        _ = handler.initiateUpload((0..<400).map { UInt8(truncatingIfNeeded: $0) }, filetype: .activity)
+        _ = handler.initiateUpload([0x01, 0x02], filetype: .settings)
+        _ = try handler.elaborate(makeCreateFileStatus(fileIndex: 7))
+        _ = try handler.elaborate(makeUploadRequestStatus(dataOffset: 0))
+        _ = try handler.elaborate(makeTransferDataStatus(dataOffset: 362))
+
+        // The upload completes with a queued next file plus the sync-complete
+        // event: the chain gets the first, the owner drains the rest.
+        let first = handler.handle(makeTransferDataStatus(dataOffset: 400))
+        #expect(first is CreateFileMessage)
+        let rest = handler.drainPendingFollowUps()
+        #expect(rest.count == 1)
+        #expect(rest.first is SystemEventMessage)
+        #expect(handler.drainPendingFollowUps().isEmpty)
+    }
+
+    @Test
+    func handleLogsElaborationErrorsWithoutThrowing() {
+        let handler = FileTransferHandler()
+
+        // No active download: the throwing machinery would raise
+        // notDownloading; the non-throwing entry point produces no follow-up.
+        #expect(handler.handle(makeDownloadStatus(ack: true, maxFileSize: 4)) == nil)
+    }
+
+    // MARK: - Uploads
 
     @Test
     func uploadFlowSendsChunksUntilSyncComplete() throws {
@@ -185,13 +298,13 @@ struct FileTransferHandlerTests {
         #expect(handler.isUploading)
 
         let uploadRequest = try #require(
-            try handler.handle(makeCreateFileStatus(fileIndex: 7)).first as? UploadRequestMessage
+            try handler.elaborate(makeCreateFileStatus(fileIndex: 7)).first as? UploadRequestMessage
         )
         #expect(uploadRequest.fileIndex == 7)
         #expect(uploadRequest.size == 400)
 
         let chunk = try #require(
-            try handler.handle(makeUploadRequestStatus(dataOffset: 0)).first as? FileTransferDataMessage
+            try handler.elaborate(makeUploadRequestStatus(dataOffset: 0)).first as? FileTransferDataMessage
         )
         let firstPayload = Array(contents[0..<362])
         #expect(chunk.payload == firstPayload)
@@ -199,14 +312,14 @@ struct FileTransferHandlerTests {
         #expect(chunk.crc == ChecksumCalculator.computeCrc(0, firstPayload))
 
         let chunk2 = try #require(
-            try handler.handle(makeTransferDataStatus(dataOffset: 362)).first as? FileTransferDataMessage
+            try handler.elaborate(makeTransferDataStatus(dataOffset: 362)).first as? FileTransferDataMessage
         )
         let secondPayload = Array(contents[362..<400])
         #expect(chunk2.payload == secondPayload)
         #expect(chunk2.dataOffset == 362)
         #expect(chunk2.crc == ChecksumCalculator.computeCrc(chunk.crc, secondPayload))
 
-        let completion = try handler.handle(makeTransferDataStatus(dataOffset: 400))
+        let completion = try handler.elaborate(makeTransferDataStatus(dataOffset: 400))
         #expect(completion.count == 1)
         let systemEvent = try #require(completion.first as? SystemEventMessage)
         #expect(systemEvent.eventType == .syncComplete)
@@ -222,10 +335,10 @@ struct FileTransferHandlerTests {
         let queuedCreate = handler.initiateUpload(second, filetype: .settings)
         #expect(queuedCreate.outgoingMessage == nil)
 
-        _ = try handler.handle(makeCreateFileStatus(fileIndex: 7))
-        _ = try handler.handle(makeUploadRequestStatus(dataOffset: 0))
-        _ = try handler.handle(makeTransferDataStatus(dataOffset: 362))
-        let completion = try handler.handle(makeTransferDataStatus(dataOffset: 400))
+        _ = try handler.elaborate(makeCreateFileStatus(fileIndex: 7))
+        _ = try handler.elaborate(makeUploadRequestStatus(dataOffset: 0))
+        _ = try handler.elaborate(makeTransferDataStatus(dataOffset: 362))
+        let completion = try handler.elaborate(makeTransferDataStatus(dataOffset: 400))
 
         #expect(completion.count == 2)
         let nextCreate = try #require(completion.first as? CreateFileMessage)
@@ -236,7 +349,7 @@ struct FileTransferHandlerTests {
         #expect(handler.isUploading)
 
         let uploadRequest = try #require(
-            try handler.handle(makeCreateFileStatus(fileIndex: 8)).first as? UploadRequestMessage
+            try handler.elaborate(makeCreateFileStatus(fileIndex: 8)).first as? UploadRequestMessage
         )
         #expect(uploadRequest.fileIndex == 8)
         #expect(uploadRequest.size == 10)
@@ -248,7 +361,7 @@ struct FileTransferHandlerTests {
         _ = handler.initiateUpload([0x01], filetype: .activity)
         _ = handler.initiateUpload([0x02, 0x03], filetype: .activity)
 
-        let next = try handler.handle(makeCreateFileStatus(fileIndex: 7, createStatus: .noSlots))
+        let next = try handler.elaborate(makeCreateFileStatus(fileIndex: 7, createStatus: .noSlots))
         #expect(next.count == 1)
         let create = try #require(next.first as? CreateFileMessage)
         #expect(create.fileSize == 2)
@@ -260,10 +373,10 @@ struct FileTransferHandlerTests {
     func uploadWithUnalignedOffsetThrows() throws {
         let handler = FileTransferHandler()
         _ = handler.initiateUpload((0..<100).map { UInt8(truncatingIfNeeded: $0) }, filetype: .activity)
-        _ = try handler.handle(makeCreateFileStatus(fileIndex: 7))
+        _ = try handler.elaborate(makeCreateFileStatus(fileIndex: 7))
 
         #expect(throws: FileTransferError.unalignedUploadOffset(expected: 0, actual: 50)) {
-            try handler.handle(makeUploadRequestStatus(dataOffset: 50))
+            try handler.elaborate(makeUploadRequestStatus(dataOffset: 50))
         }
     }
 
@@ -271,30 +384,11 @@ struct FileTransferHandlerTests {
     func uploadWithoutActiveFragmentThrows() {
         let handler = FileTransferHandler()
         #expect(throws: FileTransferError.notUploading) {
-            try handler.handle(makeCreateFileStatus(fileIndex: 7))
+            try handler.elaborate(makeCreateFileStatus(fileIndex: 7))
         }
     }
 
-    @Test
-    func fileAvailableQueuesPullableEntry() throws {
-        let handler = FileTransferHandler()
-        var writer = MessageWriter()
-        writer.writeShort(0x0011)
-        writer.writeByte(128)
-        writer.writeByte(4)
-        writer.writeShort(0)
-        writer.writeByte(0)
-        writer.writeByte(0)
-        writer.writeInt(1024)
-        writer.writeInt(0)
-        let packet = GFDIEnvelope.build(messageType: GarminMessageId.fileAvailable.rawValue, body: writer.bytes)
-        let message = try #require(try GFDIParser.parseIncoming(packet) as? FileAvailableMessage)
-
-        try handler.handle(message)
-
-        #expect(handler.pendingDownloads.count == 1)
-        #expect(handler.pendingDownloads.first?.filetype == .activity)
-    }
+    // MARK: - Helpers
 
     private func makeEntry(
         fileIndex: UInt16,
@@ -372,8 +466,21 @@ struct FileTransferHandlerTests {
         return writer.bytes
     }
 
+    private func fileAvailablePacket(filetype: GarminFileType) -> [UInt8] {
+        var writer = MessageWriter()
+        writer.writeShort(0x0011)
+        writer.writeByte(filetype.dataType)
+        writer.writeByte(filetype.subType)
+        writer.writeShort(0)
+        writer.writeByte(0)
+        writer.writeByte(0)
+        writer.writeInt(1024)
+        writer.writeInt(0)
+        return GFDIEnvelope.build(messageType: GarminMessageId.fileAvailable.rawValue, body: writer.bytes)
+    }
+
     private func deliverDownload(_ handler: FileTransferHandler, data: [UInt8]) throws {
-        _ = try handler.handle(FileTransferDataMessage(
+        _ = try handler.elaborate(FileTransferDataMessage(
             payload: data,
             dataOffset: 0,
             crc: ChecksumCalculator.computeCrc(0, data),

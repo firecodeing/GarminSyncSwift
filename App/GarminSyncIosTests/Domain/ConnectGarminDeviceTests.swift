@@ -6,13 +6,13 @@ import Testing
 struct ConnectGarminDeviceTests {
     @Test
     func executeForwardsToRepository() {
-        let repository = StubGarminDeviceRepository()
+        let repository = GarminDeviceRepositoryMock()
         let sut = ConnectGarminDeviceUseCase(repository: repository)
         let device = GarminDevice(id: UUID(), name: "Test Device", rssi: -50)
 
         sut.execute(to: device)
 
-        #expect(repository.connectCallCount == 1)
-        #expect(repository.connectedTo == device)
+        #expect(repository.connectToDeviceGarminDeviceVoidCallsCount == 1)
+        #expect(repository.connectToDeviceGarminDeviceVoidReceivedDevice == device)
     }
 }

@@ -4,6 +4,7 @@ struct DeviceRegistrationSnapshot {
     let isDeviceRegistered: AnyPublisher<Bool, Never>
 }
 
+// sourcery: AutoMockable
 @MainActor
 protocol DeviceRegistrationUseCaseProtocol {
     func execute() -> DeviceRegistrationSnapshot

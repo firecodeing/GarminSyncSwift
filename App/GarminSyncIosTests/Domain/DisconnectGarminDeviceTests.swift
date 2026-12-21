@@ -5,11 +5,11 @@ import Testing
 struct DisconnectGarminDeviceTests {
     @Test
     func executeForwardsToRepository() {
-        let repository = StubGarminDeviceRepository()
+        let repository = GarminDeviceRepositoryMock()
         let sut = DisconnectGarminDeviceUseCase(repository: repository)
 
         sut.execute()
 
-        #expect(repository.disconnectCallCount == 1)
+        #expect(repository.disconnectVoidCallsCount == 1)
     }
 }

@@ -9,14 +9,16 @@ struct DashboardHealthStatsTests {
         let now = Date()
         let inside = HeartRatePoint(timestamp: now.addingTimeInterval(-2 * 60 * 60), heartRate: 120)
         let outside = HeartRatePoint(timestamp: now.addingTimeInterval(-30 * 60 * 60), heartRate: 110)
-        let repository = StubHealthStatsRepository()
-        repository.heartRateHistoryResult = [outside, inside]
+        let repository = HealthStatsRepositoryMock()
+        repository.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReturnValue = [outside, inside]
+        repository.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = []
         let useCase = DashboardHealthStats(repository: repository)
 
         let snapshot = await useCase.execute(deviceId: "device-1", now: now)
 
         #expect(snapshot.heartRateHistory == [inside])
-        let request = try #require(repository.historyRequests.first)
+        let invocations = repository.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReceivedInvocations
+        let request = try #require(invocations.first)
         #expect(request.deviceId == "device-1")
         #expect(request.since == now.addingTimeInterval(-24 * 60 * 60))
     }
@@ -28,8 +30,9 @@ struct DashboardHealthStatsTests {
         let today = calendar.startOfDay(for: now)
         let weekStart = calendar.date(byAdding: .day, value: -6, to: today) ?? today
         let tooOld = calendar.date(byAdding: .day, value: -8, to: today) ?? today
-        let repository = StubHealthStatsRepository()
-        repository.dailyActivityTotalsResult = [
+        let repository = HealthStatsRepositoryMock()
+        repository.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReturnValue = []
+        repository.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = [
             DailyActivityTotal(date: tooOld, steps: 100, calories: 40),
             DailyActivityTotal(date: today, steps: 500, calories: 120),
             DailyActivityTotal(date: weekStart, steps: 300, calories: 80),
@@ -40,7 +43,8 @@ struct DashboardHealthStatsTests {
 
         #expect(snapshot.dailyActivity.count == 2)
         #expect(snapshot.dailyActivity.allSatisfy { $0.date >= weekStart })
-        let request = try #require(repository.dailyRequests.first)
+        let invocations = repository.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReceivedInvocations
+        let request = try #require(invocations.first)
         #expect(request.deviceId == "device-1")
         #expect(request.since == weekStart)
     }
@@ -49,14 +53,16 @@ struct DashboardHealthStatsTests {
     func returnsLatestHeartRateFromRepository() async {
         let now = Date()
         let point = HeartRatePoint(timestamp: now.addingTimeInterval(-60), heartRate: 132)
-        let repository = StubHealthStatsRepository()
-        repository.latestHeartRateResult = point
+        let repository = HealthStatsRepositoryMock()
+        repository.latestHeartRateDeviceIdStringHeartRatePointReturnValue = point
+        repository.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReturnValue = []
+        repository.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = []
         let useCase = DashboardHealthStats(repository: repository)
 
         let snapshot = await useCase.execute(deviceId: "device-1", now: now)
 
         #expect(snapshot.lastHeartRate == point)
-        #expect(repository.requestedDeviceIds == ["device-1"])
+        #expect(repository.latestHeartRateDeviceIdStringHeartRatePointReceivedInvocations == ["device-1"])
     }
 
     @Test
@@ -64,8 +70,9 @@ struct DashboardHealthStatsTests {
         let now = Date()
         let later = HeartRatePoint(timestamp: now.addingTimeInterval(-60), heartRate: 130)
         let earlier = HeartRatePoint(timestamp: now.addingTimeInterval(-120), heartRate: 120)
-        let repository = StubHealthStatsRepository()
-        repository.heartRateHistoryResult = [later, earlier]
+        let repository = HealthStatsRepositoryMock()
+        repository.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReturnValue = [later, earlier]
+        repository.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = []
         let useCase = DashboardHealthStats(repository: repository)
 
         let snapshot = await useCase.execute(deviceId: "device-1", now: now)
@@ -75,7 +82,9 @@ struct DashboardHealthStatsTests {
 
     @Test
     func emptyRepositoryResultsProduceEmptySnapshot() async {
-        let repository = StubHealthStatsRepository()
+        let repository = HealthStatsRepositoryMock()
+        repository.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReturnValue = []
+        repository.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = []
         let useCase = DashboardHealthStats(repository: repository)
 
         let snapshot = await useCase.execute(deviceId: "device-1", now: Date())

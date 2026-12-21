@@ -6,6 +6,7 @@ struct DashboardHealthStatsSnapshot: Equatable {
     let dailyActivity: [DailyActivityTotal]
 }
 
+// sourcery: AutoMockable
 @MainActor
 protocol DashboardHealthStatsUseCaseProtocol {
     func execute(deviceId: String, now: Date) async -> DashboardHealthStatsSnapshot

@@ -5,11 +5,11 @@ import Testing
 struct ReconnectLastDeviceTests {
     @Test
     func executeForwardsToRepository() {
-        let repository = StubGarminDeviceRepository()
+        let repository = GarminDeviceRepositoryMock()
         let sut = ReconnectLastDeviceUseCase(repository: repository)
 
         sut.execute()
 
-        #expect(repository.reconnectToLastDeviceCallCount == 1)
+        #expect(repository.reconnectToLastDeviceVoidCallsCount == 1)
     }
 }

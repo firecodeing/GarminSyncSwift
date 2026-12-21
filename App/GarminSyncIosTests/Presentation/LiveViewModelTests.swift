@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 @testable import GarminSyncIos
@@ -6,14 +7,14 @@ import Testing
 struct LiveViewModelTests {
     @Test
     func exposesSevenMetricRows() {
-        let sut = LiveViewModel(repository: StubLiveMetricsRepository())
+        let (sut, _, _, _, _) = makeViewModel()
 
         #expect(sut.metricRows.count == 7)
     }
 
     @Test
     func rowsShowWaitingPlaceholderWithoutSnapshot() {
-        let sut = LiveViewModel(repository: StubLiveMetricsRepository())
+        let (sut, _, _, _, _) = makeViewModel()
         let waiting = String(localized: "Waiting for data…")
 
         #expect(sut.metricRows.allSatisfy { $0.value == waiting })
@@ -21,10 +22,9 @@ struct LiveViewModelTests {
 
     @Test
     func rowsShowLatestValuesWhenSnapshotArrives() {
-        let repository = StubLiveMetricsRepository()
-        let sut = LiveViewModel(repository: repository)
+        let (sut, _, snapshotSubject, _, _) = makeViewModel()
 
-        repository.snapshotSubject.send(LiveMetricsSnapshot(
+        snapshotSubject.send(LiveMetricsSnapshot(
             heartRate: 72,
             steps: 1234,
             calories: 500,
@@ -53,10 +53,9 @@ struct LiveViewModelTests {
 
     @Test
     func passiveCaloriesAreTotalMinusActive() {
-        let repository = StubLiveMetricsRepository()
-        let sut = LiveViewModel(repository: repository)
+        let (sut, _, snapshotSubject, _, _) = makeViewModel()
 
-        repository.snapshotSubject.send(LiveMetricsSnapshot(calories: 500, activeCalories: 200))
+        snapshotSubject.send(LiveMetricsSnapshot(calories: 500, activeCalories: 200))
 
         let rows = sut.metricRows
         #expect(rows[2].value == String(format: NSLocalizedString("%d kcal", comment: ""), 500))
@@ -66,11 +65,10 @@ struct LiveViewModelTests {
 
     @Test
     func missingActiveCaloriesKeepsActiveAndPassiveRowsOnPlaceholder() {
-        let repository = StubLiveMetricsRepository()
-        let sut = LiveViewModel(repository: repository)
+        let (sut, _, snapshotSubject, _, _) = makeViewModel()
         let waiting = String(localized: "Waiting for data…")
 
-        repository.snapshotSubject.send(LiveMetricsSnapshot(calories: 500))
+        snapshotSubject.send(LiveMetricsSnapshot(calories: 500))
 
         let rows = sut.metricRows
         #expect(rows[2].value == String(format: NSLocalizedString("%d kcal", comment: ""), 500))
@@ -80,11 +78,10 @@ struct LiveViewModelTests {
 
     @Test
     func partialSnapshotKeepsPlaceholderForMissingMetrics() {
-        let repository = StubLiveMetricsRepository()
-        let sut = LiveViewModel(repository: repository)
+        let (sut, _, snapshotSubject, _, _) = makeViewModel()
         let waiting = String(localized: "Waiting for data…")
 
-        repository.snapshotSubject.send(LiveMetricsSnapshot(heartRate: 72))
+        snapshotSubject.send(LiveMetricsSnapshot(heartRate: 72))
 
         let rows = sut.metricRows
         #expect(rows[0].value != waiting)
@@ -98,44 +95,40 @@ struct LiveViewModelTests {
 
     @Test
     func isActiveUpdatesFromRepository() {
-        let repository = StubLiveMetricsRepository()
-        let sut = LiveViewModel(repository: repository)
+        let (sut, _, _, isActiveSubject, _) = makeViewModel()
 
-        repository.isActiveSubject.send(true)
+        isActiveSubject.send(true)
 
         #expect(sut.isActive == true)
     }
 
     @Test
     func snapshotClearsBackToPlaceholders() {
-        let repository = StubLiveMetricsRepository()
-        let sut = LiveViewModel(repository: repository)
+        let (sut, _, snapshotSubject, _, _) = makeViewModel()
         let waiting = String(localized: "Waiting for data…")
-        repository.snapshotSubject.send(LiveMetricsSnapshot(heartRate: 72))
+        snapshotSubject.send(LiveMetricsSnapshot(heartRate: 72))
 
-        repository.snapshotSubject.send(nil)
+        snapshotSubject.send(nil)
 
         #expect(sut.metricRows.allSatisfy { $0.value == waiting })
     }
 
     @Test
     func startAndStopForwardToRepository() {
-        let repository = StubLiveMetricsRepository()
-        let sut = LiveViewModel(repository: repository)
+        let (sut, repository, _, _, _) = makeViewModel()
 
         sut.start()
         sut.stop()
 
-        #expect(repository.startCallCount == 1)
-        #expect(repository.stopCallCount == 1)
+        #expect(repository.startVoidCallsCount == 1)
+        #expect(repository.stopVoidCallsCount == 1)
     }
 
     @Test
     func unsupportedMetricsHideTheirRows() {
-        let repository = StubLiveMetricsRepository()
-        let sut = LiveViewModel(repository: repository)
+        let (sut, _, _, _, unsupportedMetricsSubject) = makeViewModel()
 
-        repository.unsupportedMetricsSubject.send([.floors])
+        unsupportedMetricsSubject.send([.floors])
 
         let rows = sut.metricRows
         #expect(rows.count == 6)
@@ -144,10 +137,9 @@ struct LiveViewModelTests {
 
     @Test
     func unsupportedCaloriesHideAllThreeCalorieRows() {
-        let repository = StubLiveMetricsRepository()
-        let sut = LiveViewModel(repository: repository)
+        let (sut, _, _, _, unsupportedMetricsSubject) = makeViewModel()
 
-        repository.unsupportedMetricsSubject.send([.calories])
+        unsupportedMetricsSubject.send([.calories])
 
         let rows = sut.metricRows
         #expect(rows.count == 4)
@@ -160,10 +152,9 @@ struct LiveViewModelTests {
 
     @Test
     func supportedRowsKeepValuesWhenAMetricIsUnsupported() {
-        let repository = StubLiveMetricsRepository()
-        let sut = LiveViewModel(repository: repository)
-        repository.snapshotSubject.send(LiveMetricsSnapshot(heartRate: 72, floorsAscended: 12, floorsDescended: 3))
-        repository.unsupportedMetricsSubject.send([.floors])
+        let (sut, _, snapshotSubject, _, unsupportedMetricsSubject) = makeViewModel()
+        snapshotSubject.send(LiveMetricsSnapshot(heartRate: 72, floorsAscended: 12, floorsDescended: 3))
+        unsupportedMetricsSubject.send([.floors])
 
         let rows = sut.metricRows
         #expect(rows.count == 6)
@@ -172,13 +163,30 @@ struct LiveViewModelTests {
 
     @Test
     func rowsReturnWhenMetricBecomesSupported() {
-        let repository = StubLiveMetricsRepository()
-        let sut = LiveViewModel(repository: repository)
+        let (sut, _, _, _, unsupportedMetricsSubject) = makeViewModel()
 
-        repository.unsupportedMetricsSubject.send([.floors])
+        unsupportedMetricsSubject.send([.floors])
         #expect(sut.metricRows.count == 6)
 
-        repository.unsupportedMetricsSubject.send([])
+        unsupportedMetricsSubject.send([])
         #expect(sut.metricRows.count == 7)
+    }
+
+    private func makeViewModel() -> (
+        LiveViewModel,
+        LiveMetricsRepositoryMock,
+        CurrentValueSubject<LiveMetricsSnapshot?, Never>,
+        CurrentValueSubject<Bool, Never>,
+        CurrentValueSubject<Set<LiveMetric>, Never>
+    ) {
+        let repository = LiveMetricsRepositoryMock()
+        let snapshotSubject = CurrentValueSubject<LiveMetricsSnapshot?, Never>(nil)
+        let isActiveSubject = CurrentValueSubject<Bool, Never>(false)
+        let unsupportedMetricsSubject = CurrentValueSubject<Set<LiveMetric>, Never>([])
+        repository.underlyingSnapshot = snapshotSubject.eraseToAnyPublisher()
+        repository.underlyingIsActive = isActiveSubject.eraseToAnyPublisher()
+        repository.underlyingUnsupportedMetrics = unsupportedMetricsSubject.eraseToAnyPublisher()
+        let sut = LiveViewModel(repository: repository)
+        return (sut, repository, snapshotSubject, isActiveSubject, unsupportedMetricsSubject)
     }
 }

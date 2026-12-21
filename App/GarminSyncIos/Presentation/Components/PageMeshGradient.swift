@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Soft accent-colored gradient at the top of the tab pages. The palette is
-/// derived from the app accent color blended with fixed companion hues, so
-/// the gradient reacts when the accent color changes in Settings ->
-/// Appearance. A fade mask makes the bottom of the gradient transparent so
-/// it blends into the page background with no hard edge. Falls back to a
+/// Soft accent-colored gradient for the top safe-area strip of the screen.
+/// The palette is derived from the app accent color blended with fixed
+/// companion hues, so it reacts when the accent color changes in Settings
+/// -> Appearance. A fade mask makes the bottom of the gradient transparent
+/// so it blends into the content below with no hard edge. Falls back to a
 /// linear gradient on iOS 17, where MeshGradient is unavailable.
 struct PageMeshGradient: View {
     let accent: Color

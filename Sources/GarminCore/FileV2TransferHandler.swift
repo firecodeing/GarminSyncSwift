@@ -14,6 +14,8 @@
  You should have received a copy of the GNU Affero General Public License
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
+import OSLog
+
 public final class FileV2TransferHandler: CommunicatorServiceCallback {
     /// Upper bound on accumulated transfer bytes (100 MiB), matching the limit
     /// FileFragment enforces for GFDI downloads. Legitimate Garmin files are
@@ -21,6 +23,8 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     /// smaller still; exceeding the cap indicates a malicious or compromised
     /// peripheral streaming data without bound.
     private static let maxBufferedDataSize = 100 * 1024 * 1024
+
+    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "transfer")
 
     public let transferHandle: UInt32
     public private(set) var receivedData: [UInt8] = []
@@ -76,10 +80,25 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
         // Every close terminates the transfer with exactly one result: a
         // zero-byte close (started or never started) yields a failed file
         // instead of returning silently, so the owner always hears back.
-        guard !didOverflow, let inflated = ZlibInflator.inflate(receivedData), !inflated.isEmpty else {
+        guard !didOverflow else {
+            logger.log(level: .error, "onClose: \(self.transferHandle) overflowed")
             terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
             return
         }
+        guard let inflated = ZlibInflator.inflate(receivedData) else {
+            logger.log(
+                level: .error,
+                "onClose: \(self.transferHandle) inflate failed (\(self.receivedData.count) bytes)"
+            )
+            terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
+            return
+        }
+        guard !inflated.isEmpty else {
+            logger.log(level: .default, "onClose: \(self.transferHandle) closed with zero bytes")
+            terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
+            return
+        }
+        logger.log(level: .default, "onClose: \(self.transferHandle) succeeded (\(inflated.count) bytes)")
         terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: inflated, success: true))
     }
 
@@ -89,6 +108,7 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
         // This path and `onClose` are mutually exclusive (a parked callback
         // is unparked on the registration response), so the handler still
         // produces exactly one terminal result.
+        logger.log(level: .error, "onRegistrationFailed: \(self.transferHandle) status \(status)")
         terminate(with: FileV2DownloadedData(transferHandle: transferHandle, data: [], success: false))
     }
 

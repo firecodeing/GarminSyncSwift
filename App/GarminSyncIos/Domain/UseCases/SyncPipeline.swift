@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import OSLog
 
 // sourcery: AutoMockable
 @MainActor
@@ -12,6 +13,7 @@ protocol SyncPipelineUseCaseProtocol: AnyObject {
 @MainActor
 final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     private let fileSyncRepository: GarminFileSyncRepository
+    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "pipeline")
     private let progressSubject = CurrentValueSubject<PipelineProgress, Never>(
         PipelineProgress(stage: .idle, stageFraction: 0, overallFraction: 0)
     )
@@ -64,7 +66,10 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
             resetSession()
             emitProgress(stage: .requestingFiles, stageFraction: 0, overallFraction: 0.1)
         case .fileListReceived(let count):
-            guard latchedFailure == nil else { return }
+            guard latchedFailure == nil else {
+                logger.log(level: .default, "fileListReceived(\(count)): suppressed (failure latched)")
+                return
+            }
             // The reported count is cumulative and monotonic within a sync
             // session: pagination pages and item-added notifications extend
             // the total instead of restarting it, so the processed counter
@@ -82,7 +87,11 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     }
 
     private func handleDownloadProgress(_ progress: DownloadProgress?) {
-        guard latchedFailure == nil, let progress, totalFiles > 0 else { return }
+        guard latchedFailure == nil else {
+            logger.log(level: .default, "downloadProgress: suppressed (failure latched)")
+            return
+        }
+        guard let progress, totalFiles > 0 else { return }
         let stageFraction = progress.fraction
         let overallFraction = 0.2 + 0.4 * stageFraction
         emitProgress(
@@ -95,21 +104,30 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     private func handleFileProcessingEvent(_ event: FileProcessingEvent) {
         switch event {
         case .downloaded(let fileName):
-            guard latchedFailure == nil else { return }
+            guard latchedFailure == nil else {
+                logger.log(level: .default, "event downloaded(\(fileName)): suppressed (failure latched)")
+                return
+            }
             emitProgress(
                 stage: .processingLocally(current: fileName, total: totalFiles),
                 stageFraction: 0,
                 overallFraction: 0.6
             )
         case .persistedLocally(let fileName):
-            guard latchedFailure == nil else { return }
+            guard latchedFailure == nil else {
+                logger.log(level: .default, "event persistedLocally(\(fileName)): suppressed (failure latched)")
+                return
+            }
             emitProgress(
                 stage: .processingLocally(current: fileName, total: totalFiles),
                 stageFraction: 0.5,
                 overallFraction: 0.7
             )
         case .exportedToHealthKit(let fileName):
-            guard latchedFailure == nil else { return }
+            guard latchedFailure == nil else {
+                logger.log(level: .default, "event exportedToHealthKit(\(fileName)): suppressed (failure latched)")
+                return
+            }
             processedFiles += 1
             let stageFraction = totalFiles > 0 ? Double(processedFiles) / Double(totalFiles) : 1
             let overallFraction = 0.7 + 0.3 * stageFraction
@@ -132,7 +150,11 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     /// the same session are dropped so the dashboard presents a single
     /// alert instead of one per failed file.
     private func latchFailure(_ error: GarminSyncError) {
-        guard latchedFailure == nil else { return }
+        guard latchedFailure == nil else {
+            logger.log(level: .default, "latchFailure: \(error) suppressed (already latched)")
+            return
+        }
+        logger.log(level: .error, "latchFailure: first failure \(error)")
         latchedFailure = error
         emitProgress(stage: .failed(error), stageFraction: 0, overallFraction: 0)
     }
@@ -140,12 +162,14 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     /// Starts a clean session: the latch and both counters are reset so a
     /// fully successful sync can reach .completed again.
     private func resetSession() {
+        logger.log(level: .default, "resetSession: clearing latch and counters")
         latchedFailure = nil
         totalFiles = 0
         processedFiles = 0
     }
 
     private func emitProgress(stage: PipelineStage, stageFraction: Double, overallFraction: Double) {
+        logger.log(level: .default, "emitProgress: \(String(describing: stage))")
         progressSubject.send(PipelineProgress(
             stage: stage,
             stageFraction: stageFraction,

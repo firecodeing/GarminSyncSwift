@@ -327,7 +327,7 @@ struct DeviceViewModelTests {
 
         sut.resetSyncedFlags()
 
-        #expect(resetSyncedFlagsUseCase.executeCallCount == 1)
+        #expect(resetSyncedFlagsUseCase.executeVoidCallsCount == 1)
     }
 
     private func makeViewModel() -> (

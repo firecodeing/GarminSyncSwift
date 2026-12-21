@@ -17,6 +17,7 @@ struct CardSurface<Content: View>: View {
     var body: some View {
         content
             .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(cardBackground, in: RoundedRectangle(cornerRadius: cornerRadius))
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius)

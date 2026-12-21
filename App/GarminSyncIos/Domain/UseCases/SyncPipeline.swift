@@ -87,7 +87,11 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
             if processedFiles >= totalFiles {
                 emitProgress(stage: .completed, stageFraction: 1, overallFraction: 1)
             } else if grew {
-                emitProgress(stage: .downloadingFiles(total: count), stageFraction: 0, overallFraction: 0.2)
+                emitProgress(
+                    stage: .downloadingFiles(total: count, current: nil, completed: processedFiles),
+                    stageFraction: 0,
+                    overallFraction: 0.2
+                )
             }
         case .failed(let error):
             latchFailure(error)
@@ -103,7 +107,7 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
         let stageFraction = progress.fraction
         let overallFraction = 0.2 + 0.4 * stageFraction
         emitProgress(
-            stage: .downloadingFiles(total: totalFiles),
+            stage: .downloadingFiles(total: totalFiles, current: progress.fileName, completed: processedFiles),
             stageFraction: stageFraction,
             overallFraction: overallFraction
         )

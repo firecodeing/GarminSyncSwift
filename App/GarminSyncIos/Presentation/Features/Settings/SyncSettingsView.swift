@@ -182,7 +182,15 @@ struct SyncSettingsView: View {
             return String(localized: "Connecting…")
         case .requestingFiles:
             return String(localized: "Requesting file list…")
-        case .downloadingFiles(let total):
+        case .downloadingFiles(let total, let current, let completed):
+            if let current, !current.isEmpty {
+                return String(
+                    format: NSLocalizedString("Downloading %@ (%d of %d)…", comment: ""),
+                    current,
+                    completed + 1,
+                    total
+                )
+            }
             return String(
                 format: NSLocalizedString("Downloading files (%d total)…", comment: ""),
                 total

@@ -37,7 +37,7 @@ struct DeviceViewModelTests {
     func pipelineProgressUpdatesFromSyncPipeline() {
         let (sut, _, _, _, _, _, _, _, _, _, progressSubject, _, _, _) = makeViewModel()
         let progress = PipelineProgress(
-            stage: .downloadingFiles(total: 5),
+            stage: .downloadingFiles(total: 5, current: nil, completed: 0),
             stageFraction: 0.5,
             overallFraction: 0.4
         )
@@ -98,7 +98,7 @@ struct DeviceViewModelTests {
     func isSyncBusyReturnsTrueWhenPipelineActive() {
         let (sut, _, _, _, _, _, _, _, _, _, progressSubject, _, _, _) = makeViewModel()
         let progress = PipelineProgress(
-            stage: .downloadingFiles(total: 5),
+            stage: .downloadingFiles(total: 5, current: nil, completed: 0),
             stageFraction: 0.5,
             overallFraction: 0.4
         )

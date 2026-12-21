@@ -58,7 +58,7 @@ struct SyncPipelineTests {
         syncStateSubject.send(.fileListReceived(2))
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
 
-        #expect(stages.contains(.downloadingFiles(total: 2)))
+        #expect(stages.contains(.downloadingFiles(total: 2, current: nil, completed: 0)))
         #expect(stages.last == .completed)
         cancellable.cancel()
     }

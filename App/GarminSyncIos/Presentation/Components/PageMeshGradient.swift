@@ -25,6 +25,8 @@ struct PageMeshGradient: View {
                 linearGradient
             }
         }
+        .frame(height: height)
+        .ignoresSafeArea(.all, edges: .top)
         .mask {
             LinearGradient(
                 colors: [.white, .white, .clear],
@@ -46,8 +48,6 @@ struct PageMeshGradient: View {
             ],
             colors: palette
         )
-        .frame(height: height)
-        .ignoresSafeArea(.all, edges: .top)
     }
 
     private var linearGradient: some View {
@@ -56,8 +56,6 @@ struct PageMeshGradient: View {
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
-        .frame(height: height)
-        .ignoresSafeArea(.all, edges: .top)
     }
 
     /// Palette derived from the accent color with soft companion hues;

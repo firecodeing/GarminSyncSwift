@@ -21,7 +21,7 @@ struct DashboardView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Summary")
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarBackground(Color.clear, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Sync", systemImage: "arrow.triangle.2.circlepath") {
@@ -47,6 +47,7 @@ struct DashboardView: View {
             }
             .padding()
         }
+        .scrollContentBackground(.hidden)
     }
 
     /// The most recent day that has any synced activity data.

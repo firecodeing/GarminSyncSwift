@@ -63,9 +63,11 @@ public struct ProtobufMessage: GFDIMessage, Equatable, Sendable {
 
     public var ackBytestream: [UInt8]? {
         guard !sendOutgoing, let originalMessage = garminMessage else { return nil }
-        if isComplete {
-            return GenericStatusMessage.acknowledgement(for: originalMessage).packet
-        }
+        // Always answer with a protobuf status ack, even for complete
+        // messages: the test watch firmware does not accept the generic
+        // status ack for complete protobuf messages (the battery response
+        // is retransmitted until the transfer session aborts), while it
+        // accepts this format for chunks.
         return ProtobufStatusMessage.acknowledgement(
             for: originalMessage,
             requestId: requestId,

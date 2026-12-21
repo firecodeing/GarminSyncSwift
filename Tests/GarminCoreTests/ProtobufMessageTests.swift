@@ -35,7 +35,7 @@ struct ProtobufMessageTests {
     }
 
     @Test
-    func completeMessageAcksWithGenericStatus() throws {
+    func completeMessageAcksWithProtobufStatus() throws {
         let message = ProtobufMessage(
             garminMessage: .protobufRequest,
             requestId: 7,
@@ -45,9 +45,12 @@ struct ProtobufMessageTests {
             sendOutgoing: false
         )
         let ack = try #require(message.ackBytestream)
-        let status = try #require(try GFDIParser.parseIncoming(ack) as? GenericStatusMessage)
+        let status = try #require(try GFDIParser.parseIncoming(ack) as? ProtobufStatusMessage)
         #expect(status.originalMessage == .protobufRequest)
+        #expect(status.requestId == 7)
+        #expect(status.dataOffset == 0)
         #expect(status.status == .ack)
+        #expect(status.isOK)
     }
 
     @Test

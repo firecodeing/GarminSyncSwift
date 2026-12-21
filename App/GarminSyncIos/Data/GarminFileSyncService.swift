@@ -139,6 +139,16 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     func handleGFIDPacket(_ packet: [UInt8]) {
         guard let communicator = bleRepository.communicator else { return }
         guard let message = try? GFDIParser.parseIncoming(packet) else { return }
+        if let statusMessage = message as? FileTransferDataStatusMessage {
+            logger.log(
+                level: .error,
+                "gfdi: file transfer status \(String(describing: statusMessage.status)) transferStatus=\(String(describing: statusMessage.transferStatus)) dataOffset=\(statusMessage.dataOffset)"
+            )
+        } else if message is GenericStatusMessage {
+            logger.log(level: .error, "gfdi: generic status message from watch")
+        } else {
+            logger.log(level: .default, "gfdi: received \(String(describing: type(of: message)))")
+        }
         if let ack = message.ackBytestream {
             communicator.sendMessage(ack)
         }

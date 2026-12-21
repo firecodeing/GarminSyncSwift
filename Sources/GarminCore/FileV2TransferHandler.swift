@@ -58,12 +58,13 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
 
     public func onConnect(_ writer: ServiceWriter) {
         didStart = true
-        logger.log(level: .default, "onConnect: handle \(self.transferHandle) connected")
         var request: [UInt8] = [0x00, 0x00]
         request.append(UInt8(truncatingIfNeeded: transferHandle))
         request.append(UInt8(truncatingIfNeeded: transferHandle >> 8))
         request.append(0x00)
         request.append(0x00)
+        let requestDescription = request.map { String(format: "%02x", $0) }.joined(separator: " ")
+        logger.log(level: .default, "onConnect: handle \(self.transferHandle) connected, request \(requestDescription)")
         writer.write(request)
     }
 

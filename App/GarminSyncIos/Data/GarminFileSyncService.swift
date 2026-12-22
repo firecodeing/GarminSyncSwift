@@ -43,6 +43,12 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// The single pull request in flight, if any. Files are requested strictly
     /// one at a time: the watch rejects batches of simultaneous pull requests.
     private var activePullItem: GDI_Proto_FileAccess_ItemReference?
+    /// Transfer service registered ahead of the pull request, waiting for the
+    /// watch to allocate its transfer handle.
+    private var pendingTransferHandler: FileV2TransferHandler?
+    /// Whether the pull request for ``activePullItem`` already went out on the
+    /// pending transfer service.
+    private var pendingPullSent = false
     private var transferHandlers: [UInt32: FileV2TransferHandler] = [:]
     var transferHandleToItem: [UInt32: GDI_Proto_FileAccess_ItemReference] = [:]
     private var lastSeenPendingDownloadCount = 0
@@ -155,6 +161,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         pullableFileCount = 0
         pendingPullItems = []
         activePullItem = nil
+        pendingTransferHandler = nil
+        pendingPullSent = false
         transferHandlers = [:]
         transferHandleToItem = [:]
         lastSeenPendingDownloadCount = 0
@@ -185,6 +193,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         protobufMessageHandler.resetPagination()
         pendingPullItems = []
         activePullItem = nil
+        pendingTransferHandler = nil
+        pendingPullSent = false
         downloadPhaseFinished = false
         fileListPhaseStarted = false
         pullableFileCount = 0
@@ -584,6 +594,12 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 continue
             }
             if activePullItem?.uid == item.uid {
+                // The pull was rejected after the transfer service was
+                // registered: close it so the next item starts from a clean
+                // slot.
+                pendingTransferHandler?.abort(reason: "pull item rejected")
+                pendingTransferHandler = nil
+                pendingPullSent = false
                 activePullItem = nil
             }
             pendingPullItems.removeAll { $0.uid == item.uid }
@@ -618,24 +634,73 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// Gadgetbridge flow: a new pull request goes out only when no pull
     /// request and no transfer are in flight. The watch rejects batches of
     /// simultaneous pull requests, so flooding the queue fails every download.
+    ///
+    /// The transfer service is registered *before* the pull request: the watch
+    /// tries to open the transfer transport as soon as it handles the pull, and
+    /// reports `TRANSPORT_FAILED` when no transfer service is registered yet.
     private func processDownloadQueue() {
         guard !stopRequested else { return }
         // The watch aborts an item list page when a pull request or its
         // response arrives during the page transfer, so pulls wait until
         // the whole file list has been paginated.
         guard !protobufMessageHandler.isReassembling, !fileSyncHandler.isListingInProgress else { return }
-        guard activePullItem == nil, transferHandlers.isEmpty else { return }
+        if
+            let handler = pendingTransferHandler, handler.isConnected, !pendingPullSent,
+            let item = activePullItem
+        {
+            pendingPullSent = true
+            let uidDescription = "\(item.uid.mostSignificant)-\(item.uid.leastSignificant)"
+            logger.log(
+                level: .default,
+                "processDownloadQueue: transport ready, requesting uid \(uidDescription) \(self.displayName(for: item))"
+            )
+            var replySmart = GDI_Proto_Smart_Smart()
+            replySmart.fileAccessService = fileSyncHandler.requestFile(item)
+            sendSmart(replySmart)
+            return
+        }
+        guard activePullItem == nil, transferHandlers.isEmpty, pendingTransferHandler == nil else { return }
         guard !pendingPullItems.isEmpty else { return }
         let item = pendingPullItems.removeFirst()
         activePullItem = item
+        pendingPullSent = false
         let uidDescription = "\(item.uid.mostSignificant)-\(item.uid.leastSignificant)"
         logger.log(
             level: .default,
-            "processDownloadQueue: requesting uid \(uidDescription) \(self.displayName(for: item))"
+            "processDownloadQueue: registering transfer service for uid \(uidDescription) \(self.displayName(for: item))"
         )
-        var replySmart = GDI_Proto_Smart_Smart()
-        replySmart.fileAccessService = fileSyncHandler.requestFile(item)
-        sendSmart(replySmart)
+        guard let communicator = bleRepository.communicator else {
+            logger.log(level: .error, "processDownloadQueue: no communicator; item stays queued")
+            activePullItem = nil
+            pendingPullItems.insert(item, at: 0)
+            return
+        }
+        let handler = FileV2TransferHandler(communicator: communicator)
+        let fileName = displayName(for: item)
+        let totalBytes = item.dataSize == 0 ? nil : Int(item.dataSize)
+        handler.onProgress = { [weak self] received in
+            Task { @MainActor in
+                guard let totalBytes else { return }
+                self?.downloadProgressSubject.send(DownloadProgress(
+                    fileName: fileName,
+                    bytesReceived: received,
+                    totalBytes: totalBytes
+                ))
+            }
+        }
+        handler.onComplete = { [weak self] result in
+            Task { @MainActor in
+                self?.downloadProgressSubject.send(nil)
+                await self?.processDownloadedFile(result: result, handle: result.transferHandle)
+            }
+        }
+        handler.onConnected = { [weak self] in
+            Task { @MainActor in
+                self?.processDownloadQueue()
+            }
+        }
+        pendingTransferHandler = handler
+        handler.start()
     }
 
     private func processAwaitingTransferHandles() {
@@ -649,40 +714,28 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         var index = lastSeenAwaitingHandleCount
         while index < fileSyncHandler.awaitingTransferHandles.count {
             let handle = fileSyncHandler.awaitingTransferHandles[index]
-            guard let communicator = bleRepository.communicator, transferHandlers[handle] == nil else {
+            guard transferHandlers[handle] == nil else {
                 index += 1
                 continue
+            }
+            guard let handler = pendingTransferHandler else {
+                logger.log(level: .default, "awaiting handle \(handle) skipped (no pending transfer service)")
+                break
             }
             guard let item = activePullItem else {
                 logger.log(level: .default, "awaiting handle \(handle) skipped (no active pull request)")
                 break
             }
+            pendingTransferHandler = nil
+            pendingPullSent = false
             activePullItem = nil
             transferHandleToItem[handle] = item
-            let handler = FileV2TransferHandler(communicator: communicator, transferHandle: handle)
-            let fileName = displayName(for: item)
+            transferHandlers[handle] = handler
             logger.log(
                 level: .default,
                 "handle \(handle) paired with uid \(item.uid.mostSignificant)-\(item.uid.leastSignificant)"
             )
-            let totalBytes = item.dataSize == 0 ? nil : Int(item.dataSize)
-            handler.onProgress = { [weak self] received in
-                Task { @MainActor in
-                    guard let totalBytes else { return }
-                    self?.downloadProgressSubject.send(DownloadProgress(
-                        fileName: fileName,
-                        bytesReceived: received,
-                        totalBytes: totalBytes
-                    ))
-                }
-            }
-            handler.onComplete = { [weak self] result in
-                Task { @MainActor in
-                    self?.downloadProgressSubject.send(nil)
-                    await self?.processDownloadedFile(result: result, handle: handle)
-                }
-            }
-            transferHandlers[handle] = handler
+            handler.beginTransfer(handle: handle)
             index += 1
         }
         lastSeenAwaitingHandleCount = index

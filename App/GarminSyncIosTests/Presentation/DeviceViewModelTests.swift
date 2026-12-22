@@ -278,6 +278,40 @@ struct DeviceViewModelTests {
         #expect(sut.myDayStats == MyDayStatsSnapshot())
     }
 
+    @Test
+    func loadGraphSeriesReturnsNilWhenNoDeviceConnected() async {
+        let (sut, _, _) = makeViewModelWithGraphSeries()
+
+        let result = await sut.loadGraphSeries(metric: .heartRate, range: .day, now: Date())
+
+        #expect(result == nil)
+    }
+
+    @Test
+    func loadGraphSeriesForwardsToUseCaseForConnectedDevice() async throws {
+        let (sut, graphSeriesUseCase, connectedDeviceSubject) = makeViewModelWithGraphSeries()
+        let device = GarminDevice(id: UUID(), name: "Test Device")
+        let snapshot = GraphSeriesSnapshot(
+            metric: .hrv,
+            range: .week,
+            points: [GraphSeriesSnapshot.Point(date: Date(), value: 42)]
+        )
+        graphSeriesUseCase
+            .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
+            snapshot
+        connectedDeviceSubject.send(device)
+        let now = Date()
+
+        let result = await sut.loadGraphSeries(metric: .hrv, range: .week, now: now)
+
+        #expect(result == snapshot)
+        let request = try #require(graphSeriesUseCase.lastGraphSeriesRequest)
+        #expect(request.deviceId == device.id.uuidString)
+        #expect(request.metric == .hrv)
+        #expect(request.range == .week)
+        #expect(request.now == now)
+    }
+
     private func waitUntil(_ condition: () -> Bool) async {
         var remaining = 200
         while remaining > 0 && !condition() {
@@ -336,13 +370,21 @@ struct DeviceViewModelTests {
         healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue = emptySnapshot
         let myDayStatsUseCase = MyDayStatsUseCaseProtocolMock()
         myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = MyDayStatsSnapshot()
+        let graphSeriesUseCase = GraphSeriesUseCaseProtocolMock()
+        graphSeriesUseCase
+            .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
+            GraphSeriesSnapshot(
+                metric: .heartRate,
+                range: .day
+            )
         let sut = DeviceViewModel(
             stateUseCase: stateUseCase,
             disconnectUseCase: disconnectUseCase,
             syncPipeline: syncPipeline,
             liveSessionUseCase: liveSessionUseCase,
             healthStatsUseCase: healthStatsUseCase,
-            myDayStatsUseCase: myDayStatsUseCase
+            myDayStatsUseCase: myDayStatsUseCase,
+            graphSeriesUseCase: graphSeriesUseCase
         )
         return (
             sut, disconnectUseCase, syncPipeline, liveSessionUseCase, healthStatsUseCase,
@@ -350,5 +392,80 @@ struct DeviceViewModelTests {
             batteryLevelSubject, lastSyncDateSubject, progressSubject, isActiveSubject,
             myDayStatsUseCase
         )
+    }
+
+    /// Variant of ``makeViewModel()`` that also exposes the graph series
+    /// use case mock and the connected-device subject, for the range-loader
+    /// tests.
+    private func makeViewModelWithGraphSeries() -> (
+        DeviceViewModel,
+        GraphSeriesUseCaseProtocolMock,
+        PassthroughSubject<GarminDevice?, Never>
+    ) {
+        let connectionStateSubject = PassthroughSubject<GarminConnectionState, Never>()
+        let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
+        let errorSubject = PassthroughSubject<GarminSyncError?, Never>()
+        let syncStateSubject = PassthroughSubject<GarminSyncState, Never>()
+        let discoveredFilesSubject = PassthroughSubject<[GarminSyncFile], Never>()
+        let downloadProgressSubject = PassthroughSubject<DownloadProgress?, Never>()
+        let batteryLevelSubject = PassthroughSubject<Int?, Never>()
+        let lastSyncDateSubject = PassthroughSubject<Date?, Never>()
+        let stateUseCase = DashboardStateUseCaseProtocolMock()
+        stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
+            connectionState: connectionStateSubject.eraseToAnyPublisher(),
+            connectedDevice: connectedDeviceSubject.eraseToAnyPublisher(),
+            error: errorSubject.eraseToAnyPublisher(),
+            syncState: syncStateSubject.eraseToAnyPublisher(),
+            discoveredFiles: discoveredFilesSubject.eraseToAnyPublisher(),
+            downloadProgress: downloadProgressSubject.eraseToAnyPublisher(),
+            batteryLevel: batteryLevelSubject.eraseToAnyPublisher(),
+            lastSyncDate: lastSyncDateSubject.eraseToAnyPublisher()
+        )
+        let disconnectUseCase = DisconnectGarminDeviceUseCaseProtocolMock()
+        let progressSubject = PassthroughSubject<PipelineProgress, Never>()
+        let syncPipeline = SyncPipelineUseCaseProtocolMock()
+        syncPipeline.underlyingProgress = progressSubject.eraseToAnyPublisher()
+        let isActiveSubject = CurrentValueSubject<Bool, Never>(false)
+        let liveSessionUseCase = LiveSessionUseCaseProtocolMock()
+        liveSessionUseCase.underlyingIsActive = isActiveSubject.eraseToAnyPublisher()
+        let healthStatsUseCase = DashboardHealthStatsUseCaseProtocolMock()
+        healthStatsUseCase
+            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue = DashboardHealthStatsSnapshot(
+                lastHeartRate: nil,
+                heartRateHistory: [],
+                dailyActivity: []
+            )
+        let myDayStatsUseCase = MyDayStatsUseCaseProtocolMock()
+        myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = MyDayStatsSnapshot()
+        let graphSeriesUseCase = GraphSeriesUseCaseProtocolMock()
+        graphSeriesUseCase
+            .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
+            GraphSeriesSnapshot(
+                metric: .heartRate,
+                range: .day
+            )
+        let sut = DeviceViewModel(
+            stateUseCase: stateUseCase,
+            disconnectUseCase: disconnectUseCase,
+            syncPipeline: syncPipeline,
+            liveSessionUseCase: liveSessionUseCase,
+            healthStatsUseCase: healthStatsUseCase,
+            myDayStatsUseCase: myDayStatsUseCase,
+            graphSeriesUseCase: graphSeriesUseCase
+        )
+        return (sut, graphSeriesUseCase, connectedDeviceSubject)
+    }
+}
+
+extension GraphSeriesUseCaseProtocolMock {
+    /// Short-name accessor for the generated last-request arguments, whose
+    /// Sourcery property name exceeds the line-length limit.
+    fileprivate var lastGraphSeriesRequest: (
+        deviceId: String,
+        metric: GraphSeriesSnapshot.Metric,
+        range: GraphRange,
+        now: Date
+    )? {
+        executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedArguments
     }
 }

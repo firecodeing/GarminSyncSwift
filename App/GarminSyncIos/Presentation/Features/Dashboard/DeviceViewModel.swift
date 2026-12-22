@@ -26,6 +26,7 @@ final class DeviceViewModel: ObservableObject {
     private let liveSessionUseCase: LiveSessionUseCaseProtocol
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private let myDayStatsUseCase: MyDayStatsUseCaseProtocol
+    private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
     private var cancellables: Set<AnyCancellable> = []
     private var healthStatsTask: Task<Void, Never>?
 
@@ -35,7 +36,8 @@ final class DeviceViewModel: ObservableObject {
         syncPipeline: SyncPipelineUseCaseProtocol,
         liveSessionUseCase: LiveSessionUseCaseProtocol,
         healthStatsUseCase: DashboardHealthStatsUseCaseProtocol,
-        myDayStatsUseCase: MyDayStatsUseCaseProtocol
+        myDayStatsUseCase: MyDayStatsUseCaseProtocol,
+        graphSeriesUseCase: any GraphSeriesUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.disconnectUseCase = disconnectUseCase
@@ -43,6 +45,7 @@ final class DeviceViewModel: ObservableObject {
         self.liveSessionUseCase = liveSessionUseCase
         self.healthStatsUseCase = healthStatsUseCase
         self.myDayStatsUseCase = myDayStatsUseCase
+        self.graphSeriesUseCase = graphSeriesUseCase
         let state = stateUseCase.execute()
         state.connectionState.sink { [weak self] value in
             self?.connectionState = value
@@ -99,6 +102,24 @@ final class DeviceViewModel: ObservableObject {
             dailyActivity = snapshot.dailyActivity
             myDayStats = myDaySnapshot
         }
+    }
+
+    /// Loads the bucketed graph series for one metric and range through the
+    /// GraphSeries use case, or nil when no device is connected. The `now`
+    /// parameter anchors the range window (the stress detail passes the end
+    /// of the navigated day).
+    func loadGraphSeries(
+        metric: GraphSeriesSnapshot.Metric,
+        range: GraphRange,
+        now: Date = Date()
+    ) async -> GraphSeriesSnapshot? {
+        guard let device = connectedDevice else { return nil }
+        return await graphSeriesUseCase.execute(
+            deviceId: device.id.uuidString,
+            metric: metric,
+            range: range,
+            now: now
+        )
     }
 
     func disconnect() {

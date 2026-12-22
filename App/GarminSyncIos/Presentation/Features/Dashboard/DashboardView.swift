@@ -99,7 +99,8 @@ struct DashboardView: View {
         CategoryCardView(
             destination: ActivityDetailView(
                 dailyActivity: viewModel.dailyActivity,
-                lastSyncDate: viewModel.myDayStats.lastSyncDate
+                lastSyncDate: viewModel.myDayStats.lastSyncDate,
+                loadSeries: viewModel.loadGraphSeries
             ),
             icon: "flame.fill",
             iconTint: Color(.systemOrange),
@@ -139,8 +140,8 @@ struct DashboardView: View {
         if let point = viewModel.lastHeartRate {
             CategoryCardView(
                 destination: HeartRateDetailView(
-                    heartRateHistory: viewModel.heartRateHistory,
-                    sampleDate: point.timestamp
+                    sampleDate: point.timestamp,
+                    loadSeries: viewModel.loadGraphSeries
                 ),
                 icon: "heart.fill",
                 iconTint: Color(.systemRed),
@@ -178,7 +179,9 @@ struct DashboardView: View {
     private var sleepCard: some View {
         if let session = viewModel.myDayStats.sleep.session {
             CategoryCardView(
-                destination: SleepDetailView(sleep: viewModel.myDayStats.sleep),
+                destination: SleepDetailView(
+                    loadSeries: viewModel.loadGraphSeries
+                ),
                 icon: "moon.fill",
                 iconTint: Color(.systemIndigo),
                 title: "Sleep"
@@ -203,7 +206,10 @@ struct DashboardView: View {
     private var bodyBatteryCard: some View {
         if let level = viewModel.myDayStats.bodyBattery.currentLevel {
             CategoryCardView(
-                destination: BodyBatteryDetailView(stats: viewModel.myDayStats.bodyBattery),
+                destination: BodyBatteryDetailView(
+                    stats: viewModel.myDayStats.bodyBattery,
+                    loadSeries: viewModel.loadGraphSeries
+                ),
                 icon: batterySymbol(for: level),
                 iconTint: Color(.systemGreen),
                 title: "Body Battery"
@@ -224,7 +230,10 @@ struct DashboardView: View {
     private var stressCard: some View {
         if let score = viewModel.myDayStats.stress.averageScore {
             CategoryCardView(
-                destination: StressDetailView(stats: viewModel.myDayStats.stress),
+                destination: StressDetailView(
+                    stats: viewModel.myDayStats.stress,
+                    loadSeries: viewModel.loadGraphSeries
+                ),
                 icon: "waveform.path",
                 iconTint: Color(.systemOrange),
                 title: "Stress"
@@ -242,7 +251,10 @@ struct DashboardView: View {
     private var hrvCard: some View {
         if let summary = viewModel.myDayStats.hrv.summary, let lastNight = summary.lastNightAverage {
             CategoryCardView(
-                destination: HrvDetailView(stats: viewModel.myDayStats.hrv),
+                destination: HrvDetailView(
+                    stats: viewModel.myDayStats.hrv,
+                    loadSeries: viewModel.loadGraphSeries
+                ),
                 icon: "pulse",
                 iconTint: Color(.systemPink),
                 title: "HRV"

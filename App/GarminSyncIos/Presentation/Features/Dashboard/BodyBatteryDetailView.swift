@@ -1,25 +1,24 @@
-import Charts
 import SwiftUI
 
-/// Body Battery detail page: today's current level and a 24 h line chart of
-/// the persisted body-battery samples. Pure view over the snapshot slice;
-/// shows a placeholder when no data is synced.
+/// Body Battery detail page: today's current level card (unchanged) and the
+/// restyled line chart of the persisted body-battery samples, loaded per
+/// D/W/M/Y range through the injected loader. The chart keeps the 0...100
+/// y domain and shows a "No synced data for this period" placeholder when
+/// the selected range has no persisted data.
 struct BodyBatteryDetailView: View {
     let stats: MyDayStatsSnapshot.BodyBatteryStats
+    let loadSeries: GraphSeriesLoader
+
+    @State private var selectedRange: GraphRange = .day
+    @State private var series: GraphSeriesSnapshot?
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
+                ChartRangeSwitcher(selection: $selectedRange)
                 if let level = stats.currentLevel {
                     levelCard(level: level)
-                    chartCard(title: "Today (24 h)") {
-                        if stats.samples.isEmpty {
-                            Text("No synced data yet")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            levelChart
-                        }
-                    }
+                    chartCard
                 } else {
                     placeholderCard
                 }
@@ -28,6 +27,9 @@ struct BodyBatteryDetailView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Body Battery")
+        .task(id: selectedRange) {
+            series = await loadSeries(.bodyBattery, selectedRange, Date())
+        }
     }
 
     private func levelCard(level: Int) -> some View {
@@ -46,29 +48,24 @@ struct BodyBatteryDetailView: View {
         }
     }
 
-    private var levelChart: some View {
-        Chart(stats.samples, id: \.timestamp) { point in
-            LineMark(
-                x: .value("Time", point.timestamp),
-                y: .value("Level", Double(point.level))
-            )
-            .foregroundStyle(Color(.systemGreen))
-        }
-        .frame(height: 160)
-        .chartYScale(domain: 0...100)
-        .accessibilityLabel("Body battery level over the last 24 hours with \(stats.samples.count) samples")
-    }
-
-    private func chartCard<Content: View>(
-        title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
+    private var chartCard: some View {
         CardSurface {
             VStack(alignment: .leading, spacing: 8) {
-                Text(title)
+                Text("Levels · \(selectedRange.title)")
                     .font(.headline)
-                content()
+                InspectableLineChart(
+                    points: chartPoints,
+                    unit: "level",
+                    tint: Color(.systemGreen),
+                    yDomain: 0...100
+                )
             }
+        }
+    }
+
+    private var chartPoints: [InspectableLineChart.LinePoint] {
+        (series?.points ?? []).map {
+            InspectableLineChart.LinePoint(timestamp: $0.date, value: $0.value)
         }
     }
 

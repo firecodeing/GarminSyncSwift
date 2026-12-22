@@ -80,10 +80,12 @@ struct GarminSyncIosApp: App {
         let disconnectUseCase = DisconnectGarminDeviceUseCase(repository: bleRepository)
         let reconnectLastDeviceUseCase = ReconnectLastDeviceUseCase(repository: bleRepository)
 
+        let registrationStore = DeviceRegistrationStore()
         let scanStateUseCase = ScanStateUseCase(repository: bleRepository)
         let dashboardStateUseCase = DashboardStateUseCase(
             deviceRepository: bleRepository,
-            fileSyncRepository: fileSyncService
+            fileSyncRepository: fileSyncService,
+            registrationRepository: registrationStore
         )
         let syncPipeline = SyncPipelineUseCase(fileSyncRepository: fileSyncService)
         let resetSyncedFlagsUseCase = ResetSyncedFlagsUseCase(repository: fileSyncService)
@@ -96,7 +98,6 @@ struct GarminSyncIosApp: App {
         )
         liveScreenViewModel = LiveScreenViewModel(repository: liveMetricsService)
 
-        let registrationStore = DeviceRegistrationStore()
         let deviceRegistrationUseCase = DeviceRegistrationUseCase(store: registrationStore)
         let forgetDeviceUseCase = ForgetDeviceUseCase(store: registrationStore)
         registrationViewModel = DeviceRegistrationViewModel(

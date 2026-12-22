@@ -109,13 +109,15 @@ struct StressDetailScreenViewModelTests {
 
     @Test
     func loadAnchorsTheSeriesOnTheEndOfTheSelectedDay() async throws {
-        let (sut, graphSeriesUseCase, myDayStatsUseCase, connectedDeviceSubject) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "Test Device")
+        let (sut, graphSeriesUseCase, myDayStatsUseCase, dataDeviceIdSubject) = makeViewModel()
+        let deviceId = UUID().uuidString
         let calendar = Calendar.current
         let selectedDay = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 10)))
         sut.selectedDate = selectedDay
 
-        connectedDeviceSubject.send(device)
+        // No device is ever connected: the fallback data device id drives
+        // the load while disconnected.
+        dataDeviceIdSubject.send(deviceId)
         await sut.load()
 
         let expectedNow = try #require(calendar.date(
@@ -126,14 +128,37 @@ struct StressDetailScreenViewModelTests {
         let requests = graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         #expect(requests.count == 1)
-        #expect(requests[0].deviceId == device.id.uuidString)
+        #expect(requests[0].deviceId == deviceId)
         #expect(requests[0].metric == .stress)
         #expect(requests[0].now == expectedNow)
         #expect(myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotCallsCount == 1)
     }
 
     @Test
-    func loadWithoutConnectedDeviceClearsData() async {
+    func loadPopulatesSamplesForDataDeviceWithoutConnection() async {
+        let (sut, graphSeriesUseCase, myDayStatsUseCase, dataDeviceIdSubject) = makeViewModel()
+        let deviceId = UUID().uuidString
+        let samples = [stressPoint(at: Date(), value: 50)]
+        myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = MyDayStatsSnapshot(
+            stress: MyDayStatsSnapshot.StressStats(samples: samples)
+        )
+        let series = GraphSeriesSnapshot(metric: .stress, range: .day)
+        graphSeriesUseCase
+            .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
+            series
+
+        dataDeviceIdSubject.send(deviceId)
+        await sut.load()
+
+        #expect(sut.stressSamples == samples)
+        #expect(sut.series == series)
+        let requests = graphSeriesUseCase
+            .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
+        #expect(requests.map { $0.deviceId } == [deviceId])
+    }
+
+    @Test
+    func loadWithoutDataDeviceClearsData() async {
         let (sut, _, _, _) = makeViewModel()
         sut.series = GraphSeriesSnapshot(metric: .stress, range: .day)
         sut.stressSamples = [stressPoint(at: Date(), value: 50)]
@@ -152,13 +177,15 @@ struct StressDetailScreenViewModelTests {
         StressDetailScreenViewModel,
         GraphSeriesUseCaseProtocolMock,
         MyDayStatsUseCaseProtocolMock,
-        PassthroughSubject<GarminDevice?, Never>
+        PassthroughSubject<String?, Never>
     ) {
-        let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
+        let dataDeviceIdSubject = PassthroughSubject<String?, Never>()
         let stateUseCase = DashboardStateUseCaseProtocolMock()
         stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
             connectionState: PassthroughSubject<GarminConnectionState, Never>().eraseToAnyPublisher(),
-            connectedDevice: connectedDeviceSubject.eraseToAnyPublisher(),
+            connectedDevice: PassthroughSubject<GarminDevice?, Never>().eraseToAnyPublisher(),
+            bluetoothState: PassthroughSubject<BluetoothState, Never>().eraseToAnyPublisher(),
+            dataDeviceId: dataDeviceIdSubject.eraseToAnyPublisher(),
             error: PassthroughSubject<GarminSyncError?, Never>().eraseToAnyPublisher(),
             syncState: PassthroughSubject<GarminSyncState, Never>().eraseToAnyPublisher(),
             discoveredFiles: PassthroughSubject<[GarminSyncFile], Never>().eraseToAnyPublisher(),
@@ -177,6 +204,6 @@ struct StressDetailScreenViewModelTests {
             myDayStatsUseCase: myDayStatsUseCase,
             graphSeriesUseCase: graphSeriesUseCase
         )
-        return (sut, graphSeriesUseCase, myDayStatsUseCase, connectedDeviceSubject)
+        return (sut, graphSeriesUseCase, myDayStatsUseCase, dataDeviceIdSubject)
     }
 }

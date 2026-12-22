@@ -139,8 +139,16 @@ keeps the previous card design, and the deployment target remains iOS 17.
 When no watch is registered, the app opens on a scan page as the main
 screen with no tab bar; once a watch connects, the three-tab interface
 appears automatically, and scanning also remains reachable from Settings →
-Device. The Sync sub-page offers a manual sync, shows sync progress and the
-watch's discovered file list. The
+Device. Once a watch has connected before, the app keeps working when
+Bluetooth is off or the watch is not connected: the dashboard, the detail
+charts, and the insights tab render the data synced from the last connected
+watch, read from on-device storage. While the watch is not connected, the
+dashboard shows a warning banner that distinguishes Bluetooth being off
+from the watch not being connected and links to Settings to reconnect. The
+last connected watch is remembered across disconnects and app restarts, so
+this offline data stays available; if no watch has ever connected, the app
+still shows only the scan page. The Sync sub-page offers a manual sync,
+shows sync progress and the watch's discovered file list. The
 accent color is customizable in Settings → Appearance and
 persists across launches.
 

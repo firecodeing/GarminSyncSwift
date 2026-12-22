@@ -7,6 +7,10 @@ import OSLog
 final class DashboardScreenViewModel: ObservableObject {
     @Published var connectionState: GarminConnectionState = .disconnected
     @Published var connectedDevice: GarminDevice?
+    @Published var bluetoothState: BluetoothState = .unknown
+    /// The device whose persisted data the dashboard renders: the connected
+    /// watch, or the last known device while disconnected.
+    @Published var dataDeviceId: String?
     @Published var pipelineProgress = PipelineProgress(
         stage: .idle,
         stageFraction: 0,
@@ -41,7 +45,14 @@ final class DashboardScreenViewModel: ObservableObject {
         }.store(in: &cancellables)
         state.connectedDevice.sink { [weak self] value in
             self?.connectedDevice = value
-            self?.loadHealthStats()
+        }.store(in: &cancellables)
+        state.bluetoothState.sink { [weak self] value in
+            self?.bluetoothState = value
+        }.store(in: &cancellables)
+        state.dataDeviceId.sink { [weak self] value in
+            guard let self, self.dataDeviceId != value else { return }
+            self.dataDeviceId = value
+            self.loadHealthStats()
         }.store(in: &cancellables)
         state.error.sink { [weak self] value in
             self?.errorMessage = value.map { $0.localizedMessage }
@@ -58,17 +69,18 @@ final class DashboardScreenViewModel: ObservableObject {
         }.store(in: &cancellables)
     }
 
-    /// Reloads the synced health stats and the My Day snapshot for the
-    /// connected device, or clears them when no device is connected.
+    /// Reloads the synced health stats and the My Day snapshot for the data
+    /// device, or clears them when no data device is known. The data device
+    /// is the connected watch or the last known device, so persisted data
+    /// stays visible while disconnected.
     func loadHealthStats() {
         healthStatsTask?.cancel()
-        guard let device = connectedDevice else {
+        guard let deviceId = dataDeviceId else {
             lastHeartRate = nil
             dailyActivity = []
             myDayStats = MyDayStatsSnapshot()
             return
         }
-        let deviceId = device.id.uuidString
         healthStatsTask = Task { [weak self] in
             guard let self else { return }
             let snapshot = await healthStatsUseCase.execute(deviceId: deviceId, now: Date())

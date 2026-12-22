@@ -196,6 +196,9 @@
     "Blood Pressure" : {
 
     },
+    "Bluetooth Is Off" : {
+
+    },
     "Bluetooth Off" : {
       "localizations" : {
         "en" : {
@@ -885,6 +888,9 @@
 
     },
     "Training readiness %d of 100, %@" : {
+
+    },
+    "Turn on Bluetooth to reconnect your watch and sync new data." : {
 
     },
     "Turn on Bluetooth to scan for Garmin devices." : {

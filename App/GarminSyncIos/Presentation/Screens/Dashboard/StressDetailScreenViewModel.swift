@@ -18,7 +18,9 @@ final class StressDetailScreenViewModel: ObservableObject {
     @Published var selectedRange: GraphRange = .day
     @Published var series: GraphSeriesSnapshot?
     @Published var stressSamples: [MyDayStatsSnapshot.StressPoint] = []
-    @Published var connectedDevice: GarminDevice?
+    /// The device whose persisted data this screen renders: the connected
+    /// watch, or the last known device while disconnected.
+    @Published var dataDeviceId: String?
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let myDayStatsUseCase: MyDayStatsUseCaseProtocol
@@ -35,9 +37,9 @@ final class StressDetailScreenViewModel: ObservableObject {
         self.myDayStatsUseCase = myDayStatsUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
         let state = stateUseCase.execute()
-        state.connectedDevice.sink { [weak self] value in
-            guard let self else { return }
-            connectedDevice = value
+        state.dataDeviceId.sink { [weak self] value in
+            guard let self, self.dataDeviceId != value else { return }
+            dataDeviceId = value
             if hasLoaded {
                 Task { await load() }
             }
@@ -49,12 +51,11 @@ final class StressDetailScreenViewModel: ObservableObject {
     /// day so the Day range covers exactly the selected calendar day.
     func load() async {
         hasLoaded = true
-        guard let device = connectedDevice else {
+        guard let deviceId = dataDeviceId else {
             stressSamples = []
             series = nil
             return
         }
-        let deviceId = device.id.uuidString
         let snapshot = await myDayStatsUseCase.execute(deviceId: deviceId, now: Date())
         let day = Calendar.current.startOfDay(for: selectedDate)
         let now = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? Date()

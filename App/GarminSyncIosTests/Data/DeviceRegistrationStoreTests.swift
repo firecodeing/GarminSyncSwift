@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 @testable import GarminSyncIos
@@ -104,5 +105,57 @@ struct DeviceRegistrationStoreTests {
 
         #expect(!store.isDeviceRegistered)
         #expect(!defaults.bool(forKey: "hasRegisteredDevice"))
+    }
+
+    @Test
+    func lastConnectedDeviceIdPublisherEmitsStoredIdAtInit() throws {
+        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let deviceId = UUID()
+        defaults.set(deviceId.uuidString, forKey: "lastConnectedDeviceId")
+        let store = DeviceRegistrationStore(defaults: defaults)
+
+        var received: [UUID?] = []
+        withExtendedLifetime(store.lastConnectedDeviceIdPublisher.sink { received.append($0) }) {
+            #expect(received == [deviceId])
+        }
+    }
+
+    @Test
+    func lastConnectedDeviceIdSetterUpdatesPublisher() throws {
+        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = DeviceRegistrationStore(defaults: defaults)
+
+        var received: [UUID?] = []
+        withExtendedLifetime(store.lastConnectedDeviceIdPublisher.sink { received.append($0) }) {
+            let deviceId = UUID()
+            store.lastConnectedDeviceId = deviceId
+
+            #expect(received == [nil, deviceId])
+        }
+    }
+
+    @Test
+    func forgetDeviceClearsLastConnectedDeviceIdAndPublisher() throws {
+        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = DeviceRegistrationStore(defaults: defaults)
+        let deviceId = UUID()
+        store.updateLastConnectedDevice(GarminDevice(id: deviceId, name: "Test Device"))
+        store.markDeviceRegistered()
+
+        var received: [UUID?] = []
+        withExtendedLifetime(store.lastConnectedDeviceIdPublisher.sink { received.append($0) }) {
+            store.forgetDevice()
+
+            #expect(store.lastConnectedDeviceId == nil)
+            #expect(store.isDeviceRegistered == false)
+            #expect(defaults.string(forKey: "lastConnectedDeviceId") == nil)
+            #expect(received == [deviceId, nil])
+        }
     }
 }

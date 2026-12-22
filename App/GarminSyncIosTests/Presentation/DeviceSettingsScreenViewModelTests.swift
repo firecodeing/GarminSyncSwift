@@ -124,6 +124,8 @@ struct DeviceSettingsScreenViewModelTests {
         stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
             connectionState: connectionStateSubject.eraseToAnyPublisher(),
             connectedDevice: connectedDeviceSubject.eraseToAnyPublisher(),
+            bluetoothState: PassthroughSubject<BluetoothState, Never>().eraseToAnyPublisher(),
+            dataDeviceId: PassthroughSubject<String?, Never>().eraseToAnyPublisher(),
             error: errorSubject.eraseToAnyPublisher(),
             syncState: syncStateSubject.eraseToAnyPublisher(),
             discoveredFiles: discoveredFilesSubject.eraseToAnyPublisher(),

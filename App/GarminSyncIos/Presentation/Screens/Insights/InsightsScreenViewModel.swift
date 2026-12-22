@@ -5,7 +5,9 @@ import Foundation
 final class InsightsScreenViewModel: ObservableObject {
     @Published var snapshot: InsightsSnapshot?
     @Published var isLoading = false
-    @Published var connectedDevice: GarminDevice?
+    /// The device whose persisted data the insights render: the connected
+    /// watch, or the last known device while disconnected.
+    @Published var dataDeviceId: String?
 
     private let useCase: HealthInsightsUseCaseProtocol
     private var cancellables: Set<AnyCancellable> = []
@@ -14,29 +16,31 @@ final class InsightsScreenViewModel: ObservableObject {
     init(useCase: HealthInsightsUseCaseProtocol, stateUseCase: DashboardStateUseCaseProtocol) {
         self.useCase = useCase
         let state = stateUseCase.execute()
-        state.connectedDevice.sink { [weak self] device in
-            self?.connectedDevice = device
-            if device == nil {
-                // Disconnected: clear the snapshot; loading stays on-demand.
-                self?.insightsTask?.cancel()
-                self?.snapshot = nil
-                self?.isLoading = false
+        state.dataDeviceId.sink { [weak self] value in
+            guard let self else { return }
+            dataDeviceId = value
+            if value == nil {
+                // No data device known: clear the snapshot; loading stays
+                // on-demand. A disconnect alone keeps the last known id,
+                // so persisted insights stay visible.
+                insightsTask?.cancel()
+                snapshot = nil
+                isLoading = false
             }
         }.store(in: &cancellables)
     }
 
-    /// Reloads the insights snapshot for the connected device, or clears it
-    /// when no device is connected. On-demand only (D3): called when the tab
+    /// Reloads the insights snapshot for the data device, or clears it when
+    /// no data device is known. On-demand only (D3): called when the tab
     /// appears and on pull-to-refresh, never automatically.
     func load() {
         insightsTask?.cancel()
-        guard let device = connectedDevice else {
+        guard let deviceId = dataDeviceId else {
             snapshot = nil
             isLoading = false
             return
         }
         isLoading = true
-        let deviceId = device.id.uuidString
         insightsTask = Task { [weak self] in
             guard let self else { return }
             let snapshot = await useCase.execute(deviceId: deviceId, now: Date())

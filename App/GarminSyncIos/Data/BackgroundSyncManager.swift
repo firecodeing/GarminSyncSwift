@@ -25,11 +25,12 @@ final class BackgroundSyncManager {
         }
         repository.connectedDevice
             .sink { [weak self] device in
-                guard let self else { return }
+                // Only a real connection updates the persisted identity and
+                // the registration flag; disconnects and app launches (the
+                // subject's initial nil) must not erase the stored id.
+                guard let self, let device else { return }
                 self.store.updateLastConnectedDevice(device)
-                if device != nil {
-                    self.store.markDeviceRegistered()
-                }
+                self.store.markDeviceRegistered()
             }
             .store(in: &cancellables)
     }

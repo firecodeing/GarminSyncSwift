@@ -7,7 +7,9 @@ final class HeartRateDetailScreenViewModel: ObservableObject {
     @Published var selectedRange: GraphRange = .day
     @Published var series: GraphSeriesSnapshot?
     @Published var sampleDate: Date?
-    @Published var connectedDevice: GarminDevice?
+    /// The device whose persisted data this screen renders: the connected
+    /// watch, or the last known device while disconnected.
+    @Published var dataDeviceId: String?
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
@@ -24,9 +26,9 @@ final class HeartRateDetailScreenViewModel: ObservableObject {
         self.healthStatsUseCase = healthStatsUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
         let state = stateUseCase.execute()
-        state.connectedDevice.sink { [weak self] value in
-            guard let self else { return }
-            connectedDevice = value
+        state.dataDeviceId.sink { [weak self] value in
+            guard let self, self.dataDeviceId != value else { return }
+            dataDeviceId = value
             if hasLoaded {
                 Task { await load() }
             }
@@ -37,12 +39,11 @@ final class HeartRateDetailScreenViewModel: ObservableObject {
     /// the selected range.
     func load() async {
         hasLoaded = true
-        guard let device = connectedDevice else {
+        guard let deviceId = dataDeviceId else {
             sampleDate = nil
             series = nil
             return
         }
-        let deviceId = device.id.uuidString
         let snapshot = await healthStatsUseCase.execute(deviceId: deviceId, now: Date())
         let loaded = await graphSeriesUseCase.execute(
             deviceId: deviceId,

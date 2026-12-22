@@ -38,7 +38,9 @@ final class SleepDetailScreenViewModel: ObservableObject {
     @Published var series: GraphSeriesSnapshot?
     @Published var selectedBlock: StageBlock?
     @Published var selectedBar: SleepBar?
-    @Published var connectedDevice: GarminDevice?
+    /// The device whose persisted data this screen renders: the connected
+    /// watch, or the last known device while disconnected.
+    @Published var dataDeviceId: String?
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
@@ -52,9 +54,9 @@ final class SleepDetailScreenViewModel: ObservableObject {
         self.stateUseCase = stateUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
         let state = stateUseCase.execute()
-        state.connectedDevice.sink { [weak self] value in
-            guard let self else { return }
-            connectedDevice = value
+        state.dataDeviceId.sink { [weak self] value in
+            guard let self, self.dataDeviceId != value else { return }
+            dataDeviceId = value
             if hasLoaded {
                 Task { await load() }
             }
@@ -66,12 +68,12 @@ final class SleepDetailScreenViewModel: ObservableObject {
         hasLoaded = true
         selectedBlock = nil
         selectedBar = nil
-        guard let device = connectedDevice else {
+        guard let deviceId = dataDeviceId else {
             series = nil
             return
         }
         series = await graphSeriesUseCase.execute(
-            deviceId: device.id.uuidString,
+            deviceId: deviceId,
             metric: .sleep,
             range: selectedRange,
             now: Date()

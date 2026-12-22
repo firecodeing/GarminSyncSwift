@@ -6,41 +6,43 @@ import Testing
 @MainActor
 struct InsightsScreenViewModelTests {
     @Test
-    func loadPopulatesSnapshotForConnectedDevice() async {
-        let (sut, useCase, connectedDeviceSubject) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "Test Device")
+    func loadPopulatesSnapshotForDataDeviceWithoutConnection() async {
+        let (sut, useCase, dataDeviceIdSubject) = makeViewModel()
+        let deviceId = UUID().uuidString
         let snapshot = makeSnapshot()
         useCase.executeDeviceIdStringNowDateInsightsSnapshotReturnValue = snapshot
 
-        connectedDeviceSubject.send(device)
+        // No device is ever connected: the fallback data device id drives
+        // the load and populates the persisted insights.
+        dataDeviceIdSubject.send(deviceId)
         sut.load()
         await waitUntil { sut.snapshot != nil }
 
         #expect(sut.snapshot == snapshot)
         #expect(sut.isLoading == false)
         let calls = useCase.executeDeviceIdStringNowDateInsightsSnapshotReceivedInvocations
-        #expect(calls.map { $0.deviceId } == [device.id.uuidString])
+        #expect(calls.map { $0.deviceId } == [deviceId])
     }
 
     @Test
-    func snapshotClearedWhenDeviceDisconnects() async {
-        let (sut, useCase, connectedDeviceSubject) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "Test Device")
-        let snapshot = makeSnapshot()
-        useCase.executeDeviceIdStringNowDateInsightsSnapshotReturnValue = snapshot
+    func snapshotClearedWhenDataDeviceIdBecomesNil() async {
+        let (sut, useCase, dataDeviceIdSubject) = makeViewModel()
+        let deviceId = UUID().uuidString
+        useCase.executeDeviceIdStringNowDateInsightsSnapshotReturnValue = makeSnapshot()
 
-        connectedDeviceSubject.send(device)
+        dataDeviceIdSubject.send(deviceId)
         sut.load()
         await waitUntil { sut.snapshot != nil }
 
-        connectedDeviceSubject.send(nil)
+        // The data device is forgotten: the snapshot clears.
+        dataDeviceIdSubject.send(nil)
 
         #expect(sut.snapshot == nil)
-        #expect(sut.connectedDevice == nil)
+        #expect(sut.dataDeviceId == nil)
     }
 
     @Test
-    func loadWithoutConnectedDeviceClearsSnapshot() async {
+    func loadWithoutDataDeviceClearsSnapshot() async {
         let (sut, useCase, _) = makeViewModel()
 
         sut.load()
@@ -52,15 +54,15 @@ struct InsightsScreenViewModelTests {
 
     @Test
     func loadIsOnDemandOnly() async {
-        let (sut, useCase, connectedDeviceSubject) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "Test Device")
+        let (sut, useCase, dataDeviceIdSubject) = makeViewModel()
+        let deviceId = UUID().uuidString
 
-        // Connecting a device does not trigger a load by itself (D3).
-        connectedDeviceSubject.send(device)
-        await waitUntil { sut.connectedDevice != nil }
+        // Knowing a data device does not trigger a load by itself (D3).
+        dataDeviceIdSubject.send(deviceId)
 
         #expect(useCase.executeDeviceIdStringNowDateInsightsSnapshotCallsCount == 0)
         #expect(sut.snapshot == nil)
+        #expect(sut.dataDeviceId == deviceId)
     }
 
     private func makeSnapshot() -> InsightsSnapshot {
@@ -102,13 +104,15 @@ struct InsightsScreenViewModelTests {
     }
 
     private func makeViewModel()
-        -> (InsightsScreenViewModel, HealthInsightsUseCaseProtocolMock, PassthroughSubject<GarminDevice?, Never>)
+        -> (InsightsScreenViewModel, HealthInsightsUseCaseProtocolMock, PassthroughSubject<String?, Never>)
     {
-        let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
+        let dataDeviceIdSubject = PassthroughSubject<String?, Never>()
         let stateUseCase = DashboardStateUseCaseProtocolMock()
         stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
             connectionState: PassthroughSubject<GarminConnectionState, Never>().eraseToAnyPublisher(),
-            connectedDevice: connectedDeviceSubject.eraseToAnyPublisher(),
+            connectedDevice: PassthroughSubject<GarminDevice?, Never>().eraseToAnyPublisher(),
+            bluetoothState: PassthroughSubject<BluetoothState, Never>().eraseToAnyPublisher(),
+            dataDeviceId: dataDeviceIdSubject.eraseToAnyPublisher(),
             error: PassthroughSubject<GarminSyncError?, Never>().eraseToAnyPublisher(),
             syncState: PassthroughSubject<GarminSyncState, Never>().eraseToAnyPublisher(),
             discoveredFiles: PassthroughSubject<[GarminSyncFile], Never>().eraseToAnyPublisher(),
@@ -119,6 +123,6 @@ struct InsightsScreenViewModelTests {
         let useCase = HealthInsightsUseCaseProtocolMock()
         useCase.executeDeviceIdStringNowDateInsightsSnapshotReturnValue = makeSnapshot()
         let sut = InsightsScreenViewModel(useCase: useCase, stateUseCase: stateUseCase)
-        return (sut, useCase, connectedDeviceSubject)
+        return (sut, useCase, dataDeviceIdSubject)
     }
 }

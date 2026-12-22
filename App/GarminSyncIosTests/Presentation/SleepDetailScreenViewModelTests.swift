@@ -186,27 +186,29 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func loadLoadsSleepSeriesForConnectedDevice() async {
-        let (sut, graphSeriesUseCase, connectedDeviceSubject) = makeViewModel()
-        let device = GarminDevice(id: UUID(), name: "Test Device")
+    func loadLoadsSleepSeriesForDataDeviceWithoutConnection() async {
+        let (sut, graphSeriesUseCase, dataDeviceIdSubject) = makeViewModel()
+        let deviceId = UUID().uuidString
         let snapshot = GraphSeriesSnapshot(metric: .sleep, range: .day)
         graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
             snapshot
 
-        connectedDeviceSubject.send(device)
+        // No device is ever connected: the fallback data device id drives
+        // the load while disconnected.
+        dataDeviceIdSubject.send(deviceId)
         await sut.load()
 
         #expect(sut.series == snapshot)
         let requests = graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         #expect(requests.count == 1)
-        #expect(requests[0].deviceId == device.id.uuidString)
+        #expect(requests[0].deviceId == deviceId)
         #expect(requests[0].metric == .sleep)
     }
 
     @Test
-    func loadWithoutConnectedDeviceClearsSeries() async {
+    func loadWithoutDataDeviceClearsSeries() async {
         let (sut, _, _) = makeViewModel()
         sut.series = GraphSeriesSnapshot(metric: .sleep, range: .day)
 
@@ -237,13 +239,15 @@ struct SleepDetailScreenViewModelTests {
     private func makeViewModel() -> (
         SleepDetailScreenViewModel,
         GraphSeriesUseCaseProtocolMock,
-        PassthroughSubject<GarminDevice?, Never>
+        PassthroughSubject<String?, Never>
     ) {
-        let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
+        let dataDeviceIdSubject = PassthroughSubject<String?, Never>()
         let stateUseCase = DashboardStateUseCaseProtocolMock()
         stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
             connectionState: PassthroughSubject<GarminConnectionState, Never>().eraseToAnyPublisher(),
-            connectedDevice: connectedDeviceSubject.eraseToAnyPublisher(),
+            connectedDevice: PassthroughSubject<GarminDevice?, Never>().eraseToAnyPublisher(),
+            bluetoothState: PassthroughSubject<BluetoothState, Never>().eraseToAnyPublisher(),
+            dataDeviceId: dataDeviceIdSubject.eraseToAnyPublisher(),
             error: PassthroughSubject<GarminSyncError?, Never>().eraseToAnyPublisher(),
             syncState: PassthroughSubject<GarminSyncState, Never>().eraseToAnyPublisher(),
             discoveredFiles: PassthroughSubject<[GarminSyncFile], Never>().eraseToAnyPublisher(),
@@ -259,6 +263,6 @@ struct SleepDetailScreenViewModelTests {
             stateUseCase: stateUseCase,
             graphSeriesUseCase: graphSeriesUseCase
         )
-        return (sut, graphSeriesUseCase, connectedDeviceSubject)
+        return (sut, graphSeriesUseCase, dataDeviceIdSubject)
     }
 }

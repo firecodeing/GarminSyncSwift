@@ -58,28 +58,26 @@ struct BackgroundSyncManagerTests {
     }
 
     @Test
-    func bluetoothPoweredOffClearsPersistedId() {
+    func bluetoothPoweredOffKeepsPersistedId() {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = BackgroundTaskSchedulerProtocolMock()
         let store = DeviceRegistrationRepositoryMock()
-        store.updateLastConnectedDeviceDeviceGarminDeviceVoidClosure = { device in
-            store.lastConnectedDeviceId = device?.id
-        }
         let manager = BackgroundSyncManager(
             repository: repository,
             store: store,
             scheduler: scheduler
         )
-        manager.lastConnectedDeviceId = UUID()
+        let deviceId = UUID()
+        manager.lastConnectedDeviceId = deviceId
         let central = GarminBLECentral(delegate: nil, onGFDIPacket: { _ in })
 
         repository.garminCentral(central, didUpdateState: .poweredOff)
 
-        #expect(manager.lastConnectedDeviceId == nil)
+        #expect(manager.lastConnectedDeviceId == deviceId)
     }
 
     @Test
-    func connectionMarksDeviceRegisteredAndDisconnectKeepsFlag() {
+    func connectionMarksDeviceRegisteredAndDisconnectKeepsPersistedId() {
         let repository = GarminDeviceRepositoryMock()
         let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
         repository.underlyingConnectedDevice = connectedDeviceSubject.eraseToAnyPublisher()
@@ -99,10 +97,13 @@ struct BackgroundSyncManagerTests {
         #expect(store.isDeviceRegistered)
         #expect(store.markDeviceRegisteredVoidCallsCount == 1)
 
+        // A nil emission (disconnect or app launch) no longer erases the
+        // stored id and no longer re-marks the registration.
         connectedDeviceSubject.send(nil)
 
-        #expect(manager.lastConnectedDeviceId == nil)
+        #expect(manager.lastConnectedDeviceId == device.id)
         #expect(store.isDeviceRegistered)
+        #expect(store.markDeviceRegisteredVoidCallsCount == 1)
     }
 
     @Test

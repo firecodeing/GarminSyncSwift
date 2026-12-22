@@ -42,6 +42,14 @@ public final class FileSyncServiceHandler {
 
     private var nextPageId: UInt32?
     private var cursorId: UInt32?
+    /// True while the item list is still being paginated: the last page
+    /// carried a session id, so a follow-up page request is in flight or
+    /// its response has not fully arrived. The final page carries no
+    /// session id and clears this.
+    public var isListingInProgress: Bool {
+        cursorId != nil
+    }
+
     /// Items with an outstanding pull request, in request order. Each pull
     /// item response pops the oldest entry so a failed response can be
     /// attributed to the item it belongs to.

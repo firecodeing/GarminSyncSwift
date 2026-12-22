@@ -605,9 +605,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// simultaneous pull requests, so flooding the queue fails every download.
     private func processDownloadQueue() {
         guard !stopRequested else { return }
-        // The watch rejects a file pull while an item list page is still
-        // streaming: serialize pulls behind the protobuf transfer.
-        guard !protobufMessageHandler.isReassembling else { return }
+        // The watch aborts an item list page when a pull request or its
+        // response arrives during the page transfer, so pulls wait until
+        // the whole file list has been paginated.
+        guard !protobufMessageHandler.isReassembling, !fileSyncHandler.isListingInProgress else { return }
         guard activePullItem == nil, transferHandlers.isEmpty else { return }
         guard !pendingPullItems.isEmpty else { return }
         let item = pendingPullItems.removeFirst()
@@ -627,8 +628,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         // (or already own a handler): a transfer that cannot be paired yet
         // because no pull item is outstanding stays in place and is retried
         // on the next GFDI packet. Pairing also starts the V2 transfer,
-        // which the watch rejects while an item list page is streaming.
-        guard !protobufMessageHandler.isReassembling else { return }
+        // which the watch rejects while an item list page is streaming, so
+        // pairing waits for the listing to be fully paginated as well.
+        guard !protobufMessageHandler.isReassembling, !fileSyncHandler.isListingInProgress else { return }
         var index = lastSeenAwaitingHandleCount
         while index < fileSyncHandler.awaitingTransferHandles.count {
             let handle = fileSyncHandler.awaitingTransferHandles[index]
@@ -918,6 +920,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     }
 
     private func collectDiscoveredFiles(from service: GDI_Proto_FileAccess_Service) {
+        logger.log(level: .default, "fileAccess service: \(Self.describeService(service))")
         if service.hasItemListResponse || service.hasItemAddedNotification {
             // The file list phase has started: the drain check may now fire.
             fileListPhaseStarted = true
@@ -973,6 +976,26 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         discoveredFilesSubject.send(files)
         syncStateSubject.send(.fileListReceived(pullableFileCount))
         recordSyncNow()
+    }
+
+    /// Compact description of an incoming file-access service for the sync
+    /// logs, so every watch message type is identifiable on device.
+    private static func describeService(_ service: GDI_Proto_FileAccess_Service) -> String {
+        if service.hasItemListResponse {
+            return "itemListResponse(\(service.itemListResponse.items.count) items)"
+        }
+        if service.hasItemAddedNotification {
+            return "itemAddedNotification(\(service.itemAddedNotification.items.count) items)"
+        }
+        if service.hasPullItemResponse {
+            return "pullItemResponse(\(String(describing: service.pullItemResponse.result)))"
+        }
+        if service.hasModifyFlagsResponse { return "modifyFlagsResponse" }
+        if service.hasTransferStatusRequest { return "transferStatusRequest" }
+        if service.hasItemUpdatedNotification { return "itemUpdatedNotification" }
+        if service.hasSyncButtonNotification { return "syncButtonNotification" }
+        if service.hasResourceUpdateNotification { return "resourceUpdateNotification" }
+        return "unknown"
     }
 
     /// Counts the items that `FileSyncServiceHandler.conditionallyDownload`

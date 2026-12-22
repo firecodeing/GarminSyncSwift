@@ -501,19 +501,19 @@ struct GarminFileSyncServiceTests {
         // the Gadgetbridge naming, then marked synced (B2).
         await waitUntil {
             exportRepository
-                .exportDownloadDataUInt8TypeNameStringFileDateDateUidSuffixStringFileExtensionStringVoidCallsCount == 1
+                .exportDownloadDataUInt8DescriptorExportDescriptorVoidCallsCount == 1
         }
         #expect(exportRepository
-            .exportDownloadDataUInt8TypeNameStringFileDateDateUidSuffixStringFileExtensionStringVoidCallsCount == 1)
+            .exportDownloadDataUInt8DescriptorExportDescriptorVoidCallsCount == 1)
         let arguments = try #require(
             exportRepository
-                .exportDownloadDataUInt8TypeNameStringFileDateDateUidSuffixStringFileExtensionStringVoidReceivedArguments
+                .exportDownloadDataUInt8DescriptorExportDescriptorVoidReceivedArguments
         )
         #expect(arguments.data == xmlData)
-        #expect(arguments.typeName == "DEVICE_XML")
-        #expect(arguments.fileDate == nil)
-        #expect(arguments.uidSuffix == "00000000-0000-0001-0000-000000000001")
-        #expect(arguments.fileExtension == "xml")
+        #expect(arguments.descriptor.typeName == "DEVICE_XML")
+        #expect(arguments.descriptor.date == nil)
+        #expect(arguments.descriptor.suffix == "00000000-0000-0001-0000-000000000001")
+        #expect(arguments.descriptor.fileExtension == "xml")
         #expect(modifyFlagsRequests(fixture.transport).count == 1)
         #expect(containsCompletionEvent(events))
         cancellable.cancel()
@@ -524,7 +524,7 @@ struct GarminFileSyncServiceTests {
         let fixture = SyncFixture()
         let exportRepository = GarminFileExportRepositoryMock()
         exportRepository
-            .exportDownloadDataUInt8TypeNameStringFileDateDateUidSuffixStringFileExtensionStringVoidThrowableError =
+            .exportDownloadDataUInt8DescriptorExportDescriptorVoidThrowableError =
             TestError.testError
         fixture.service.fileExportRepository = exportRepository
         let handle: UInt32 = 42

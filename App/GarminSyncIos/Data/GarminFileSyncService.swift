@@ -1007,13 +1007,13 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         }
         let suffix = item.hasUid ? Self.uuidString(item.uid) : ""
         let resolvedTypeName = typeName ?? (sniffedExtension ?? "bin").uppercased()
-        try repository.exportDownload(
-            data: data,
+        let descriptor = ExportDescriptor(
             typeName: resolvedTypeName,
-            fileDate: fileDate,
-            uidSuffix: suffix.isEmpty ? nil : suffix,
+            date: fileDate,
+            suffix: suffix,
             fileExtension: sniffedExtension ?? "bin"
         )
+        try repository.exportDownload(data: data, descriptor: descriptor)
     }
 
     /// The item UUID string, formatted like `java.util.UUID.toString()`:

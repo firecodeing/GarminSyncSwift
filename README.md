@@ -87,21 +87,24 @@ information. The Summary tab is a My Day–style dashboard of cards: Activity
 breakdown), Body Battery, Stress, and HRV — each card opens a detail screen.
 The Activity detail shows separate cards for the Move and Exercise rings
 plus floors climbed, distance, and total calories for the latest day,
-alongside weekly charts — tap or drag along a chart to inspect the exact
-date and value of a data point. The Sleep detail offers day, week, and
-month views: a day hypnogram of sleep stages, plus stacked stage bars with
-averages for the longer periods. The Stress detail shows an overall gauge, a
-Rest/Low/Medium/High breakdown, and a color-coded 24-hour timeline. The
-Insights tab analyzes already-synced sleep and activity data on device and
-surfaces personalized health insights plus a Training Readiness Score; it
-loads on demand when opened and supports pull-to-refresh. A Sync
-button in the tab's top bar starts a manual sync and is enabled only while
-the watch is connected and no sync is running. Sync and sample timestamps
-appear as a subtitle under each screen's title. On iOS 26 and later, cards
-and buttons use Apple's Liquid Glass materials over an accent-color gradient
-backdrop; iOS 17–25 keeps the previous card design, and the deployment target
-remains iOS 17. When no watch is registered, the app opens on a scan page as
-the main screen with no tab bar; once a watch connects, the three-tab interface
+alongside charts. Detail-screen charts offer day, week, month, and year
+ranges with Apple Health–style visuals — axis labels, gridlines, gradient
+fills, and average/minimum/maximum summaries — and you can tap or drag
+along a chart to inspect the exact date and value of a data point. The
+Sleep detail offers day, week, and month views: a day hypnogram of sleep
+stages, plus stacked stage bars with averages for the longer periods. The
+Stress detail shows an overall gauge, a Rest/Low/Medium/High breakdown, and
+a color-coded 24-hour timeline. The Insights tab analyzes already-synced
+sleep and activity data on device and surfaces personalized health insights
+plus a Training Readiness Score; it loads on demand when opened and
+supports pull-to-refresh. A Sync button in the tab's top bar starts a
+manual sync and is enabled only while the watch is connected and no sync is
+running. Sync and sample timestamps appear as a subtitle under each
+screen's title. On iOS 26 and later, cards and buttons use Apple's
+Liquid Glass materials over an accent-color gradient backdrop; iOS 17–25
+keeps the previous card design, and the deployment target remains iOS 17.
+When no watch is registered, the app opens on a scan page as the main
+screen with no tab bar; once a watch connects, the three-tab interface
 appears automatically, and scanning also remains reachable from Settings →
 Device. The accent color is customizable in Settings → Appearance and
 persists across launches.

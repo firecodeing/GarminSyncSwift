@@ -5,63 +5,75 @@ import SwiftUI
 /// the Summary Activity card — a Move/Exercise rings card reusing
 /// ActivityRingsView and metric rows for floors climbed, distance and total
 /// calories for the latest day, each showing a "No synced data yet"
-/// placeholder when its data is missing — followed by the interactive bar
-/// charts for the past 7 days (steps, calories, active calories, intensive
-/// minutes). The header carries the last sync date as its subtitle (D9).
+/// placeholder when its data is missing — followed by one D/W/M/Y range
+/// switcher and the restyled bar charts for steps, calories, active calories
+/// and intensive minutes, each loaded per range through the injected loader.
+/// The header carries the last sync date as its subtitle (D9).
 struct ActivityDetailView: View {
     let dailyActivity: [DailyActivityTotal]
     let lastSyncDate: Date?
+    let loadSeries: GraphSeriesLoader
+
+    @State private var selectedRange: GraphRange = .day
+    @State private var series: [GraphSeriesSnapshot.Metric: GraphSeriesSnapshot] = [:]
+
+    /// The four chart metrics sharing the one range switcher.
+    private static let chartMetrics: [GraphSeriesSnapshot.Metric] = [
+        .steps, .calories, .activeCalories, .intensiveMinutes,
+    ]
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 header
+                ChartRangeSwitcher(selection: $selectedRange)
                 ringsCard
                 latestMetricsCard
-                chartCard(title: "Steps (last 7 days)") {
+                chartCard(title: "Steps · \(selectedRange.title)") {
                     InspectableBarChart(
                         title: "Steps",
                         unit: "steps",
                         tint: Color(.systemBlue),
-                        points: dailyActivity.compactMap { total in
-                            total.steps.map { (day: total.date, value: Double($0)) }
-                        }
+                        points: barPoints(for: .steps)
                     )
                 }
-                chartCard(title: "Calories (last 7 days)") {
+                chartCard(title: "Calories · \(selectedRange.title)") {
                     InspectableBarChart(
                         title: "Calories",
                         unit: "kcal",
                         tint: Color(.systemOrange),
-                        points: dailyActivity.compactMap { total in
-                            total.calories.map { (day: total.date, value: $0) }
-                        }
+                        points: barPoints(for: .calories)
                     )
                 }
-                chartCard(title: "Active Calories (last 7 days)") {
+                chartCard(title: "Active Calories · \(selectedRange.title)") {
                     InspectableBarChart(
                         title: "Active Calories",
                         unit: "kcal",
                         tint: Color(.systemPink),
-                        points: dailyActivity.compactMap { total in
-                            total.activeCalories.map { (day: total.date, value: $0) }
-                        }
+                        points: barPoints(for: .activeCalories)
                     )
                 }
-                chartCard(title: "Intensive Minutes (last 7 days)") {
+                chartCard(title: "Intensive Minutes · \(selectedRange.title)") {
                     InspectableBarChart(
                         title: "Intensive Minutes",
                         unit: "min",
                         tint: Color(.systemGreen),
-                        points: dailyActivity.compactMap { total in
-                            intensiveMinutes(for: total).map { (day: total.date, value: Double($0)) }
-                        }
+                        points: barPoints(for: .intensiveMinutes)
                     )
                 }
             }
             .padding()
         }
         .background(Color(.systemGroupedBackground))
+        .task(id: selectedRange) {
+            var loaded: [GraphSeriesSnapshot.Metric: GraphSeriesSnapshot] = [:]
+            for metric in Self.chartMetrics {
+                if let snapshot = await loadSeries(metric, selectedRange, Date()) {
+                    loaded[metric] = snapshot
+                }
+            }
+            series = loaded
+        }
     }
 
     /// Custom large-title header with the sync-date subtitle (D9).
@@ -158,6 +170,13 @@ struct ActivityDetailView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// Bar points of one chart metric for the loaded range.
+    private func barPoints(for metric: GraphSeriesSnapshot.Metric) -> [InspectableBarChart.BarPoint] {
+        (series[metric]?.points ?? []).map {
+            InspectableBarChart.BarPoint(day: $0.date, value: $0.value)
         }
     }
 

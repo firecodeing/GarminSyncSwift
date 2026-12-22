@@ -1,49 +1,55 @@
 import SwiftUI
 
-/// Apple Health-style sleep detail (D7): a D/W/M/6M segmented control.
-/// The DAY view shows a TIME ASLEEP header and a hypnogram with Awake /
-/// REM / Core (the persisted "light" stage) / Deep lanes with colored
-/// stage blocks over the night timeline; the WEEK, MONTH and 6M views
-/// show average time in bed / asleep, one stacked stage bar per day and
-/// a stage-averages list. Pure view over the snapshot slice.
+/// Apple Health-style sleep detail: a D/W/M/Y range switcher (superseding
+/// the D/W/M/6M control). The DAY view shows a TIME ASLEEP header and a
+/// taller-lane hypnogram with Awake / REM / Core (the persisted "light"
+/// stage) / Deep lanes, hour gridlines and labels, and tap inspection on
+/// stage blocks (caption shows the stage and its time range). The WEEK and
+/// MONTH views show average time in bed / asleep, one labeled stacked stage
+/// bar per day with tap annotations, and a stage-averages list. The YEAR
+/// view shows 12 monthly stacked stage bars plus the stage-averages list.
+/// All content loads per range through the injected loader; empty ranges
+/// show a "No synced data for this period" placeholder.
 struct SleepDetailView: View {
-    let sleep: MyDayStatsSnapshot.SleepStats
+    let loadSeries: GraphSeriesLoader
 
-    @State private var selectedPeriod: Period = .day
+    @State private var selectedRange: GraphRange = .day
+    @State private var series: GraphSeriesSnapshot?
+    @State private var selectedBlock: StageBlock?
+    @State private var selectedBar: SleepBar?
 
     private let laneLabelWidth: CGFloat = 52
-    private let laneHeight: CGFloat = 26
+    private let laneHeight: CGFloat = 34
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                Picker("Period", selection: $selectedPeriod) {
-                    ForEach(Period.allCases, id: \.self) { period in
-                        Text(period.rawValue)
-                            .tag(period)
-                    }
-                }
-                .pickerStyle(.segmented)
+                ChartRangeSwitcher(selection: $selectedRange)
                 content
             }
             .padding()
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Sleep")
+        .task(id: selectedRange) {
+            selectedBlock = nil
+            selectedBar = nil
+            series = await loadSeries(.sleep, selectedRange, Date())
+        }
     }
 
     @ViewBuilder
     private var content: some View {
-        if selectedPeriod == .day {
+        if selectedRange == .day {
             dayView
         } else {
-            historyView(period: selectedPeriod)
+            historyView
         }
     }
 
     @ViewBuilder
     private var dayView: some View {
-        if let session = sleep.session {
+        if let session = series?.latestSleepSession {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("TIME ASLEEP")
@@ -63,12 +69,18 @@ struct SleepDetailView: View {
     }
 
     /// Hypnogram card: horizontal Awake / REM / Core / Deep lanes with
-    /// colored stage blocks over the night, plus hour gridlines and labels.
+    /// colored stage blocks over the night, hour gridlines and labels, and a
+    /// caption with the tapped block's stage and time range.
     private func hypnogramCard(session: MyDayStatsSnapshot.SleepSession) -> some View {
         CardSurface {
             VStack(alignment: .leading, spacing: 6) {
                 hypnogram(session: session)
                 hourAxis(session: session)
+                if let block = selectedBlock {
+                    Text(blockCaption(block))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -107,6 +119,16 @@ struct SleepDetailView: View {
                                     .fill(lane.color)
                                     .frame(width: max(block.width, 2), height: laneHeight - 6)
                                     .offset(x: block.x)
+                                    .overlay {
+                                        if selectedBlock?.id == block.id {
+                                            RoundedRectangle(cornerRadius: 3)
+                                                .strokeBorder(Color.primary, lineWidth: 1.5)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        selectedBlock = block
+                                    }
                             }
                         }
                         .frame(width: timelineWidth, height: laneHeight)
@@ -125,13 +147,23 @@ struct SleepDetailView: View {
         span: TimeInterval,
         width: CGFloat
     ) -> [StageBlock] {
-        sleep.stageEvents
+        stageEvents
             .filter { $0.stage == stage }
             .map { event in
                 let x = event.startDate.timeIntervalSince(nightStart) / span * width
                 let blockWidth = event.endDate.timeIntervalSince(event.startDate) / span * width
-                return StageBlock(id: event.startDate, x: x, width: blockWidth)
+                return StageBlock(event: event, x: x, width: blockWidth)
             }
+    }
+
+    /// Caption of a tapped hypnogram block: stage and its time range.
+    private func blockCaption(_ block: StageBlock) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        let stage = lanes.first { $0.stage == block.event.stage }?.title ?? block.event.stage
+        let start = formatter.string(from: block.event.startDate)
+        let end = formatter.string(from: block.event.endDate)
+        return "\(stage) · \(start) – \(end)"
     }
 
     private func hourAxis(session: MyDayStatsSnapshot.SleepSession) -> some View {
@@ -184,39 +216,21 @@ struct SleepDetailView: View {
         CGFloat(date.timeIntervalSince(nightStart) / span)
     }
 
-    // MARK: - WEEK / MONTH / 6M
+    // MARK: - WEEK / MONTH / YEAR
 
     @ViewBuilder
-    private func historyView(period: Period) -> some View {
-        let sessions = sessions(for: period)
+    private var historyView: some View {
+        let sessions = series?.sleepSessions ?? []
         if sessions.isEmpty {
             placeholderCard
         } else {
             VStack(alignment: .leading, spacing: 16) {
                 averagesHeader(sessions: sessions)
                 dateRangeLabel(sessions: sessions)
-                stackedBarsCard(sessions: sessions)
+                stackedBarsCard(bars: sleepBars(sessions: sessions))
                 stageAveragesCard(sessions: sessions)
             }
         }
-    }
-
-    /// Sessions within the period, anchored on today.
-    private func sessions(for period: Period) -> [MyDayStatsSnapshot.SleepSession] {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let start: Date
-        switch period {
-        case .day:
-            start = today
-        case .week:
-            start = calendar.date(byAdding: .day, value: -6, to: today) ?? today
-        case .month:
-            start = calendar.date(byAdding: .day, value: -29, to: today) ?? today
-        case .sixMonths:
-            start = calendar.date(byAdding: .month, value: -6, to: today) ?? today
-        }
-        return sleep.recentSessions.filter { $0.startDate >= start }
     }
 
     private func averagesHeader(sessions: [MyDayStatsSnapshot.SleepSession]) -> some View {
@@ -255,19 +269,71 @@ struct SleepDetailView: View {
         return "\(formatter.string(from: first.startDate)) – \(formatter.string(from: last.startDate))"
     }
 
-    /// One stacked stage bar per day, built from the session durations.
-    private func stackedBarsCard(sessions: [MyDayStatsSnapshot.SleepSession]) -> some View {
-        CardSurface {
+    /// One stacked bar per day (week/month) or per calendar month (year,
+    /// 12 bars with the sessions aggregated per month).
+    private func sleepBars(sessions: [MyDayStatsSnapshot.SleepSession]) -> [SleepBar] {
+        if selectedRange == .year {
+            return monthlyBars(sessions: sessions)
+        }
+        let calendar = Calendar.current
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEE"
+        return sessions.map { session in
+            SleepBar(
+                id: calendar.startOfDay(for: session.startDate),
+                label: formatter.string(from: session.startDate),
+                deep: session.deepDuration,
+                light: session.lightDuration,
+                rem: session.remDuration,
+                awake: session.awakeDuration
+            )
+        }
+    }
+
+    /// Aggregates the sessions per calendar month for the year range.
+    private func monthlyBars(sessions: [MyDayStatsSnapshot.SleepSession]) -> [SleepBar] {
+        let calendar = Calendar.current
+        var deep: [Date: TimeInterval] = [:]
+        var light: [Date: TimeInterval] = [:]
+        var rem: [Date: TimeInterval] = [:]
+        var awake: [Date: TimeInterval] = [:]
+        for session in sessions {
+            let components = calendar.dateComponents([.year, .month], from: session.startDate)
+            guard let month = calendar.date(from: components) else { continue }
+            deep[month, default: 0] += session.deepDuration
+            light[month, default: 0] += session.lightDuration
+            rem[month, default: 0] += session.remDuration
+            awake[month, default: 0] += session.awakeDuration
+        }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM"
+        return deep.keys.sorted().map { month in
+            SleepBar(
+                id: month,
+                label: formatter.string(from: month),
+                deep: deep[month] ?? 0,
+                light: light[month] ?? 0,
+                rem: rem[month] ?? 0,
+                awake: awake[month] ?? 0
+            )
+        }
+    }
+
+    /// One stacked stage bar per entry, with day/month labels and tap
+    /// annotations showing the entry's stage durations.
+    private func stackedBarsCard(bars: [SleepBar]) -> some View {
+        let maxTotal = bars.map(\.total).max() ?? 1
+        return CardSurface {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(stackedBars(sessions: sessions)) { bar in
+                ForEach(bars) { bar in
                     HStack(spacing: 8) {
-                        Text(bar.dayLabel)
+                        Text(bar.label)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .frame(width: 34, alignment: .leading)
                         GeometryReader { geometry in
                             HStack(spacing: 0) {
-                                ForEach(bar.segments) { segment in
+                                ForEach(segments(for: bar, maxTotal: maxTotal)) { segment in
                                     Rectangle()
                                         .fill(segment.color)
                                         .frame(width: segment.width * geometry.size.width)
@@ -277,32 +343,45 @@ struct SleepDetailView: View {
                         .frame(height: 14)
                         .clipShape(RoundedRectangle(cornerRadius: 3))
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        selectedBar = bar
+                    }
+                }
+                if let bar = selectedBar {
+                    Text(barCaption(bar))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 legendRow
             }
         }
     }
 
-    private func stackedBars(sessions: [MyDayStatsSnapshot.SleepSession]) -> [StackedBar] {
-        let maxTotal = sessions.map { inBedDuration($0) }.max() ?? 1
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEE"
-        return sessions.map { session in
-            let segments: [BarSegment] = [
-                ("awake", Color.secondary, session.awakeDuration),
-                ("rem", Color(.systemTeal), session.remDuration),
-                ("light", Color(.systemBlue), session.lightDuration),
-                ("deep", Color(.systemIndigo), session.deepDuration),
-            ]
-            .map { stage, color, duration in
-                BarSegment(id: stage, color: color, width: CGFloat(duration / maxTotal))
-            }
-            return StackedBar(
-                id: session.startDate,
-                dayLabel: formatter.string(from: session.startDate),
-                segments: segments
-            )
+    private func segments(for bar: SleepBar, maxTotal: TimeInterval) -> [BarSegment] {
+        [
+            ("awake", Color.secondary, bar.awake),
+            ("rem", Color(.systemTeal), bar.rem),
+            ("light", Color(.systemBlue), bar.light),
+            ("deep", Color(.systemIndigo), bar.deep),
+        ]
+        .map { stage, color, duration in
+            BarSegment(id: stage, color: color, width: CGFloat(duration / maxTotal))
         }
+    }
+
+    /// Caption of a tapped stacked bar: the day or month and its stage
+    /// durations.
+    private func barCaption(_ bar: SleepBar) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = selectedRange == .year ? "MMMM yyyy" : "EEEE, MMM d"
+        let parts = [
+            "deep \(formatDuration(bar.deep))",
+            "light \(formatDuration(bar.light))",
+            "rem \(formatDuration(bar.rem))",
+            "awake \(formatDuration(bar.awake))",
+        ]
+        return "\(formatter.string(from: bar.id)) · \(parts.joined(separator: " · "))"
     }
 
     private var legendRow: some View {
@@ -349,6 +428,10 @@ struct SleepDetailView: View {
 
     // MARK: - Shared
 
+    private var stageEvents: [MyDayStatsSnapshot.SleepStageEvent] {
+        series?.sleepStageEvents ?? []
+    }
+
     private var lanes: [Lane] {
         [
             Lane(stage: "awake", title: "Awake", color: Color.secondary),
@@ -392,25 +475,29 @@ struct SleepDetailView: View {
         return "\(minutes) min"
     }
 
+    /// "1h 05m" style duration.
+    private func formatDuration(_ interval: TimeInterval) -> String {
+        let totalMinutes = Int((interval / 60).rounded())
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if hours > 0 {
+            return String(format: "%dh %02dm", hours, minutes)
+        }
+        return "\(minutes)m"
+    }
+
     private var placeholderCard: some View {
         CardSurface {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Sleep")
                     .font(.headline)
-                Text("No synced data yet")
+                Text("No synced data for this period")
                     .foregroundStyle(.secondary)
             }
         }
     }
 
     // MARK: - Nested types
-
-    private enum Period: String, CaseIterable {
-        case day = "D"
-        case week = "W"
-        case month = "M"
-        case sixMonths = "6M"
-    }
 
     private struct Lane: Identifiable {
         let stage: String
@@ -421,15 +508,24 @@ struct SleepDetailView: View {
     }
 
     private struct StageBlock: Identifiable {
-        let id: Date
+        let event: MyDayStatsSnapshot.SleepStageEvent
         let x: CGFloat
         let width: CGFloat
+
+        var id: Date { event.startDate }
     }
 
-    private struct StackedBar: Identifiable {
+    /// One stacked bar: a day (week/month) or calendar month (year) bucket
+    /// with its summed stage durations.
+    private struct SleepBar: Identifiable {
         let id: Date
-        let dayLabel: String
-        let segments: [BarSegment]
+        let label: String
+        let deep: TimeInterval
+        let light: TimeInterval
+        let rem: TimeInterval
+        let awake: TimeInterval
+
+        var total: TimeInterval { deep + light + rem + awake }
     }
 
     private struct BarSegment: Identifiable {

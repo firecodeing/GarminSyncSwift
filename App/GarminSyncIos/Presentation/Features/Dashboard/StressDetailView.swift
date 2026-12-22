@@ -3,17 +3,25 @@ import SwiftUI
 /// Garmin Connect-style stress detail (D8): date navigation, a circular
 /// gauge with the day's overall score and category label, a restful-
 /// moments summary, a 2x2 breakdown grid (Rest / Low / Medium / High with
-/// the Garmin ranges) and a 24 h Daily Timeline color-coded by range with
-/// activity markers. Everything is derived from the persisted stress
-/// samples in the snapshot slice — no new persistence.
+/// the Garmin ranges) and a Daily Timeline rebuilt on the generalized
+/// InspectableBarChart with a D/W/M/Y range switcher — 24 hourly
+/// color-coded bars with activity markers for the selected day in the Day
+/// range, daily average bars in Week/Month and monthly average bars in
+/// Year. The gauge, breakdown, summary and date navigation stay day-scoped
+/// and unchanged. Everything is derived from the persisted stress samples
+/// — no new persistence.
 struct StressDetailView: View {
     let stats: MyDayStatsSnapshot.StressStats
+    let loadSeries: GraphSeriesLoader
 
     @State private var selectedDate = Date()
+    @State private var selectedRange: GraphRange = .day
+    @State private var series: GraphSeriesSnapshot?
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
+                ChartRangeSwitcher(selection: $selectedRange)
                 dateNavigation
                 dayContent
             }
@@ -21,6 +29,13 @@ struct StressDetailView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Stress")
+        .task(id: TimelineQuery(range: selectedRange, date: selectedDate)) {
+            // Anchor every range window on the end of the navigated day, so
+            // the Day range covers exactly the selected calendar day.
+            let day = Calendar.current.startOfDay(for: selectedDate)
+            let now = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? Date()
+            series = await loadSeries(.stress, selectedRange, now)
+        }
     }
 
     /// Date navigation header: ‹ Saturday, March 16 ›.
@@ -59,7 +74,7 @@ struct StressDetailView: View {
         if daySamples.isEmpty {
             placeholderCard
         } else {
-            let dayStats = deriveDayStats(samples: daySamples, markers: markers(for: selectedDate))
+            let dayStats = deriveDayStats(samples: daySamples)
             VStack(alignment: .leading, spacing: 16) {
                 gaugeCard(dayStats: dayStats)
                 Text(summarySentence(restDuration: dayStats.restDuration))
@@ -76,11 +91,7 @@ struct StressDetailView: View {
     /// Derives everything for one day from its samples: each sample covers
     /// the time until the next sample (the last sample covers 5 minutes);
     /// coverage longer than 15 minutes is unmeasurable time.
-    private func deriveDayStats(
-        samples: [MyDayStatsSnapshot.StressPoint],
-        markers: [MyDayStatsSnapshot.ActivityMarker]
-    ) -> DayStats {
-        let calendar = Calendar.current
+    private func deriveDayStats(samples: [MyDayStatsSnapshot.StressPoint]) -> DayStats {
         var restDuration = 0.0
         var lowDuration = 0.0
         var mediumDuration = 0.0
@@ -111,23 +122,13 @@ struct StressDetailView: View {
         let averageScore = samples.isEmpty
             ? nil
             : Int((Double(samples.reduce(0) { $0 + $1.value }) / Double(samples.count)).rounded())
-        var hours: [HourBar] = []
-        for hour in 0..<24 {
-            let hourSamples = samples.filter { calendar.component(.hour, from: $0.timestamp) == hour }
-            let isActive = markers.contains { calendar.component(.hour, from: $0.date) == hour }
-            let average = hourSamples.isEmpty
-                ? nil
-                : hourSamples.reduce(0.0) { $0 + Double($1.value) } / Double(hourSamples.count)
-            hours.append(HourBar(hour: hour, value: average, isActive: isActive))
-        }
         return DayStats(
             averageScore: averageScore,
             restDuration: restDuration,
             lowDuration: lowDuration,
             mediumDuration: mediumDuration,
             highDuration: highDuration,
-            unmeasurableDuration: unmeasurableDuration,
-            hours: hours
+            unmeasurableDuration: unmeasurableDuration
         )
     }
 
@@ -136,13 +137,6 @@ struct StressDetailView: View {
         let day = calendar.startOfDay(for: date)
         let nextDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day
         return stats.samples.filter { $0.timestamp >= day && $0.timestamp < nextDay }
-    }
-
-    private func markers(for date: Date) -> [MyDayStatsSnapshot.ActivityMarker] {
-        let calendar = Calendar.current
-        let day = calendar.startOfDay(for: date)
-        let nextDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day
-        return stats.markers.filter { $0.date >= day && $0.date < nextDay }
     }
 
     // MARK: - Cards
@@ -225,21 +219,24 @@ struct StressDetailView: View {
         }
     }
 
+    /// Daily Timeline card: the generalized bar chart loaded per range — 24
+    /// hourly color-coded bars with activity markers for the selected day in
+    /// the Day range, daily average bars in Week/Month, monthly average bars
+    /// in Year. The legend and the day-scoped unmeasurable note stay.
     private func timelineCard(dayStats: DayStats) -> some View {
         CardSurface {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Daily Timeline")
                     .font(.headline)
-                GeometryReader { geometry in
-                    HStack(alignment: .bottom, spacing: 2) {
-                        ForEach(dayStats.hours) { hour in
-                            hourBar(hour, maxHeight: geometry.size.height)
-                        }
-                    }
-                }
-                .frame(height: 80)
+                InspectableBarChart(
+                    title: "Stress",
+                    unit: "stress",
+                    tint: Color(.systemOrange),
+                    points: timelinePoints,
+                    markers: timelineMarkers
+                )
                 legendRow
-                if dayStats.unmeasurableDuration > 0 {
+                if selectedRange == .day && dayStats.unmeasurableDuration > 0 {
                     Text("Unmeasurable \(formatDuration(dayStats.unmeasurableDuration))")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -248,35 +245,42 @@ struct StressDetailView: View {
         }
     }
 
-    /// One 24 h bar per hour: height is the hour's average stress, the
-    /// color is the range category, and a dot marks activity events.
-    private func hourBar(_ hour: HourBar, maxHeight: CGFloat) -> some View {
-        VStack(spacing: 2) {
-            Rectangle()
-                .fill(barColor(for: hour))
-                .frame(
-                    width: 6,
-                    height: max(hour.value.map { CGFloat($0) / 100 * maxHeight } ?? 2, 2)
+    /// Timeline bars of the loaded range. Day bars are color-coded by the
+    /// Garmin stress category and labeled with their hour ("13h"); the
+    /// other ranges use the default tint.
+    private var timelinePoints: [InspectableBarChart.BarPoint] {
+        (series?.points ?? []).map { point in
+            if selectedRange == .day {
+                return InspectableBarChart.BarPoint(
+                    day: point.date,
+                    value: point.value,
+                    tint: categoryColor(for: Int(point.value.rounded())),
+                    label: hourLabel(for: point.date)
                 )
-            Circle()
-                .fill(hour.isActive ? Color.accentColor : Color.clear)
-                .frame(width: 4, height: 4)
+            }
+            return InspectableBarChart.BarPoint(day: point.date, value: point.value)
         }
     }
 
-    private func barColor(for hour: HourBar) -> Color {
-        if hour.isActive { return Color.accentColor }
-        guard let value = hour.value else { return Color.secondary.opacity(0.25) }
-        if value <= 25 { return Color(.systemGreen) }
-        return Color(.systemOrange)
+    /// Activity marker dates of the loaded window, for the timeline dots.
+    private var timelineMarkers: [Date] {
+        (series?.markers ?? []).map(\.date)
+    }
+
+    /// Hour label of a day-range bar, e.g. "13h".
+    private func hourLabel(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "H'h'"
+        return formatter.string(from: date)
     }
 
     private var legendRow: some View {
         HStack(spacing: 12) {
             legendItem(color: Color(.systemGreen), title: "Rest")
-            legendItem(color: Color(.systemOrange), title: "Stress")
+            legendItem(color: Color(.systemYellow), title: "Low")
+            legendItem(color: Color(.systemOrange), title: "Medium")
+            legendItem(color: Color(.systemRed), title: "High")
             legendItem(color: Color.accentColor, title: "Active")
-            legendItem(color: Color.secondary.opacity(0.25), title: "Unmeasurable")
         }
         .font(.caption2)
     }
@@ -362,16 +366,12 @@ struct StressDetailView: View {
         let mediumDuration: TimeInterval
         let highDuration: TimeInterval
         let unmeasurableDuration: TimeInterval
-        let hours: [HourBar]
     }
 
-    private struct HourBar: Identifiable {
-        let hour: Int
-        /// Average stress of the hour, nil when unmeasurable.
-        let value: Double?
-        /// Whether an activity record falls in this hour.
-        let isActive: Bool
-
-        var id: Int { hour }
+    /// Task identity for the timeline loader: reloads when the range or the
+    /// navigated day changes.
+    private struct TimelineQuery: Equatable {
+        let range: GraphRange
+        let date: Date
     }
 }

@@ -1,27 +1,25 @@
-import Charts
 import SwiftUI
 
 /// HRV detail page: last-night and weekly averages with a status label
-/// against the persisted baseline range, plus a trend line chart of the
-/// recent samples with the baseline bounds marked as reference rules.
-/// Pure view over the snapshot slice; shows a placeholder when no data is
-/// synced.
+/// against the persisted baseline range (summary card unchanged), plus the
+/// restyled trend line chart loaded per D/W/M/Y range through the injected
+/// loader. The chart shades the persisted baseline balanced range as a
+/// reference band behind the line. Pure view over the snapshot slice and the
+/// loaded series; shows a placeholder when no data is synced.
 struct HrvDetailView: View {
     let stats: MyDayStatsSnapshot.HrvStats
+    let loadSeries: GraphSeriesLoader
+
+    @State private var selectedRange: GraphRange = .day
+    @State private var series: GraphSeriesSnapshot?
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
+                ChartRangeSwitcher(selection: $selectedRange)
                 if let summary = stats.summary, summary.lastNightAverage != nil {
                     summaryCard(summary: summary)
-                    chartCard(title: "Trend") {
-                        if stats.samples.isEmpty {
-                            Text("No synced data yet")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            trendChart(summary: summary)
-                        }
-                    }
+                    chartCard
                 } else {
                     placeholderCard
                 }
@@ -30,6 +28,9 @@ struct HrvDetailView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("HRV")
+        .task(id: selectedRange) {
+            series = await loadSeries(.hrv, selectedRange, Date())
+        }
     }
 
     private func summaryCard(summary: MyDayStatsSnapshot.HrvSummary) -> some View {
@@ -58,26 +59,35 @@ struct HrvDetailView: View {
         }
     }
 
-    private func trendChart(summary: MyDayStatsSnapshot.HrvSummary) -> some View {
-        Chart {
-            ForEach(stats.samples, id: \.timestamp) { point in
-                LineMark(
-                    x: .value("Time", point.timestamp),
-                    y: .value("HRV (ms)", point.value)
+    private var chartCard: some View {
+        CardSurface {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Trend · \(selectedRange.title)")
+                    .font(.headline)
+                InspectableLineChart(
+                    points: chartPoints,
+                    unit: "ms",
+                    tint: Color(.systemPink),
+                    referenceBand: referenceBand
                 )
-                .foregroundStyle(Color(.systemPink))
-            }
-            if let lower = summary.baselineBalancedLower {
-                RuleMark(y: .value("Baseline lower", lower))
-                    .foregroundStyle(Color.secondary.opacity(0.5))
-            }
-            if let upper = summary.baselineBalancedUpper {
-                RuleMark(y: .value("Baseline upper", upper))
-                    .foregroundStyle(Color.secondary.opacity(0.5))
             }
         }
-        .frame(height: 160)
-        .accessibilityLabel("HRV trend over the recent samples with \(stats.samples.count) samples")
+    }
+
+    private var chartPoints: [InspectableLineChart.LinePoint] {
+        (series?.points ?? []).map {
+            InspectableLineChart.LinePoint(timestamp: $0.date, value: $0.value)
+        }
+    }
+
+    /// The persisted baseline balanced range as the chart's reference band,
+    /// from the loaded series' summary (falling back to the snapshot slice).
+    private var referenceBand: (lower: Double, upper: Double)? {
+        let summary = series?.hrvSummary ?? stats.summary
+        guard let lower = summary?.baselineBalancedLower, let upper = summary?.baselineBalancedUpper else {
+            return nil
+        }
+        return (lower: lower, upper: upper)
     }
 
     /// Status label against the persisted baseline range.
@@ -100,19 +110,6 @@ struct HrvDetailView: View {
         formatter.numberStyle = .decimal
         formatter.maximumFractionDigits = 0
         return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
-    }
-
-    private func chartCard<Content: View>(
-        title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        CardSurface {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title)
-                    .font(.headline)
-                content()
-            }
-        }
     }
 
     private var placeholderCard: some View {

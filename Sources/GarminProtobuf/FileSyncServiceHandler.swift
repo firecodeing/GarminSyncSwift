@@ -126,6 +126,12 @@ public final class FileSyncServiceHandler {
 
     private func fileListRequest(excludingSynced: Bool) -> GDI_Proto_Smart_Smart {
         var request = GDI_Proto_FileAccess_ItemListRequest()
+        // Ask for everything in a single page. This watch firmware aborts
+        // the second page of a paginated chunked list transfer every time,
+        // while the first page always arrives complete; a large
+        // max_item_count avoids pagination altogether (deviation from
+        // Android, which leaves max_item_count unset).
+        request.maxItemCount = 1000
         let flags = syncedFlagUuid()
         if excludingSynced {
             request.excludeAllFlags = [flags]

@@ -24,6 +24,7 @@ struct ScanView: View {
                     Button("Reconnect") {
                         viewModel.reconnectToLastDevice()
                     }
+                    .prominentGlassButtonStyle()
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -34,6 +35,7 @@ struct ScanView: View {
                         viewModel.startScanning()
                     }
                 }
+                .prominentGlassButtonStyle()
             }
         }
         .onChange(of: viewModel.bluetoothState) { _, newValue in

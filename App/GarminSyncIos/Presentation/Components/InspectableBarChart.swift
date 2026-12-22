@@ -76,6 +76,8 @@ struct InspectableBarChart: View {
         .frame(height: 160)
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
+        // Transparent background so the glass card surface shows through.
+        .chartBackground { _ in Rectangle().fill(.clear) }
         .accessibilityLabel("\(title) bar chart: \(accessibilitySummary)")
     }
 

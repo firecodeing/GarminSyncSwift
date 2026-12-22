@@ -76,6 +76,8 @@ struct InspectableLineChart: View {
         .frame(height: 160)
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
+        // Transparent background so the glass card surface shows through.
+        .chartBackground { _ in Rectangle().fill(.clear) }
         .accessibilityLabel(
             "Heart rate line chart for the last 24 hours with \(points.count) samples"
         )

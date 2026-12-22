@@ -11,10 +11,11 @@ sleep, HRV, vitals), and exports health data to HealthKit.
 
 The protocol core, BLE transport, communicator v2, file sync, FIT parsing
 (activities, monitoring, sleep, HRV, vitals), and SwiftData persistence
-models are implemented and unit-tested (268 package tests). The SwiftUI app
-shell with scan, dashboard, live metrics, and settings screens exists, and
-synced health data is exported to HealthKit. Still to come: background sync
-and a real-watch smoke test.
+models are implemented and unit-tested (268 package tests). Synced sleep
+stages are persisted too, so sleep history renders in the app. The SwiftUI app
+shell with scan, a My Day–style summary dashboard, live metrics, and settings
+screens exists, and synced health data is exported to HealthKit. Still to
+come: background sync and a real-watch smoke test.
 
 - [x] COBS codec (Garmin framing variant) — `Sources/GarminCore/CobsCoDec.swift`
 - [x] GFDI/FIT CRC-16 — `Sources/GarminCore/ChecksumCalculator.swift`
@@ -24,8 +25,8 @@ and a real-watch smoke test.
 - [x] Auth negotiation, file sync (chunked V2 transfers with resume), FIT
       parsing (activities, monitoring, sleep, HRV, vitals)
 - [x] SwiftData persistence models (`Persistence`)
-- [~] App UI: SwiftUI shell with scan, dashboard, live metrics, and settings
-      screens (battery/last-sync rows are placeholders)
+- [~] App UI: SwiftUI shell with scan, summary dashboard, live metrics, and
+      settings screens
 - [x] Live metrics: on-demand realtime streams from the watch during
       user-started sessions (heart rate, steps, calories, floors, body
       battery; display-only). Metrics the watch does not support are
@@ -81,15 +82,23 @@ and `BLEKit`. The UI follows a Garmin Connect-style card design. When a watch
 is registered, navigation is exactly two tabs: a Summary tab and a Settings
 tab organized as a menu of sub-pages — Device, Sync, Connection, and About —
 covering device management, sync, connection preferences, and app
-information. The Summary tab is an overview of three cards: an Activity card
-with Move and Exercise progress rings (active calories and intensive
-minutes) plus daily metric columns, a Heart Rate card, and a Live Metrics
-card. A Sync button in the tab's top bar starts a manual sync and is enabled
-only while the watch is connected and no sync is running. The Activity and
-Heart Rate cards open detail pages with interactive
-charts — tap or drag along a chart to inspect the exact date and value of a
-data point. When no watch is registered, the app opens on a scan page as the
-main screen with no tab bar; once a watch connects, the two-tab interface
+information. The Summary tab is a My Day–style dashboard of cards: Activity
+(steps and active calories), Heart Rate, Live Metrics, Sleep (score and stage
+breakdown), Body Battery, Stress, and HRV — each card opens a detail screen.
+The Activity detail shows separate cards for the Move and Exercise rings
+plus floors climbed, distance, and total calories for the latest day,
+alongside weekly charts — tap or drag along a chart to inspect the exact
+date and value of a data point. The Sleep detail offers day, week, and
+month views: a day hypnogram of sleep stages, plus stacked stage bars with
+averages for the longer periods. The Stress detail shows an overall gauge, a
+Rest/Low/Medium/High breakdown, and a color-coded 24-hour timeline. A Sync
+button in the tab's top bar starts a manual sync and is enabled only while
+the watch is connected and no sync is running. Sync and sample timestamps
+appear as a subtitle under each screen's title. On iOS 26 and later, cards
+and buttons use Apple's Liquid Glass materials over an accent-color gradient
+backdrop; iOS 17–25 keeps the previous card design, and the deployment target
+remains iOS 17. When no watch is registered, the app opens on a scan page as
+the main screen with no tab bar; once a watch connects, the two-tab interface
 appears automatically, and scanning also remains reachable from Settings →
 Device. The accent color is customizable in Settings → Appearance and
 persists across launches.

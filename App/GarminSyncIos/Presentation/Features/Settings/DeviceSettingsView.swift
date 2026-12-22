@@ -19,15 +19,18 @@ struct DeviceSettingsView: View {
                     Button("Scan for Devices") {
                         showsScan = true
                     }
+                    .prominentGlassButtonStyle()
                 } else {
                     Button("Change Device") {
                         dashboardViewModel.disconnect()
                         showsScan = true
                     }
+                    .prominentGlassButtonStyle()
                 }
                 Button("Disconnect", role: .destructive) {
                     dashboardViewModel.disconnect()
                 }
+                .prominentGlassButtonStyle()
                 Button("Forget Device", role: .destructive) {
                     dashboardViewModel.disconnect()
                     registrationViewModel.forgetDevice()

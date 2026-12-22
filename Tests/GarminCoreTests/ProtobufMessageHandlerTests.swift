@@ -401,12 +401,24 @@ struct ProtobufMessageHandlerTests {
     }
 
     @Test
-    func processedSmartKeepsDefaultAck() throws {
+    func processedSmartAcksKeptWithRequestId() throws {
         let handler = ProtobufMessageHandler()
         let message = try #require(incomingMessage(for: smartWithTransferStatusRequest()))
 
-        _ = handler.handle(message)
-        #expect(handler.ackOverride(for: message) == nil)
+        // Android overrides a processed complete payload's ack to a protobuf
+        // status ACK / KEPT / NO_ERROR carrying the watch's request id.
+        let reply = handler.handle(message)
+        let ack = try #require(handler.ackOverride(for: message))
+        #expect(ack.chunkStatus == .kept)
+        #expect(ack.statusCode == .noError)
+        #expect(ack.requestId == message.requestId)
+        #expect(ack.dataOffset == message.dataOffset)
+
+        // The transfer status response rides a PROTOBUF_RESPONSE with the
+        // watch's own request id, like Android's prepareProtobufResponse.
+        let protobufReply = try #require(reply as? ProtobufMessage)
+        #expect(protobufReply.garminMessage == .protobufResponse)
+        #expect(protobufReply.requestId == message.requestId)
     }
 
     // MARK: - Robust reassembly (FLAG-6, AC-21)

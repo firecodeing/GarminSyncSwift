@@ -106,14 +106,16 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
         logger.log(level: .default, "onMessage: handle \(self.handleDescription) chunk \(value.count) bytes \(preview)")
         guard !didOverflow, !didTerminate else { return }
         if !didValidateFirstMessage {
-            // T1: the first message on a transfer service must start with
-            // 00 00 00; it is skipped and not buffered into the payload.
-            // Anything else aborts the transfer with a failed result, like
-            // Android's "Got unexpected first message" clearing the current
-            // item.
-            guard value.count >= 3, value[0] == 0x00, value[1] == 0x00, value[2] == 0x00 else {
-                logger.error("onMessage: \(self.handleDescription) got unexpected first message")
-                terminate(with: FileV2DownloadedData(transferHandle: transferHandle ?? 0, data: [], success: false))
+            // T1, Android parity (`ArrayUtils.equals(new byte[]{0, 0, 0}, value, 0)`):
+            // the first message is the transfer header only when it is at most
+            // three bytes, all zero. A longer message is never the header, and
+            // anything unexpected is ignored without buffering or failing the
+            // transfer — Android clears its current item and keeps the service
+            // open, and the close ends the item here.
+            guard value.count <= 3, value.allSatisfy({ $0 == 0x00 }) else {
+                logger.warning(
+                    "onMessage: \(self.handleDescription) got unexpected first message (\(value.count) bytes); ignored"
+                )
                 return
             }
             didValidateFirstMessage = true

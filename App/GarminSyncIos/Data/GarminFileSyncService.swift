@@ -109,6 +109,14 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         protobufMessageHandler.onSyncButtonPressed = { [weak self] in
             self?.handleWatchSyncButton()
         }
+        protobufMessageHandler.onContinueFileList = { [weak self] service in
+            // The continuation is a side-effect request sent while the page
+            // is being elaborated (before its ack), matching Android's
+            // sendProtobufRequest("continue file list", …) inside the handler.
+            var smart = GDI_Proto_Smart_Smart()
+            smart.fileAccessService = service
+            self?.sendSmart(smart)
+        }
         protobufMessageHandler.onBatteryLevel = { [weak self] level in
             self?.handleBatteryLevel(level)
         }
@@ -239,6 +247,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             logger.log(level: .error, "resetSyncedFlags: suppressed (sync in progress)")
             return
         }
+        // The reset lists every item from the first page: a cursor left by a
+        // previous session would resume it instead.
+        protobufMessageHandler.resetPagination()
         guard
             pendingPullItems.isEmpty, activePullItem == nil, transferHandlers.isEmpty,
             fileSyncHandler.pendingDownloads.isEmpty else
@@ -299,6 +310,11 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// start with NO battery status request (M5).
     private func handleWatchSyncButton() {
         stopRequested = false
+        // A watch-button session starts from the first page: without the
+        // reset, a cursor left by a previous session resumes it on the very
+        // first request (Android never resumes because its handler is
+        // recreated per connection).
+        protobufMessageHandler.resetPagination()
         pendingSyncStart = .watchButton
         tryRunPendingSyncStart()
     }
@@ -435,6 +451,12 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// handler recorded an override while elaborating it (an unprocessable
     /// Smart is acked DISCARDED / UNKNOWN_REQUEST_ID, AC-9).
     private func ackFor(_ message: GFDIMessage) -> [UInt8]? {
+        // Android aborts the whole onMessage when a file-transfer chunk fails
+        // elaboration (offset mismatch, CRC mismatch): no ack is sent at all.
+        if fileTransferHandler.consumeAckSuppression() {
+            logger.log(level: .error, "sendAck: suppressed (elaboration failed)")
+            return nil
+        }
         guard let protobuf = message as? ProtobufMessage else { return message.ackBytestream }
         if let recorded = protobufMessageHandler.ackOverride(for: protobuf) {
             return recorded.outgoingMessage

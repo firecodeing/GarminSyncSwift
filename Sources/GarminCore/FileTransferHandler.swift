@@ -117,14 +117,32 @@ public final class FileTransferHandler: MessageHandler {
     /// send, if any. Additional follow-ups are queued in
     /// ``drainPendingFollowUps()``; elaboration errors are logged and produce
     /// no follow-up.
+    /// True when the last elaboration failed and the incoming message must
+    /// not be acked. Android aborts `onMessage` on an elaboration exception
+    /// (offset or CRC mismatch), so the chunk gets no ack at all and the
+    /// watch retransmits it; acking OK while the data was dropped would
+    /// silently desynchronize the stream.
+    private var suppressNextAck = false
+
+    /// Returns whether the current packet's ack must be suppressed because
+    /// its elaboration failed; the flag is consumed by the read.
+    public func consumeAckSuppression() -> Bool {
+        let suppressed = suppressNextAck
+        suppressNextAck = false
+        return suppressed
+    }
+
     @discardableResult
     public func handle(_ message: GFDIMessage) -> GFDIMessage? {
-        guard let followups = try? elaborate(message) else {
+        do {
+            let followups = try elaborate(message)
+            pendingFollowUps.append(contentsOf: followups.dropFirst())
+            return followups.first
+        } catch {
             logger.error("handle: elaboration failed for \(String(describing: type(of: message)))")
+            suppressNextAck = true
             return nil
         }
-        pendingFollowUps.append(contentsOf: followups.dropFirst())
-        return followups.first
     }
 
     /// Returns and clears the additional follow-up messages queued by

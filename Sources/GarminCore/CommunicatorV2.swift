@@ -38,6 +38,14 @@ public final class CommunicatorV2 {
     private var handleByService: [CommunicatorService: UInt8] = [:]
     private var serviceCallbacks: [CommunicatorService: CommunicatorServiceCallback] = [:]
     private var pendingCallbacks: [CommunicatorService: CommunicatorServiceCallback] = [:]
+    /// Reliable communicators by handle byte, exactly like Android's
+    /// `mlrCommunicators`: the watch sets the MLR flag in the handle byte it
+    /// assigns to a reliable registration, and incoming MLR packets are
+    /// dispatched on that key.
+    private var mlrCommunicators: [UInt8: MlrCommunicator] = [:]
+    private let mlrTimerScheduler = DispatchQueueMlrScheduler(
+        queue: DispatchQueue(label: "com.garminsync.mlr.timers")
+    )
     private var closingAll = false
 
     public init(transport: CommunicatorTransport, maxWriteSize: Int = 20, onGFDIPacket: @escaping ([UInt8]) -> Void) {
@@ -49,6 +57,9 @@ public final class CommunicatorV2 {
     public func updateMaxWriteSize(_ size: Int) {
         guard size > 1 else { return }
         maxWriteSize = size
+        for mlr in mlrCommunicators.values {
+            mlr.setMaxPacketSize(size)
+        }
     }
 
     @discardableResult
@@ -92,12 +103,21 @@ public final class CommunicatorV2 {
         }
         logger.log(level: .default, "startTransfer: registered service \(String(describing: service))")
         pendingCallbacks[service] = callback
-        registerService(service)
+        // Android registers file transfers reliably by default (mlrEnabled);
+        // the watch answers with the mode it actually established.
+        registerService(service, reliable: true)
     }
 
     public func sendMessage(_ message: [UInt8]) {
         guard let handle = handleByService[.gfdi] else { return }
         let payload = CobsCoDec.encode(message)
+        // A reliable GFDI handle frames and retransmits via the MLR
+        // communicator instead of the plain handle prefix (Android
+        // `CommunicatorV2.sendMessage`).
+        if let mlr = mlrCommunicators[handle] {
+            mlr.sendMessage(payload)
+            return
+        }
         let fragmentSize = max(1, maxWriteSize - 1)
         var position = 0
         repeat {
@@ -115,6 +135,17 @@ public final class CommunicatorV2 {
             return false
         }
         guard data.count > 1 else { return true }
+        // MLR packet: the handle lives in the header, not in a plain prefix
+        // byte. A handle without a reliable registration may also have the
+        // flag set (#5476), so it falls through to the plain dispatch.
+        if data[0] & MlrCommunicator.mlrFlagMask != 0 {
+            let mlrHandle = (data[0] & MlrCommunicator.handleMask) >> MlrCommunicator.handleShift
+                | MlrCommunicator.mlrFlagMask
+            if let mlr = mlrCommunicators[mlrHandle] {
+                mlr.onPacketReceived(data)
+                return true
+            }
+        }
         let payload = Array(data.dropFirst())
         if handle == 0 {
             processHandleManagement(payload)
@@ -129,7 +160,7 @@ public final class CommunicatorV2 {
         switch response {
         case .request, .unknownResponse:
             break
-        case .registerResponse(let service, let status, let handle, _):
+        case .registerResponse(let service, let status, let handle, let reliable):
             if status != 0 {
                 // The watch rejected the registration. A parked callback is
                 // unparked and told about the failure so it can react (for
@@ -144,9 +175,34 @@ public final class CommunicatorV2 {
             handleByService[service] = handle
             if let callback = resolveCallback(for: service) {
                 serviceCallbacks[service] = callback
-                callback.onConnect(MlServiceWriter(transport: transport, handle: handle, closeRequest: { [weak self] in
-                    self?.closeService(service)
-                }))
+                if reliable {
+                    // The watch established this handle as a reliable pipe:
+                    // route its traffic through the MLR communicator.
+                    mlrCommunicators.removeValue(forKey: handle)?.close()
+                    let mlr = MlrCommunicator(
+                        handle: handle,
+                        maxPacketSize: maxWriteSize,
+                        sendPacket: { [transport] packet in
+                            transport.write(packet)
+                        },
+                        onDataReceived: { [weak callback] data in
+                            callback?.onMessage(data)
+                        },
+                        scheduler: mlrTimerScheduler
+                    )
+                    mlrCommunicators[handle] = mlr
+                    callback.onConnect(MlrServiceWriter(mlrCommunicator: mlr, closeRequest: { [weak self] in
+                        self?.closeService(service)
+                    }))
+                } else {
+                    callback.onConnect(MlServiceWriter(
+                        transport: transport,
+                        handle: handle,
+                        closeRequest: { [weak self] in
+                            self?.closeService(service)
+                        }
+                    ))
+                }
             } else {
                 serviceByHandle.removeValue(forKey: handle)
                 handleByService.removeValue(forKey: service)
@@ -160,8 +216,9 @@ public final class CommunicatorV2 {
             serviceCallbacks.removeValue(forKey: service)
             handleByService.removeValue(forKey: service)
             serviceByHandle.removeValue(forKey: handle)
+            mlrCommunicators.removeValue(forKey: handle)?.close()
             if service == .gfdi, !closingAll {
-                registerService(.gfdi)
+                registerService(.gfdi, reliable: true)
             }
         case .closeAllResponse:
             closingAll = false
@@ -171,7 +228,11 @@ public final class CommunicatorV2 {
                 callback.onClose()
             }
             serviceCallbacks.removeAll()
-            registerService(.gfdi)
+            for mlr in mlrCommunicators.values {
+                mlr.close()
+            }
+            mlrCommunicators.removeAll()
+            registerService(.gfdi, reliable: true)
         }
     }
 

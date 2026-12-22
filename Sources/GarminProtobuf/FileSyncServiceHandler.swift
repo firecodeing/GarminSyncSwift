@@ -27,6 +27,13 @@ public final class FileSyncServiceHandler {
     /// which nothing consumed.
     public var onSyncButtonPressed: (() -> Void)?
 
+    /// Called with the next item-list page request while the page that
+    /// triggered it is still being elaborated, like Android's side-effect
+    /// `sendProtobufRequest("continue file list", …)` inside
+    /// `handleItemListResponse`: the continuation goes out before the page's
+    /// ack, as a fresh request.
+    public var onContinueFileList: ((GDI_Proto_FileAccess_Service) -> Void)?
+
     public let fetchUnknownFiles: Bool
 
     public private(set) var pendingDownloads: [GDI_Proto_FileAccess_ItemReference] = []
@@ -259,7 +266,10 @@ public final class FileSyncServiceHandler {
             let request = syncedFlagsResetActive
                 ? fileListRequest(excludingSynced: false)
                 : requestFileList()
-            return request.fileAccessService
+            // Android sends the continuation as a side-effect request while
+            // elaborating the page (before its ack), not as a returned reply.
+            onContinueFileList?(request.fileAccessService)
+            return nil
         }
         syncedFlagsResetActive = false
         return nil

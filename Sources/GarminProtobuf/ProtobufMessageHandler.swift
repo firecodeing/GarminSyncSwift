@@ -43,6 +43,16 @@ public final class ProtobufMessageHandler: MessageHandler {
         }
     }
 
+    /// Sends a file-access service while elaborating an incoming message,
+    /// before the incoming message's ack: the item-list continuation is a
+    /// side-effect request on Android (`sendProtobufRequest("continue file
+    /// list", …)` inside `handleItemListResponse`), not a returned reply.
+    public var onContinueFileList: ((GDI_Proto_FileAccess_Service) -> Void)? {
+        didSet {
+            fileSyncHandler.onContinueFileList = onContinueFileList
+        }
+    }
+
     public private(set) var fileSyncHandler = FileSyncServiceHandler()
 
     /// Outgoing chunk size (M6). Set from the device-information max packet
@@ -125,6 +135,7 @@ public final class ProtobufMessageHandler: MessageHandler {
     public func reset() {
         fileSyncHandler = FileSyncServiceHandler()
         fileSyncHandler.onSyncButtonPressed = onSyncButtonPressed
+        fileSyncHandler.onContinueFileList = onContinueFileList
         incomingChunks = [:]
         incomingChunksLastUpdate = [:]
     }
@@ -158,6 +169,15 @@ public final class ProtobufMessageHandler: MessageHandler {
         return wrapBytes([UInt8](data), garminMessage: .protobufRequest)
     }
 
+    /// Wraps a `Smart` payload in a protobuf RESPONSE that reuses the
+    /// incoming request id, like Android's `prepareProtobufResponse`: the
+    /// watch correlates the reply with its own request instead of treating
+    /// it as an unsolicited new request.
+    public func wrapResponse(_ smart: GDI_Proto_Smart_Smart, requestId: UInt16) -> ProtobufMessage? {
+        guard let data = try? smart.serializedData() else { return nil }
+        return wrapBytes([UInt8](data), garminMessage: .protobufResponse, requestId: requestId)
+    }
+
     /// Builds a `Smart` payload requesting the remote battery status, port of
     /// `GarminSupport.requestBatteryUpdate`.
     public func requestBatteryStatus() -> GDI_Proto_Smart_Smart {
@@ -170,10 +190,16 @@ public final class ProtobufMessageHandler: MessageHandler {
 
     // MARK: - Outgoing
 
-    private func wrapBytes(_ bytes: [UInt8], garminMessage: GarminMessageId) -> ProtobufMessage? {
+    private func wrapBytes(
+        _ bytes: [UInt8],
+        garminMessage: GarminMessageId,
+        requestId: UInt16? = nil
+    ) -> ProtobufMessage? {
         guard !bytes.isEmpty else { return nil }
-        let requestId = nextRequestId
-        nextRequestId &+= 1
+        let requestId = requestId ?? nextRequestId
+        if requestId >= nextRequestId {
+            nextRequestId = requestId &+ 1
+        }
         if bytes.count > maxChunkSize {
             // Store the whole payload; the remainder is sent as the watch
             // acknowledges each chunk. FLAG-2: with maxChunkSize <= 0 the
@@ -265,12 +291,40 @@ public final class ProtobufMessageHandler: MessageHandler {
             setDiscardedAck(for: protobuf)
             return nil
         }
+        // Android overrides the ack of a processed complete payload to a
+        // protobuf status (ACK / KEPT / NO_ERROR) carrying the watch's
+        // request id, instead of the constructor's generic ack.
+        setKeptAck(for: protobuf)
         guard let reply else { return nil }
+        if reply.hasTransferStatusResponse {
+            // The transfer status response is the one file-access reply that
+            // rides Android's prepareProtobufResponse: same request id, type
+            // PROTOBUF_RESPONSE. Everything else the handler returns today is
+            // already routed through side-effect requests instead.
+            var smart = GDI_Proto_Smart_Smart()
+            smart.fileAccessService = reply
+            return wrapResponse(smart, requestId: protobuf.requestId)
+        }
         return wrap(reply)
     }
 
     private static func hex(_ bytes: some Sequence<UInt8>) -> String {
         bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Records the Android ack override for a processed complete payload:
+    /// ACK / KEPT / NO_ERROR with the watch's request id and data offset.
+    private func setKeptAck(for protobuf: ProtobufMessage) {
+        guard let originalMessage = protobuf.garminMessage else { return }
+        ackOverride = (
+            requestId: protobuf.requestId,
+            dataOffset: protobuf.dataOffset,
+            status: .acknowledgement(
+                for: originalMessage,
+                requestId: protobuf.requestId,
+                dataOffset: protobuf.dataOffset
+            )
+        )
     }
 
     private func setDiscardedAck(for protobuf: ProtobufMessage) {

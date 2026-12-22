@@ -202,29 +202,28 @@ struct FileV2TransferHandlerTests {
     }
 
     @Test
-    func unexpectedFirstMessageFailsTheTransfer() throws {
+    func unexpectedFirstMessageIsIgnoredUntilClose() throws {
         let (communicator, _) = makeCommunicator()
         let handler = makeHandler(communicator: communicator, transferHandle: 7)
         var completed: [FileV2DownloadedData] = []
         handler.onComplete = { completed.append($0) }
         connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
 
-        // T1: the first message does not start with 00 00 00: the transfer
-        // ends with a failed result.
+        // T1, Android parity: a first message that is not the short all-zero
+        // header is ignored without buffering and without failing the
+        // transfer; the service stays open.
         _ = communicator.didReceive(from: receive, [0x05, 0x01, 0x02, 0x03])
+        #expect(handler.completedFiles.isEmpty)
+        #expect(completed.isEmpty)
+        #expect(handler.receivedData.isEmpty)
 
+        // The close then fails the item with zero bytes.
+        _ = communicator.didReceive(from: receive, closeHandleResponsePacket(.fileTransfer2, handle: 0x05))
         try #require(handler.completedFiles.count == 1)
         #expect(handler.completedFiles[0].transferHandle == 7)
         #expect(handler.completedFiles[0].success == false)
-        #expect(handler.completedFiles[0].data.isEmpty)
         try #require(completed.count == 1)
         #expect(completed[0].success == false)
-        #expect(handler.receivedData.isEmpty)
-
-        // The later close produces no second result.
-        _ = communicator.didReceive(from: receive, closeHandleResponsePacket(.fileTransfer2, handle: 0x05))
-        #expect(handler.completedFiles.count == 1)
-        #expect(completed.count == 1)
     }
 
     @Test

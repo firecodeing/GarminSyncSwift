@@ -3,7 +3,6 @@ import Foundation
 import GarminCore
 import HealthKit
 
-@available(iOS 17, *)
 public final class HealthKitExporter: @unchecked Sendable {
     private let healthStore: HKHealthStore
 

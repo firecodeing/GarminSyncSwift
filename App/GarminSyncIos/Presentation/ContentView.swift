@@ -157,8 +157,10 @@ struct ContentView: View {
         } message: {
             Text(dashboardScreenViewModel.errorMessage ?? "")
         }
-        .onReceive(alertPresenter.alerts) { alert in
-            transientAlert = alert
+        .task {
+            for await alert in alertPresenter.alerts {
+                transientAlert = alert
+            }
         }
         .alert(transientAlert?.title ?? "Sync", isPresented: transientAlertBinding) {
             Button("OK") { transientAlert = nil }

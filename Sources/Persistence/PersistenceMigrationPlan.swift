@@ -2,7 +2,6 @@
 import Foundation
 import SwiftData
 
-@available(iOS 17, macOS 14, *)
 public enum PersistenceMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
         // Only the latest schema version is kept: there are no data

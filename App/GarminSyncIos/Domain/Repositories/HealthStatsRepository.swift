@@ -1,8 +1,10 @@
 import Foundation
 
 // sourcery: AutoMockable
-@MainActor
-protocol HealthStatsRepository {
+/// Health-stats query contract. Signatures are already `async`; the
+/// conforming persistence owner is an actor, so the protocol is not
+/// Main-actor-isolated and inherits `Sendable`.
+protocol HealthStatsRepository: Sendable {
     /// The most recent synced heart-rate sample for the device, or nil when
     /// no sample with a heart-rate value exists.
     func latestHeartRate(deviceId: String) async -> HeartRatePoint?

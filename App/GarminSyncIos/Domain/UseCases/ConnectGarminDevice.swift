@@ -1,19 +1,17 @@
 // sourcery: AutoMockable
-@MainActor
-protocol ConnectGarminDeviceUseCaseProtocol {
-    func execute(to device: GarminDevice)
+protocol ConnectGarminDeviceUseCaseProtocol: Sendable {
+    func execute(to device: GarminDevice) async
 }
 
 // sourcery: AutoMockable
-@MainActor
 struct ConnectGarminDeviceUseCase: ConnectGarminDeviceUseCaseProtocol {
-    private let repository: GarminDeviceRepository
+    private let repository: any GarminDeviceRepository
 
-    init(repository: GarminDeviceRepository) {
+    init(repository: any GarminDeviceRepository) {
         self.repository = repository
     }
 
-    func execute(to device: GarminDevice) {
-        repository.connect(to: device)
+    func execute(to device: GarminDevice) async {
+        await repository.connect(to: device)
     }
 }

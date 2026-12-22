@@ -3,7 +3,7 @@ import Foundation
 /// Domain mapping of a realtime metrics snapshot. Every field is optional:
 /// a metric only has a value once its stream has delivered a sample.
 /// Live samples are display-only: they are never persisted or exported.
-struct LiveMetricsSnapshot: Equatable {
+struct LiveMetricsSnapshot: Equatable, Sendable {
     let heartRate: Int?
     let steps: Int?
     let calories: Int?

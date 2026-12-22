@@ -22,7 +22,7 @@ struct DebugSettingsScreen: View {
             }
             Section("Debug Data") {
                 Button("Insert Example Data") {
-                    viewModel.insertExampleData()
+                    Task { await viewModel.insertExampleData() }
                 }
                 .disabled(!viewModel.canInsertExampleData)
                 .prominentGlassButtonStyle()
@@ -49,7 +49,7 @@ struct DebugSettingsScreen: View {
             titleVisibility: .visible
         ) {
             Button("Delete All Data", role: .destructive) {
-                viewModel.clearStore()
+                Task { await viewModel.clearStore() }
             }
         }
     }

@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import GarminCore
 import OSLog
@@ -26,7 +25,10 @@ final class DashboardScreenViewModel: ObservableObject {
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private let myDayStatsUseCase: MyDayStatsUseCaseProtocol
     private let logger = SyncLogger(category: "alert")
-    private var cancellables: Set<AnyCancellable> = []
+    /// Structured subscriptions to the state streams; cancelled with the
+    /// view model. Each loop body writes `@Published` state, so the tasks
+    /// keep the inherited Main-actor entry.
+    private var stateTasks: [Task<Void, Never>] = []
     private var healthStatsTask: Task<Void, Never>?
 
     init(
@@ -40,39 +42,55 @@ final class DashboardScreenViewModel: ObservableObject {
         self.healthStatsUseCase = healthStatsUseCase
         self.myDayStatsUseCase = myDayStatsUseCase
         let state = stateUseCase.execute()
-        state.connectionState.sink { [weak self] value in
-            self?.connectionState = value
-        }.store(in: &cancellables)
-        state.connectedDevice.sink { [weak self] value in
-            self?.connectedDevice = value
-        }.store(in: &cancellables)
-        state.bluetoothState.sink { [weak self] value in
-            self?.bluetoothState = value
-        }.store(in: &cancellables)
-        state.dataDeviceId.sink { [weak self] value in
-            guard let self, self.dataDeviceId != value else { return }
-            self.dataDeviceId = value
-            self.loadHealthStats()
-        }.store(in: &cancellables)
-        state.error.sink { [weak self] value in
-            self?.errorMessage = value.map { $0.localizedMessage }
-        }.store(in: &cancellables)
-        syncPipeline.progress.sink { [weak self] value in
-            self?.pipelineProgress = value
-            if case .failed(let error) = value.stage {
-                self?.errorMessage = error.localizedMessage
-                self?.logger.log(level: .error, "alert: pipeline .failed: \(error)")
+        stateTasks.append(Task { [weak self] in
+            for await value in state.connectionState {
+                self?.connectionState = value
             }
-            if case .completed = value.stage {
-                self?.loadHealthStats()
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.connectedDevice {
+                self?.connectedDevice = value
             }
-        }.store(in: &cancellables)
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.bluetoothState {
+                self?.bluetoothState = value
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.dataDeviceId {
+                guard let self else { break }
+                guard self.dataDeviceId != value else { continue }
+                self.dataDeviceId = value
+                self.loadHealthStats()
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.error {
+                self?.errorMessage = value.map { $0.localizedMessage }
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in syncPipeline.progress {
+                guard let self else { break }
+                self.pipelineProgress = value
+                if case .failed(let error) = value.stage {
+                    self.errorMessage = error.localizedMessage
+                    self.logger.log(level: .error, "alert: pipeline .failed: \(error)")
+                }
+                if case .completed = value.stage {
+                    self.loadHealthStats()
+                }
+            }
+        })
     }
 
     /// Reloads the synced health stats and the My Day snapshot for the data
     /// device, or clears them when no data device is known. The data device
     /// is the connected watch or the last known device, so persisted data
-    /// stays visible while disconnected.
+    /// stays visible while disconnected. The heavy aggregation runs in a
+    /// `@concurrent` task and hops back via `MainActor.run` only for the
+    /// UI-owned `@Published` mutation.
     func loadHealthStats() {
         healthStatsTask?.cancel()
         guard let deviceId = dataDeviceId else {
@@ -81,14 +99,17 @@ final class DashboardScreenViewModel: ObservableObject {
             myDayStats = MyDayStatsSnapshot()
             return
         }
-        healthStatsTask = Task { [weak self] in
-            guard let self else { return }
-            let snapshot = await healthStatsUseCase.execute(deviceId: deviceId, now: Date())
-            let myDaySnapshot = await myDayStatsUseCase.execute(deviceId: deviceId, now: Date())
-            guard !Task.isCancelled else { return }
-            lastHeartRate = snapshot.lastHeartRate
-            dailyActivity = snapshot.dailyActivity
-            myDayStats = myDaySnapshot
+        let healthStats = healthStatsUseCase
+        let myDayStats = myDayStatsUseCase
+        healthStatsTask = Task { @concurrent in
+            let snapshot = await healthStats.execute(deviceId: deviceId, now: Date())
+            let myDaySnapshot = await myDayStats.execute(deviceId: deviceId, now: Date())
+            await MainActor.run { [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                self.lastHeartRate = snapshot.lastHeartRate
+                self.dailyActivity = snapshot.dailyActivity
+                self.myDayStats = myDaySnapshot
+            }
         }
     }
 
@@ -107,7 +128,10 @@ final class DashboardScreenViewModel: ObservableObject {
     }
 
     func sync() {
-        syncPipeline.execute()
+        let pipeline = syncPipeline
+        Task { @concurrent in
+            await pipeline.execute()
+        }
     }
 
     func dismissError() {

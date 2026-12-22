@@ -2,7 +2,6 @@
 import Foundation
 import SwiftData
 
-@available(iOS 17, macOS 14, *)
 public enum PersistenceSchemaV4: VersionedSchema {
     public static var models: [any PersistentModel.Type] {
         [

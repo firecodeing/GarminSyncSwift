@@ -3,7 +3,7 @@ import Foundation
 /// Describes a file to export: its type, optional date, optional suffix,
 /// and file extension. Bundles the related naming parameters so callers
 /// don't pass them separately.
-struct ExportDescriptor {
+struct ExportDescriptor: Sendable {
     let typeName: String
     let date: Date?
     let suffix: String

@@ -1,12 +1,13 @@
 import Foundation
 
 // sourcery: AutoMockable
-@MainActor
-protocol MyDayStatsUseCaseProtocol {
+protocol MyDayStatsUseCaseProtocol: Sendable {
     func execute(deviceId: String, now: Date) async -> MyDayStatsSnapshot
 }
 
-@MainActor
+/// Not Main-actor-isolated: the mapping runs on the caller's executor —
+/// presentation invokes it from a `Task { @concurrent }` scope so the My Day
+/// mapping never runs on the Main actor.
 struct MyDayStats: MyDayStatsUseCaseProtocol {
     private let repository: any MyDayStatsRepository
 

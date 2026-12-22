@@ -1,6 +1,12 @@
 #if canImport(CoreBluetooth)
 import CoreBluetooth
 
+/// Delegate for ``GarminBLECentral``.
+///
+/// Non-isolated by design: callbacks are delivered on the central's
+/// dedicated serial ``GarminBLECentral/delegateQueue`` — never the main
+/// thread — so conformers run on that queue and must not assume
+/// Main-actor isolation.
 public protocol GarminBLECentralDelegate: AnyObject {
     func garminCentral(_ central: GarminBLECentral, didUpdateState state: CBManagerState)
     func garminCentral(_ central: GarminBLECentral, didDiscover device: DiscoveredGarminDevice)

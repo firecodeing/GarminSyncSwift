@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import SwiftUI
 
@@ -20,7 +19,9 @@ final class ActivityDetailScreenViewModel: ObservableObject {
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
-    private var cancellables: Set<AnyCancellable> = []
+    /// Structured subscriptions to the state streams; cancelled with the
+    /// view model.
+    private var stateTasks: [Task<Void, Never>] = []
     private var hasLoaded = false
 
     init(
@@ -32,20 +33,26 @@ final class ActivityDetailScreenViewModel: ObservableObject {
         self.healthStatsUseCase = healthStatsUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
         let state = stateUseCase.execute()
-        state.dataDeviceId.sink { [weak self] value in
-            guard let self, self.dataDeviceId != value else { return }
-            dataDeviceId = value
-            if hasLoaded {
-                Task { await load() }
+        stateTasks.append(Task { [weak self] in
+            for await value in state.dataDeviceId {
+                guard let self else { break }
+                guard self.dataDeviceId != value else { continue }
+                self.dataDeviceId = value
+                if self.hasLoaded {
+                    await self.load()
+                }
             }
-        }.store(in: &cancellables)
-        state.lastSyncDate.sink { [weak self] value in
-            self?.lastSyncDate = value
-        }.store(in: &cancellables)
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.lastSyncDate {
+                self?.lastSyncDate = value
+            }
+        })
     }
 
     /// Loads the daily activity totals and the bucketed series of every
-    /// chart metric for the selected range.
+    /// chart metric for the selected range. The heavy aggregation runs in a
+    /// `@concurrent` task so it never occupies the Main actor.
     func load() async {
         hasLoaded = true
         guard let deviceId = dataDeviceId else {
@@ -53,16 +60,23 @@ final class ActivityDetailScreenViewModel: ObservableObject {
             series = [:]
             return
         }
-        let snapshot = await healthStatsUseCase.execute(deviceId: deviceId, now: Date())
-        var loaded: [GraphSeriesSnapshot.Metric: GraphSeriesSnapshot] = [:]
-        for metric in Self.chartMetrics {
-            loaded[metric] = await graphSeriesUseCase.execute(
-                deviceId: deviceId,
-                metric: metric,
-                range: selectedRange,
-                now: Date()
-            )
-        }
+        let range = selectedRange
+        let healthStats = healthStatsUseCase
+        let graphSeries = graphSeriesUseCase
+        let chartMetrics = Self.chartMetrics
+        let (snapshot, loaded) = await Task { @concurrent in
+            let snapshot = await healthStats.execute(deviceId: deviceId, now: Date())
+            var loaded: [GraphSeriesSnapshot.Metric: GraphSeriesSnapshot] = [:]
+            for metric in chartMetrics {
+                loaded[metric] = await graphSeries.execute(
+                    deviceId: deviceId,
+                    metric: metric,
+                    range: range,
+                    now: Date()
+                )
+            }
+            return (snapshot, loaded)
+        }.value
         guard !Task.isCancelled else { return }
         dailyActivity = snapshot.dailyActivity
         series = loaded

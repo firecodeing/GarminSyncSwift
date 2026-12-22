@@ -7,12 +7,13 @@ struct DashboardHealthStatsSnapshot: Equatable {
 }
 
 // sourcery: AutoMockable
-@MainActor
-protocol DashboardHealthStatsUseCaseProtocol {
+protocol DashboardHealthStatsUseCaseProtocol: Sendable {
     func execute(deviceId: String, now: Date) async -> DashboardHealthStatsSnapshot
 }
 
-@MainActor
+/// Not Main-actor-isolated: the aggregation runs on the caller's executor —
+/// presentation invokes it from a `Task { @concurrent }` scope so a month of
+/// samples is never aggregated on the Main actor.
 struct DashboardHealthStats: DashboardHealthStatsUseCaseProtocol {
     private let repository: any HealthStatsRepository
 

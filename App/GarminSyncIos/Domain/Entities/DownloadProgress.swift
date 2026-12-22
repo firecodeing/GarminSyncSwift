@@ -1,6 +1,6 @@
 import Foundation
 
-struct DownloadProgress: Equatable {
+struct DownloadProgress: Equatable, Sendable {
     let fileName: String
     let bytesReceived: Int
     let totalBytes: Int

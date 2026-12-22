@@ -1,4 +1,4 @@
-enum GarminConnectionState: Equatable {
+enum GarminConnectionState: Equatable, Sendable {
     case disconnected
     case connecting
     case connected

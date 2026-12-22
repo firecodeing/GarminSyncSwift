@@ -18,7 +18,7 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 | `GarminDevice` (planned) | Session, auth negotiation, file sync engine (communicator v2 core already in `GarminCore`) | `GarminSupport.java`, `FileTransferHandler` |
 | `BLEKit` | CoreBluetooth central + ML transport (scan, connect, state restoration, reconnect backoff) | `service/btle/` |
 | `Persistence` | SwiftData models (device, activity samples and records, workouts and laps, sleep sessions and assessments, vitals such as stress, HRV, weight and blood pressure, PAI) | GreenDAO schema, `devices/garmin/*SampleProvider` |
-| `HealthKitExport` | HealthKit export of synced data to Apple Health (workouts, heart rate, steps, energy, distance, HRV, weight, body composition, sleep); iOS 17+, depends on `GarminCore` and `Persistence` | None — iOS HealthKit only |
+| `HealthKitExport` | HealthKit export of synced data to Apple Health (workouts, heart rate, steps, energy, distance, HRV, weight, body composition, sleep); iOS 18+, depends on `GarminCore` and `Persistence` | None — iOS HealthKit only |
 | App | SwiftUI UI, scan/pair/dashboard/live metrics/settings, clean architecture (Presentation/Domain/Data) | Android app UI |
 
 ## Dependencies
@@ -63,6 +63,24 @@ Data (Repository + Service Implementations)
 
 Dependencies flow inward only: `Presentation → Domain → Data`. The Data layer
 is wired at the app entry point (`GarminSyncIosApp.swift`).
+
+### Concurrency model
+
+Each layer runs on its own execution domain so the UI never does background
+work:
+
+| Layer | Runs on |
+|---|---|
+| Presentation (views and view models) | Main actor — the UI thread |
+| Bluetooth and the watch packet pipeline | A dedicated serial delegate queue (CoreBluetooth requires serial delegate callbacks); packets are processed one at a time, in arrival order |
+| Persistence (SwiftData) | A dedicated persistence actor with async APIs |
+| Heavy computation (parsing, insights, charts) | Background executors, off the main actor |
+| Debug logging | Buffered in memory, then flushed on a background executor — never on the calling thread |
+
+State reaches the UI through async streams that view models consume in
+structured tasks; commands to lower layers are async functions, and small
+synchronous shared state is guarded by a mutex. The app requires iOS 18.0
+or later — devices on iOS 17 and earlier cannot run it.
 
 ### File organization
 
@@ -163,12 +181,12 @@ Two kinds of use cases exist:
 | Kind | Interface | Example |
 |---|---|---|
 | **Action** | `execute(...)` — may take parameters, may be `async throws` | `StartScanningUseCase`, `ConnectGarminDeviceUseCase`, `RequestGarminFileListUseCase` |
-| **Query** | `execute() -> State` — returns a struct of publishers | `ScanStateUseCase`, `DashboardStateUseCase` |
+| **Query** | `execute() -> State` — returns a struct of async streams | `ScanStateUseCase`, `DashboardStateUseCase` |
 
 Action use cases take their dependencies (repository, parameters) via
 `init` or `execute()`; `execute()` performs the action. Query use cases
-return a state struct whose publishers the View model subscribes to —
-they do not perform actions but provide state.
+return a state struct whose async streams the view model consumes in
+structured tasks — they do not perform actions but provide state.
 
 ## Test doubles (Sourcery AutoMockable)
 
@@ -190,7 +208,8 @@ Both use the `Templates/AutoMockable.stencil` template.
 ### Usage
 
 1. Add `// sourcery: AutoMockable` above the protocol declaration.
-2. Remove `@MainActor` from the protocol (conforming types keep it).
+2. Keep the protocol free of main-actor isolation — state is exposed as
+   async streams and commands as async methods.
 3. Run `sourcery --config .sourcery-app.yml` (or `.sourcery.yml`).
 4. Use the generated `...Mock` class in tests instead of a manual stub.
 

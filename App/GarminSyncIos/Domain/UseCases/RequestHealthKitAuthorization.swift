@@ -1,4 +1,4 @@
-protocol RequestHealthKitAuthorizationUseCaseProtocol {
+protocol RequestHealthKitAuthorizationUseCaseProtocol: Sendable {
     func execute() async throws
 }
 

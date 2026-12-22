@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import Testing
 @testable import GarminSyncIos
@@ -6,25 +5,25 @@ import Testing
 @MainActor
 struct LiveScreenViewModelTests {
     @Test
-    func exposesSevenMetricRows() {
-        let (sut, _, _, _, _) = makeViewModel()
+    func exposesSevenMetricRows() async {
+        let (sut, _, _, _, _) = await makeViewModel()
 
         #expect(sut.metricRows.count == 7)
     }
 
     @Test
-    func rowsShowWaitingPlaceholderWithoutSnapshot() {
-        let (sut, _, _, _, _) = makeViewModel()
+    func rowsShowWaitingPlaceholderWithoutSnapshot() async {
+        let (sut, _, _, _, _) = await makeViewModel()
         let waiting = String(localized: "Waiting for data…")
 
         #expect(sut.metricRows.allSatisfy { $0.value == waiting })
     }
 
     @Test
-    func rowsShowLatestValuesWhenSnapshotArrives() {
-        let (sut, _, snapshotSubject, _, _) = makeViewModel()
+    func rowsShowLatestValuesWhenSnapshotArrives() async {
+        let (sut, _, snapshotSource, _, _) = await makeViewModel()
 
-        snapshotSubject.send(LiveMetricsSnapshot(
+        snapshotSource.yield(LiveMetricsSnapshot(
             heartRate: 72,
             steps: 1234,
             calories: 500,
@@ -33,6 +32,7 @@ struct LiveScreenViewModelTests {
             floorsDescended: 3,
             bodyBattery: 85
         ))
+        #expect(await waitUntil { sut.snapshot != nil })
 
         let rows = sut.metricRows
         #expect(rows[0].title == String(localized: "Heart Rate"))
@@ -52,10 +52,11 @@ struct LiveScreenViewModelTests {
     }
 
     @Test
-    func passiveCaloriesAreTotalMinusActive() {
-        let (sut, _, snapshotSubject, _, _) = makeViewModel()
+    func passiveCaloriesAreTotalMinusActive() async {
+        let (sut, _, snapshotSource, _, _) = await makeViewModel()
 
-        snapshotSubject.send(LiveMetricsSnapshot(calories: 500, activeCalories: 200))
+        snapshotSource.yield(LiveMetricsSnapshot(calories: 500, activeCalories: 200))
+        #expect(await waitUntil { sut.snapshot != nil })
 
         let rows = sut.metricRows
         #expect(rows[2].value == String(format: NSLocalizedString("%d kcal", comment: ""), 500))
@@ -64,11 +65,12 @@ struct LiveScreenViewModelTests {
     }
 
     @Test
-    func missingActiveCaloriesKeepsActiveAndPassiveRowsOnPlaceholder() {
-        let (sut, _, snapshotSubject, _, _) = makeViewModel()
+    func missingActiveCaloriesKeepsActiveAndPassiveRowsOnPlaceholder() async {
+        let (sut, _, snapshotSource, _, _) = await makeViewModel()
         let waiting = String(localized: "Waiting for data…")
 
-        snapshotSubject.send(LiveMetricsSnapshot(calories: 500))
+        snapshotSource.yield(LiveMetricsSnapshot(calories: 500))
+        #expect(await waitUntil { sut.snapshot != nil })
 
         let rows = sut.metricRows
         #expect(rows[2].value == String(format: NSLocalizedString("%d kcal", comment: ""), 500))
@@ -77,11 +79,12 @@ struct LiveScreenViewModelTests {
     }
 
     @Test
-    func partialSnapshotKeepsPlaceholderForMissingMetrics() {
-        let (sut, _, snapshotSubject, _, _) = makeViewModel()
+    func partialSnapshotKeepsPlaceholderForMissingMetrics() async {
+        let (sut, _, snapshotSource, _, _) = await makeViewModel()
         let waiting = String(localized: "Waiting for data…")
 
-        snapshotSubject.send(LiveMetricsSnapshot(heartRate: 72))
+        snapshotSource.yield(LiveMetricsSnapshot(heartRate: 72))
+        #expect(await waitUntil { sut.snapshot != nil })
 
         let rows = sut.metricRows
         #expect(rows[0].value != waiting)
@@ -94,55 +97,57 @@ struct LiveScreenViewModelTests {
     }
 
     @Test
-    func isActiveUpdatesFromRepository() {
-        let (sut, _, _, isActiveSubject, _) = makeViewModel()
+    func isActiveUpdatesFromRepository() async {
+        let (sut, _, _, isActiveSource, _) = await makeViewModel()
 
-        isActiveSubject.send(true)
+        isActiveSource.yield(true)
 
-        #expect(sut.isActive == true)
+        #expect(await waitUntil { sut.isActive == true })
     }
 
     @Test
-    func snapshotClearsBackToPlaceholders() {
-        let (sut, _, snapshotSubject, _, _) = makeViewModel()
+    func snapshotClearsBackToPlaceholders() async {
+        let (sut, _, snapshotSource, _, _) = await makeViewModel()
         let waiting = String(localized: "Waiting for data…")
-        snapshotSubject.send(LiveMetricsSnapshot(heartRate: 72))
+        snapshotSource.yield(LiveMetricsSnapshot(heartRate: 72))
+        #expect(await waitUntil { sut.snapshot != nil })
 
-        snapshotSubject.send(nil)
+        snapshotSource.yield(nil)
 
+        #expect(await waitUntil { sut.snapshot == nil })
         #expect(sut.metricRows.allSatisfy { $0.value == waiting })
     }
 
     @Test
-    func startAndStopForwardToRepository() {
-        let (sut, repository, _, _, _) = makeViewModel()
+    func startAndStopForwardToRepository() async {
+        let (sut, repository, _, _, _) = await makeViewModel()
 
         sut.start()
         sut.stop()
 
-        #expect(repository.startVoidCallsCount == 1)
-        #expect(repository.stopVoidCallsCount == 1)
+        #expect(await waitUntil { repository.startVoidCallsCount == 1 })
+        #expect(await waitUntil { repository.stopVoidCallsCount == 1 })
     }
 
     @Test
-    func unsupportedMetricsHideTheirRows() {
-        let (sut, _, _, _, unsupportedMetricsSubject) = makeViewModel()
+    func unsupportedMetricsHideTheirRows() async {
+        let (sut, _, _, _, unsupportedMetricsSource) = await makeViewModel()
 
-        unsupportedMetricsSubject.send([.floors])
+        unsupportedMetricsSource.yield([.floors])
 
+        #expect(await waitUntil { sut.metricRows.count == 6 })
         let rows = sut.metricRows
-        #expect(rows.count == 6)
         #expect(rows.allSatisfy { $0.title != String(localized: "Floors") })
     }
 
     @Test
-    func unsupportedCaloriesHideAllThreeCalorieRows() {
-        let (sut, _, _, _, unsupportedMetricsSubject) = makeViewModel()
+    func unsupportedCaloriesHideAllThreeCalorieRows() async {
+        let (sut, _, _, _, unsupportedMetricsSource) = await makeViewModel()
 
-        unsupportedMetricsSubject.send([.calories])
+        unsupportedMetricsSource.yield([.calories])
 
+        #expect(await waitUntil { sut.metricRows.count == 4 })
         let rows = sut.metricRows
-        #expect(rows.count == 4)
         #expect(rows.allSatisfy {
             $0.title != String(localized: "Total Calories")
                 && $0.title != String(localized: "Active Calories")
@@ -151,10 +156,12 @@ struct LiveScreenViewModelTests {
     }
 
     @Test
-    func supportedRowsKeepValuesWhenAMetricIsUnsupported() {
-        let (sut, _, snapshotSubject, _, unsupportedMetricsSubject) = makeViewModel()
-        snapshotSubject.send(LiveMetricsSnapshot(heartRate: 72, floorsAscended: 12, floorsDescended: 3))
-        unsupportedMetricsSubject.send([.floors])
+    func supportedRowsKeepValuesWhenAMetricIsUnsupported() async {
+        let (sut, _, snapshotSource, _, unsupportedMetricsSource) = await makeViewModel()
+        snapshotSource.yield(LiveMetricsSnapshot(heartRate: 72, floorsAscended: 12, floorsDescended: 3))
+        #expect(await waitUntil { sut.snapshot != nil })
+        unsupportedMetricsSource.yield([.floors])
+        #expect(await waitUntil { sut.metricRows.count == 6 })
 
         let rows = sut.metricRows
         #expect(rows.count == 6)
@@ -162,31 +169,34 @@ struct LiveScreenViewModelTests {
     }
 
     @Test
-    func rowsReturnWhenMetricBecomesSupported() {
-        let (sut, _, _, _, unsupportedMetricsSubject) = makeViewModel()
+    func rowsReturnWhenMetricBecomesSupported() async {
+        let (sut, _, _, _, unsupportedMetricsSource) = await makeViewModel()
 
-        unsupportedMetricsSubject.send([.floors])
-        #expect(sut.metricRows.count == 6)
+        unsupportedMetricsSource.yield([.floors])
+        #expect(await waitUntil { sut.metricRows.count == 6 })
 
-        unsupportedMetricsSubject.send([])
-        #expect(sut.metricRows.count == 7)
+        unsupportedMetricsSource.yield([])
+        #expect(await waitUntil { sut.metricRows.count == 7 })
     }
 
-    private func makeViewModel() -> (
+    private func makeViewModel() async -> (
         LiveScreenViewModel,
         LiveMetricsRepositoryMock,
-        CurrentValueSubject<LiveMetricsSnapshot?, Never>,
-        CurrentValueSubject<Bool, Never>,
-        CurrentValueSubject<Set<LiveMetric>, Never>
+        TestStreamSource<LiveMetricsSnapshot?>,
+        TestStreamSource<Bool>,
+        TestStreamSource<Set<LiveMetric>>
     ) {
         let repository = LiveMetricsRepositoryMock()
-        let snapshotSubject = CurrentValueSubject<LiveMetricsSnapshot?, Never>(nil)
-        let isActiveSubject = CurrentValueSubject<Bool, Never>(false)
-        let unsupportedMetricsSubject = CurrentValueSubject<Set<LiveMetric>, Never>([])
-        repository.underlyingSnapshot = snapshotSubject.eraseToAnyPublisher()
-        repository.underlyingIsActive = isActiveSubject.eraseToAnyPublisher()
-        repository.underlyingUnsupportedMetrics = unsupportedMetricsSubject.eraseToAnyPublisher()
+        let snapshotSource = TestStreamSource<LiveMetricsSnapshot?>()
+        let isActiveSource = TestStreamSource<Bool>()
+        let unsupportedMetricsSource = TestStreamSource<Set<LiveMetric>>()
+        repository.underlyingSnapshot = snapshotSource.stream
+        repository.underlyingIsActive = isActiveSource.stream
+        repository.underlyingUnsupportedMetrics = unsupportedMetricsSource.stream
         let sut = LiveScreenViewModel(repository: repository)
-        return (sut, repository, snapshotSubject, isActiveSubject, unsupportedMetricsSubject)
+        #expect(await snapshotSource.waitForSubscription())
+        #expect(await isActiveSource.waitForSubscription())
+        #expect(await unsupportedMetricsSource.waitForSubscription())
+        return (sut, repository, snapshotSource, isActiveSource, unsupportedMetricsSource)
     }
 }

@@ -19,7 +19,7 @@ public struct FileV2DownloadedData: Equatable, Sendable {
     public let data: [UInt8]
     public let success: Bool
 
-    init(transferHandle: UInt32, data: [UInt8], success: Bool) {
+    public init(transferHandle: UInt32, data: [UInt8], success: Bool) {
         self.transferHandle = transferHandle
         self.data = data
         self.success = success

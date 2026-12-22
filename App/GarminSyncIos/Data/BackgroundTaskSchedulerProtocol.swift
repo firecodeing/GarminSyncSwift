@@ -2,7 +2,9 @@ import BackgroundTasks
 import Foundation
 
 // sourcery: AutoMockable
-@MainActor
+/// Background task scheduler contract. Not Main-actor-isolated: `BGTaskScheduler`
+/// is thread-safe, and the wrapper is used from the background-sync handler
+/// queue and from the Main actor alike.
 protocol BackgroundTaskSchedulerProtocol: AnyObject {
     func register(
         forTaskWithIdentifier identifier: String,

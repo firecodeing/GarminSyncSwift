@@ -33,39 +33,38 @@ struct GarminSyncIosApp: App {
         #endif
         let bleRepository = BLEGarminRepository()
         let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)
+        // The device-information identity is read on the Main actor (UIDevice
+        // is Main-actor-isolated) and cached behind a mutex for the
+        // queue-confined packet path.
+        fileSyncService.deviceInformationIdentity = GarminFileSyncService.currentDeviceIdentity()
         let liveMetricsService = LiveMetricsService(bleRepository: bleRepository)
 
         // Export directory and transient alerts (A5, FLAG-9).
         fileSyncService.fileExportRepository = FileExportDirectoryStore()
         let alertPresenter = TransientAlertPresenter()
-        fileSyncService.presentTransientAlertUseCase = PresentTransientAlertUseCase(repository: alertPresenter)
         self.alertPresenter = alertPresenter
+        // Forward the sync service's FLAG-9 transient alerts into the
+        // UI-facing presenter. The forward needs no Main-actor access (the
+        // presenter multicasts thread-safely), so the long-lived
+        // subscription runs `@concurrent`.
+        Task { @concurrent [fileSyncService, alertPresenter] in
+            for await alert in fileSyncService.transientAlerts {
+                alertPresenter.present(alert)
+            }
+        }
 
         let healthStatsRepository: any HealthStatsRepository
         let myDayStatsRepository: any MyDayStatsRepository
         #if canImport(SwiftData)
-        let healthKitService: HealthKitExportService?
-        if #available(iOS 17, *) {
-            healthKitService = HealthKitExportService()
-        } else {
-            healthKitService = nil
-        }
-        if #available(iOS 17, *) {
-            let service = SyncPersistenceService(healthKitRepository: healthKitService)
-            #if DEBUG
-            persistenceService = service
-            #endif
-            fileSyncService.syncPersistenceService = service
-            fileSyncService.healthKitRepository = healthKitService
-            healthStatsRepository = service
-            myDayStatsRepository = service
-        } else {
-            #if DEBUG
-            persistenceService = nil
-            #endif
-            healthStatsRepository = NullHealthStatsRepository()
-            myDayStatsRepository = NullMyDayStatsRepository()
-        }
+        let healthKitService = HealthKitExportService()
+        let service = SyncPersistenceService(healthKitRepository: healthKitService)
+        #if DEBUG
+        persistenceService = service
+        #endif
+        fileSyncService.syncPersistenceService = service
+        fileSyncService.healthKitRepository = healthKitService
+        healthStatsRepository = service
+        myDayStatsRepository = service
         #else
         #if DEBUG
         persistenceService = nil
@@ -219,9 +218,9 @@ struct GarminSyncIosApp: App {
 
 /// Null repository used when SwiftData is unavailable, so the My Day
 /// dashboard shows its placeholders instead of fabricated data. Mirrors
-/// the NullHealthStatsRepository fallback pattern.
-@MainActor
-private final class NullMyDayStatsRepository: MyDayStatsRepository {
+/// the NullHealthStatsRepository fallback pattern. Not Main-actor-isolated:
+/// the protocol is de-isolated and the struct is Sendable by inference.
+private struct NullMyDayStatsRepository: MyDayStatsRepository {
     func lastSyncDate(deviceId: String) async -> Date? {
         nil
     }

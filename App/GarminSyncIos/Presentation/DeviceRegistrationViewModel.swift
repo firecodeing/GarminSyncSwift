@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 
 @MainActor
@@ -6,7 +5,10 @@ final class DeviceRegistrationViewModel: ObservableObject {
     @Published var isDeviceRegistered = false
 
     private let forgetDeviceUseCase: ForgetDeviceUseCaseProtocol
-    private var cancellables: Set<AnyCancellable> = []
+    /// Structured subscription to the registration stream; cancelled with
+    /// the view model. The loop body writes `@Published` state, so the
+    /// task keeps the inherited Main-actor entry.
+    private var stateTask: Task<Void, Never>?
 
     init(
         useCase: DeviceRegistrationUseCaseProtocol,
@@ -14,14 +16,17 @@ final class DeviceRegistrationViewModel: ObservableObject {
     ) {
         self.forgetDeviceUseCase = forgetDeviceUseCase
         let snapshot = useCase.execute()
-        snapshot.isDeviceRegistered
-            .sink { [weak self] value in
+        stateTask = Task { [weak self] in
+            for await value in snapshot.isDeviceRegistered {
                 self?.isDeviceRegistered = value
             }
-            .store(in: &cancellables)
+        }
     }
 
     func forgetDevice() {
-        forgetDeviceUseCase.execute()
+        let useCase = forgetDeviceUseCase
+        Task { @concurrent in
+            await useCase.execute()
+        }
     }
 }

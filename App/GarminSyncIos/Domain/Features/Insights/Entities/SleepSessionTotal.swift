@@ -3,7 +3,7 @@ import Foundation
 /// A persisted sleep session mapped to domain minutes, paralleling
 /// `DailyActivityTotal` for activity data. The session's start date
 /// attributes it to a night for the insights computations.
-struct SleepSessionTotal: Equatable {
+struct SleepSessionTotal: Equatable, Sendable {
     let startDate: Date
     let endDate: Date?
     /// Deep sleep minutes (persisted seconds converted to minutes).

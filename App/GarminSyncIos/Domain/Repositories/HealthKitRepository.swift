@@ -1,7 +1,8 @@
 import Foundation
 
 // sourcery: AutoMockable
-@MainActor
+/// HealthKit export contract. Signatures are already `async`; the protocol
+/// is not Main-actor-isolated and inherits `Sendable`.
 protocol HealthKitRepository: Sendable {
     func requestAuthorization() async throws
     func exportWorkout(title: String, sport: String?, startDate: Date, endDate: Date?) async throws

@@ -5,7 +5,6 @@ import GarminCore
 import HealthKit
 import HealthKitExport
 
-@available(iOS 17, *)
 final class HealthKitExportService: HealthKitRepository, Sendable {
     private let exporter: HealthKitExporter
 

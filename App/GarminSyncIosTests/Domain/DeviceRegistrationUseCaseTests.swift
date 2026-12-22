@@ -1,40 +1,43 @@
-import Combine
 import Foundation
 import Testing
 @testable import GarminSyncIos
 
-@MainActor
 struct DeviceRegistrationUseCaseTests {
     @Test
-    func executeReturnsSnapshotWithPublisher() {
+    func executeReturnsSnapshotWithStream() async {
         let store = DeviceRegistrationRepositoryMock()
-        store.underlyingIsDeviceRegisteredPublisher = Just(false).eraseToAnyPublisher()
+        let source = TestStreamSource<Bool>(replay: true)
+        source.yield(false)
+        store.underlyingIsDeviceRegisteredStream = source.stream
         let sut = DeviceRegistrationUseCase(store: store)
 
         let snapshot = sut.execute()
 
-        #expect(snapshot.isDeviceRegistered != nil)
+        let collector = StreamCollector<Bool>()
+        _ = startCollecting(snapshot.isDeviceRegistered, into: collector)
+        #expect(await waitUntil { collector.count == 1 })
+        #expect(collector.values == [false])
     }
 
     @Test
-    func snapshotPublisherReflectsStoreState() {
+    func snapshotStreamReflectsStoreState() async {
         let store = DeviceRegistrationRepositoryMock()
-        let subject = CurrentValueSubject<Bool, Never>(false)
-        store.underlyingIsDeviceRegisteredPublisher = subject.eraseToAnyPublisher()
-        store.markDeviceRegisteredVoidClosure = { subject.send(true) }
-        store.forgetDeviceVoidClosure = { subject.send(false) }
+        let source = TestStreamSource<Bool>(replay: true)
+        source.yield(false)
+        store.underlyingIsDeviceRegisteredStream = source.stream
+        store.markDeviceRegisteredVoidClosure = { source.yield(true) }
+        store.forgetDeviceVoidClosure = { source.yield(false) }
         let sut = DeviceRegistrationUseCase(store: store)
         let snapshot = sut.execute()
 
-        var values: [Bool] = []
-        let cancellable = snapshot.isDeviceRegistered.sink { value in
-            values.append(value)
-        }
-        defer { withExtendedLifetime(cancellable) {} }
+        let collector = StreamCollector<Bool>()
+        _ = startCollecting(snapshot.isDeviceRegistered, into: collector)
+        #expect(await waitUntil { collector.count == 1 })
 
-        store.markDeviceRegistered()
-        store.forgetDevice()
+        await store.markDeviceRegistered()
+        await store.forgetDevice()
 
-        #expect(values == [false, true, false])
+        #expect(await waitUntil { collector.count == 3 })
+        #expect(collector.values == [false, true, false])
     }
 }

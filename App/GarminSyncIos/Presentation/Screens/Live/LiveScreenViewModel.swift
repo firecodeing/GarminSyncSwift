@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import SwiftUI
 
@@ -9,19 +8,28 @@ final class LiveScreenViewModel: ObservableObject {
     @Published var unsupportedMetrics: Set<LiveMetric> = []
 
     private let repository: LiveMetricsRepository
-    private var cancellables: Set<AnyCancellable> = []
+    /// Structured subscriptions to the repository streams; cancelled with
+    /// the view model. Each loop body writes `@Published` state, so the
+    /// tasks keep the inherited Main-actor entry.
+    private var stateTasks: [Task<Void, Never>] = []
 
     init(repository: LiveMetricsRepository) {
         self.repository = repository
-        repository.snapshot.sink { [weak self] value in
-            self?.snapshot = value
-        }.store(in: &cancellables)
-        repository.isActive.sink { [weak self] value in
-            self?.isActive = value
-        }.store(in: &cancellables)
-        repository.unsupportedMetrics.sink { [weak self] value in
-            self?.unsupportedMetrics = value
-        }.store(in: &cancellables)
+        stateTasks.append(Task { [weak self] in
+            for await value in repository.snapshot {
+                self?.snapshot = value
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in repository.isActive {
+                self?.isActive = value
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in repository.unsupportedMetrics {
+                self?.unsupportedMetrics = value
+            }
+        })
     }
 
     var metricRows: [LiveMetricRow] {
@@ -97,11 +105,17 @@ final class LiveScreenViewModel: ObservableObject {
     }
 
     func start() {
-        repository.start()
+        let repository = repository
+        Task { @concurrent in
+            await repository.start()
+        }
     }
 
     func stop() {
-        repository.stop()
+        let repository = repository
+        Task { @concurrent in
+            await repository.stop()
+        }
     }
 
     private var waitingText: String {

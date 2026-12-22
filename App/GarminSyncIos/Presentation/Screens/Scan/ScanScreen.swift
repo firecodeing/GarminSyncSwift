@@ -66,7 +66,7 @@ struct ScanScreen: View {
     private var bluetoothOffContent: some View {
         ContentUnavailableView(
             "Bluetooth Off",
-            systemImage: "bluetooth.circle",
+            systemImage: "antenna.radiowaves.left.and.right.circle",
             description: Text("Turn on Bluetooth to scan for Garmin devices.")
         )
     }

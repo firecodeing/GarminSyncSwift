@@ -1,61 +1,71 @@
-import Combine
 import Foundation
+import Synchronization
 
-@MainActor
-final class DeviceRegistrationStore: DeviceRegistrationRepository {
+/// Registration store backed by `UserDefaults`.
+///
+/// Not Main-actor-isolated: `UserDefaults` access runs behind a de-isolated
+/// API, and the small synchronous accessors are protected by a `Mutex`
+/// (available at the iOS 18.0 target) so concurrent threads can read them
+/// safely. State changes are published through async streams with
+/// thread-safe yield.
+///
+/// `@unchecked Sendable` with a documented safety invariant: every cached
+/// value and stream registration is mutex-protected, and `UserDefaults` is
+/// documented thread-safe; the injected `defaults` object is only touched
+/// from the synchronous accessors and commands. Removal plan: once
+/// Foundation marks `UserDefaults` `Sendable`, the annotation can be dropped.
+final class DeviceRegistrationStore: DeviceRegistrationRepository, @unchecked Sendable {
     private static let lastDeviceIdKey = "lastConnectedDeviceId"
     private static let hasRegisteredDeviceKey = "hasRegisteredDevice"
 
     private let defaults: UserDefaults
-    private let registrationSubject: CurrentValueSubject<Bool, Never>
-    private let lastDeviceIdSubject: CurrentValueSubject<UUID?, Never>
+    private let registrationStorage: StreamState<Bool>
+    private let lastDeviceIdStorage: StreamState<UUID?>
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        registrationSubject = CurrentValueSubject<Bool, Never>(
-            defaults.bool(forKey: Self.hasRegisteredDeviceKey)
-        )
         var lastDeviceId: UUID?
         if let string = defaults.string(forKey: Self.lastDeviceIdKey) {
             lastDeviceId = UUID(uuidString: string)
         }
-        lastDeviceIdSubject = CurrentValueSubject<UUID?, Never>(lastDeviceId)
+        registrationStorage = StreamState(defaults.bool(forKey: Self.hasRegisteredDeviceKey))
+        lastDeviceIdStorage = StreamState(lastDeviceId)
     }
 
     var isDeviceRegistered: Bool {
-        registrationSubject.value
+        registrationStorage.value
     }
 
-    var isDeviceRegisteredPublisher: AnyPublisher<Bool, Never> {
-        registrationSubject.eraseToAnyPublisher()
+    var isDeviceRegisteredStream: AsyncStream<Bool> {
+        registrationStorage.stream
     }
 
     var lastConnectedDeviceId: UUID? {
-        get { lastDeviceIdSubject.value }
+        get { lastDeviceIdStorage.value }
         set {
             defaults.set(newValue?.uuidString, forKey: Self.lastDeviceIdKey)
-            lastDeviceIdSubject.send(newValue)
+            lastDeviceIdStorage.value = newValue
         }
     }
 
-    var lastConnectedDeviceIdPublisher: AnyPublisher<UUID?, Never> {
-        lastDeviceIdSubject.eraseToAnyPublisher()
+    var lastConnectedDeviceIdStream: AsyncStream<UUID?> {
+        lastDeviceIdStorage.stream
     }
 
-    func updateLastConnectedDevice(_ device: GarminDevice?) {
+    func updateLastConnectedDevice(_ device: GarminDevice?) async {
         lastConnectedDeviceId = device?.id
     }
 
-    func markDeviceRegistered() {
+    func markDeviceRegistered() async {
         guard !isDeviceRegistered else { return }
         defaults.set(true, forKey: Self.hasRegisteredDeviceKey)
-        registrationSubject.send(true)
+        registrationStorage.value = true
     }
 
-    func forgetDevice() {
+    func forgetDevice() async {
         defaults.removeObject(forKey: Self.hasRegisteredDeviceKey)
         defaults.removeObject(forKey: Self.lastDeviceIdKey)
-        registrationSubject.send(false)
-        lastDeviceIdSubject.send(nil)
+        registrationStorage.value = false
+        lastDeviceIdStorage.value = nil
     }
 }

@@ -1,14 +1,12 @@
 import BackgroundTasks
 import BLEKit
-import Combine
 import Foundation
 import Testing
 @testable import GarminSyncIos
 
-@MainActor
 struct BackgroundSyncManagerTests {
     @Test
-    func lastConnectedDeviceIdStoresValue() {
+    func lastConnectedDeviceIdStoresValue() throws {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = BackgroundTaskSchedulerProtocolMock()
         let store = DeviceRegistrationRepositoryMock()
@@ -26,7 +24,7 @@ struct BackgroundSyncManagerTests {
     }
 
     @Test
-    func lastConnectedDeviceIdCanBeCleared() {
+    func lastConnectedDeviceIdCanBeCleared() throws {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = BackgroundTaskSchedulerProtocolMock()
         let store = DeviceRegistrationRepositoryMock()
@@ -44,7 +42,7 @@ struct BackgroundSyncManagerTests {
     }
 
     @Test
-    func lastConnectedDeviceIdReturnsNilWhenNotSet() {
+    func lastConnectedDeviceIdReturnsNilWhenNotSet() throws {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = BackgroundTaskSchedulerProtocolMock()
         let store = DeviceRegistrationRepositoryMock()
@@ -58,7 +56,7 @@ struct BackgroundSyncManagerTests {
     }
 
     @Test
-    func bluetoothPoweredOffKeepsPersistedId() {
+    func bluetoothPoweredOffKeepsPersistedId() throws {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = BackgroundTaskSchedulerProtocolMock()
         let store = DeviceRegistrationRepositoryMock()
@@ -77,13 +75,15 @@ struct BackgroundSyncManagerTests {
     }
 
     @Test
-    func connectionMarksDeviceRegisteredAndDisconnectKeepsPersistedId() {
+    func connectionMarksDeviceRegisteredAndDisconnectKeepsPersistedId() async throws {
         let repository = GarminDeviceRepositoryMock()
-        let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
-        repository.underlyingConnectedDevice = connectedDeviceSubject.eraseToAnyPublisher()
+        let connectedDevice = TestStreamSource<GarminDevice?>()
+        repository.underlyingConnectedDevice = connectedDevice.stream
         let store = DeviceRegistrationRepositoryMock()
         let scheduler = BackgroundTaskSchedulerProtocolMock()
         let manager = BackgroundSyncManager(repository: repository, store: store, scheduler: scheduler)
+        // The manager subscribes to the connection stream in its init task.
+        #expect(await connectedDevice.waitForSubscription())
         let device = GarminDevice(id: UUID(), name: "Test Device")
         store.underlyingIsDeviceRegistered = false
         store.markDeviceRegisteredVoidClosure = { store.underlyingIsDeviceRegistered = true }
@@ -91,15 +91,17 @@ struct BackgroundSyncManagerTests {
             store.lastConnectedDeviceId = device?.id
         }
 
-        connectedDeviceSubject.send(device)
+        connectedDevice.yield(device)
 
+        #expect(await waitUntil { store.markDeviceRegisteredVoidCallsCount == 1 })
         #expect(manager.lastConnectedDeviceId == device.id)
         #expect(store.isDeviceRegistered)
         #expect(store.markDeviceRegisteredVoidCallsCount == 1)
 
         // A nil emission (disconnect or app launch) no longer erases the
         // stored id and no longer re-marks the registration.
-        connectedDeviceSubject.send(nil)
+        connectedDevice.yield(nil)
+        try? await Task.sleep(for: .milliseconds(100))
 
         #expect(manager.lastConnectedDeviceId == device.id)
         #expect(store.isDeviceRegistered)
@@ -107,7 +109,7 @@ struct BackgroundSyncManagerTests {
     }
 
     @Test
-    func initRegistersTaskHandler() {
+    func initRegistersTaskHandler() throws {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = BackgroundTaskSchedulerProtocolMock()
         _ = BackgroundSyncManager(
@@ -140,7 +142,7 @@ struct BackgroundSyncManagerTests {
     }
 
     @Test
-    func cancelBackgroundSyncCancelsTask() {
+    func cancelBackgroundSyncCancelsTask() throws {
         let repository = BLEGarminRepository(createCentral: false)
         let scheduler = BackgroundTaskSchedulerProtocolMock()
         let manager = BackgroundSyncManager(

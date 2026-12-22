@@ -1,4 +1,4 @@
-enum PipelineStage: Equatable {
+enum PipelineStage: Equatable, Sendable {
     case idle
     case connecting
     case requestingFiles

@@ -1,137 +1,139 @@
-import Combine
 import Foundation
 import Testing
 @testable import GarminSyncIos
 
 @MainActor
 struct DeviceSettingsScreenViewModelTests {
-    @Test
-    func connectionStateUpdatesFromStateUseCase() {
-        let (sut, _, _, connectionStateSubject, _, _) = makeViewModel()
-
-        connectionStateSubject.send(.reconnecting)
-
-        #expect(sut.connectionState == .reconnecting)
+    private struct Fixture {
+        let sut: DeviceSettingsScreenViewModel
+        let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocolMock
+        let forgetDeviceUseCase: ForgetDeviceUseCaseProtocolMock
+        let connectionState: TestStreamSource<GarminConnectionState>
+        let connectedDevice: TestStreamSource<GarminDevice?>
+        let batteryLevel: TestStreamSource<Int?>
     }
 
     @Test
-    func connectedDeviceUpdatesFromStateUseCase() {
-        let (sut, _, _, _, connectedDeviceSubject, _) = makeViewModel()
+    func connectionStateUpdatesFromStateUseCase() async {
+        let fixture = await makeViewModel()
+
+        fixture.connectionState.yield(.reconnecting)
+
+        #expect(await waitUntil { fixture.sut.connectionState == .reconnecting })
+    }
+
+    @Test
+    func connectedDeviceUpdatesFromStateUseCase() async {
+        let fixture = await makeViewModel()
         let device = GarminDevice(id: UUID(), name: "Test Device")
 
-        connectedDeviceSubject.send(device)
+        fixture.connectedDevice.yield(device)
 
-        #expect(sut.connectedDevice == device)
+        #expect(await waitUntil { fixture.sut.connectedDevice == device })
     }
 
     @Test
-    func batteryLevelUpdatesFromStateUseCase() {
-        let (sut, _, _, _, _, batteryLevelSubject) = makeViewModel()
+    func batteryLevelUpdatesFromStateUseCase() async {
+        let fixture = await makeViewModel()
 
-        batteryLevelSubject.send(85)
+        fixture.batteryLevel.yield(85)
 
-        #expect(sut.batteryLevel == 85)
+        #expect(await waitUntil { fixture.sut.batteryLevel == 85 })
     }
 
     @Test
-    func deviceNameFallsBackToUnknownWhenNoDevice() {
-        let (sut, _, _, _, _, _) = makeViewModel()
+    func deviceNameFallsBackToUnknownWhenNoDevice() async {
+        let fixture = await makeViewModel()
 
-        #expect(sut.deviceName == String(localized: "Unknown Device"))
+        #expect(fixture.sut.deviceName == String(localized: "Unknown Device"))
     }
 
     @Test
-    func deviceNameComesFromConnectedDevice() {
-        let (sut, _, _, _, connectedDeviceSubject, _) = makeViewModel()
+    func deviceNameComesFromConnectedDevice() async {
+        let fixture = await makeViewModel()
         let device = GarminDevice(id: UUID(), name: "Test Device")
 
-        connectedDeviceSubject.send(device)
+        fixture.connectedDevice.yield(device)
+        #expect(await waitUntil { fixture.sut.connectedDevice == device })
 
-        #expect(sut.deviceName == "Test Device")
-        #expect(sut.deviceUUID == device.id.uuidString)
+        #expect(fixture.sut.deviceName == "Test Device")
+        #expect(fixture.sut.deviceUUID == device.id.uuidString)
     }
 
     @Test
-    func deviceUUIDIsDashWithoutDevice() {
-        let (sut, _, _, _, _, _) = makeViewModel()
+    func deviceUUIDIsDashWithoutDevice() async {
+        let fixture = await makeViewModel()
 
-        #expect(sut.deviceUUID == "—")
+        #expect(fixture.sut.deviceUUID == "—")
     }
 
     @Test
-    func connectionStatusMapsConnectionState() {
-        let (sut, _, _, connectionStateSubject, _, _) = makeViewModel()
+    func connectionStatusMapsConnectionState() async {
+        let fixture = await makeViewModel()
 
-        connectionStateSubject.send(.connected)
-        #expect(sut.connectionStatus == String(localized: "Connected"))
+        fixture.connectionState.yield(.connected)
+        #expect(await waitUntil { fixture.sut.connectionState == .connected })
+        #expect(fixture.sut.connectionStatus == String(localized: "Connected"))
 
-        connectionStateSubject.send(.reconnecting)
-        #expect(sut.connectionStatus == String(localized: "Reconnecting…"))
+        fixture.connectionState.yield(.reconnecting)
+        #expect(await waitUntil { fixture.sut.connectionState == .reconnecting })
+        #expect(fixture.sut.connectionStatus == String(localized: "Reconnecting…"))
 
-        connectionStateSubject.send(.connecting)
-        #expect(sut.connectionStatus == String(localized: "Connecting…"))
+        fixture.connectionState.yield(.connecting)
+        #expect(await waitUntil { fixture.sut.connectionState == .connecting })
+        #expect(fixture.sut.connectionStatus == String(localized: "Connecting…"))
 
-        connectionStateSubject.send(.disconnected)
-        #expect(sut.connectionStatus == String(localized: "Disconnected"))
+        fixture.connectionState.yield(.disconnected)
+        #expect(await waitUntil { fixture.sut.connectionState == .disconnected })
+        #expect(fixture.sut.connectionStatus == String(localized: "Disconnected"))
     }
 
     @Test
-    func batteryTextFormatsLevel() {
-        let (sut, _, _, _, _, batteryLevelSubject) = makeViewModel()
+    func batteryTextFormatsLevel() async {
+        let fixture = await makeViewModel()
 
-        #expect(sut.batteryText == "—")
+        #expect(fixture.sut.batteryText == "—")
 
-        batteryLevelSubject.send(85)
-        #expect(sut.batteryText == String(format: NSLocalizedString("%d%%", comment: ""), 85))
+        fixture.batteryLevel.yield(85)
+        #expect(await waitUntil { fixture.sut.batteryLevel == 85 })
+        #expect(fixture.sut.batteryText == String(format: NSLocalizedString("%d%%", comment: ""), 85))
     }
 
     @Test
-    func disconnectForwardsToUseCase() {
-        let (sut, disconnectUseCase, _, _, _, _) = makeViewModel()
+    func disconnectForwardsToUseCase() async {
+        let fixture = await makeViewModel()
 
-        sut.disconnect()
+        fixture.sut.disconnect()
 
-        #expect(disconnectUseCase.executeVoidCallsCount == 1)
+        #expect(await waitUntil { fixture.disconnectUseCase.executeVoidCallsCount == 1 })
     }
 
     @Test
-    func forgetDeviceDisconnectsAndForgets() {
-        let (sut, disconnectUseCase, forgetDeviceUseCase, _, _, _) = makeViewModel()
+    func forgetDeviceDisconnectsAndForgets() async {
+        let fixture = await makeViewModel()
 
-        sut.forgetDevice()
+        fixture.sut.forgetDevice()
 
-        #expect(disconnectUseCase.executeVoidCallsCount == 1)
-        #expect(forgetDeviceUseCase.executeVoidCallsCount == 1)
+        #expect(await waitUntil { fixture.disconnectUseCase.executeVoidCallsCount == 1 })
+        #expect(await waitUntil { fixture.forgetDeviceUseCase.executeVoidCallsCount == 1 })
     }
 
-    private func makeViewModel() -> (
-        DeviceSettingsScreenViewModel,
-        DisconnectGarminDeviceUseCaseProtocolMock,
-        ForgetDeviceUseCaseProtocolMock,
-        PassthroughSubject<GarminConnectionState, Never>,
-        PassthroughSubject<GarminDevice?, Never>,
-        PassthroughSubject<Int?, Never>
-    ) {
-        let connectionStateSubject = PassthroughSubject<GarminConnectionState, Never>()
-        let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
-        let errorSubject = PassthroughSubject<GarminSyncError?, Never>()
-        let syncStateSubject = PassthroughSubject<GarminSyncState, Never>()
-        let discoveredFilesSubject = PassthroughSubject<[GarminSyncFile], Never>()
-        let downloadProgressSubject = PassthroughSubject<DownloadProgress?, Never>()
-        let batteryLevelSubject = PassthroughSubject<Int?, Never>()
-        let lastSyncDateSubject = PassthroughSubject<Date?, Never>()
+    private func makeViewModel() async -> Fixture {
+        let connectionState = TestStreamSource<GarminConnectionState>()
+        let connectedDevice = TestStreamSource<GarminDevice?>()
+        let batteryLevel = TestStreamSource<Int?>()
         let stateUseCase = DashboardStateUseCaseProtocolMock()
         stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
-            connectionState: connectionStateSubject.eraseToAnyPublisher(),
-            connectedDevice: connectedDeviceSubject.eraseToAnyPublisher(),
-            bluetoothState: PassthroughSubject<BluetoothState, Never>().eraseToAnyPublisher(),
-            dataDeviceId: PassthroughSubject<String?, Never>().eraseToAnyPublisher(),
-            error: errorSubject.eraseToAnyPublisher(),
-            syncState: syncStateSubject.eraseToAnyPublisher(),
-            discoveredFiles: discoveredFilesSubject.eraseToAnyPublisher(),
-            downloadProgress: downloadProgressSubject.eraseToAnyPublisher(),
-            batteryLevel: batteryLevelSubject.eraseToAnyPublisher(),
-            lastSyncDate: lastSyncDateSubject.eraseToAnyPublisher()
+            connectionState: connectionState.stream,
+            connectedDevice: connectedDevice.stream,
+            bluetoothState: AsyncStream { _ in },
+            dataDeviceId: AsyncStream { _ in },
+            error: AsyncStream { _ in },
+            syncState: AsyncStream { _ in },
+            discoveredFiles: AsyncStream { _ in },
+            downloadProgress: AsyncStream { _ in },
+            batteryLevel: batteryLevel.stream,
+            lastSyncDate: AsyncStream { _ in }
         )
         let disconnectUseCase = DisconnectGarminDeviceUseCaseProtocolMock()
         let forgetDeviceUseCase = ForgetDeviceUseCaseProtocolMock()
@@ -140,9 +142,16 @@ struct DeviceSettingsScreenViewModelTests {
             disconnectUseCase: disconnectUseCase,
             forgetDeviceUseCase: forgetDeviceUseCase
         )
-        return (
-            sut, disconnectUseCase, forgetDeviceUseCase,
-            connectionStateSubject, connectedDeviceSubject, batteryLevelSubject
+        #expect(await connectionState.waitForSubscription())
+        #expect(await connectedDevice.waitForSubscription())
+        #expect(await batteryLevel.waitForSubscription())
+        return Fixture(
+            sut: sut,
+            disconnectUseCase: disconnectUseCase,
+            forgetDeviceUseCase: forgetDeviceUseCase,
+            connectionState: connectionState,
+            connectedDevice: connectedDevice,
+            batteryLevel: batteryLevel
         )
     }
 }

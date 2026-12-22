@@ -1,15 +1,13 @@
 // sourcery: AutoMockable
-@MainActor
-protocol PresentTransientAlertUseCaseProtocol {
+protocol PresentTransientAlertUseCaseProtocol: Sendable {
     func execute(title: String, message: String)
 }
 
 // sourcery: AutoMockable
-@MainActor
 struct PresentTransientAlertUseCase: PresentTransientAlertUseCaseProtocol {
-    private let repository: TransientAlertRepository
+    private let repository: any TransientAlertRepository
 
-    init(repository: TransientAlertRepository) {
+    init(repository: any TransientAlertRepository) {
         self.repository = repository
     }
 

@@ -1,139 +1,150 @@
-import Combine
 import Foundation
 import Testing
 @testable import GarminSyncIos
 
 @MainActor
 struct DashboardScreenViewModelTests {
-    @Test
-    func connectionStateUpdatesFromStateUseCase() {
-        let (sut, _, _, _, connectionStateSubject, _, _, _, _, _) = makeViewModel()
-
-        connectionStateSubject.send(.reconnecting)
-
-        #expect(sut.connectionState == .reconnecting)
+    private struct Fixture {
+        let sut: DashboardScreenViewModel
+        let syncPipeline: SyncPipelineUseCaseProtocolMock
+        let healthStatsUseCase: DashboardHealthStatsUseCaseProtocolMock
+        let myDayStatsUseCase: MyDayStatsUseCaseProtocolMock
+        let connectionState: TestStreamSource<GarminConnectionState>
+        let connectedDevice: TestStreamSource<GarminDevice?>
+        let error: TestStreamSource<GarminSyncError?>
+        let progress: TestStreamSource<PipelineProgress>
+        let bluetoothState: TestStreamSource<BluetoothState>
+        let dataDeviceId: TestStreamSource<String?>
     }
 
     @Test
-    func connectedDeviceUpdatesFromStateUseCase() {
-        let (sut, _, _, _, _, connectedDeviceSubject, _, _, _, _) = makeViewModel()
+    func connectionStateUpdatesFromStateUseCase() async {
+        let fixture = await makeViewModel()
+
+        fixture.connectionState.yield(.reconnecting)
+
+        #expect(await waitUntil { fixture.sut.connectionState == .reconnecting })
+    }
+
+    @Test
+    func connectedDeviceUpdatesFromStateUseCase() async {
+        let fixture = await makeViewModel()
         let device = GarminDevice(id: UUID(), name: "Test Device")
 
-        connectedDeviceSubject.send(device)
+        fixture.connectedDevice.yield(device)
 
-        #expect(sut.connectedDevice == device)
+        #expect(await waitUntil { fixture.sut.connectedDevice == device })
     }
 
     @Test
-    func bluetoothStateUpdatesFromStateUseCase() {
-        let (sut, _, _, _, _, _, _, _, bluetoothStateSubject, _) = makeViewModel()
+    func bluetoothStateUpdatesFromStateUseCase() async {
+        let fixture = await makeViewModel()
 
-        bluetoothStateSubject.send(.poweredOff)
+        fixture.bluetoothState.yield(.poweredOff)
 
-        #expect(sut.bluetoothState == .poweredOff)
+        #expect(await waitUntil { fixture.sut.bluetoothState == .poweredOff })
     }
 
     @Test
-    func dataDeviceIdUpdatesFromStateUseCase() {
-        let (sut, _, _, _, _, _, _, _, _, dataDeviceIdSubject) = makeViewModel()
+    func dataDeviceIdUpdatesFromStateUseCase() async {
+        let fixture = await makeViewModel()
 
-        dataDeviceIdSubject.send("device-1")
+        fixture.dataDeviceId.yield("device-1")
 
-        #expect(sut.dataDeviceId == "device-1")
+        #expect(await waitUntil { fixture.sut.dataDeviceId == "device-1" })
     }
 
     @Test
-    func errorMessageUpdatesFromStateUseCaseAndDismissClears() {
-        let (sut, _, _, _, _, _, errorSubject, _, _, _) = makeViewModel()
+    func errorMessageUpdatesFromStateUseCaseAndDismissClears() async {
+        let fixture = await makeViewModel()
 
-        errorSubject.send(.connectionFailed(deviceName: "Test Device"))
-        #expect(sut.errorMessage == "Failed to connect to Test Device")
+        fixture.error.yield(.connectionFailed(deviceName: "Test Device"))
+        #expect(await waitUntil { fixture.sut.errorMessage == "Failed to connect to Test Device" })
 
-        sut.dismissError()
-        #expect(sut.errorMessage == nil)
+        fixture.sut.dismissError()
+        #expect(fixture.sut.errorMessage == nil)
     }
 
     @Test
-    func pipelineProgressUpdatesFromSyncPipeline() {
-        let (sut, _, _, _, _, _, _, progressSubject, _, _) = makeViewModel()
+    func pipelineProgressUpdatesFromSyncPipeline() async {
+        let fixture = await makeViewModel()
         let progress = PipelineProgress(
             stage: .downloadingFiles(total: 5, current: nil, completed: 0),
             stageFraction: 0.5,
             overallFraction: 0.4
         )
 
-        progressSubject.send(progress)
+        fixture.progress.yield(progress)
 
-        #expect(sut.pipelineProgress == progress)
+        #expect(await waitUntil { fixture.sut.pipelineProgress == progress })
     }
 
     @Test
-    func errorMessageSetWhenPipelineFails() {
-        let (sut, _, _, _, _, _, _, progressSubject, _, _) = makeViewModel()
+    func errorMessageSetWhenPipelineFails() async {
+        let fixture = await makeViewModel()
 
-        progressSubject.send(PipelineProgress(
+        fixture.progress.yield(PipelineProgress(
             stage: .failed(.connectionFailed(deviceName: "Test Device")),
             stageFraction: 0,
             overallFraction: 0.5
         ))
 
-        #expect(sut.errorMessage == "Failed to connect to Test Device")
+        #expect(await waitUntil { fixture.sut.errorMessage == "Failed to connect to Test Device" })
     }
 
     @Test
-    func syncForwardsToSyncPipeline() {
-        let (sut, syncPipeline, _, _, _, _, _, _, _, _) = makeViewModel()
+    func syncForwardsToSyncPipeline() async {
+        let fixture = await makeViewModel()
 
-        sut.sync()
+        fixture.sut.sync()
 
-        #expect(syncPipeline.executeVoidCallsCount == 1)
+        #expect(await waitUntil { fixture.syncPipeline.executeVoidCallsCount == 1 })
     }
 
     @Test
-    func isSyncBusyReturnsTrueWhenPipelineActive() {
-        let (sut, _, _, _, _, _, _, progressSubject, _, _) = makeViewModel()
+    func isSyncBusyReturnsTrueWhenPipelineActive() async {
+        let fixture = await makeViewModel()
         let progress = PipelineProgress(
             stage: .downloadingFiles(total: 5, current: nil, completed: 0),
             stageFraction: 0.5,
             overallFraction: 0.4
         )
 
-        progressSubject.send(progress)
+        fixture.progress.yield(progress)
 
-        #expect(sut.isSyncBusy == true)
+        #expect(await waitUntil { fixture.sut.isSyncBusy == true })
     }
 
     @Test
-    func isSyncBusyReturnsFalseWhenPipelineIdle() {
-        let (sut, _, _, _, _, _, _, _, _, _) = makeViewModel()
+    func isSyncBusyReturnsFalseWhenPipelineIdle() async {
+        let fixture = await makeViewModel()
 
-        #expect(sut.isSyncBusy == false)
+        #expect(fixture.sut.isSyncBusy == false)
     }
 
     @Test
-    func syncDisabledWhenDisconnectedOrBusy() {
-        let (sut, _, _, _, connectionStateSubject, _, _, progressSubject, _, _) = makeViewModel()
+    func syncDisabledWhenDisconnectedOrBusy() async {
+        let fixture = await makeViewModel()
 
-        connectionStateSubject.send(.disconnected)
-        progressSubject.send(PipelineProgress(stage: .idle, stageFraction: 0, overallFraction: 0))
-        #expect(sut.syncDisabled)
+        fixture.connectionState.yield(.disconnected)
+        fixture.progress.yield(PipelineProgress(stage: .idle, stageFraction: 0, overallFraction: 0))
+        #expect(await waitUntil { fixture.sut.syncDisabled })
 
-        connectionStateSubject.send(.connected)
-        progressSubject.send(PipelineProgress(stage: .idle, stageFraction: 0, overallFraction: 0))
-        #expect(!sut.syncDisabled)
+        fixture.connectionState.yield(.connected)
+        fixture.progress.yield(PipelineProgress(stage: .idle, stageFraction: 0, overallFraction: 0))
+        #expect(await waitUntil { !fixture.sut.syncDisabled })
 
-        connectionStateSubject.send(.connected)
-        progressSubject.send(PipelineProgress(
+        fixture.progress.yield(PipelineProgress(
             stage: .downloadingFiles(total: 5, current: nil, completed: 0),
             stageFraction: 0.5,
             overallFraction: 0.4
         ))
-        #expect(sut.syncDisabled)
+        #expect(await waitUntil { fixture.sut.syncDisabled })
     }
 
     @Test
     func statsLoadForDataDeviceWithoutConnection() async {
-        let (sut, _, healthStatsUseCase, myDayStatsUseCase, _, _, _, _, _, dataDeviceIdSubject) = makeViewModel()
+        let fixture = await makeViewModel()
         let deviceId = UUID().uuidString
         let point = HeartRatePoint(timestamp: Date(), heartRate: 132)
         let snapshot = DashboardHealthStatsSnapshot(
@@ -144,130 +155,163 @@ struct DashboardScreenViewModelTests {
                 moderateMinutes: 10, vigorousMinutes: 2, distance: 800, ascent: 25
             )]
         )
-        healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue = snapshot
+        fixture.healthStatsUseCase
+            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue = snapshot
         let myDaySnapshot = MyDayStatsSnapshot(lastSyncDate: Date())
-        myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
+        fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
 
         // No device is ever connected: the fallback data device id drives
         // the load and populates the persisted stats.
-        dataDeviceIdSubject.send(deviceId)
-        await waitUntil { sut.lastHeartRate == point }
+        fixture.dataDeviceId.yield(deviceId)
+        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
 
-        #expect(sut.lastHeartRate == point)
-        #expect(sut.dailyActivity.count == 1)
-        #expect(sut.myDayStats == myDaySnapshot)
-        let calls = healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReceivedInvocations
+        #expect(fixture.sut.lastHeartRate == point)
+        #expect(fixture.sut.dailyActivity.count == 1)
+        #expect(fixture.sut.myDayStats == myDaySnapshot)
+        let calls = fixture.healthStatsUseCase
+            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReceivedInvocations
         #expect(calls.map { $0.deviceId } == [deviceId])
-        let myDayCalls = myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReceivedInvocations
+        let myDayCalls = fixture.myDayStatsUseCase
+            .executeDeviceIdStringNowDateMyDayStatsSnapshotReceivedInvocations
         #expect(myDayCalls.map { $0.deviceId } == [deviceId])
     }
 
     @Test
     func statsStayEmptyWhenUseCaseReturnsEmptySnapshot() async {
-        let (sut, _, healthStatsUseCase, _, _, _, _, _, _, dataDeviceIdSubject) = makeViewModel()
+        let fixture = await makeViewModel()
 
-        dataDeviceIdSubject.send(UUID().uuidString)
-        await waitUntil {
-            healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 1
-        }
+        fixture.dataDeviceId.yield(UUID().uuidString)
+        #expect(
+            await waitUntil {
+                fixture.healthStatsUseCase
+                    .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 1
+            }
+        )
 
-        #expect(sut.lastHeartRate == nil)
-        #expect(sut.dailyActivity.isEmpty)
+        #expect(fixture.sut.lastHeartRate == nil)
+        #expect(fixture.sut.dailyActivity.isEmpty)
     }
 
     @Test
     func statsRetainedWhenDeviceDisconnects() async {
-        let (
-            sut, _, healthStatsUseCase, myDayStatsUseCase, _, connectedDeviceSubject, _, _, _, dataDeviceIdSubject
-        ) = makeViewModel()
+        let fixture = await makeViewModel()
         let deviceId = UUID().uuidString
         let point = HeartRatePoint(timestamp: Date(), heartRate: 132)
-        healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
+        fixture.healthStatsUseCase
+            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
             DashboardHealthStatsSnapshot(lastHeartRate: point, heartRateHistory: [point], dailyActivity: [])
         let myDaySnapshot = MyDayStatsSnapshot(lastSyncDate: Date())
-        myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
-        dataDeviceIdSubject.send(deviceId)
-        await waitUntil { sut.lastHeartRate == point }
+        fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
+        fixture.dataDeviceId.yield(deviceId)
+        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
 
         // The watch drops: the connection clears, but the data device — and
         // with it the persisted stats — stays.
-        connectedDeviceSubject.send(nil)
+        fixture.connectedDevice.yield(nil)
+        #expect(await waitUntil { fixture.sut.connectedDevice == nil })
 
-        #expect(sut.connectedDevice == nil)
-        #expect(sut.lastHeartRate == point)
-        #expect(sut.myDayStats == myDaySnapshot)
-        #expect(healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 1)
+        #expect(fixture.sut.lastHeartRate == point)
+        #expect(fixture.sut.myDayStats == myDaySnapshot)
+        #expect(
+            fixture.healthStatsUseCase
+                .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 1
+        )
     }
 
     @Test
     func statsClearedWhenDataDeviceIdBecomesNil() async {
-        let (sut, _, healthStatsUseCase, myDayStatsUseCase, _, _, _, _, _, dataDeviceIdSubject) = makeViewModel()
+        let fixture = await makeViewModel()
         let point = HeartRatePoint(timestamp: Date(), heartRate: 132)
-        healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
+        fixture.healthStatsUseCase
+            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
             DashboardHealthStatsSnapshot(lastHeartRate: point, heartRateHistory: [point], dailyActivity: [])
         let myDaySnapshot = MyDayStatsSnapshot(lastSyncDate: Date())
-        myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
-        dataDeviceIdSubject.send(UUID().uuidString)
-        await waitUntil { sut.lastHeartRate == point }
+        fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
+        fixture.dataDeviceId.yield(UUID().uuidString)
+        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
 
-        dataDeviceIdSubject.send(nil)
+        fixture.dataDeviceId.yield(nil)
 
-        #expect(sut.lastHeartRate == nil)
-        #expect(sut.dailyActivity.isEmpty)
-        #expect(sut.myDayStats == MyDayStatsSnapshot())
+        #expect(await waitUntil { fixture.sut.lastHeartRate == nil })
+        #expect(fixture.sut.dailyActivity.isEmpty)
+        #expect(fixture.sut.myDayStats == MyDayStatsSnapshot())
     }
 
     @Test
     func statsReloadWhenSyncPipelineCompletes() async {
-        let (
-            sut, _, healthStatsUseCase, _, _, _, _, progressSubject, _, dataDeviceIdSubject
-        ) = makeViewModel()
-        dataDeviceIdSubject.send(UUID().uuidString)
-        await waitUntil { healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 1 }
+        let fixture = await makeViewModel()
+        fixture.dataDeviceId.yield(UUID().uuidString)
+        #expect(
+            await waitUntil {
+                fixture.healthStatsUseCase
+                    .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 1
+            }
+        )
 
-        progressSubject.send(PipelineProgress(
+        fixture.progress.yield(PipelineProgress(
             stage: .completed,
             stageFraction: 1,
             overallFraction: 1
         ))
 
-        await waitUntil { healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 2 }
-        #expect(healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 2)
+        #expect(
+            await waitUntil {
+                fixture.healthStatsUseCase
+                    .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 2
+            }
+        )
+        #expect(
+            fixture.healthStatsUseCase
+                .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 2
+        )
     }
 
     @Test
     func statsLoadOnDemand() async {
-        let (sut, _, healthStatsUseCase, _, _, _, _, _, _, dataDeviceIdSubject) = makeViewModel()
-        dataDeviceIdSubject.send(UUID().uuidString)
-        await waitUntil { healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 1 }
+        let fixture = await makeViewModel()
+        fixture.dataDeviceId.yield(UUID().uuidString)
+        #expect(
+            await waitUntil {
+                fixture.healthStatsUseCase
+                    .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 1
+            }
+        )
 
-        sut.loadHealthStats()
+        fixture.sut.loadHealthStats()
 
-        await waitUntil { healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 2 }
-        #expect(healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 2)
+        #expect(
+            await waitUntil {
+                fixture.healthStatsUseCase
+                    .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 2
+            }
+        )
+        #expect(
+            fixture.healthStatsUseCase
+                .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 2
+        )
     }
 
     @Test
-    func latestActivityTotalReturnsLatestDayWithSyncedData() {
-        let (sut, _, _, _, _, _, _, _, _, _) = makeViewModel()
+    func latestActivityTotalReturnsLatestDayWithSyncedData() async {
+        let fixture = await makeViewModel()
         let older = DailyActivityTotal(date: Date(), steps: nil, calories: nil)
         let latest = DailyActivityTotal(date: Date(), steps: 100, calories: 50)
 
-        sut.dailyActivity = [older, latest]
+        fixture.sut.dailyActivity = [older, latest]
 
-        #expect(sut.latestActivityTotal == latest)
+        #expect(fixture.sut.latestActivityTotal == latest)
     }
 
     @Test
-    func latestActivityTotalIsNilWithoutSyncedData() {
-        let (sut, _, _, _, _, _, _, _, _, _) = makeViewModel()
+    func latestActivityTotalIsNilWithoutSyncedData() async {
+        let fixture = await makeViewModel()
 
-        #expect(sut.latestActivityTotal == nil)
+        #expect(fixture.sut.latestActivityTotal == nil)
     }
 
     @Test
-    func stageSummaryFormatsCompactDurations() {
-        let (sut, _, _, _, _, _, _, _, _, _) = makeViewModel()
+    func stageSummaryFormatsCompactDurations() async {
+        let fixture = await makeViewModel()
         let session = MyDayStatsSnapshot.SleepSession(
             startDate: Date(),
             endDate: nil,
@@ -278,55 +322,31 @@ struct DashboardScreenViewModelTests {
             overallScore: nil
         )
 
-        #expect(sut.stageSummary(for: session) == "deep 1h00m · light 4h05m · rem 1h38m")
+        #expect(fixture.sut.stageSummary(for: session) == "deep 1h00m · light 4h05m · rem 1h38m")
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        var remaining = 200
-        while remaining > 0 && !condition() {
-            try? await Task.sleep(for: .milliseconds(10))
-            remaining -= 1
-        }
-    }
-
-    private func makeViewModel() -> (
-        DashboardScreenViewModel,
-        SyncPipelineUseCaseProtocolMock,
-        DashboardHealthStatsUseCaseProtocolMock,
-        MyDayStatsUseCaseProtocolMock,
-        PassthroughSubject<GarminConnectionState, Never>,
-        PassthroughSubject<GarminDevice?, Never>,
-        PassthroughSubject<GarminSyncError?, Never>,
-        PassthroughSubject<PipelineProgress, Never>,
-        PassthroughSubject<BluetoothState, Never>,
-        PassthroughSubject<String?, Never>
-    ) {
-        let connectionStateSubject = PassthroughSubject<GarminConnectionState, Never>()
-        let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
-        let bluetoothStateSubject = PassthroughSubject<BluetoothState, Never>()
-        let dataDeviceIdSubject = PassthroughSubject<String?, Never>()
-        let errorSubject = PassthroughSubject<GarminSyncError?, Never>()
-        let syncStateSubject = PassthroughSubject<GarminSyncState, Never>()
-        let discoveredFilesSubject = PassthroughSubject<[GarminSyncFile], Never>()
-        let downloadProgressSubject = PassthroughSubject<DownloadProgress?, Never>()
-        let batteryLevelSubject = PassthroughSubject<Int?, Never>()
-        let lastSyncDateSubject = PassthroughSubject<Date?, Never>()
+    private func makeViewModel() async -> Fixture {
+        let connectionState = TestStreamSource<GarminConnectionState>()
+        let connectedDevice = TestStreamSource<GarminDevice?>()
+        let bluetoothState = TestStreamSource<BluetoothState>()
+        let dataDeviceId = TestStreamSource<String?>()
+        let error = TestStreamSource<GarminSyncError?>()
+        let progress = TestStreamSource<PipelineProgress>()
         let stateUseCase = DashboardStateUseCaseProtocolMock()
         stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
-            connectionState: connectionStateSubject.eraseToAnyPublisher(),
-            connectedDevice: connectedDeviceSubject.eraseToAnyPublisher(),
-            bluetoothState: bluetoothStateSubject.eraseToAnyPublisher(),
-            dataDeviceId: dataDeviceIdSubject.eraseToAnyPublisher(),
-            error: errorSubject.eraseToAnyPublisher(),
-            syncState: syncStateSubject.eraseToAnyPublisher(),
-            discoveredFiles: discoveredFilesSubject.eraseToAnyPublisher(),
-            downloadProgress: downloadProgressSubject.eraseToAnyPublisher(),
-            batteryLevel: batteryLevelSubject.eraseToAnyPublisher(),
-            lastSyncDate: lastSyncDateSubject.eraseToAnyPublisher()
+            connectionState: connectionState.stream,
+            connectedDevice: connectedDevice.stream,
+            bluetoothState: bluetoothState.stream,
+            dataDeviceId: dataDeviceId.stream,
+            error: error.stream,
+            syncState: AsyncStream { _ in },
+            discoveredFiles: AsyncStream { _ in },
+            downloadProgress: AsyncStream { _ in },
+            batteryLevel: AsyncStream { _ in },
+            lastSyncDate: AsyncStream { _ in }
         )
-        let progressSubject = PassthroughSubject<PipelineProgress, Never>()
         let syncPipeline = SyncPipelineUseCaseProtocolMock()
-        syncPipeline.underlyingProgress = progressSubject.eraseToAnyPublisher()
+        syncPipeline.underlyingProgress = progress.stream
         let healthStatsUseCase = DashboardHealthStatsUseCaseProtocolMock()
         healthStatsUseCase
             .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue = DashboardHealthStatsSnapshot(
@@ -342,10 +362,25 @@ struct DashboardScreenViewModelTests {
             healthStatsUseCase: healthStatsUseCase,
             myDayStatsUseCase: myDayStatsUseCase
         )
-        return (
-            sut, syncPipeline, healthStatsUseCase, myDayStatsUseCase,
-            connectionStateSubject, connectedDeviceSubject, errorSubject, progressSubject,
-            bluetoothStateSubject, dataDeviceIdSubject
+        // The view model subscribes to the state streams in its init tasks;
+        // await the handshakes so no driven value is lost.
+        #expect(await connectionState.waitForSubscription())
+        #expect(await connectedDevice.waitForSubscription())
+        #expect(await bluetoothState.waitForSubscription())
+        #expect(await dataDeviceId.waitForSubscription())
+        #expect(await error.waitForSubscription())
+        #expect(await progress.waitForSubscription())
+        return Fixture(
+            sut: sut,
+            syncPipeline: syncPipeline,
+            healthStatsUseCase: healthStatsUseCase,
+            myDayStatsUseCase: myDayStatsUseCase,
+            connectionState: connectionState,
+            connectedDevice: connectedDevice,
+            error: error,
+            progress: progress,
+            bluetoothState: bluetoothState,
+            dataDeviceId: dataDeviceId
         )
     }
 }

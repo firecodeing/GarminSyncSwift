@@ -3,9 +3,9 @@ import Foundation
 /// Bucketed graph series for one metric and range, plus the extras a detail
 /// surface needs. Missing data yields empty collections — values are never
 /// fabricated.
-struct GraphSeriesSnapshot: Equatable {
+struct GraphSeriesSnapshot: Equatable, Sendable {
     /// A metric a graph series can be loaded for.
-    enum Metric: String, CaseIterable {
+    enum Metric: String, CaseIterable, Sendable {
         case heartRate
         case bodyBattery
         case hrv
@@ -18,7 +18,7 @@ struct GraphSeriesSnapshot: Equatable {
     }
 
     /// One bucketed point: the bucket start date and its aggregated value.
-    struct Point: Equatable {
+    struct Point: Equatable, Sendable {
         let date: Date
         let value: Double
     }

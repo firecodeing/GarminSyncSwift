@@ -1,107 +1,115 @@
-import Combine
 import Foundation
 import Testing
 @testable import GarminSyncIos
 
-@MainActor
 struct DashboardStateUseCaseTests {
     @Test
-    func dataDeviceIdIsConnectedDeviceIdWhileConnected() {
-        let (useCase, connectedDeviceSubject, lastDeviceIdSubject) = makeUseCase()
+    func dataDeviceIdIsConnectedDeviceIdWhileConnected() async {
+        let (useCase, connectedDeviceSource, lastDeviceIdSource) = makeUseCase()
         let connectedId = UUID()
         let retainedId = UUID()
-        var received: [String?] = []
-        let cancellable = useCase.execute().dataDeviceId.sink { received.append($0) }
+        let collector = StreamCollector<String?>()
+        _ = startCollecting(useCase.execute().dataDeviceId, into: collector)
+        #expect(await connectedDeviceSource.waitForSubscription())
+        #expect(await lastDeviceIdSource.waitForSubscription())
 
         // The registration repository holds a different retained id; the
         // connected device must win.
-        lastDeviceIdSubject.send(retainedId)
-        connectedDeviceSubject.send(GarminDevice(id: connectedId, name: "Test Device"))
+        lastDeviceIdSource.yield(retainedId)
+        connectedDeviceSource.yield(GarminDevice(id: connectedId, name: "Test Device"))
 
-        #expect(received == [connectedId.uuidString])
-        cancellable.cancel()
+        #expect(await waitUntil { collector.count == 1 })
+        #expect(collector.values == [connectedId.uuidString])
     }
 
     @Test
-    func dataDeviceIdIsRetainedIdWhileDisconnected() {
-        let (useCase, connectedDeviceSubject, lastDeviceIdSubject) = makeUseCase()
+    func dataDeviceIdIsRetainedIdWhileDisconnected() async {
+        let (useCase, connectedDeviceSource, lastDeviceIdSource) = makeUseCase()
         let retainedId = UUID()
-        var received: [String?] = []
-        let cancellable = useCase.execute().dataDeviceId.sink { received.append($0) }
+        let collector = StreamCollector<String?>()
+        _ = startCollecting(useCase.execute().dataDeviceId, into: collector)
+        #expect(await connectedDeviceSource.waitForSubscription())
+        #expect(await lastDeviceIdSource.waitForSubscription())
 
-        connectedDeviceSubject.send(nil)
-        lastDeviceIdSubject.send(retainedId)
+        connectedDeviceSource.yield(nil)
+        lastDeviceIdSource.yield(retainedId)
 
-        #expect(received == [retainedId.uuidString])
-        cancellable.cancel()
+        #expect(await waitUntil { collector.count == 1 })
+        #expect(collector.values == [retainedId.uuidString])
     }
 
     @Test
-    func dataDeviceIdIsNilWhenDisconnectedWithoutRetainedId() {
-        let (useCase, connectedDeviceSubject, lastDeviceIdSubject) = makeUseCase()
-        var received: [String?] = []
-        let cancellable = useCase.execute().dataDeviceId.sink { received.append($0) }
+    func dataDeviceIdIsNilWhenDisconnectedWithoutRetainedId() async {
+        let (useCase, connectedDeviceSource, lastDeviceIdSource) = makeUseCase()
+        let collector = StreamCollector<String?>()
+        _ = startCollecting(useCase.execute().dataDeviceId, into: collector)
+        #expect(await connectedDeviceSource.waitForSubscription())
+        #expect(await lastDeviceIdSource.waitForSubscription())
 
-        connectedDeviceSubject.send(nil)
-        lastDeviceIdSubject.send(nil)
+        connectedDeviceSource.yield(nil)
+        lastDeviceIdSource.yield(nil)
 
-        #expect(received == [nil])
-        cancellable.cancel()
+        #expect(await waitUntil { collector.count == 1 })
+        #expect(collector.values == [nil])
     }
 
     @Test
-    func dataDeviceIdFallsBackToRetainedIdAfterDisconnect() {
-        let (useCase, connectedDeviceSubject, lastDeviceIdSubject) = makeUseCase()
+    func dataDeviceIdFallsBackToRetainedIdAfterDisconnect() async {
+        let (useCase, connectedDeviceSource, lastDeviceIdSource) = makeUseCase()
         let connectedId = UUID()
         let retainedId = UUID()
-        var received: [String?] = []
-        let cancellable = useCase.execute().dataDeviceId.sink { received.append($0) }
+        let collector = StreamCollector<String?>()
+        _ = startCollecting(useCase.execute().dataDeviceId, into: collector)
+        #expect(await connectedDeviceSource.waitForSubscription())
+        #expect(await lastDeviceIdSource.waitForSubscription())
 
-        lastDeviceIdSubject.send(retainedId)
-        connectedDeviceSubject.send(GarminDevice(id: connectedId, name: "Test Device"))
-        connectedDeviceSubject.send(nil)
+        lastDeviceIdSource.yield(retainedId)
+        connectedDeviceSource.yield(GarminDevice(id: connectedId, name: "Test Device"))
 
-        #expect(received == [connectedId.uuidString, retainedId.uuidString])
-        cancellable.cancel()
+        #expect(await waitUntil { collector.count == 1 })
+        #expect(collector.values == [connectedId.uuidString])
+
+        connectedDeviceSource.yield(nil)
+
+        #expect(await waitUntil { collector.count == 2 })
+        #expect(collector.values == [connectedId.uuidString, retainedId.uuidString])
     }
 
     private func makeUseCase() -> (
         DashboardStateUseCase,
-        PassthroughSubject<GarminDevice?, Never>,
-        PassthroughSubject<UUID?, Never>
+        TestStreamSource<GarminDevice?>,
+        TestStreamSource<UUID?>
     ) {
-        let connectedDeviceSubject = PassthroughSubject<GarminDevice?, Never>()
-        let lastDeviceIdSubject = PassthroughSubject<UUID?, Never>()
-        let connectionStateSubject = PassthroughSubject<GarminConnectionState, Never>()
-        let bluetoothStateSubject = PassthroughSubject<BluetoothState, Never>()
-        let errorSubject = PassthroughSubject<GarminSyncError?, Never>()
-        let syncStateSubject = PassthroughSubject<GarminSyncState, Never>()
-        let discoveredFilesSubject = PassthroughSubject<[GarminSyncFile], Never>()
-        let downloadProgressSubject = PassthroughSubject<DownloadProgress?, Never>()
-        let batteryLevelSubject = PassthroughSubject<Int?, Never>()
-        let lastSyncDateSubject = PassthroughSubject<Date?, Never>()
+        let connectedDeviceSource = TestStreamSource<GarminDevice?>()
+        let lastDeviceIdSource = TestStreamSource<UUID?>()
 
         let deviceRepository = GarminDeviceRepositoryMock()
-        deviceRepository.underlyingConnectionState = connectionStateSubject.eraseToAnyPublisher()
-        deviceRepository.underlyingConnectedDevice = connectedDeviceSubject.eraseToAnyPublisher()
-        deviceRepository.underlyingBluetoothState = bluetoothStateSubject.eraseToAnyPublisher()
-        deviceRepository.underlyingError = errorSubject.eraseToAnyPublisher()
+        deviceRepository.underlyingConnectionState = TestStreamSource<GarminConnectionState>().stream
+        deviceRepository.underlyingConnectedDevice = connectedDeviceSource.stream
+        deviceRepository.underlyingBluetoothState = TestStreamSource<BluetoothState>().stream
+        deviceRepository.underlyingError = TestStreamSource<GarminSyncError?>().stream
+        deviceRepository.underlyingIsScanning = TestStreamSource<Bool>().stream
+        deviceRepository.underlyingDiscoveredDevices = TestStreamSource<[GarminDevice]>().stream
+        deviceRepository.underlyingHasLastKnownDevice = TestStreamSource<Bool>().stream
 
         let fileSyncRepository = GarminFileSyncRepositoryMock()
-        fileSyncRepository.underlyingSyncState = syncStateSubject.eraseToAnyPublisher()
-        fileSyncRepository.underlyingDiscoveredFiles = discoveredFilesSubject.eraseToAnyPublisher()
-        fileSyncRepository.underlyingDownloadProgress = downloadProgressSubject.eraseToAnyPublisher()
-        fileSyncRepository.underlyingBatteryLevel = batteryLevelSubject.eraseToAnyPublisher()
-        fileSyncRepository.underlyingLastSyncDate = lastSyncDateSubject.eraseToAnyPublisher()
+        fileSyncRepository.underlyingSyncState = TestStreamSource<GarminSyncState>().stream
+        fileSyncRepository.underlyingDiscoveredFiles = TestStreamSource<[GarminSyncFile]>().stream
+        fileSyncRepository.underlyingDownloadProgress = TestStreamSource<DownloadProgress?>().stream
+        fileSyncRepository.underlyingFileProcessingEvents = TestStreamSource<FileProcessingEvent>().stream
+        fileSyncRepository.underlyingBatteryLevel = TestStreamSource<Int?>().stream
+        fileSyncRepository.underlyingLastSyncDate = TestStreamSource<Date?>().stream
 
         let registrationRepository = DeviceRegistrationRepositoryMock()
-        registrationRepository.underlyingLastConnectedDeviceIdPublisher = lastDeviceIdSubject.eraseToAnyPublisher()
+        registrationRepository.underlyingIsDeviceRegistered = false
+        registrationRepository.underlyingIsDeviceRegisteredStream = TestStreamSource<Bool>().stream
+        registrationRepository.underlyingLastConnectedDeviceIdStream = lastDeviceIdSource.stream
 
         let useCase = DashboardStateUseCase(
             deviceRepository: deviceRepository,
             fileSyncRepository: fileSyncRepository,
             registrationRepository: registrationRepository
         )
-        return (useCase, connectedDeviceSubject, lastDeviceIdSubject)
+        return (useCase, connectedDeviceSource, lastDeviceIdSource)
     }
 }

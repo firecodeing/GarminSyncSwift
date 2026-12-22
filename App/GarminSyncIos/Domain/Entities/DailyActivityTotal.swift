@@ -1,6 +1,6 @@
 import Foundation
 
-struct DailyActivityTotal: Equatable {
+struct DailyActivityTotal: Equatable, Sendable {
     /// Start of the calendar day the totals belong to.
     let date: Date
     let steps: Int?

@@ -1,14 +1,13 @@
 import Testing
 @testable import GarminSyncIos
 
-@MainActor
 struct DisconnectGarminDeviceTests {
     @Test
-    func executeForwardsToRepository() {
+    func executeForwardsToRepository() async {
         let repository = GarminDeviceRepositoryMock()
         let sut = DisconnectGarminDeviceUseCase(repository: repository)
 
-        sut.execute()
+        await sut.execute()
 
         #expect(repository.disconnectVoidCallsCount == 1)
     }

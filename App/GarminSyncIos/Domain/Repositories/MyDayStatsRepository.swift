@@ -1,8 +1,10 @@
 import Foundation
 
 // sourcery: AutoMockable
-@MainActor
-protocol MyDayStatsRepository {
+/// My Day stats query contract. Signatures are already `async`; the
+/// conforming persistence owner is an actor, so the protocol is not
+/// Main-actor-isolated and inherits `Sendable`.
+protocol MyDayStatsRepository: Sendable {
     /// Last sync date of the device, for the Summary header subtitle (D9),
     /// or nil when the device is unknown or never synced.
     func lastSyncDate(deviceId: String) async -> Date?

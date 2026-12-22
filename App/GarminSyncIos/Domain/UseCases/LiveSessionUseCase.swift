@@ -1,33 +1,30 @@
-import Combine
 import Foundation
 
 // sourcery: AutoMockable
-@MainActor
-protocol LiveSessionUseCaseProtocol {
-    var isActive: AnyPublisher<Bool, Never> { get }
+protocol LiveSessionUseCaseProtocol: Sendable {
+    var isActive: AsyncStream<Bool> { get }
 
-    func start()
-    func stop()
+    func start() async
+    func stop() async
 }
 
 // sourcery: AutoMockable
-@MainActor
 struct LiveSessionUseCase: LiveSessionUseCaseProtocol {
-    private let repository: LiveMetricsRepository
+    private let repository: any LiveMetricsRepository
 
-    init(repository: LiveMetricsRepository) {
+    init(repository: any LiveMetricsRepository) {
         self.repository = repository
     }
 
-    var isActive: AnyPublisher<Bool, Never> {
+    var isActive: AsyncStream<Bool> {
         repository.isActive
     }
 
-    func start() {
-        repository.start()
+    func start() async {
+        await repository.start()
     }
 
-    func stop() {
-        repository.stop()
+    func stop() async {
+        await repository.stop()
     }
 }

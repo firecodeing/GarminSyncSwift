@@ -1,19 +1,17 @@
 // sourcery: AutoMockable
-@MainActor
-protocol ResetSyncedFlagsUseCaseProtocol {
-    func execute()
+protocol ResetSyncedFlagsUseCaseProtocol: Sendable {
+    func execute() async
 }
 
 // sourcery: AutoMockable
-@MainActor
 struct ResetSyncedFlagsUseCase: ResetSyncedFlagsUseCaseProtocol {
-    private let repository: GarminFileSyncRepository
+    private let repository: any GarminFileSyncRepository
 
-    init(repository: GarminFileSyncRepository) {
+    init(repository: any GarminFileSyncRepository) {
         self.repository = repository
     }
 
-    func execute() {
-        repository.resetSyncedFlags()
+    func execute() async {
+        await repository.resetSyncedFlags()
     }
 }

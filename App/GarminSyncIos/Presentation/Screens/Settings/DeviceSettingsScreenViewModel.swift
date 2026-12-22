@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 
 @MainActor
@@ -10,7 +9,10 @@ final class DeviceSettingsScreenViewModel: ObservableObject {
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol
     private let forgetDeviceUseCase: ForgetDeviceUseCaseProtocol
-    private var cancellables: Set<AnyCancellable> = []
+    /// Structured subscriptions to the state streams; cancelled with the
+    /// view model. Each loop body writes `@Published` state, so the tasks
+    /// keep the inherited Main-actor entry.
+    private var stateTasks: [Task<Void, Never>] = []
 
     init(
         stateUseCase: DashboardStateUseCaseProtocol,
@@ -21,15 +23,21 @@ final class DeviceSettingsScreenViewModel: ObservableObject {
         self.disconnectUseCase = disconnectUseCase
         self.forgetDeviceUseCase = forgetDeviceUseCase
         let state = stateUseCase.execute()
-        state.connectionState.sink { [weak self] value in
-            self?.connectionState = value
-        }.store(in: &cancellables)
-        state.connectedDevice.sink { [weak self] value in
-            self?.connectedDevice = value
-        }.store(in: &cancellables)
-        state.batteryLevel.sink { [weak self] value in
-            self?.batteryLevel = value
-        }.store(in: &cancellables)
+        stateTasks.append(Task { [weak self] in
+            for await value in state.connectionState {
+                self?.connectionState = value
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.connectedDevice {
+                self?.connectedDevice = value
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.batteryLevel {
+                self?.batteryLevel = value
+            }
+        })
     }
 
     var deviceName: String {
@@ -50,11 +58,18 @@ final class DeviceSettingsScreenViewModel: ObservableObject {
     }
 
     func disconnect() {
-        disconnectUseCase.execute()
+        let useCase = disconnectUseCase
+        Task { @concurrent in
+            await useCase.execute()
+        }
     }
 
     func forgetDevice() {
-        disconnectUseCase.execute()
-        forgetDeviceUseCase.execute()
+        let disconnect = disconnectUseCase
+        let forget = forgetDeviceUseCase
+        Task { @concurrent in
+            await disconnect.execute()
+            await forget.execute()
+        }
     }
 }

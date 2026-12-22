@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import Testing
 @testable import GarminSyncIos
@@ -6,8 +5,8 @@ import Testing
 @MainActor
 struct SleepDetailScreenViewModelTests {
     @Test
-    func monthlyBarsAggregatesSessionsPerCalendarMonth() throws {
-        let (sut, _, _) = makeViewModel()
+    func monthlyBarsAggregatesSessionsPerCalendarMonth() async throws {
+        let (sut, _, _) = await makeViewModel()
         let calendar = Calendar.current
         let march = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 10)))
         let marchEnd = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 20)))
@@ -32,8 +31,8 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func stageAveragesAveragesStageDurations() {
-        let (sut, _, _) = makeViewModel()
+    func stageAveragesAveragesStageDurations() async {
+        let (sut, _, _) = await makeViewModel()
         let sessions = [
             makeSession(startDate: Date(), endDate: nil, deep: 3_600, light: 7_200, rem: 5_400, awake: 600),
             makeSession(startDate: Date(), endDate: nil, deep: 1_800, light: 3_600, rem: 2_700, awake: 300),
@@ -48,8 +47,8 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func averageInBedUsesEndDateWhenPresent() {
-        let (sut, _, _) = makeViewModel()
+    func averageInBedUsesEndDateWhenPresent() async {
+        let (sut, _, _) = await makeViewModel()
         let start = Date()
         let end = start.addingTimeInterval(8 * 3_600)
         let session = makeSession(startDate: start, endDate: end, deep: 1, light: 1, rem: 1, awake: 1)
@@ -58,24 +57,24 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func averageInBedFallsBackToStageSumWithoutEndDate() {
-        let (sut, _, _) = makeViewModel()
+    func averageInBedFallsBackToStageSumWithoutEndDate() async {
+        let (sut, _, _) = await makeViewModel()
         let session = makeSession(startDate: Date(), endDate: nil, deep: 3_600, light: 7_200, rem: 5_400, awake: 600)
 
         #expect(sut.averageInBed(sessions: [session]) == 3_600 + 7_200 + 5_400 + 600)
     }
 
     @Test
-    func averageAsleepExcludesAwakeTime() {
-        let (sut, _, _) = makeViewModel()
+    func averageAsleepExcludesAwakeTime() async {
+        let (sut, _, _) = await makeViewModel()
         let session = makeSession(startDate: Date(), endDate: nil, deep: 3_600, light: 7_200, rem: 5_400, awake: 600)
 
         #expect(sut.averageAsleep(sessions: [session]) == 3_600 + 7_200 + 5_400)
     }
 
     @Test
-    func sleepBarsCreateOneBarPerSessionOutsideYearRange() {
-        let (sut, _, _) = makeViewModel()
+    func sleepBarsCreateOneBarPerSessionOutsideYearRange() async {
+        let (sut, _, _) = await makeViewModel()
         sut.selectedRange = .week
         let sessions = [
             makeSession(startDate: Date(), endDate: nil, deep: 3_600, light: 7_200, rem: 5_400, awake: 600),
@@ -90,8 +89,8 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func sleepBarsUseMonthlyAggregationInYearRange() throws {
-        let (sut, _, _) = makeViewModel()
+    func sleepBarsUseMonthlyAggregationInYearRange() async throws {
+        let (sut, _, _) = await makeViewModel()
         sut.selectedRange = .year
         let calendar = Calendar.current
         let march = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 10)))
@@ -106,8 +105,8 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func blocksFilterStageEventsAndPositionThemAlongTheTimeline() {
-        let (sut, _, _) = makeViewModel()
+    func blocksFilterStageEventsAndPositionThemAlongTheTimeline() async {
+        let (sut, _, _) = await makeViewModel()
         let nightStart = Date()
         let span: TimeInterval = 8 * 3_600
         let remStart = nightStart.addingTimeInterval(2 * 3_600)
@@ -132,8 +131,8 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func hourTicksReturnHourBoundariesWithinTheNight() throws {
-        let (sut, _, _) = makeViewModel()
+    func hourTicksReturnHourBoundariesWithinTheNight() async throws {
+        let (sut, _, _) = await makeViewModel()
         let calendar = Calendar.current
         let nightStart = try #require(
             calendar.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 23, minute: 30))
@@ -148,8 +147,8 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func blockCaptionShowsStageTitleAndTimeRange() {
-        let (sut, _, _) = makeViewModel()
+    func blockCaptionShowsStageTitleAndTimeRange() async {
+        let (sut, _, _) = await makeViewModel()
         let start = Date()
         let end = start.addingTimeInterval(1_800)
         let block = StageBlock(
@@ -166,8 +165,8 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func barCaptionShowsDateAndStageDurations() {
-        let (sut, _, _) = makeViewModel()
+    func barCaptionShowsDateAndStageDurations() async {
+        let (sut, _, _) = await makeViewModel()
         sut.selectedRange = .week
         let bar = SleepBar(
             id: Date(),
@@ -187,7 +186,7 @@ struct SleepDetailScreenViewModelTests {
 
     @Test
     func loadLoadsSleepSeriesForDataDeviceWithoutConnection() async {
-        let (sut, graphSeriesUseCase, dataDeviceIdSubject) = makeViewModel()
+        let (sut, graphSeriesUseCase, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         let snapshot = GraphSeriesSnapshot(metric: .sleep, range: .day)
         graphSeriesUseCase
@@ -196,7 +195,8 @@ struct SleepDetailScreenViewModelTests {
 
         // No device is ever connected: the fallback data device id drives
         // the load while disconnected.
-        dataDeviceIdSubject.send(deviceId)
+        dataDeviceIdSubject.yield(deviceId)
+        #expect(await waitUntil { sut.dataDeviceId == deviceId })
         await sut.load()
 
         #expect(sut.series == snapshot)
@@ -209,7 +209,7 @@ struct SleepDetailScreenViewModelTests {
 
     @Test
     func loadWithoutDataDeviceClearsSeries() async {
-        let (sut, _, _) = makeViewModel()
+        let (sut, _, _) = await makeViewModel()
         sut.series = GraphSeriesSnapshot(metric: .sleep, range: .day)
 
         await sut.load()
@@ -236,24 +236,24 @@ struct SleepDetailScreenViewModelTests {
         )
     }
 
-    private func makeViewModel() -> (
+    private func makeViewModel() async -> (
         SleepDetailScreenViewModel,
         GraphSeriesUseCaseProtocolMock,
-        PassthroughSubject<String?, Never>
+        TestStreamSource<String?>
     ) {
-        let dataDeviceIdSubject = PassthroughSubject<String?, Never>()
+        let dataDeviceIdSubject = TestStreamSource<String?>()
         let stateUseCase = DashboardStateUseCaseProtocolMock()
         stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
-            connectionState: PassthroughSubject<GarminConnectionState, Never>().eraseToAnyPublisher(),
-            connectedDevice: PassthroughSubject<GarminDevice?, Never>().eraseToAnyPublisher(),
-            bluetoothState: PassthroughSubject<BluetoothState, Never>().eraseToAnyPublisher(),
-            dataDeviceId: dataDeviceIdSubject.eraseToAnyPublisher(),
-            error: PassthroughSubject<GarminSyncError?, Never>().eraseToAnyPublisher(),
-            syncState: PassthroughSubject<GarminSyncState, Never>().eraseToAnyPublisher(),
-            discoveredFiles: PassthroughSubject<[GarminSyncFile], Never>().eraseToAnyPublisher(),
-            downloadProgress: PassthroughSubject<DownloadProgress?, Never>().eraseToAnyPublisher(),
-            batteryLevel: PassthroughSubject<Int?, Never>().eraseToAnyPublisher(),
-            lastSyncDate: PassthroughSubject<Date?, Never>().eraseToAnyPublisher()
+            connectionState: AsyncStream { _ in },
+            connectedDevice: AsyncStream { _ in },
+            bluetoothState: AsyncStream { _ in },
+            dataDeviceId: dataDeviceIdSubject.stream,
+            error: AsyncStream { _ in },
+            syncState: AsyncStream { _ in },
+            discoveredFiles: AsyncStream { _ in },
+            downloadProgress: AsyncStream { _ in },
+            batteryLevel: AsyncStream { _ in },
+            lastSyncDate: AsyncStream { _ in }
         )
         let graphSeriesUseCase = GraphSeriesUseCaseProtocolMock()
         graphSeriesUseCase
@@ -263,6 +263,7 @@ struct SleepDetailScreenViewModelTests {
             stateUseCase: stateUseCase,
             graphSeriesUseCase: graphSeriesUseCase
         )
+        #expect(await dataDeviceIdSubject.waitForSubscription())
         return (sut, graphSeriesUseCase, dataDeviceIdSubject)
     }
 }

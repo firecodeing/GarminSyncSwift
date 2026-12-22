@@ -69,7 +69,7 @@ struct DashboardScreen: View {
         switch viewModel.bluetoothState {
         case .poweredOff, .unauthorized, .unsupported:
             return ConnectionWarning(
-                systemImage: "bluetooth",
+                systemImage: "antenna.radiowaves.left.and.right",
                 title: String(localized: "Bluetooth Is Off"),
                 message: String(localized: "Turn on Bluetooth to reconnect your watch and sync new data.")
             )

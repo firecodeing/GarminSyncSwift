@@ -1,26 +1,24 @@
-import Combine
+import Foundation
 
 struct ScanStateSnapshot {
-    let bluetoothState: AnyPublisher<BluetoothState, Never>
-    let isScanning: AnyPublisher<Bool, Never>
-    let discoveredDevices: AnyPublisher<[GarminDevice], Never>
-    let connectedDevice: AnyPublisher<GarminDevice?, Never>
-    let error: AnyPublisher<GarminSyncError?, Never>
-    let hasLastKnownDevice: AnyPublisher<Bool, Never>
+    let bluetoothState: AsyncStream<BluetoothState>
+    let isScanning: AsyncStream<Bool>
+    let discoveredDevices: AsyncStream<[GarminDevice]>
+    let connectedDevice: AsyncStream<GarminDevice?>
+    let error: AsyncStream<GarminSyncError?>
+    let hasLastKnownDevice: AsyncStream<Bool>
 }
 
 // sourcery: AutoMockable
-@MainActor
-protocol ScanStateUseCaseProtocol {
+protocol ScanStateUseCaseProtocol: Sendable {
     func execute() -> ScanStateSnapshot
 }
 
 // sourcery: AutoMockable
-@MainActor
 struct ScanStateUseCase: ScanStateUseCaseProtocol {
-    private let repository: GarminDeviceRepository
+    private let repository: any GarminDeviceRepository
 
-    init(repository: GarminDeviceRepository) {
+    init(repository: any GarminDeviceRepository) {
         self.repository = repository
     }
 

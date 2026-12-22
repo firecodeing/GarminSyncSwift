@@ -2,10 +2,9 @@ import Foundation
 import Testing
 @testable import GarminSyncIos
 
-@MainActor
 struct FileExportDirectoryStoreTests {
     @Test
-    func exportDownloadWritesFileAtNamingPath() throws {
+    func exportDownloadWritesFileAtNamingPath() async throws {
         let root = try makeTemporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = FileExportDirectoryStore(exportRoot: root)
@@ -16,7 +15,7 @@ struct FileExportDirectoryStoreTests {
             fileExtension: "xml"
         )
 
-        try store.exportDownload(data: [1, 2, 3], descriptor: descriptor)
+        try await store.exportDownload(data: [1, 2, 3], descriptor: descriptor)
 
         let relative = ExportFileNaming.buildExportPath(descriptor)
         let output = root.appendingPathComponent(relative)
@@ -25,7 +24,7 @@ struct FileExportDirectoryStoreTests {
     }
 
     @Test
-    func exportDownloadOverwritesExistingFile() throws {
+    func exportDownloadOverwritesExistingFile() async throws {
         let root = try makeTemporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = FileExportDirectoryStore(exportRoot: root)
@@ -36,8 +35,8 @@ struct FileExportDirectoryStoreTests {
             fileExtension: "xml"
         )
 
-        try store.exportDownload(data: [1], descriptor: descriptor)
-        try store.exportDownload(data: [4, 5], descriptor: descriptor)
+        try await store.exportDownload(data: [1], descriptor: descriptor)
+        try await store.exportDownload(data: [4, 5], descriptor: descriptor)
 
         // Android overwrites: the metadata of non-FIT files is not always
         // available, potentially producing the same name for a newer file.
@@ -46,7 +45,7 @@ struct FileExportDirectoryStoreTests {
     }
 
     @Test
-    func exportDownloadWithDateUsesYearSegmentAndSetsModificationDate() throws {
+    func exportDownloadWithDateUsesYearSegmentAndSetsModificationDate() async throws {
         let root = try makeTemporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = FileExportDirectoryStore(exportRoot: root)
@@ -58,7 +57,7 @@ struct FileExportDirectoryStoreTests {
             fileExtension: "bin"
         )
 
-        try store.exportDownload(data: [7], descriptor: descriptor)
+        try await store.exportDownload(data: [7], descriptor: descriptor)
 
         let relative = ExportFileNaming.buildExportPath(descriptor)
         let output = root.appendingPathComponent(relative)

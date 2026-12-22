@@ -22,23 +22,27 @@ import Testing
 @Suite(.serialized)
 struct DebugLogRecorderTests {
     @Test
-    func disabledLoggingCreatesNoFile() throws {
-        try withTemporaryRecorder { recorder in
+    func disabledLoggingCreatesNoFile() async throws {
+        try await withTemporaryRecorder { recorder in
             recorder.isEnabled = false
             recorder.record(category: "Sync", level: "log", message: "must not be written")
+            await recorder.flushForTesting()
             #expect(!FileManager.default.fileExists(atPath: recorder.logFileURL.path))
         }
     }
 
     @Test
-    func enabledLoggingAppendsALine() throws {
-        try withTemporaryRecorder { recorder in
+    func enabledLoggingAppendsALine() async throws {
+        try await withTemporaryRecorder { recorder in
             recorder.isEnabled = true
-            recorder.record(category: "Sync", level: "log", message: "first line")
-            recorder.record(category: "Sync", level: "log", message: "second line")
-            let data = try Data(contentsOf: recorder.logFileURL)
-            let contents = String(decoding: data, as: UTF8.self)
-            let lines = contents.split(whereSeparator: \.isNewline)
+            // Unique category: other suites run in parallel and may record
+            // their own lines into the shared recorder while it is enabled;
+            // assertions filter on this test's category.
+            let category = "EnabledLogging-\(UUID().uuidString)"
+            recorder.record(category: category, level: "log", message: "first line")
+            recorder.record(category: category, level: "log", message: "second line")
+            await recorder.flushForTesting()
+            let lines = try Self.markedLines(at: recorder.logFileURL, category: category)
             #expect(lines.count == 2)
             #expect(lines[0].contains("first line"))
             #expect(lines[1].contains("second line"))
@@ -46,19 +50,58 @@ struct DebugLogRecorderTests {
     }
 
     @Test
-    func clearRemovesTheLogFile() throws {
-        try withTemporaryRecorder { recorder in
+    func recordDefersFileIOOffTheCallingThread() async throws {
+        try await withTemporaryRecorder { recorder in
             recorder.isEnabled = true
-            recorder.record(category: "Sync", level: "log", message: "to be cleared")
-            #expect(FileManager.default.fileExists(atPath: recorder.logFileURL.path))
-            recorder.clear()
+            let category = "DeferredWrite-\(UUID().uuidString)"
+            // Occupy the dedicated file executor so no flush can run while
+            // the assertion below executes: record() must not have performed
+            // any file I/O on the calling thread.
+            let gate = DispatchSemaphore(value: 0)
+            recorder.enqueueOnFileExecutorForTesting { gate.wait() }
+            recorder.record(category: category, level: "log", message: "deferred write")
             #expect(!FileManager.default.fileExists(atPath: recorder.logFileURL.path))
+            gate.signal()
+            await recorder.flushForTesting()
+            let lines = try Self.markedLines(at: recorder.logFileURL, category: category)
+            #expect(lines.count == 1)
+            #expect(lines[0].contains("deferred write"))
         }
     }
 
     @Test
-    func syncLoggerDisabledCreatesNoFile() throws {
-        try withTemporaryRecorder { recorder in
+    func clearRemovesTheLogFile() async throws {
+        try await withTemporaryRecorder { recorder in
+            recorder.isEnabled = true
+            let category = "ClearRemoves-\(UUID().uuidString)"
+            recorder.record(category: category, level: "log", message: "to be cleared")
+            await recorder.flushForTesting()
+            #expect(FileManager.default.fileExists(atPath: recorder.logFileURL.path))
+            recorder.clear()
+            await recorder.flushForTesting()
+            // A parallel suite may record its own line after the clear; the
+            // guarantee is that this test's line is gone.
+            let lines = try Self.markedLines(at: recorder.logFileURL, category: category)
+            #expect(lines.isEmpty)
+        }
+    }
+
+    @Test
+    func clearDropsBufferedLines() async throws {
+        try await withTemporaryRecorder { recorder in
+            recorder.isEnabled = true
+            let category = "ClearDrops-\(UUID().uuidString)"
+            recorder.record(category: category, level: "log", message: "buffered")
+            recorder.clear()
+            await recorder.flushForTesting()
+            let lines = try Self.markedLines(at: recorder.logFileURL, category: category)
+            #expect(lines.isEmpty)
+        }
+    }
+
+    @Test
+    func syncLoggerDisabledCreatesNoFile() async throws {
+        try await withTemporaryRecorder { recorder in
             recorder.isEnabled = false
             let logger = SyncLogger(category: "SyncLoggerTests")
             logger.log("must not be written")
@@ -66,23 +109,24 @@ struct DebugLogRecorderTests {
             logger.debug("must not be written")
             logger.error("must not be written")
             logger.warning("must not be written")
+            await recorder.flushForTesting()
             #expect(!FileManager.default.fileExists(atPath: recorder.logFileURL.path))
         }
     }
 
     @Test
-    func syncLoggerEnabledAppendsALinePerCall() throws {
-        try withTemporaryRecorder { recorder in
+    func syncLoggerEnabledAppendsALinePerCall() async throws {
+        try await withTemporaryRecorder { recorder in
             recorder.isEnabled = true
-            let logger = SyncLogger(category: "SyncLoggerTests")
+            let category = "SyncLoggerEnabled-\(UUID().uuidString)"
+            let logger = SyncLogger(category: category)
             logger.log("first line")
             logger.log(level: .info, "second line")
             logger.debug("third line")
             logger.error("fourth line")
             logger.warning("fifth line")
-            let data = try Data(contentsOf: recorder.logFileURL)
-            let contents = String(decoding: data, as: UTF8.self)
-            let lines = contents.split(whereSeparator: \.isNewline)
+            await recorder.flushForTesting()
+            let lines = try Self.markedLines(at: recorder.logFileURL, category: category)
             #expect(lines.count == 5)
             #expect(lines[0].contains("first line"))
             #expect(lines[1].contains("second line"))
@@ -92,12 +136,22 @@ struct DebugLogRecorderTests {
         }
     }
 
+    /// The log lines recorded under `category`, or an empty list when the
+    /// log file does not exist.
+    private static func markedLines(at url: URL, category: String) throws -> [String] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let contents = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+        return contents.split(whereSeparator: \.isNewline).filter { $0.contains(category) }.map(String.init)
+    }
+
     /// Runs `body` against the shared recorder redirected into a fresh
     /// temporary directory, restoring the recorder's prior enabled state
-    /// and directory override afterwards.
+    /// and directory override afterwards. The body is awaited through the
+    /// file-executor barrier before the override is restored, so no flush
+    /// can write into the real log directory afterwards.
     private func withTemporaryRecorder(
-        _ body: (DebugLogRecorder) throws -> Void
-    ) throws {
+        _ body: (DebugLogRecorder) async throws -> Void
+    ) async throws {
         let recorder = DebugLogRecorder.shared
         let priorEnabled = recorder.isEnabled
         let priorOverride = recorder.directoryOverride
@@ -113,6 +167,7 @@ struct DebugLogRecorderTests {
             recorder.directoryOverride = priorOverride
             try? FileManager.default.removeItem(at: temporaryDirectory)
         }
-        try body(recorder)
+        try await body(recorder)
+        await recorder.flushForTesting()
     }
 }

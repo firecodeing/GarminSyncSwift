@@ -1,19 +1,17 @@
 // sourcery: AutoMockable
-@MainActor
-protocol StartScanningUseCaseProtocol {
-    func execute()
+protocol StartScanningUseCaseProtocol: Sendable {
+    func execute() async
 }
 
 // sourcery: AutoMockable
-@MainActor
 struct StartScanningUseCase: StartScanningUseCaseProtocol {
-    private let repository: GarminDeviceRepository
+    private let repository: any GarminDeviceRepository
 
-    init(repository: GarminDeviceRepository) {
+    init(repository: any GarminDeviceRepository) {
         self.repository = repository
     }
 
-    func execute() {
-        repository.startScanning()
+    func execute() async {
+        await repository.startScanning()
     }
 }

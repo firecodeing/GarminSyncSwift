@@ -4,7 +4,9 @@ import Foundation
 import Persistence
 import SwiftData
 
-@available(iOS 17, *)
+/// Actor-isolated health-stats queries; the remaining `HealthStatsRepository`
+/// requirements (`sleepSessionTotals`, `hrvPoints`) are provided by the
+/// `+Insights` extension.
 extension SyncPersistenceService: HealthStatsRepository {
     func latestHeartRate(deviceId: String) async -> HeartRatePoint? {
         let samples = fetchSamples(deviceId: deviceId).filter { $0.heartRate != nil }

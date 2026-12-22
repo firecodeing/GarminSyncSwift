@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import SwiftUI
 
@@ -14,7 +13,9 @@ final class HeartRateDetailScreenViewModel: ObservableObject {
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
-    private var cancellables: Set<AnyCancellable> = []
+    /// Structured subscription to the data-device stream; cancelled with
+    /// the view model.
+    private var stateTask: Task<Void, Never>?
     private var hasLoaded = false
 
     init(
@@ -26,17 +27,21 @@ final class HeartRateDetailScreenViewModel: ObservableObject {
         self.healthStatsUseCase = healthStatsUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
         let state = stateUseCase.execute()
-        state.dataDeviceId.sink { [weak self] value in
-            guard let self, self.dataDeviceId != value else { return }
-            dataDeviceId = value
-            if hasLoaded {
-                Task { await load() }
+        stateTask = Task { [weak self] in
+            for await value in state.dataDeviceId {
+                guard let self else { break }
+                guard self.dataDeviceId != value else { continue }
+                self.dataDeviceId = value
+                if self.hasLoaded {
+                    await self.load()
+                }
             }
-        }.store(in: &cancellables)
+        }
     }
 
     /// Loads the latest heart-rate sample date and the bucketed series for
-    /// the selected range.
+    /// the selected range. The heavy aggregation runs in a `@concurrent`
+    /// task so it never occupies the Main actor.
     func load() async {
         hasLoaded = true
         guard let deviceId = dataDeviceId else {
@@ -44,13 +49,19 @@ final class HeartRateDetailScreenViewModel: ObservableObject {
             series = nil
             return
         }
-        let snapshot = await healthStatsUseCase.execute(deviceId: deviceId, now: Date())
-        let loaded = await graphSeriesUseCase.execute(
-            deviceId: deviceId,
-            metric: .heartRate,
-            range: selectedRange,
-            now: Date()
-        )
+        let range = selectedRange
+        let healthStats = healthStatsUseCase
+        let graphSeries = graphSeriesUseCase
+        let (snapshot, loaded) = await Task { @concurrent in
+            let snapshot = await healthStats.execute(deviceId: deviceId, now: Date())
+            let loaded = await graphSeries.execute(
+                deviceId: deviceId,
+                metric: .heartRate,
+                range: range,
+                now: Date()
+            )
+            return (snapshot, loaded)
+        }.value
         guard !Task.isCancelled else { return }
         sampleDate = snapshot.lastHeartRate?.timestamp
         series = loaded

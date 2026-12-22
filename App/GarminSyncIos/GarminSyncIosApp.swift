@@ -8,6 +8,7 @@ struct GarminSyncIosApp: App {
     private let liveViewModel: LiveViewModel
     private let registrationViewModel: DeviceRegistrationViewModel
     private let backgroundSyncManager: BackgroundSyncManager
+    private var persistenceService: SyncPersistenceService?
 
     init() {
         let bleRepository = BLEGarminRepository()
@@ -24,16 +25,19 @@ struct GarminSyncIosApp: App {
             healthKitService = nil
         }
         if #available(iOS 17, *) {
-            let persistenceService = SyncPersistenceService(healthKitRepository: healthKitService)
-            fileSyncService.syncPersistenceService = persistenceService
+            let service = SyncPersistenceService(healthKitRepository: healthKitService)
+            persistenceService = service
+            fileSyncService.syncPersistenceService = service
             fileSyncService.healthKitRepository = healthKitService
-            healthStatsRepository = persistenceService
-            myDayStatsRepository = persistenceService
+            healthStatsRepository = service
+            myDayStatsRepository = service
         } else {
+            persistenceService = nil
             healthStatsRepository = NullHealthStatsRepository()
             myDayStatsRepository = NullMyDayStatsRepository()
         }
         #else
+        persistenceService = nil
         healthStatsRepository = NullHealthStatsRepository()
         myDayStatsRepository = NullMyDayStatsRepository()
         #endif
@@ -91,7 +95,8 @@ struct GarminSyncIosApp: App {
                 scanViewModel: scanViewModel,
                 dashboardViewModel: dashboardViewModel,
                 liveViewModel: liveViewModel,
-                registrationViewModel: registrationViewModel
+                registrationViewModel: registrationViewModel,
+                persistenceService: persistenceService
             )
         }
     }

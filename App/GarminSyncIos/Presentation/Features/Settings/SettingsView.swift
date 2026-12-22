@@ -7,6 +7,7 @@ struct SettingsView: View {
     @ObservedObject var scanViewModel: ScanViewModel
     @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
     let accentColor: Binding<AppAccentColor>
+    let persistenceService: SyncPersistenceService?
 
     var body: some View {
         Form {
@@ -43,6 +44,16 @@ struct SettingsView: View {
                     }
                 }
             }
+            #if DEBUG
+            Section("Debug") {
+                settingsLink(title: "Debug", systemImage: "hammer") {
+                    DebugSettingsView(
+                        dashboardViewModel: dashboardViewModel,
+                        persistenceService: persistenceService
+                    )
+                }
+            }
+            #endif
         }
         .navigationTitle("Settings")
     }

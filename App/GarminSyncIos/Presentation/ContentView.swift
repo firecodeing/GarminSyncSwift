@@ -6,6 +6,7 @@ struct ContentView: View {
     @ObservedObject var dashboardViewModel: DeviceViewModel
     @ObservedObject var liveViewModel: LiveViewModel
     @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
+    let persistenceService: SyncPersistenceService?
 
     @AppStorage("accentColorPreference") private var accentColorPreference: String =
         AppAccentColor.systemBlue.rawValue
@@ -15,12 +16,14 @@ struct ContentView: View {
         scanViewModel: ScanViewModel,
         dashboardViewModel: DeviceViewModel,
         liveViewModel: LiveViewModel,
-        registrationViewModel: DeviceRegistrationViewModel
+        registrationViewModel: DeviceRegistrationViewModel,
+        persistenceService: SyncPersistenceService?
     ) {
         _scanViewModel = ObservedObject(wrappedValue: scanViewModel)
         _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
         _liveViewModel = ObservedObject(wrappedValue: liveViewModel)
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
+        self.persistenceService = persistenceService
     }
 
     var body: some View {
@@ -44,7 +47,8 @@ struct ContentView: View {
                             dashboardViewModel: dashboardViewModel,
                             scanViewModel: scanViewModel,
                             registrationViewModel: registrationViewModel,
-                            accentColor: accentColorBinding
+                            accentColor: accentColorBinding,
+                            persistenceService: persistenceService
                         )
                     }
                     .tabItem {

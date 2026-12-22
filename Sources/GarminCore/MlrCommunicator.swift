@@ -162,7 +162,7 @@ public final class MlrCommunicator {
             )
             return
         }
-        let prefix = packet.prefix(4).map { String(format: "%02x", $0) }.joined()
+        let prefix = HexEncoding.encode(packet.prefix(4))
         logger.debug(
             "mlr recv: reqNum=\(reqNum) seq=\(seqNum) len=\(packet.count) bytes=\(prefix)", privacy: .public
         )
@@ -271,8 +271,8 @@ public final class MlrCommunicator {
         cancelAckTimer?()
         cancelAckTimer = nil
         let packet = Self.packet(handle: handle, reqNum: nextRcvSeq, seqNum: 0, data: [])
-        let ackHex = packet.map { String(format: "%02x", $0) }.joined()
-        let handleHex = String(format: "%02x", handle)
+        let ackHex = HexEncoding.encode(packet)
+        let handleHex = HexEncoding.encode(handle)
         logger.log(
             "mlr sendAck: h=\(handleHex) reqNum=\(self.nextRcvSeq) bytes=\(ackHex)", privacy: .public
         )

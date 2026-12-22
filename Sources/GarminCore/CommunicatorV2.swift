@@ -135,7 +135,7 @@ public final class CommunicatorV2 {
             return false
         }
         guard data.count > 1 else { return true }
-        let rawPrefix = data.prefix(8).map { String(format: "%02x", $0) }.joined()
+        let rawPrefix = HexEncoding.encode(data.prefix(8))
         logger.debug("recv raw \(data.count)B: \(rawPrefix)", privacy: .public)
         // MLR packet: the handle lives in the header, not in a plain prefix
         // byte. A handle without a reliable registration may also have the

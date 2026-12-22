@@ -102,7 +102,7 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     }
 
     public func onMessage(_ value: [UInt8]) {
-        let preview = value.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " ")
+        let preview = HexEncoding.encodeSpaced(value.prefix(16))
         logger.log(level: .default, "onMessage: handle \(self.handleDescription) chunk \(value.count) bytes \(preview)")
         guard !didOverflow, !didTerminate else { return }
         if !didValidateFirstMessage {
@@ -189,7 +189,7 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
         request.append(UInt8(truncatingIfNeeded: transferHandle >> 8))
         request.append(0x00)
         request.append(0x00)
-        let description = request.map { String(format: "%02x", $0) }.joined(separator: " ")
+        let description = HexEncoding.encodeSpaced(request)
         logger.log(level: .default, "requestFile: handle \(transferHandle) request \(description)")
         writer.write(request)
     }

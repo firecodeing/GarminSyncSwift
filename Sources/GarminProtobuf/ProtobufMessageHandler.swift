@@ -309,7 +309,7 @@ public final class ProtobufMessageHandler: MessageHandler {
     }
 
     private static func hex(_ bytes: some Sequence<UInt8>) -> String {
-        bytes.map { String(format: "%02x", $0) }.joined()
+        HexEncoding.encode(bytes)
     }
 
     /// Records the Android ack override for a processed complete payload:

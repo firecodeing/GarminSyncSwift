@@ -250,22 +250,6 @@ final class GarminFileSyncService: GarminFileSyncRepository, @unchecked Sendable
     private let healthKitStorage = StorageBox<(any HealthKitRepository)?>(nil)
     private let fileExportStorage = StorageBox<(any GarminFileExportRepository)?>(nil)
 
-    /// Generic (anonymized) identity sent to the watch for privacy when no
-    /// real identity is pre-wired (the device-information reply fallback).
-    private static let genericIdentity = (
-        bluetoothName: "Garmin Sync",
-        manufacturer: "Generic",
-        device: "Device"
-    )
-
-    /// Whether to send a device-information reply. Reads the UserDefaults
-    /// setting written by DebugSettingsScreenViewModel. `UserDefaults` is
-    /// documented thread-safe, so the queue-confined packet path reads the
-    /// flag directly without hopping to the Main actor.
-    private var deviceInfoReplyEnabled: Bool {
-        UserDefaults.standard.object(forKey: "deviceInfoReplyEnabled") as? Bool ?? true
-    }
-
     #if canImport(SwiftData)
     var syncPersistenceService: (any GarminSyncPersistenceRepository)? {
         get { persistenceStorage.value }
@@ -696,17 +680,16 @@ final class GarminFileSyncService: GarminFileSyncRepository, @unchecked Sendable
                 level: .default,
                 "device information: model \(deviceInfo.deviceModel) software \(deviceInfo.softwareVersionString)"
             )
-            if deviceInfoReplyEnabled, deviceInfoReplyCommunicator !== communicator {
+            if deviceInfoReplyCommunicator !== communicator {
                 deviceInfoReplyCommunicator = communicator
-                // Use the generic identity for privacy when no real identity
-                // is pre-wired: the app wires the device identity at startup
-                // and tests inject fixed identities.
-                let identity = deviceInformationIdentity ?? Self.genericIdentity
-                if let reply = try? deviceInfo.makeReplyPacket(
-                    bluetoothName: identity.bluetoothName,
-                    manufacturer: identity.manufacturer,
-                    device: identity.device
-                ) {
+                if
+                    let identity = deviceInformationIdentity,
+                    let reply = try? deviceInfo.makeReplyPacket(
+                        bluetoothName: identity.bluetoothName,
+                        manufacturer: identity.manufacturer,
+                        device: identity.device
+                    )
+                {
                     communicator.sendMessage(reply)
                 }
             }

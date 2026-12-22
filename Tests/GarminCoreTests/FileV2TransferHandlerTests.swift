@@ -199,25 +199,27 @@ struct FileV2TransferHandlerTests {
     }
 
     @Test
-    func unexpectedFirstMessageIsIgnoredUntilClose() throws {
+    func unexpectedFirstMessageFailsTheItem() throws {
         let (communicator, _) = makeCommunicator()
         let handler = makeHandler(communicator: communicator, transferHandle: 7)
         var completed: [FileV2DownloadedData] = []
         handler.onComplete = { completed.append($0) }
         connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
 
-        // T1, Android parity: a first message that is not the short all-zero
-        // header is ignored without buffering and without failing the
-        // transfer; the service stays open.
+        // T1, Gadgetbridge parity: a first message that is not the short
+        // all-zero header fails the item (clears the current download).
         _ = communicator.didReceive(from: receive, [0x05, 0x01, 0x02, 0x03])
-        #expect(handler.completedFiles.isEmpty)
-        #expect(completed.isEmpty)
+        #expect(handler.completedFiles.count == 1)
+        #expect(handler.completedFiles[0].transferHandle == 7)
+        #expect(handler.completedFiles[0].success == false)
         #expect(handler.receivedData.isEmpty)
+        #expect(completed.count == 1)
+        #expect(completed[0].success == false)
 
-        // The close with zero bytes produces no terminal result (Gadgetbridge parity).
+        // The close after termination produces no additional result.
         _ = communicator.didReceive(from: receive, closeHandleResponsePacket(.fileTransfer2, handle: 0x05))
-        #expect(handler.completedFiles.isEmpty)
-        #expect(completed.isEmpty)
+        #expect(handler.completedFiles.count == 1)
+        #expect(completed.count == 1)
     }
 
     @Test

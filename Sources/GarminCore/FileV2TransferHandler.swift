@@ -106,16 +106,15 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
         logger.log(level: .default, "onMessage: handle \(self.handleDescription) chunk \(value.count) bytes \(preview)")
         guard !didOverflow, !didTerminate else { return }
         if !didValidateFirstMessage {
-            // T1, Android parity (`ArrayUtils.equals(new byte[]{0, 0, 0}, value, 0)`):
-            // the first message is the transfer header only when it is at most
-            // three bytes, all zero. A longer message is never the header, and
-            // anything unexpected is ignored without buffering or failing the
-            // transfer — Android clears its current item and keeps the service
-            // open, and the close ends the item here.
+            // T1, Gadgetbridge parity: the first message is the transfer header
+            // only when it is at most three bytes, all zero. An unexpected first
+            // message logs an error and fails the item (clears the current
+            // download), matching GarminSupport.java onMessage.
             guard value.count <= 3, value.allSatisfy({ $0 == 0x00 }) else {
-                logger.warning(
-                    "onMessage: \(self.handleDescription) got unexpected first message (\(value.count) bytes); ignored"
+                logger.error(
+                    "onMessage: \(self.handleDescription) got unexpected first message (\(value.count) bytes)"
                 )
+                terminateWithFailure()
                 return
             }
             didValidateFirstMessage = true

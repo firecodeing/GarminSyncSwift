@@ -690,7 +690,7 @@ struct GarminFileSyncServiceTests {
                 smart.fileAccessService.hasItemListRequest
             }
         )
-        #expect(filterTypes(fixture.transport).isEmpty)
+        #expect(!hasFilterMessages(fixture.transport))
         #expect(fixture.service.syncStateSubject.value == .requestingFileList)
     }
 
@@ -708,7 +708,7 @@ struct GarminFileSyncServiceTests {
                 smart.fileAccessService.hasItemListRequest
             }
         )
-        #expect(filterTypes(fixture.transport).isEmpty)
+        #expect(!hasFilterMessages(fixture.transport))
         #expect(
             !writtenSmartMessages(fixture.transport).contains { smart in
                 smart.deviceStatusService.hasRemoteDeviceBatteryStatusRequest
@@ -754,7 +754,7 @@ struct GarminFileSyncServiceTests {
                 smart.fileAccessService.hasItemListRequest
             }
         )
-        #expect(filterTypes(fixture.transport).isEmpty)
+        #expect(!hasFilterMessages(fixture.transport))
         #expect(fixture.service.syncStateSubject.value == .requestingFileList)
     }
 
@@ -1402,13 +1402,10 @@ struct GarminFileSyncServiceTests {
         return chunks
     }
 
-    /// The filter types of every legacy filter message written, in order.
-    private func filterTypes(_ transport: CommunicatorTransportMock) -> [FilterMessage.FilterType] {
-        writtenEnvelopes(transport).compactMap { envelope in
-            guard envelope.messageType == GarminMessageId.filter.rawValue, let first = envelope.body.first else {
-                return nil
-            }
-            return FilterMessage.FilterType(rawValue: first)
+    /// Whether any legacy filter messages were written.
+    private func hasFilterMessages(_ transport: CommunicatorTransportMock) -> Bool {
+        writtenEnvelopes(transport).contains { envelope in
+            envelope.messageType == GarminMessageId.filter.rawValue
         }
     }
 

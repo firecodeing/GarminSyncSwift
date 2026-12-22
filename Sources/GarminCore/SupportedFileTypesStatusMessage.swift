@@ -28,7 +28,7 @@ public struct SupportedFileTypeInfo: Equatable, Sendable {
 }
 
 /// Port of Gadgetbridge's `SupportedFileTypesStatusMessage`: the watch's
-/// answer to a ``SupportedFileTypesMessage``. The official client assumes
+/// answer to a supported-file-types request. The official client assumes
 /// support for the activity and golf types and continues to the next sync
 /// step when the status is not an ACK (compatibility fix).
 public struct SupportedFileTypesStatusMessage: GFDIMessage, Equatable, Sendable {

@@ -15,7 +15,7 @@
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
 /// Port of Gadgetbridge's `FilterStatusMessage`: the watch's answer to a
-/// ``FilterMessage``. The official client continues to the next sync step
+/// filter request. The official client continues to the next sync step
 /// regardless of the status, so a non-ACK status applies a compatibility
 /// fix instead of aborting the sequence.
 public struct FilterStatusMessage: GFDIMessage, Equatable, Sendable {

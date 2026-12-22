@@ -90,8 +90,12 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
             if processedFiles >= totalFiles {
                 emitProgress(stage: .completed, stageFraction: 1, overallFraction: 1)
             } else if grew {
+                // A growing list arrives during the download phase: the
+                // completed count of the downloading stage is the number of
+                // files downloaded, not the imports (which run after the
+                // queue drained).
                 emitProgress(
-                    stage: .downloadingFiles(total: count, current: nil, completed: processedFiles),
+                    stage: .downloadingFiles(total: count, current: nil, completed: downloadedFiles),
                     stageFraction: 0,
                     overallFraction: 0.2
                 )

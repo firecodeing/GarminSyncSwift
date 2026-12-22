@@ -302,6 +302,7 @@ struct GarminFileSyncServiceTests {
     @Test
     func parseFailureLeavesItemUnsyncedWithoutCompletionEvent() async {
         let fixture = SyncFixture()
+        seedFileListPhase(fixture.service)
         let handle: UInt32 = 42
         fixture.service.transferHandleToItem[handle] = itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")
 
@@ -314,7 +315,9 @@ struct GarminFileSyncServiceTests {
         )
 
         // The download event was emitted, but the parse failure is log-only:
-        // no completion event and no mark-synced request.
+        // no completion event and no mark-synced request. The import phase
+        // still ran to the end of the session.
+        await waitUntil { containsAllFilesProcessedEvent(events) }
         #expect(events.contains { event in
             if case .downloaded = event { return true }
             return false
@@ -327,6 +330,7 @@ struct GarminFileSyncServiceTests {
     @Test
     func successfulDownloadMarksItemSyncedAndEmitsCompletionEvent() async {
         let fixture = SyncFixture()
+        seedFileListPhase(fixture.service)
         let handle: UInt32 = 42
         fixture.service.transferHandleToItem[handle] = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
 
@@ -338,8 +342,10 @@ struct GarminFileSyncServiceTests {
             handle: handle
         )
 
-        // B2: the item is marked synced right after the successful
-        // download+import, and the file counts as processed.
+        // B2: the download phase records the file; the import phase marks it
+        // synced after the successful import, and the file counts as
+        // processed.
+        await waitUntil { modifyFlagsRequests(fixture.transport).count == 1 }
         let flags = modifyFlagsRequests(fixture.transport)
         #expect(flags.count == 1)
         #expect(flags.first?.setFlags.map { $0.mostSignificant } == [FileSyncServiceHandler.flagsSynced])
@@ -354,6 +360,7 @@ struct GarminFileSyncServiceTests {
         let healthKit = HealthKitRepositoryMock()
         healthKit.failActivitySampleExport()
         fixture.service.healthKitRepository = healthKit
+        seedFileListPhase(fixture.service)
         let handle: UInt32 = 42
         fixture.service.transferHandleToItem[handle] = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
 
@@ -367,6 +374,7 @@ struct GarminFileSyncServiceTests {
 
         // B2: HealthKit export is best-effort — the item is already marked
         // synced and the file still counts as processed.
+        await waitUntil { modifyFlagsRequests(fixture.transport).count == 1 }
         #expect(modifyFlagsRequests(fixture.transport).count == 1)
         #expect(containsCompletionEvent(events))
         #expect(!containsFailedEvent(events))
@@ -403,21 +411,25 @@ struct GarminFileSyncServiceTests {
 
     @Test
     func persistSuccessEmitsPersistedLocallyAndCompletesFile() async {
-        let repository = BLEGarminRepository(createCentral: false)
-        let service = GarminFileSyncService(bleRepository: repository)
+        // handleGFIDPacket elaborates packets only with a communicator, so
+        // the seeding needs the full fixture.
+        let fixture = SyncFixture()
         let persistence = GarminSyncPersistenceRepositoryMock()
-        service.syncPersistenceService = persistence
+        fixture.service.syncPersistenceService = persistence
+        seedFileListPhase(fixture.service)
         let handle: UInt32 = 42
-        service.transferHandleToItem[handle] = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
+        fixture.service.transferHandleToItem[handle] = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
 
         var events: [FileProcessingEvent] = []
-        let cancellable = service.fileProcessingEvents.sink { events.append($0) }
+        let cancellable = fixture.service.fileProcessingEvents.sink { events.append($0) }
 
-        await service.processDownloadedFile(
+        await fixture.service.processDownloadedFile(
             result: FileV2DownloadedData(transferHandle: handle, data: Self.monitoringFitFile, success: true),
             handle: handle
         )
-
+        await waitUntil {
+            persistence.persistResultFitParseResultDeviceIdStringDeviceNameStringVoidCallsCount == 1
+        }
         #expect(persistence.persistResultFitParseResultDeviceIdStringDeviceNameStringVoidCallsCount == 1)
         #expect(events.contains { event in
             if case .persistedLocally = event { return true }
@@ -435,6 +447,7 @@ struct GarminFileSyncServiceTests {
         fixture.service.syncPersistenceService = persistence
         let alertUseCase = PresentTransientAlertUseCaseProtocolMock()
         fixture.service.presentTransientAlertUseCase = alertUseCase
+        seedFileListPhase(fixture.service)
         let handle: UInt32 = 42
         fixture.service.transferHandleToItem[handle] = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
 
@@ -449,6 +462,7 @@ struct GarminFileSyncServiceTests {
         // FLAG-9: the persist section failed — the transient alert is
         // emitted and the item is NOT marked synced, so it is pulled again
         // on the next sync.
+        await waitUntil { alertUseCase.executeTitleStringMessageStringVoidCallsCount == 1 }
         #expect(alertUseCase.executeTitleStringMessageStringVoidCallsCount == 1)
         #expect(alertUseCase.executeTitleStringMessageStringVoidReceivedArguments?.title == "Sync Error")
         #expect(
@@ -468,6 +482,7 @@ struct GarminFileSyncServiceTests {
         let fixture = SyncFixture()
         let exportRepository = GarminFileExportRepositoryMock()
         fixture.service.fileExportRepository = exportRepository
+        seedFileListPhase(fixture.service)
         let handle: UInt32 = 42
         fixture.service.transferHandleToItem[handle] = itemWithUidAndType(uidMost: 1, typeName: "DEVICE_XML")
 
@@ -484,6 +499,10 @@ struct GarminFileSyncServiceTests {
 
         // A5: the non-FIT download is written to the export directory with
         // the Gadgetbridge naming, then marked synced (B2).
+        await waitUntil {
+            exportRepository
+                .exportDownloadDataUInt8TypeNameStringFileDateDateUidSuffixStringFileExtensionStringVoidCallsCount == 1
+        }
         #expect(exportRepository
             .exportDownloadDataUInt8TypeNameStringFileDateDateUidSuffixStringFileExtensionStringVoidCallsCount == 1)
         let arguments = try #require(
@@ -554,7 +573,7 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
-    func failedPullOfLastItemDrainsWithSyncCompleteAndAllFilesProcessed() throws {
+    func failedPullOfLastItemDrainsWithSyncCompleteAndAllFilesProcessed() async throws {
         let fixture = SyncFixture()
 
         var events: [FileProcessingEvent] = []
@@ -565,15 +584,14 @@ struct GarminFileSyncServiceTests {
 
         // The single pull fails: the item is skipped (B1, no retry) and the
         // queue drains — the watch is told sync-complete and the pipeline
-        // completion event fires (M4).
+        // completion event fires (M4). The empty import phase runs its
+        // completion sequence in its own task.
         fixture.service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+        await waitUntil { containsAllFilesProcessedEvent(events) }
 
         #expect(pullRequestUids(fixture.transport) == [101])
         #expect(systemEvents(fixture.transport).contains(.syncComplete))
-        #expect(events.contains { event in
-            if case .allFilesProcessed = event { return true }
-            return false
-        })
+        #expect(containsAllFilesProcessedEvent(events))
         cancellable.cancel()
     }
 
@@ -638,21 +656,20 @@ struct GarminFileSyncServiceTests {
             result: FileV2DownloadedData(transferHandle: 201, data: Self.monitoringFitFile, success: true),
             handle: 201
         )
-        #expect(modifyFlagsRequests(fixture.transport).count == 1)
-        #expect(!events.contains { event in
-            if case .allFilesProcessed = event { return true }
-            return false
-        })
+        // Phase 1 records the download only: no mark-synced and no
+        // completion before the drain.
+        #expect(modifyFlagsRequests(fixture.transport).isEmpty)
+        #expect(!containsAllFilesProcessedEvent(events))
 
         // The next incoming packet runs the drain check: the queue is empty,
-        // so the watch is told sync-complete and the pipeline completes (M4).
+        // the import phase marks the file synced, and the watch is told
+        // sync-complete before the pipeline completes (M4).
         fixture.service.handleGFIDPacket(try itemAddedPacket(items: []))
+        await waitUntil { containsAllFilesProcessedEvent(events) }
 
         #expect(systemEvents(fixture.transport).contains(.syncComplete))
-        #expect(events.contains { event in
-            if case .allFilesProcessed = event { return true }
-            return false
-        })
+        #expect(modifyFlagsRequests(fixture.transport).count == 1)
+        #expect(containsAllFilesProcessedEvent(events))
         cancellable.cancel()
     }
 
@@ -770,14 +787,16 @@ struct GarminFileSyncServiceTests {
         fixture.service.requestFileList()
 
         // The battery status Smart serializes to 5 bytes, larger than the
-        // forwarded chunk size of 3: the first outgoing chunk carries 3.
+        // forwarded chunk size of 3: every outgoing protobuf chunk carries
+        // at most 3 bytes. The sync start sends the battery status and the
+        // V2 file list request, so there is one first chunk per message.
         let chunks = writtenProtobufChunks(fixture.transport)
-        #expect(chunks.count == 1)
-        #expect(chunks.first?.dataOffset == 0)
-        #expect(chunks.first?.bytes.count == 3)
-        // The payload is larger than the forwarded chunk size of 3: with
-        // the default max chunk size of 375 it would never be chunked.
-        #expect((chunks.first?.totalLength ?? 0) > 3)
+        #expect(!chunks.isEmpty)
+        #expect(chunks.allSatisfy { $0.dataOffset == 0 })
+        #expect(chunks.allSatisfy { $0.bytes.count == 3 })
+        // The payloads are larger than the forwarded chunk size of 3: with
+        // the default max chunk size of 375 they would never be chunked.
+        #expect(chunks.allSatisfy { $0.totalLength > 3 })
     }
 
     // MARK: - HealthKit export
@@ -886,7 +905,7 @@ struct GarminFileSyncServiceTests {
     // MARK: - Graceful stop
 
     @Test
-    func stopMidDownloadFinishesInflightFileMarksItSyncedAndEndsIdle() async throws {
+    func stopMidDownloadLeavesInflightFileUnsyncedAndEndsIdle() async throws {
         let fixture = SyncFixture()
 
         var events: [FileProcessingEvent] = []
@@ -904,13 +923,15 @@ struct GarminFileSyncServiceTests {
         // The user stops mid-download: the queued item is dropped.
         fixture.service.requestStopSync()
 
-        // The in-flight transfer runs to completion and its item is marked
-        // synced; no queued item's pull request goes out after the stop.
+        // The in-flight transfer runs to completion and its item is
+        // recorded; the stop skips the import phase, so the item is NOT
+        // marked synced and is pulled again in the next session. No queued
+        // item's pull request goes out after the stop.
         await fixture.service.processDownloadedFile(
             result: FileV2DownloadedData(transferHandle: 201, data: Self.monitoringFitFile, success: true),
             handle: 201
         )
-        #expect(modifyFlagsRequests(fixture.transport).count == 1)
+        #expect(modifyFlagsRequests(fixture.transport).isEmpty)
         #expect(pullRequestUids(fixture.transport) == [101])
 
         // The next incoming packet drains the stopped session: sync-complete
@@ -1010,15 +1031,17 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
-    func requestStopSyncAfterCompletedSessionIsNoOp() throws {
+    func requestStopSyncAfterCompletedSessionIsNoOp() async throws {
         let fixture = SyncFixture()
 
         // Complete a session normally: the single pull fails, the queue
-        // drains, and the session completes.
+        // drains, and the session completes. The empty import phase runs its
+        // completion sequence in its own task.
         fixture.service.handleGFIDPacket(try itemListPacket(items: [
             itemWithUidAndType(uidMost: 101, typeName: "fit_type_32"),
         ]))
         fixture.service.handleGFIDPacket(try pullItemResponsePacket(result: .noAvailableResources))
+        await waitUntil { systemEvents(fixture.transport).contains(.syncComplete) }
         #expect(systemEvents(fixture.transport).contains(.syncComplete))
         #expect(fixture.service.syncStateSubject.value == .fileListReceived(1))
 
@@ -1115,29 +1138,63 @@ struct GarminFileSyncServiceTests {
         }
     }
 
+    /// Yields the main actor until the condition holds, or fails the test
+    /// after the timeout: the import phase runs in its own task, so its
+    /// effects appear asynchronously after the drain fires.
+    private func waitUntil(_ condition: () -> Bool, timeoutMs: Int = 2_000) async {
+        let deadline = Date().addingTimeInterval(TimeInterval(timeoutMs) / 1_000)
+        while Date() < deadline {
+            if condition() { return }
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+    }
+
+    /// Marks the file-list phase as started without queueing any downloads,
+    /// so a directly driven `processDownloadedFile` can reach the drain and
+    /// start the import phase.
+    private func seedFileListPhase(_ service: GarminFileSyncService) {
+        guard let packet = try? itemListPacket(items: [itemWithGdxmlString("SETTINGS")]) else {
+            Issue.record("failed to build the seeding item list packet")
+            return
+        }
+        service.handleGFIDPacket(packet)
+    }
+
+    private func containsAllFilesProcessedEvent(_ events: [FileProcessingEvent]) -> Bool {
+        events.contains { event in
+            if case .allFilesProcessed = event { return true }
+            return false
+        }
+    }
+
     /// Downloads one item through `processDownloadedFile` and collects the
-    /// emitted file processing events.
+    /// emitted file processing events, through the full two-phase flow: the
+    /// download records the file, the drain starts the import phase, and the
+    /// returned events include the import's completion.
     private func downloadAndCollectEvents(
         named typeName: String,
         data: [UInt8],
         healthKit: (any HealthKitRepository)? = nil
     ) async -> [FileProcessingEvent] {
-        let repository = BLEGarminRepository(createCentral: false)
-        let service = GarminFileSyncService(bleRepository: repository)
-        service.healthKitRepository = healthKit
+        // handleGFIDPacket elaborates packets only with a communicator, so
+        // the seeding needs the full fixture.
+        let fixture = SyncFixture()
+        fixture.service.healthKitRepository = healthKit
+        seedFileListPhase(fixture.service)
         let handle: UInt32 = 42
         var item = GDI_Proto_FileAccess_ItemReference()
         var dataType = GDI_Proto_FileAccess_DataType()
         dataType.gdxmlString = typeName
         item.dataType = dataType
-        service.transferHandleToItem[handle] = item
+        fixture.service.transferHandleToItem[handle] = item
 
         var events: [FileProcessingEvent] = []
-        let cancellable = service.fileProcessingEvents.sink { events.append($0) }
-        await service.processDownloadedFile(
+        let cancellable = fixture.service.fileProcessingEvents.sink { events.append($0) }
+        await fixture.service.processDownloadedFile(
             result: FileV2DownloadedData(transferHandle: handle, data: data, success: true),
             handle: handle
         )
+        await waitUntil { containsCompletionEvent(events) }
         cancellable.cancel()
         return events
     }

@@ -612,14 +612,18 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         guard fileListPhaseStarted else { return }
         guard pendingPullItems.isEmpty, activePullItem == nil, transferHandlers.isEmpty else { return }
         guard lastSeenPendingDownloadCount == fileSyncHandler.pendingDownloads.count else { return }
+        // A pagination page still streaming means more files are coming: the
+        // queue looks drained only because the page has not elaborated yet.
+        guard !protobufMessageHandler.isReassembling, !fileSyncHandler.isListingInProgress else { return }
         downloadPhaseFinished = true
         logger.log(level: .default, "finishDownloadPhaseIfDrained: queue drained")
         if stopRequested {
             // A user-requested stop ends the session as idle, not as a
             // completion: the pipeline returns to .idle and the downloaded
             // files were not marked synced, so they are pulled again in the
-            // next session.
+            // next session. The watch is still told the sync is over.
             downloadedFiles = []
+            sendGFDI(SystemEventMessage(eventType: .syncComplete, value: nil))
             syncStateSubject.send(.idle)
         } else {
             // Every file is downloaded: the local import phase (persist,
@@ -791,6 +795,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// also runs here because the last transfer no longer triggers any
     /// follow-up GFDI packet (mark-synced moved to the import phase).
     func processDownloadedFile(result: FileV2DownloadedData, handle: UInt32) async {
+        // Defers run in reverse order: the slot cleanup runs first, then the
+        // drain check — it must see the transfer slot already free, or it
+        // can never fire after the last file.
+        defer { finishDownloadPhaseIfDrained() }
         defer {
             transferHandlers.removeValue(forKey: handle)
             transferHandleToItem.removeValue(forKey: handle)
@@ -816,38 +824,58 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         saveDownloadedFileCopy(item: item, data: result.data)
         downloadedFiles.append((item, result.data))
         fileProcessingEventsSubject.send(.downloaded(fileName: fileName))
-        finishDownloadPhaseIfDrained()
+        // The recorded download re-opens the download phase: an earlier
+        // drain may have closed it while this transfer was still in flight
+        // (for example a list page without pullable items). No import phase
+        // can be running when a transfer completes — the drain requires no
+        // in-flight transfer — so resetting the flags cannot overlap two
+        // import phases.
+        downloadPhaseFinished = false
+        importPhaseStarted = false
     }
 
     /// Phase 2 of the sync flow: every file was downloaded, so import them in
     /// order — parse → persist (SwiftData) or export-directory write (non-FIT,
     /// A5) → mark synced (B2) → HealthKit export best-effort. Runs after the
-    /// download queue drained; a new sync session request stops the remaining
-    /// imports (the files were not marked synced and are pulled again then).
+    /// download queue drained. The watch may stream further file-list pages
+    /// while the batch imports: instead of stranding those files, the import
+    /// phase re-opens the download phase and the session continues. A new sync
+    /// session request stops the remaining imports (the files were not marked
+    /// synced and are pulled again then).
     private func startImportPhase() {
         guard !importPhaseStarted else { return }
         importPhaseStarted = true
-        let files = downloadedFiles
-        downloadedFiles = []
-        guard !files.isEmpty else {
-            // Nothing was downloaded: the completion sequence runs directly,
-            // like the drain of a session whose every pull failed.
-            sendGFDI(SystemEventMessage(eventType: .syncComplete, value: nil))
-            fileProcessingEventsSubject.send(.allFilesProcessed)
-            return
-        }
-        logger.log(level: .default, "startImportPhase: importing \(files.count) downloaded file(s)")
+        logger.log(level: .default, "startImportPhase: importing \(self.downloadedFiles.count) downloaded file(s)")
         let generation = syncSessionGeneration
         Task { @MainActor [weak self] in
-            for file in files {
-                guard let self, self.syncSessionGeneration == generation else { return }
+            while let self, !self.downloadedFiles.isEmpty, self.syncSessionGeneration == generation {
+                let file = self.downloadedFiles.removeFirst()
                 await self.importDownloadedFile(item: file.item, data: file.data)
             }
             guard let self, self.syncSessionGeneration == generation else { return }
+            // New work arrived while the batch was importing (late pages,
+            // failed-list retries): back to the download phase.
+            if self.sessionHasOutstandingDownloads() {
+                logger.log(level: .default, "startImportPhase: new downloads queued; resuming the download phase")
+                self.downloadPhaseFinished = false
+                self.importPhaseStarted = false
+                self.processDownloadQueue()
+                return
+            }
             // M4: the watch is told first, then the pipeline completion event.
             self.sendGFDI(SystemEventMessage(eventType: .syncComplete, value: nil))
             self.fileProcessingEventsSubject.send(.allFilesProcessed)
         }
+    }
+
+    /// True while the watch still owes files: queued items, a pull in flight,
+    /// a transfer, a page that has not elaborated into the queue yet, or a
+    /// pagination page still streaming.
+    private func sessionHasOutstandingDownloads() -> Bool {
+        guard pendingPullItems.isEmpty, activePullItem == nil, transferHandlers.isEmpty else { return true }
+        guard lastSeenPendingDownloadCount == fileSyncHandler.pendingDownloads.count else { return true }
+        if protobufMessageHandler.isReassembling || fileSyncHandler.isListingInProgress { return true }
+        return false
     }
 
     /// Imports one downloaded file: the per-file processing that used to run

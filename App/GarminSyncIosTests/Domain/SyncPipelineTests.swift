@@ -6,6 +6,33 @@ import Testing
 @MainActor
 struct SyncPipelineTests {
     @Test
+    func twoPhaseFlowDownloadsAllBeforeImporting() {
+        let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
+        var stages: [PipelineStage] = []
+        let cancellable = pipeline.progress.sink { stages.append($0.stage) }
+
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(2))
+        // Phase 1: both files download before any import starts.
+        fileProcessingEventsSubject.send(.downloaded(fileName: "Metrics"))
+        fileProcessingEventsSubject.send(.downloaded(fileName: "Activity"))
+        // Phase 2: imports run only after the queue drained.
+        fileProcessingEventsSubject.send(.persistedLocally(fileName: "Metrics"))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Metrics"))
+
+        // No completion before the last file is exported: the first export
+        // must not complete the session.
+        #expect(!stages.contains(.completed))
+        #expect(stages.contains(.downloadingFiles(total: 2, current: "Activity", completed: 2)))
+        #expect(stages.last == .exportingToHealthKit(current: "Metrics", total: 2))
+
+        fileProcessingEventsSubject.send(.persistedLocally(fileName: "Activity"))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        #expect(stages.last == .completed)
+        cancellable.cancel()
+    }
+
+    @Test
     func midSyncUnchangedCountUpdateDoesNotResetProgress() {
         let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
         var stages: [PipelineStage] = []

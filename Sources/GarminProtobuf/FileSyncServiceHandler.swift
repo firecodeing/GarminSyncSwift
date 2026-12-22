@@ -50,6 +50,14 @@ public final class FileSyncServiceHandler {
         cursorId != nil
     }
 
+    /// Ends the current listing with the items collected so far: called
+    /// when a page transfer stalls and never completes, so the owner can
+    /// proceed with downloads instead of waiting forever.
+    public func abortListing() {
+        cursorId = nil
+        nextPageId = nil
+    }
+
     /// Items with an outstanding pull request, in request order. Each pull
     /// item response pops the oldest entry so a failed response can be
     /// attributed to the item it belongs to.

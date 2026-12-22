@@ -387,6 +387,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         // 4. Follow-up, plus any additional follow-ups the transfer handler
         //    queued beyond the first one.
         if let followup, let bytes = followup.outgoingMessage {
+            logger.log(level: .default, "sendFollowup: \(Self.hex(bytes))")
             communicator.sendMessage(bytes)
         }
         for extra in fileTransferHandler.drainPendingFollowUps() {
@@ -400,6 +401,17 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         processPendingDownloads()
         processDownloadQueue()
         processAwaitingTransferHandles()
+        let stalledPages = protobufMessageHandler.purgeStaleIncomingChunks()
+        if !stalledPages.isEmpty {
+            // The watch aborts a page transfer without notice; without this
+            // the partial reassembly and the pending cursor would block the
+            // session forever. End the listing with the items collected.
+            logger.log(
+                level: .error,
+                "item list page stalled (request \(stalledPages)); ending the file list with the items collected so far"
+            )
+            fileSyncHandler.abortListing()
+        }
         finishDownloadPhaseIfDrained()
         if syncedFlagsResetInFlight, !fileSyncHandler.syncedFlagsResetActive {
             syncedFlagsResetInFlight = false
@@ -433,7 +445,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         if let protobuf = message as? ProtobufMessage {
             requestInfo = " requestId=\(protobuf.requestId) total=\(protobuf.totalProtobufLength)"
         }
-        logger.log(level: .default, "sendSmart: \(Self.describeSmart(smart))\(requestInfo)")
+        logger.log(
+            level: .default,
+            "sendSmart: \(Self.describeSmart(smart))\(requestInfo) packet=\(Self.hex(message.packet))"
+        )
         communicator.sendMessage(message.packet)
     }
 

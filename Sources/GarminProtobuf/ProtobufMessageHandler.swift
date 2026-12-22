@@ -52,11 +52,29 @@ public final class ProtobufMessageHandler: MessageHandler {
     public private(set) var maxChunkSize = 375
 
     private var incomingChunks: [UInt16: IncomingProtobufChunks] = [:]
+    private var incomingChunksLastUpdate: [UInt16: Date] = [:]
     /// True while a chunked incoming protobuf payload (an item list page)
     /// is partially received. The watch rejects file transfer starts while
     /// such a transfer is in flight, so owners defer pulls and V2 starts.
     public var isReassembling: Bool {
         !incomingChunks.isEmpty
+    }
+
+    /// Drops chunked payloads that have received no chunk for longer than
+    /// `idleFor` seconds: the watch aborts such transfers without notice,
+    /// and keeping the partial entry would block the owner forever. Returns
+    /// the request ids that were dropped.
+    @discardableResult
+    public func purgeStaleIncomingChunks(idleFor: TimeInterval = 30) -> [UInt16] {
+        let cutoff = Date().addingTimeInterval(-idleFor)
+        let stale = incomingChunksLastUpdate.compactMap { requestId, lastUpdate in
+            lastUpdate < cutoff ? requestId : nil
+        }
+        for requestId in stale {
+            incomingChunks.removeValue(forKey: requestId)
+            incomingChunksLastUpdate.removeValue(forKey: requestId)
+        }
+        return stale
     }
 
     /// Outgoing fragments awaiting acknowledgement, keyed by request id
@@ -99,6 +117,7 @@ public final class ProtobufMessageHandler: MessageHandler {
     public func resetPagination() {
         fileSyncHandler.resetPagination()
         incomingChunks = [:]
+        incomingChunksLastUpdate = [:]
     }
 
     /// Replaces the file sync handler and drops buffered chunks.
@@ -107,6 +126,7 @@ public final class ProtobufMessageHandler: MessageHandler {
         fileSyncHandler = FileSyncServiceHandler()
         fileSyncHandler.onSyncButtonPressed = onSyncButtonPressed
         incomingChunks = [:]
+        incomingChunksLastUpdate = [:]
     }
 
     public func handle(_ message: GFDIMessage) -> GFDIMessage? {
@@ -287,9 +307,11 @@ public final class ProtobufMessageHandler: MessageHandler {
             chunks.addChunk(offset: protobuf.dataOffset, data: protobuf.messageBytes)
             if chunks.isComplete {
                 incomingChunks.removeValue(forKey: protobuf.requestId)
+                incomingChunksLastUpdate.removeValue(forKey: protobuf.requestId)
                 return .complete(chunks.buffer)
             }
             incomingChunks[protobuf.requestId] = chunks
+            incomingChunksLastUpdate[protobuf.requestId] = Date()
             return .incomplete
         }
         guard var chunks = incomingChunks[protobuf.requestId] else {
@@ -299,9 +321,11 @@ public final class ProtobufMessageHandler: MessageHandler {
         chunks.addChunk(offset: protobuf.dataOffset, data: protobuf.messageBytes)
         guard chunks.isComplete else {
             incomingChunks[protobuf.requestId] = chunks
+            incomingChunksLastUpdate[protobuf.requestId] = Date()
             return .incomplete
         }
         incomingChunks.removeValue(forKey: protobuf.requestId)
+        incomingChunksLastUpdate.removeValue(forKey: protobuf.requestId)
         return .complete(chunks.buffer)
     }
 

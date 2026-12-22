@@ -80,8 +80,13 @@ extension GarminPeripheralConnection: @preconcurrency CBPeripheralDelegate {
         let receive = characteristics.first { $0.uuid == CBUUIDBridge.cbUUID(pair.receive) }
         let transmit = characteristics.first { $0.uuid == CBUUIDBridge.cbUUID(pair.transmit) }
         guard let receive, let transmit else { return }
+        // Gadgetbridge writes the data channel with GATT response (the default
+        // write type). Without-response flow control starves against the
+        // watch's small buffer: canSendWriteWithoutResponse clears roughly one
+        // packet per incoming notification, so acks queue behind stale acks
+        // and the peer livelocks on retransmissions.
         var writeType: CBCharacteristicWriteType = .withResponse
-        if transmit.properties.contains(.writeWithoutResponse) {
+        if !transmit.properties.contains(.write), transmit.properties.contains(.writeWithoutResponse) {
             writeType = .withoutResponse
         }
         let transport = GarminPeripheralTransport(

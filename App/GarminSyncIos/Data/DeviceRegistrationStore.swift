@@ -8,12 +8,18 @@ final class DeviceRegistrationStore: DeviceRegistrationRepository {
 
     private let defaults: UserDefaults
     private let registrationSubject: CurrentValueSubject<Bool, Never>
+    private let lastDeviceIdSubject: CurrentValueSubject<UUID?, Never>
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         registrationSubject = CurrentValueSubject<Bool, Never>(
             defaults.bool(forKey: Self.hasRegisteredDeviceKey)
         )
+        var lastDeviceId: UUID?
+        if let string = defaults.string(forKey: Self.lastDeviceIdKey) {
+            lastDeviceId = UUID(uuidString: string)
+        }
+        lastDeviceIdSubject = CurrentValueSubject<UUID?, Never>(lastDeviceId)
     }
 
     var isDeviceRegistered: Bool {
@@ -25,13 +31,15 @@ final class DeviceRegistrationStore: DeviceRegistrationRepository {
     }
 
     var lastConnectedDeviceId: UUID? {
-        get {
-            guard let string = defaults.string(forKey: Self.lastDeviceIdKey) else { return nil }
-            return UUID(uuidString: string)
-        }
+        get { lastDeviceIdSubject.value }
         set {
             defaults.set(newValue?.uuidString, forKey: Self.lastDeviceIdKey)
+            lastDeviceIdSubject.send(newValue)
         }
+    }
+
+    var lastConnectedDeviceIdPublisher: AnyPublisher<UUID?, Never> {
+        lastDeviceIdSubject.eraseToAnyPublisher()
     }
 
     func updateLastConnectedDevice(_ device: GarminDevice?) {
@@ -46,6 +54,8 @@ final class DeviceRegistrationStore: DeviceRegistrationRepository {
 
     func forgetDevice() {
         defaults.removeObject(forKey: Self.hasRegisteredDeviceKey)
+        defaults.removeObject(forKey: Self.lastDeviceIdKey)
         registrationSubject.send(false)
+        lastDeviceIdSubject.send(nil)
     }
 }

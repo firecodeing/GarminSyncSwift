@@ -20,13 +20,7 @@ struct DashboardScreen: View {
             // status bar and the transparent navigation bar.
             PageMeshGradient(accent: accentColor)
                 .ignoresSafeArea()
-            Group {
-                if viewModel.connectedDevice == nil {
-                    disconnectedContent
-                } else {
-                    summaryContent
-                }
-            }
+            summaryContent
         }
         .background(Color(.systemGroupedBackground))
         .transparentNavigationBar()
@@ -58,14 +52,55 @@ struct DashboardScreen: View {
         }
     }
 
+    /// The content of the connection warning shown while the watch is not
+    /// connected.
+    private struct ConnectionWarning {
+        let systemImage: String
+        let title: String
+        let message: String
+    }
+
+    /// The connection warning shown while the watch is not connected:
+    /// Bluetooth off (or unauthorized/unsupported) gets its own variant,
+    /// every other state while disconnected is "watch not connected"
+    /// (assumption A1). Nil while connected, so no banner renders.
+    private var connectionWarning: ConnectionWarning? {
+        guard viewModel.connectionState != .connected else { return nil }
+        switch viewModel.bluetoothState {
+        case .poweredOff, .unauthorized, .unsupported:
+            return ConnectionWarning(
+                systemImage: "bluetooth",
+                title: String(localized: "Bluetooth Is Off"),
+                message: String(localized: "Turn on Bluetooth to reconnect your watch and sync new data.")
+            )
+        default:
+            return ConnectionWarning(
+                systemImage: "figure.run.circle",
+                title: String(localized: "Watch Not Connected"),
+                message: String(localized: "Open Settings to reconnect your watch or sync your data.")
+            )
+        }
+    }
+
     /// Overview cards in the My Day order: Activity, Heart Rate, Live
     /// Metrics, then Sleep, Body Battery, Stress and HRV. VStack (not
     /// LazyVStack) so the stack fills the scroll view's width and proposes
-    /// that full width to every card child.
+    /// that full width to every card child. Synced data always renders,
+    /// connected or not; the connection warning sits above the cards.
     private var summaryContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                if let warning = connectionWarning {
+                    ConnectionWarningBanner(
+                        systemImage: warning.systemImage,
+                        title: warning.title,
+                        message: warning.message,
+                        actionTitle: String(localized: "Open Settings")
+                    ) {
+                        selectedTab = .settings
+                    }
+                }
                 activityCard
                 heartRateCard
                 liveMetricsCard
@@ -73,17 +108,6 @@ struct DashboardScreen: View {
                 bodyBatteryCard
                 stressCard
                 hrvCard
-            }
-            .padding()
-        }
-        .scrollContentBackground(.hidden)
-    }
-
-    private var disconnectedContent: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                header
-                disconnectedCard
             }
             .padding()
         }
@@ -260,25 +284,5 @@ struct DashboardScreen: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var disconnectedCard: some View {
-        CardSurface {
-            VStack(spacing: 16) {
-                Image(systemName: "figure.run.circle")
-                    .font(.system(size: 48))
-                    .foregroundStyle(.secondary)
-                Text("Watch Not Connected")
-                    .font(.headline)
-                Text("Open Settings to reconnect your watch or sync your data.")
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-                Button("Open Settings") {
-                    selectedTab = .settings
-                }
-                .prominentGlassButtonStyle()
-            }
-        }
-        .frame(maxWidth: .infinity)
     }
 }

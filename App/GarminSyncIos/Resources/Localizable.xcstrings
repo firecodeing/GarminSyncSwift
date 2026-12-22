@@ -4,6 +4,16 @@
     "%" : {
 
     },
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
     "%@ bar chart: %@" : {
       "localizations" : {
         "en" : {
@@ -14,15 +24,22 @@
         }
       }
     },
-    "%@ — %@ %@" : {
-
-    },
     "%@, %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, %lld %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$lld %3$lld%%"
           }
         }
       }
@@ -58,37 +75,37 @@
 
     },
     "%d min deficit" : {
-
+      "comment" : "Deep sleep deficit"
     },
     "%d min variation" : {
-
+      "comment" : "Sleep start variation"
     },
     "%d min vigorous of %d min" : {
-
+      "comment" : "Intensity totals"
     },
     "%d night/day pairs" : {
-
+      "comment" : "Correlation pair count"
     },
     "%d nights" : {
-
+      "comment" : "Night count"
     },
     "%d of %d days" : {
-
+      "comment" : "Baseline progress"
     },
     "%d of 100" : {
-
+      "comment" : "Component sub-score"
     },
     "%d pts below baseline" : {
-
+      "comment" : "REM trend drop"
     },
     "%d suppressed nights" : {
-
+      "comment" : "Suppressed night count"
     },
     "%d suppressed nights in the last 7 days; baseline %d ms" : {
-
+      "comment" : "Recovery gap summary"
     },
     "%d training days" : {
-
+      "comment" : "Training day count"
     },
     "%d up / %d down" : {
       "localizations" : {
@@ -111,34 +128,57 @@
       }
     },
     "%d%% REM" : {
-
+      "comment" : "REM share"
     },
     "%d%% complete" : {
 
     },
     "%d%% vigorous" : {
-
+      "comment" : "Vigorous share"
     },
     "%d%% vigorous of weekly minutes" : {
-
+      "comment" : "Intensity distribution summary"
     },
     "%d%% weight" : {
+      "comment" : "Component weight"
+    },
+    "%lld" : {
 
     },
     "%lld bpm" : {
 
     },
+    "%lld ms · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld ms · %2$@"
+          }
+        }
+      }
+    },
+    "%lld · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld · %2$@"
+          }
+        }
+      }
+    },
     "6+ training days" : {
 
     },
     "7-night average %d min vs %d min baseline" : {
-
+      "comment" : "Deep sleep debt summary"
     },
     "ACWR %.2f" : {
-
+      "comment" : "ACWR value"
     },
     "ACWR %.2f — %@" : {
-
+      "comment" : "ACWR value and band"
     },
     "ACWR is scientifically contested and is not an injury predictor." : {
 
@@ -177,6 +217,16 @@
     "Area Courses" : {
 
     },
+    "Baseline %@–%@ ms" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Baseline %1$@–%2$@ ms"
+          }
+        }
+      }
+    },
     "Bat Swing" : {
 
     },
@@ -196,6 +246,9 @@
     "Blood Pressure" : {
 
     },
+    "Bluetooth Is Off" : {
+
+    },
     "Bluetooth Off" : {
       "localizations" : {
         "en" : {
@@ -213,7 +266,7 @@
 
     },
     "CV %.2f / %.2f" : {
-
+      "comment" : "Steps and vigorous coefficients of variation"
     },
     "Calendar" : {
 
@@ -225,6 +278,12 @@
 
     },
     "Changelog" : {
+
+    },
+    "Chart range" : {
+
+    },
+    "Chart range: day, week, month, or year" : {
 
     },
     "Chrono Round" : {
@@ -305,6 +364,9 @@
         }
       }
     },
+    "Could not save %@" : {
+
+    },
     "Could not sync %@" : {
       "localizations" : {
         "en" : {
@@ -316,6 +378,7 @@
       }
     },
     "Could not sync %d file(s): %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -328,13 +391,13 @@
     "Courses" : {
 
     },
+    "Daily Timeline" : {
+
+    },
     "Daily workload" : {
 
     },
     "Daily workload, last 28 days" : {
-
-    },
-    "Day" : {
 
     },
     "Debug" : {
@@ -390,6 +453,16 @@
     },
     "Download Course" : {
 
+    },
+    "Downloading %@ (%d of %d)…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Downloading %1$@ (%2$d of %3$d)…"
+          }
+        }
+      }
     },
     "Downloading files (%d total)…" : {
 
@@ -474,16 +547,7 @@
     "Heart Rate" : {
 
     },
-    "Heart Rate (bpm)" : {
-
-    },
-    "Heart Rate (last 24 h)" : {
-
-    },
-    "Heart rate line chart for the last 24 hours with %d samples" : {
-
-    },
-    "Heart rate line chart for the last 24 hours with %lld samples" : {
+    "Heart Rate · %@" : {
 
     },
     "High" : {
@@ -534,7 +598,13 @@
         }
       }
     },
+    "Last night %@ ms" : {
+
+    },
     "Last night %d%% vs %d%% baseline" : {
+      "comment" : "REM trend summary"
+    },
+    "Levels · %@" : {
 
     },
     "Live Metrics" : {
@@ -549,10 +619,16 @@
     "Low" : {
 
     },
+    "Lower" : {
+
+    },
     "MLT Sport" : {
 
     },
     "Map" : {
+
+    },
+    "Mark All as Not Synced" : {
 
     },
     "Metrics" : {
@@ -574,6 +650,9 @@
 
     },
     "Monitor Daily" : {
+
+    },
+    "Move / Exercise" : {
 
     },
     "Muscle Map" : {
@@ -602,14 +681,17 @@
     "No rest day" : {
 
     },
+    "No synced data for this day" : {
+
+    },
+    "No synced data for this period" : {
+
+    },
     "No synced data yet" : {
 
     },
     "Nocturnal HRV baseline %d ms" : {
-
-    },
-    "Nocturnal HRV line chart over the last 30 nights with %d nights" : {
-
+      "comment" : "HRV baseline"
     },
     "Nocturnal HRV, last 30 nights" : {
 
@@ -634,6 +716,9 @@
 
     },
     "Orange" : {
+
+    },
+    "Overall · %@" : {
 
     },
     "PRG" : {
@@ -736,6 +821,9 @@
     "SLP Disr" : {
 
     },
+    "Sampled %@" : {
+
+    },
     "Scan" : {
       "localizations" : {
         "en" : {
@@ -766,6 +854,9 @@
 
     },
     "Score" : {
+
+    },
+    "Score %lld" : {
 
     },
     "Segment List" : {
@@ -821,6 +912,9 @@
         }
       }
     },
+    "Status: %@" : {
+
+    },
     "Steps" : {
 
     },
@@ -833,6 +927,9 @@
           }
         }
       }
+    },
+    "Stress" : {
+
     },
     "Summary" : {
 
@@ -850,6 +947,9 @@
         }
       }
     },
+    "Sync Error" : {
+
+    },
     "Sync completed" : {
 
     },
@@ -863,7 +963,13 @@
         }
       }
     },
+    "Synced %@" : {
+
+    },
     "System Blue" : {
+
+    },
+    "TIME ASLEEP" : {
 
     },
     "Tap Scan to look for Garmin watches." : {
@@ -895,6 +1001,12 @@
 
     },
     "Training readiness %d of 100, %@" : {
+      "comment" : "Readiness ring accessibility label"
+    },
+    "Trend · %@" : {
+
+    },
+    "Turn on Bluetooth to reconnect your watch and sync new data." : {
 
     },
     "Turn on Bluetooth to scan for Garmin devices." : {
@@ -1022,6 +1134,12 @@
         }
       }
     },
+    "Unmeasurable %@" : {
+
+    },
+    "Upper" : {
+
+    },
     "User Behavior Log" : {
 
     },
@@ -1059,7 +1177,34 @@
     "Workouts" : {
 
     },
-    "bpm" : {
+    "You had almost no restful moments on this day…" : {
+
+    },
+    "You had plenty of restful moments on this day." : {
+
+    },
+    "You had some restful moments on this day." : {
+
+    },
+    "balanced" : {
+
+    },
+    "balanced (within baseline)" : {
+
+    },
+    "high" : {
+
+    },
+    "high (above baseline)" : {
+
+    },
+    "low" : {
+
+    },
+    "low (below baseline)" : {
+
+    },
+    "medium" : {
 
     },
     "min" : {
@@ -1068,10 +1213,28 @@
     "ms" : {
 
     },
+    "no baseline" : {
+
+    },
+    "now" : {
+
+    },
     "r = %.2f" : {
+      "comment" : "Sleep-performance correlation"
+    },
+    "rest" : {
 
     },
     "steps / vigorous" : {
+
+    },
+    "unknown" : {
+
+    },
+    "· Weekly avg %@ ms" : {
+
+    },
+    "—" : {
 
     }
   },

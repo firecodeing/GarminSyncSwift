@@ -21,7 +21,7 @@ struct SyncSettingsScreenViewModelTests {
 
     @Test
     func discoveredFilesUpdatesFromStateUseCase() {
-        let (sut, _, _, _, discoveredFilesSubject, _, _) = makeViewModel()
+        let (sut, _, _, _, _, discoveredFilesSubject, _) = makeViewModel()
         let files = [GarminSyncFile(name: "Monitoring")]
 
         discoveredFilesSubject.send(files)
@@ -31,7 +31,7 @@ struct SyncSettingsScreenViewModelTests {
 
     @Test
     func lastSyncDateUpdatesFromStateUseCase() {
-        let (sut, _, _, _, _, lastSyncDateSubject, _) = makeViewModel()
+        let (sut, _, _, _, _, _, lastSyncDateSubject) = makeViewModel()
         let date = Date()
 
         lastSyncDateSubject.send(date)
@@ -210,6 +210,8 @@ struct SyncSettingsScreenViewModelTests {
         stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
             connectionState: connectionStateSubject.eraseToAnyPublisher(),
             connectedDevice: connectedDeviceSubject.eraseToAnyPublisher(),
+            bluetoothState: PassthroughSubject<BluetoothState, Never>().eraseToAnyPublisher(),
+            dataDeviceId: PassthroughSubject<String?, Never>().eraseToAnyPublisher(),
             error: errorSubject.eraseToAnyPublisher(),
             syncState: syncStateSubject.eraseToAnyPublisher(),
             discoveredFiles: discoveredFilesSubject.eraseToAnyPublisher(),

@@ -8,7 +8,9 @@ final class ActivityDetailScreenViewModel: ObservableObject {
     @Published var series: [GraphSeriesSnapshot.Metric: GraphSeriesSnapshot] = [:]
     @Published var dailyActivity: [DailyActivityTotal] = []
     @Published var lastSyncDate: Date?
-    @Published var connectedDevice: GarminDevice?
+    /// The device whose persisted data this screen renders: the connected
+    /// watch, or the last known device while disconnected.
+    @Published var dataDeviceId: String?
 
     /// The four chart metrics sharing the one range switcher.
     private static let chartMetrics: [GraphSeriesSnapshot.Metric] = [
@@ -30,9 +32,9 @@ final class ActivityDetailScreenViewModel: ObservableObject {
         self.healthStatsUseCase = healthStatsUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
         let state = stateUseCase.execute()
-        state.connectedDevice.sink { [weak self] value in
-            guard let self else { return }
-            connectedDevice = value
+        state.dataDeviceId.sink { [weak self] value in
+            guard let self, self.dataDeviceId != value else { return }
+            dataDeviceId = value
             if hasLoaded {
                 Task { await load() }
             }
@@ -46,12 +48,11 @@ final class ActivityDetailScreenViewModel: ObservableObject {
     /// chart metric for the selected range.
     func load() async {
         hasLoaded = true
-        guard let device = connectedDevice else {
+        guard let deviceId = dataDeviceId else {
             dailyActivity = []
             series = [:]
             return
         }
-        let deviceId = device.id.uuidString
         let snapshot = await healthStatsUseCase.execute(deviceId: deviceId, now: Date())
         var loaded: [GraphSeriesSnapshot.Metric: GraphSeriesSnapshot] = [:]
         for metric in Self.chartMetrics {

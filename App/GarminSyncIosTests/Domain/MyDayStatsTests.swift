@@ -237,7 +237,7 @@ struct MyDayStatsTests {
     @Test
     func persistSleepStoresEachStageEvent() async throws {
         let service = SyncPersistenceService(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
-        await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
+        try await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
 
         let events = try service.modelContext.fetch(FetchDescriptor<SleepStageEvent>())
         #expect(events.count == 2)
@@ -257,8 +257,8 @@ struct MyDayStatsTests {
     @Test
     func repersistDoesNotDuplicateStageEvents() async throws {
         let service = SyncPersistenceService(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
-        await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
-        await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
+        try await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
+        try await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
 
         #expect(try service.modelContext.fetch(FetchDescriptor<SleepStageEvent>()).count == 2)
         #expect(try service.modelContext.fetch(FetchDescriptor<SleepSession>()).count == 1)

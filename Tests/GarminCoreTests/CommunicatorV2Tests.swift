@@ -12,6 +12,19 @@ struct CommunicatorV2Tests {
     private let transmit = UUID(uuidString: "6A4E2820-667B-11E3-949A-0800200C9A66")!
     private let clientIDBytes: [UInt8] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
 
+    /// Register response with the trailing reliable byte: the watch echoes the
+    /// MLR mode it established for the handle.
+    private func reliableRegisterResponsePacket(_ service: CommunicatorService, handle: UInt8) -> [UInt8] {
+        var writer = MessageWriter()
+        writer.writeByte(HandleRequestType.registerMLResp.rawValue)
+        writer.writeLong(HandleManagementMessage.clientID)
+        writer.writeShort(service.rawValue)
+        writer.writeByte(0)
+        writer.writeByte(handle)
+        writer.writeByte(1)
+        return [0x00] + writer.bytes
+    }
+
     private func registerResponsePacket(_ service: CommunicatorService, status: UInt8 = 0, handle: UInt8) -> [UInt8] {
         var writer = MessageWriter()
         writer.writeByte(HandleRequestType.registerMLResp.rawValue)
@@ -86,7 +99,7 @@ struct CommunicatorV2Tests {
         #expect(consumed)
         #expect(transport.writeDataUInt8VoidReceivedInvocations == [HandleManagementMessage.registerService(
             .gfdi,
-            reliable: false
+            reliable: true
         )])
     }
 
@@ -158,7 +171,7 @@ struct CommunicatorV2Tests {
         communicator.didReceive(from: receive, closeHandleResponsePacket(.gfdi, handle: 5))
         #expect(transport.writeDataUInt8VoidReceivedInvocations == [HandleManagementMessage.registerService(
             .gfdi,
-            reliable: false
+            reliable: true
         )])
         communicator.sendMessage([0x01])
         #expect(transport.writeDataUInt8VoidReceivedInvocations.count == 1)
@@ -240,7 +253,7 @@ struct CommunicatorV2Tests {
         communicator.startTransfer(callback)
         #expect(transport.writeDataUInt8VoidReceivedInvocations == [HandleManagementMessage.registerService(
             .fileTransfer2,
-            reliable: false
+            reliable: true
         )])
 
         communicator.didReceive(from: receive, registerResponsePacket(.fileTransfer2, handle: 9))
@@ -269,7 +282,7 @@ struct CommunicatorV2Tests {
         #expect(callback.onCloseVoidCallsCount == 1)
         #expect(transport.writeDataUInt8VoidReceivedInvocations == [HandleManagementMessage.registerService(
             .gfdi,
-            reliable: false
+            reliable: true
         )])
         communicator.sendMessage([0x01])
         #expect(transport.writeDataUInt8VoidReceivedInvocations.count == 1)
@@ -287,8 +300,8 @@ struct CommunicatorV2Tests {
         communicator.startTransfer(CommunicatorServiceCallbackMock())
 
         #expect(transport.writeDataUInt8VoidReceivedInvocations == [
-            HandleManagementMessage.registerService(.fileTransfer2, reliable: false),
-            HandleManagementMessage.registerService(.fileTransfer4, reliable: false),
+            HandleManagementMessage.registerService(.fileTransfer2, reliable: true),
+            HandleManagementMessage.registerService(.fileTransfer4, reliable: true),
         ])
     }
 
@@ -403,6 +416,7 @@ struct CommunicatorV2Tests {
 
         let callback = CommunicatorServiceCallbackMock()
         communicator.registerService(.realtimeHeartRate, callback: callback)
+        // Realtime services register as plain ML (Android passes reliable=false).
         #expect(transport.writeDataUInt8VoidReceivedInvocations == [HandleManagementMessage.registerService(
             .realtimeHeartRate,
             reliable: false
@@ -449,5 +463,70 @@ struct CommunicatorV2Tests {
         communicator.didReceive(from: receive, closeAllResponsePacket())
 
         #expect(callback.onCloseVoidCallsCount == 1)
+    }
+
+    /// Replicates Gadgetbridge's CommunicatorV2Test
+    /// shortGfdiRegisterResponseRoutesOutgoingMessages with the exact vector
+    /// captured on a Forerunner 235: a 14-byte register response without the
+    /// reliable flag routes outgoing GFDI messages with the service handle
+    /// byte plus COBS encoding.
+    @Test
+    func gadgetbridgeCapturedShortRegisterResponseRoutesOutgoingMessages() {
+        let transport = CommunicatorTransportMock()
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
+        // Forerunner 235 capture from Gadgetbridge's CommunicatorV2Test:
+        // handle 0, registerMLResp (1), clientID 2, service GFDI (1),
+        // status 0, handle 2, no reliable byte.
+        communicator.didReceive(
+            from: receive,
+            [0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02]
+        )
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
+
+        communicator.sendMessage([1, 2, 3])
+
+        let written = transport.writeDataUInt8VoidReceivedInvocations
+        #expect(written.count == 1)
+        #expect(written.first == [0x02] + CobsCoDec.encode([1, 2, 3]))
+    }
+}
+
+// MARK: - Reliable (MLR) service registration
+
+extension CommunicatorV2Tests {
+    @Test
+    func reliableRegistrationWrapsWriterAndRoutesMlrPackets() {
+        let transport = CommunicatorTransportMock()
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
+        communicator.didReceive(from: receive, closeAllResponsePacket())
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
+
+        let callback = CommunicatorServiceCallbackMock()
+        communicator.registerService(.fileTransfer2, reliable: true, callback: callback)
+        // The handle the watch assigns carries the MLR flag set in its high
+        // bits, matching the packet dispatch key.
+        communicator.didReceive(from: receive, reliableRegisterResponsePacket(.fileTransfer2, handle: 0x82))
+        #expect(callback.onConnectWriterServiceWriterVoidReceivedWriter != nil)
+        let writer = callback.onConnectWriterServiceWriterVoidReceivedWriter
+
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
+        writer?.write([0x01, 0x02])
+
+        // The write is MLR-framed: handle 2 << 4 | flag, seq 0.
+        #expect(
+            transport.writeDataUInt8VoidReceivedInvocations == [[0xA0, 0x00, 0x01, 0x02]]
+        )
+
+        // An incoming MLR packet on that handle reaches the service callback
+        // with the header stripped.
+        communicator.didReceive(from: receive, [0xA0, 0x00, 0xAA, 0xBB])
+        #expect(callback.onMessageValueUInt8VoidReceivedInvocations == [[0xAA, 0xBB]])
+
+        // A close handle response closes the reliable communicator with the
+        // callback.
+        communicator.didReceive(from: receive, closeHandleResponsePacket(.fileTransfer2, handle: 0x82))
+        #expect(callback.onCloseVoidCalled)
     }
 }

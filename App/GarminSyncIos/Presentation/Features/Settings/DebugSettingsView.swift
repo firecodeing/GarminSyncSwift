@@ -1,4 +1,5 @@
 import Foundation
+import GarminCore
 import SwiftUI
 
 #if DEBUG
@@ -7,11 +8,15 @@ struct DebugSettingsView: View {
     @ObservedObject var dashboardViewModel: DeviceViewModel
     let persistenceService: SyncPersistenceService?
 
+    @AppStorage(DebugLogRecorder.enabledDefaultsKey) private var debugLoggingEnabled = false
     @State private var showsClearConfirmation = false
     @State private var feedbackMessage: String?
 
     var body: some View {
         Form {
+            Section("Logging") {
+                Toggle("Enable debug logging", isOn: $debugLoggingEnabled)
+            }
             Section("Debug Data") {
                 Button("Insert Example Data") {
                     insertExampleData()
@@ -35,6 +40,9 @@ struct DebugSettingsView: View {
             }
         }
         .navigationTitle("Debug")
+        .onChange(of: debugLoggingEnabled) { _, newValue in
+            DebugLogRecorder.shared.isEnabled = newValue
+        }
         .confirmationDialog(
             "Delete all stored data? This cannot be undone.",
             isPresented: $showsClearConfirmation,

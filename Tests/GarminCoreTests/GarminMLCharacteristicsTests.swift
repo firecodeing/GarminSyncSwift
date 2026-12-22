@@ -68,4 +68,48 @@ struct GarminMLCharacteristicsTests {
         #expect(DiscoveredMLCharacteristics(notifiable: [receive], writable: [unrelated]).selectPair() == nil)
         #expect(DiscoveredMLCharacteristics(notifiable: [], writable: []).selectPair() == nil)
     }
+
+    /// Replicates Gadgetbridge's CommunicatorV2Test
+    /// pairedCharacteristicsTakePriorityOverEarlierBidirectionalCharacteristic:
+    /// a paired receive/transmit pair wins over an earlier bidirectional
+    /// characteristic.
+    @Test
+    func pairedCharactersTakePriorityOverBidirectionalFallback() {
+        let bidirectional = UUID(uuidString: receiveUUIDs[0])!
+        let pairedReceive = UUID(uuidString: receiveUUIDs[1])!
+        let pairedTransmit = UUID(uuidString: transmitUUIDs[1])!
+        let discovered = DiscoveredMLCharacteristics(
+            notifiable: [bidirectional, pairedReceive],
+            writable: [bidirectional, pairedTransmit]
+        )
+        let pair = discovered.selectPair()
+        #expect(pair?.receive == pairedReceive)
+        #expect(pair?.transmit == pairedTransmit)
+    }
+
+    /// Replicates Gadgetbridge's CommunicatorV2Test.skipsReceiveOnlyCharacteristic:
+    /// a receive-only characteristic is skipped in favor of the later
+    /// bidirectional one.
+    @Test
+    func skipsReceiveOnlyCharacteristic() {
+        let receiveOnly = UUID(uuidString: receiveUUIDs[0])!
+        let bidirectional = UUID(uuidString: receiveUUIDs[1])!
+        let discovered = DiscoveredMLCharacteristics(
+            notifiable: [receiveOnly, bidirectional],
+            writable: [bidirectional]
+        )
+        let pair = discovered.selectPair()
+        #expect(pair?.receive == bidirectional)
+        #expect(pair?.transmit == bidirectional)
+    }
+
+    /// The write-only case of Gadgetbridge's CommunicatorV2Test
+    /// writeOnlyCharacteristicAllowsV1Fallback yields no pair; the V1
+    /// fallback those tests exercise is out of scope for the iOS port.
+    @Test
+    func returnsNilForWriteOnlyCharacteristic() {
+        let writable = UUID(uuidString: transmitUUIDs[0])!
+        let discovered = DiscoveredMLCharacteristics(notifiable: [], writable: [writable])
+        #expect(discovered.selectPair() == nil)
+    }
 }

@@ -15,9 +15,21 @@ final class BLEGarminRepository: GarminDeviceRepository {
     let lastKnownDeviceSubject = CurrentValueSubject<UUID?, Never>(nil)
 
     var central: GarminBLECentral?
-    var communicator: CommunicatorV2?
+    /// Called when the GFDI service handle is (re)registered on the current
+    /// communicator, once per connection. Wired whenever the communicator is
+    /// assigned; the owner (the file sync service) sends the GFDI-ready
+    /// initialization messages from it.
+    var onGFDIReady: (() -> Void)?
     var onGFIDPacket: (([UInt8]) -> Void)?
     private var lastKnownDeviceId: UUID?
+
+    var communicator: CommunicatorV2? {
+        didSet {
+            communicator?.onGFDIReady = { [weak self] in
+                self?.onGFDIReady?()
+            }
+        }
+    }
 
     init(createCentral: Bool = true) {
         if createCentral {

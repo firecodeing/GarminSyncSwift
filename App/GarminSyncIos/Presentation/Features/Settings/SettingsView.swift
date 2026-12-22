@@ -22,9 +22,7 @@ struct SettingsView: View {
                     )
                 }
                 settingsLink(title: "Sync", systemImage: "arrow.triangle.2.circlepath") {
-                    SyncSettingsView(
-                        dashboardViewModel: dashboardViewModel
-                    )
+                    SyncSettingsView(dashboardViewModel: dashboardViewModel)
                 }
                 settingsLink(title: "Connection", systemImage: "antenna.radiowaves.left.and.right") {
                     ConnectionSettingsView()

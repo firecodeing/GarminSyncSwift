@@ -1,3 +1,5 @@
+import Foundation
+import GarminCore
 import SwiftUI
 
 @MainActor
@@ -12,11 +14,23 @@ struct GarminSyncIosApp: App {
     #if DEBUG
     private var persistenceService: SyncPersistenceService?
     #endif
+    private let alertPresenter: TransientAlertRepository
 
     init() {
+        #if DEBUG
+        DebugLogRecorder.shared.isEnabled = UserDefaults.standard.bool(
+            forKey: DebugLogRecorder.enabledDefaultsKey
+        )
+        #endif
         let bleRepository = BLEGarminRepository()
         let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)
         let liveMetricsService = LiveMetricsService(bleRepository: bleRepository)
+
+        // Export directory and transient alerts (A5, FLAG-9).
+        fileSyncService.fileExportRepository = FileExportDirectoryStore()
+        let alertPresenter = TransientAlertPresenter()
+        fileSyncService.presentTransientAlertUseCase = PresentTransientAlertUseCase(repository: alertPresenter)
+        self.alertPresenter = alertPresenter
 
         let healthStatsRepository: any HealthStatsRepository
         let myDayStatsRepository: any MyDayStatsRepository
@@ -63,6 +77,7 @@ struct GarminSyncIosApp: App {
             fileSyncRepository: fileSyncService
         )
         let syncPipeline = SyncPipelineUseCase(fileSyncRepository: fileSyncService)
+        let resetSyncedFlagsUseCase = ResetSyncedFlagsUseCase(repository: fileSyncService)
         let liveSessionUseCase = LiveSessionUseCase(repository: liveMetricsService)
         let dashboardHealthStats = DashboardHealthStats(repository: healthStatsRepository)
         let myDayStats = MyDayStats(repository: myDayStatsRepository)
@@ -92,6 +107,7 @@ struct GarminSyncIosApp: App {
             stateUseCase: dashboardStateUseCase,
             disconnectUseCase: disconnectUseCase,
             syncPipeline: syncPipeline,
+            resetSyncedFlagsUseCase: resetSyncedFlagsUseCase,
             liveSessionUseCase: liveSessionUseCase,
             healthStatsUseCase: dashboardHealthStats,
             myDayStatsUseCase: myDayStats,
@@ -117,7 +133,8 @@ struct GarminSyncIosApp: App {
                 liveViewModel: liveViewModel,
                 insightsViewModel: insightsViewModel,
                 registrationViewModel: registrationViewModel,
-                persistenceService: persistenceService
+                persistenceService: persistenceService,
+                alertPresenter: alertPresenter
             )
             #else
             ContentView(
@@ -125,7 +142,8 @@ struct GarminSyncIosApp: App {
                 dashboardViewModel: dashboardViewModel,
                 liveViewModel: liveViewModel,
                 insightsViewModel: insightsViewModel,
-                registrationViewModel: registrationViewModel
+                registrationViewModel: registrationViewModel,
+                alertPresenter: alertPresenter
             )
             #endif
         }

@@ -14,18 +14,29 @@
  You should have received a copy of the GNU Affero General Public License
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
-public final class FileTransferHandler {
+import OSLog
+
+public final class FileTransferHandler: MessageHandler {
     public var maxPacketSize = 375
     public let fetchUnknownFiles: Bool
 
-    public private(set) var pendingDownloads: [DirectoryEntry] = []
     public private(set) var downloadedEvents: [FileDownloadedEvent] = []
-    public private(set) var lastDirectoryContainedFitFiles = false
     public private(set) var resumableDownload: FileFragment?
+
+    /// Called when the legacy directory download completes: in new sync
+    /// protocol mode the directory entries are ignored and the owner
+    /// requests the V2 file list instead (Android `parseDirectoryEntries`).
+    /// Also fired by a `FileAvailableMessage` carrying a directory entry.
+    public var onDirectoryReceived: (() -> Void)?
+
+    private let logger = SyncLogger(category: "transfer")
 
     private var downloadFragment: FileFragment?
     private var uploadFragment: FileFragment?
     private var pendingUploads: [FileFragment] = []
+    /// Follow-up messages beyond the first one produced by ``handle(_:)``,
+    /// drained by the owner after the message handler chain runs.
+    private var pendingFollowUps: [GFDIMessage] = []
 
     public init(fetchUnknownFiles: Bool = false) {
         self.fetchUnknownFiles = fetchUnknownFiles
@@ -99,8 +110,53 @@ public final class FileTransferHandler {
         )
     }
 
+    // MARK: - MessageHandler conformance
+
+    /// ``MessageHandler`` conformance: a non-throwing entry point that
+    /// elaborates the message and returns the first follow-up message to
+    /// send, if any. Additional follow-ups are queued in
+    /// ``drainPendingFollowUps()``; elaboration errors are logged and produce
+    /// no follow-up.
+    /// True when the last elaboration failed and the incoming message must
+    /// not be acked. Android aborts `onMessage` on an elaboration exception
+    /// (offset or CRC mismatch), so the chunk gets no ack at all and the
+    /// watch retransmits it; acking OK while the data was dropped would
+    /// silently desynchronize the stream.
+    private var suppressNextAck = false
+
+    /// Returns whether the current packet's ack must be suppressed because
+    /// its elaboration failed; the flag is consumed by the read.
+    public func consumeAckSuppression() -> Bool {
+        let suppressed = suppressNextAck
+        suppressNextAck = false
+        return suppressed
+    }
+
     @discardableResult
-    public func handle(_ message: GFDIMessage) throws -> [GFDIMessage] {
+    public func handle(_ message: GFDIMessage) -> GFDIMessage? {
+        do {
+            let followups = try elaborate(message)
+            pendingFollowUps.append(contentsOf: followups.dropFirst())
+            return followups.first
+        } catch {
+            logger.error("handle: elaboration failed for \(String(describing: type(of: message)))")
+            suppressNextAck = true
+            return nil
+        }
+    }
+
+    /// Returns and clears the additional follow-up messages queued by
+    /// ``handle(_:)``.
+    public func drainPendingFollowUps() -> [GFDIMessage] {
+        let drained = pendingFollowUps
+        pendingFollowUps = []
+        return drained
+    }
+
+    // MARK: - Elaboration
+
+    @discardableResult
+    public func elaborate(_ message: GFDIMessage) throws -> [GFDIMessage] {
         if let status = message as? DownloadRequestStatusMessage {
             return try processDownloadRequestStatus(status)
         }
@@ -160,7 +216,11 @@ public final class FileTransferHandler {
 
     private func completeDownload(_ fragment: FileFragment) throws {
         if fragment.directoryEntry.filetype == .directory {
-            try parseDirectoryEntries(fragment)
+            // New sync protocol mode (the app's only mode): the directory
+            // entries are ignored and the V2 file list is requested instead
+            // (Android `parseDirectoryEntries`). No download event is
+            // recorded for the directory itself.
+            onDirectoryReceived?()
         } else {
             downloadedEvents.append(
                 FileDownloadedEvent(
@@ -173,28 +233,21 @@ public final class FileTransferHandler {
         downloadFragment = nil
     }
 
-    private func parseDirectoryEntries(_ fragment: FileFragment) throws {
-        guard fragment.data.count % 16 == 0 else {
-            throw FileTransferError.invalidDirectoryLength(fragment.data.count)
-        }
-        var reader = MessageReader(fragment.data)
-        var hasFitFiles = false
-        while reader.remaining > 0 {
-            let entry = try DirectoryEntry.parse(&reader)
-            hasFitFiles = hasFitFiles || (entry.filetype?.isFitFile ?? false)
-            conditionallyDownload(entry)
-        }
-        lastDirectoryContainedFitFiles = hasFitFiles
-        downloadedEvents.append(
-            FileDownloadedEvent(directoryEntry: fragment.directoryEntry, data: fragment.data, success: true)
-        )
-    }
-
     private func conditionallyDownload(_ entry: DirectoryEntry) {
         guard !entry.isAllNull else { return }
         guard let filetype = entry.filetype else { return }
         guard filetype == .directory || filetype.pull || fetchUnknownFiles else { return }
-        pendingDownloads.append(entry)
+        // New sync protocol mode: a directory entry triggers the V2 file list
+        // request; every other entry is logged and ignored (Android's
+        // `addFileToDownloadList`).
+        if filetype == .directory {
+            onDirectoryReceived?()
+        } else {
+            let typeDescription = String(describing: filetype)
+            logger.warning(
+                "Ignoring directory entry \(entry.fileIndex) of type \(typeDescription) in new sync protocol"
+            )
+        }
     }
 
     private func startOrQueue(_ fragment: FileFragment) -> CreateFileMessage {

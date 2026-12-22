@@ -11,7 +11,7 @@ sleep, HRV, vitals), and exports health data to HealthKit.
 
 The protocol core, BLE transport, communicator v2, file sync, FIT parsing
 (activities, monitoring, sleep, HRV, vitals), and SwiftData persistence
-models are implemented and unit-tested (268 package tests). Synced sleep
+models are implemented and unit-tested (309 package tests). Synced sleep
 stages are persisted too, so sleep history renders in the app. The SwiftUI app
 shell with scan, a My Day–style summary dashboard, live metrics, insights, and
 settings screens exists, and synced health data is exported to HealthKit. Still
@@ -22,7 +22,8 @@ to come: background sync and a real-watch smoke test.
 - [x] XXTEA (little-endian words, 128-bit key) — `Sources/GarminCore/Xxtea.swift`
 - [x] GFDI message layer + GDI protobuf messages (SwiftProtobuf)
 - [x] Communicator v2 session over BLE (`BLEKit`; real-watch smoke test pending)
-- [x] Auth negotiation, file sync (chunked V2 transfers with resume), FIT
+- [x] Auth negotiation, file sync (chunked V2 transfers with resume,
+      following the Gadetbridge flow — see [Sync flow](#sync-flow)), FIT
       parsing (activities, monitoring, sleep, HRV, vitals)
 - [x] SwiftData persistence models (`Persistence`)
 - [~] App UI: SwiftUI shell with scan, summary dashboard, live metrics,
@@ -36,6 +37,35 @@ to come: background sync and a real-watch smoke test.
 
 See [ROADMAP.md](ROADMAP.md) for the migration roadmap and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the target architecture.
+
+## Sync flow
+
+Watch-to-phone sync follows the Gadetbridge flow:
+
+- The sync starts with a direct request for the watch's file list; the legacy
+  GFDI sync handshake is not used (some watch firmwares freeze on it).
+- Files download one at a time, and each file is marked synced on the watch
+  right after it downloads and imports successfully.
+- A file that fails is skipped without retry: it stays unsynced on the watch
+  and is fetched again on the next sync.
+- Pressing the sync button on the watch starts a sync.
+- While a sync is running, a **Stop** button next to Sync stops it gracefully:
+  the file currently downloading finishes, no new files are requested, and the
+  session ends as idle — already-synced files are kept.
+- Downloads that are not FIT files (for example KPI, golf scorecard, backup,
+  and GPS data) are saved to an export folder on the device instead of being
+  discarded.
+- If a file cannot be saved locally, a transient alert appears; the file is
+  not marked synced and is pulled again on the next sync.
+
+The Sync settings page shows sync progress and the discovered file list.
+
+### Debug logging
+
+Debug builds include **Settings → Debug → Logging → Enable debug logging**.
+The persisted toggle controls the sync logger's os.log and file output; logs
+are stored in `Application Support/DebugLogs/sync.log`. Release builds keep
+debug logging disabled.
 
 ## Dependencies
 
@@ -106,7 +136,9 @@ keeps the previous card design, and the deployment target remains iOS 17.
 When no watch is registered, the app opens on a scan page as the main
 screen with no tab bar; once a watch connects, the three-tab interface
 appears automatically, and scanning also remains reachable from Settings →
-Device. The accent color is customizable in Settings → Appearance and
+Device. The Sync sub-page offers a manual sync, shows sync progress and the
+watch's discovered file list. The
+accent color is customizable in Settings → Appearance and
 persists across launches.
 
 To sign the app for device builds, copy `signing.env.example` to

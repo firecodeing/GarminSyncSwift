@@ -19,7 +19,7 @@ public struct SystemEventMessage: GFDIMessage, Equatable, Sendable {
     public let eventType: SystemEventType
     public let value: String?
 
-    init(eventType: SystemEventType, value: String?) {
+    public init(eventType: SystemEventType, value: String?) {
         garminMessage = .systemEvent
         self.eventType = eventType
         self.value = value

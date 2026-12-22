@@ -17,12 +17,19 @@
 #if canImport(CoreBluetooth)
 @preconcurrency import CoreBluetooth
 import GarminCore
+import os
 
 public final class GarminPeripheralTransport: CommunicatorTransport {
+    private static let logger = SyncLogger(category: "transport")
     private weak var peripheral: CBPeripheral?
     private let receiveCharacteristic: CBCharacteristic
     private let transmitCharacteristic: CBCharacteristic
     private let writeType: CBCharacteristicWriteType
+    /// Serializes the write state. Writers come from several queues: the app
+    /// for GFDI messages, the BLE callback queue for MLR re-acks, and the MLR
+    /// timer queue for deferred acks and retransmissions — an unsynchronized
+    /// queue here silently drops packets mid-session.
+    private let writeQueue = DispatchQueue(label: "com.garminsync.transport.writes")
     private var pendingWrites: [Data] = []
     private var awaitingWriteResponse = false
 
@@ -39,8 +46,13 @@ public final class GarminPeripheralTransport: CommunicatorTransport {
     }
 
     public func write(_ data: [UInt8]) {
-        pendingWrites.append(Data(data))
-        flush()
+        let packet = Data(data)
+        writeQueue.async { [weak self] in
+            guard let self else { return }
+            self.pendingWrites.append(packet)
+            Self.logger.debug("transport: enqueue \(packet.count)B \(Self.hexPreview(packet))")
+            self.flush()
+        }
     }
 
     public func enableNotifications(for characteristic: UUID) {
@@ -53,27 +65,41 @@ public final class GarminPeripheralTransport: CommunicatorTransport {
     }
 
     func handleReadyToWrite() {
-        flush()
+        writeQueue.async { [weak self] in
+            self?.flush()
+        }
     }
 
     func handleWriteCompleted() {
-        awaitingWriteResponse = false
-        flush()
+        writeQueue.async { [weak self] in
+            self?.awaitingWriteResponse = false
+            self?.flush()
+        }
     }
 
     func handleWriteFailed() {
-        awaitingWriteResponse = false
-        pendingWrites.removeAll()
+        writeQueue.async { [weak self] in
+            self?.awaitingWriteResponse = false
+            self?.pendingWrites.removeAll()
+        }
     }
 
+    /// Must run on ``writeQueue``.
     private func flush() {
         guard let peripheral else {
             pendingWrites.removeAll()
             return
         }
         if writeType == .withoutResponse {
+            guard !pendingWrites.isEmpty else { return }
+            guard peripheral.canSendWriteWithoutResponse else {
+                Self.logger
+                    .log("transport: canSendWriteWithoutResponse=false, \(self.pendingWrites.count) packet(s) queued")
+                return
+            }
             while !pendingWrites.isEmpty, peripheral.canSendWriteWithoutResponse {
                 let packet = pendingWrites.removeFirst()
+                Self.logger.debug("transport: write \(packet.count)B \(Self.hexPreview(packet))")
                 peripheral.writeValue(packet, for: transmitCharacteristic, type: .withoutResponse)
             }
         } else {
@@ -81,9 +107,16 @@ public final class GarminPeripheralTransport: CommunicatorTransport {
         }
     }
 
+    private static func hexPreview(_ data: Data, limit: Int = 12) -> String {
+        let bytes = data.prefix(limit).map { String(format: "%02x", $0) }
+        let suffix = data.count > limit ? "… (\(data.count)B)" : ""
+        return bytes.joined(separator: "") + suffix
+    }
+
     private func writeNextWithResponse() {
         guard let peripheral, !awaitingWriteResponse, !pendingWrites.isEmpty else { return }
         let packet = pendingWrites.removeFirst()
+        Self.logger.debug("transport: write-with-response \(packet.count)B \(Self.hexPreview(packet))")
         awaitingWriteResponse = true
         peripheral.writeValue(packet, for: transmitCharacteristic, type: .withResponse)
     }

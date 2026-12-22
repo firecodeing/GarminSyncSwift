@@ -7,7 +7,7 @@ import SwiftData
 
 @available(iOS 17, *)
 @MainActor
-final class SyncPersistenceService {
+class SyncPersistenceService: GarminSyncPersistenceRepository {
     private let modelContainer: ModelContainer
     let modelContext: ModelContext
     private let healthKitRepository: (any HealthKitRepository)?
@@ -35,8 +35,10 @@ final class SyncPersistenceService {
         self.healthKitRepository = healthKitRepository
     }
 
-    /// Persists the parsed content of a downloaded FIT file.
-    func persist(_ result: FitParseResult, deviceId: String, deviceName: String) async {
+    /// Persists the parsed content of a downloaded FIT file. Throws when the
+    /// model context save fails, so the sync service can emit the transient
+    /// persist-failure alert and leave the item unsynced (FLAG-9).
+    func persist(_ result: FitParseResult, deviceId: String, deviceName: String) async throws {
         guard let device = findOrCreateDevice(deviceId: deviceId, deviceName: deviceName) else { return }
         switch result {
         case .activity(let data):
@@ -50,7 +52,7 @@ final class SyncPersistenceService {
         case .vitals(let data):
             persistVitals(data, device: device)
         }
-        try? modelContext.save()
+        try modelContext.save()
     }
 
     private func persistActivity(_ data: FitActivityData, device: Device) {

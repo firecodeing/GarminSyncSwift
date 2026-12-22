@@ -5,14 +5,34 @@ import SwiftUI
 struct SyncSettingsView: View {
     @ObservedObject var dashboardViewModel: DeviceViewModel
 
+    init(dashboardViewModel: DeviceViewModel) {
+        _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
+    }
+
     var body: some View {
         Form {
             Section {
                 statusRow(title: "Last Sync", value: lastSyncText, systemImage: "clock")
             }
             Section("Sync") {
-                Button("Sync") {
-                    dashboardViewModel.sync()
+                HStack {
+                    Button("Sync") {
+                        dashboardViewModel.sync()
+                    }
+                    .disabled(
+                        dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
+                    )
+                    Button("Stop") {
+                        dashboardViewModel.stopSync()
+                    }
+                    .disabled(!dashboardViewModel.isSyncBusy)
+                }
+                .disabled(
+                    dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
+                )
+                .prominentGlassButtonStyle()
+                Button("Mark All as Not Synced") {
+                    dashboardViewModel.resetSyncedFlags()
                 }
                 .disabled(
                     dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
@@ -161,7 +181,15 @@ struct SyncSettingsView: View {
             return String(localized: "Connecting…")
         case .requestingFiles:
             return String(localized: "Requesting file list…")
-        case .downloadingFiles(let total):
+        case .downloadingFiles(let total, let current, let completed):
+            if let current, !current.isEmpty {
+                return String(
+                    format: NSLocalizedString("Downloading %@ (%d of %d)…", comment: ""),
+                    current,
+                    completed + 1,
+                    total
+                )
+            }
             return String(
                 format: NSLocalizedString("Downloading files (%d total)…", comment: ""),
                 total

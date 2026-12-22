@@ -1,5 +1,7 @@
 import Combine
 import Foundation
+import GarminCore
+import OSLog
 
 @MainActor
 final class DeviceViewModel: ObservableObject {
@@ -23,10 +25,12 @@ final class DeviceViewModel: ObservableObject {
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol
     private let syncPipeline: SyncPipelineUseCaseProtocol
+    private let resetSyncedFlagsUseCase: ResetSyncedFlagsUseCaseProtocol
     private let liveSessionUseCase: LiveSessionUseCaseProtocol
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private let myDayStatsUseCase: MyDayStatsUseCaseProtocol
     private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
+    private let logger = SyncLogger(category: "alert")
     private var cancellables: Set<AnyCancellable> = []
     private var healthStatsTask: Task<Void, Never>?
 
@@ -34,6 +38,7 @@ final class DeviceViewModel: ObservableObject {
         stateUseCase: DashboardStateUseCaseProtocol,
         disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol,
         syncPipeline: SyncPipelineUseCaseProtocol,
+        resetSyncedFlagsUseCase: ResetSyncedFlagsUseCaseProtocol,
         liveSessionUseCase: LiveSessionUseCaseProtocol,
         healthStatsUseCase: DashboardHealthStatsUseCaseProtocol,
         myDayStatsUseCase: MyDayStatsUseCaseProtocol,
@@ -42,6 +47,7 @@ final class DeviceViewModel: ObservableObject {
         self.stateUseCase = stateUseCase
         self.disconnectUseCase = disconnectUseCase
         self.syncPipeline = syncPipeline
+        self.resetSyncedFlagsUseCase = resetSyncedFlagsUseCase
         self.liveSessionUseCase = liveSessionUseCase
         self.healthStatsUseCase = healthStatsUseCase
         self.myDayStatsUseCase = myDayStatsUseCase
@@ -70,6 +76,7 @@ final class DeviceViewModel: ObservableObject {
             self?.pipelineProgress = value
             if case .failed(let error) = value.stage {
                 self?.errorMessage = error.localizedMessage
+                self?.logger.log(level: .error, "alert: pipeline .failed: \(error)")
             }
             if case .completed = value.stage {
                 self?.loadHealthStats()
@@ -147,7 +154,16 @@ final class DeviceViewModel: ObservableObject {
         syncPipeline.execute()
     }
 
+    func stopSync() {
+        syncPipeline.stopSync()
+    }
+
+    func resetSyncedFlags() {
+        resetSyncedFlagsUseCase.execute()
+    }
+
     func dismissError() {
+        logger.log(level: .default, "dismissError: clearing errorMessage")
         errorMessage = nil
     }
 }

@@ -22,6 +22,20 @@ struct ZlibInflatorTests {
     }
 
     @Test
+    func inflatesSmallWindowZlibHeader() throws {
+        // The watch compresses downloads with a 2 KB window: CMF=0x38 (CM=8,
+        // CINFO=3), FLG chosen so the header checksum divides by 31.
+        let original = (0..<2048).map { UInt8(truncatingIfNeeded: $0 * 7) }
+        guard let compressed = Self.zlibCompressed(original) else {
+            Issue.record("failed to build zlib fixture")
+            return
+        }
+        let smallWindowHeader: [UInt8] = [0x38, 0x11]
+        let stream = smallWindowHeader + compressed.dropFirst(2)
+        #expect(ZlibInflator.inflate(Array(stream)) == original)
+    }
+
+    @Test
     func rejectsInflationBeyondMaxOutputSize() throws {
         // Highly redundant payload: a few KB of compressed data expanding to
         // far more than the cap, as a compression bomb would.

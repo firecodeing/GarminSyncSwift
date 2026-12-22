@@ -18,7 +18,7 @@ struct SyncPersistenceServiceTests {
     @Test
     func persistsActivityResult() async throws {
         let service = makeService()
-        await service.persist(activityResult(), deviceId: deviceId, deviceName: deviceName)
+        try await service.persist(activityResult(), deviceId: deviceId, deviceName: deviceName)
 
         let devices = try service.modelContext.fetch(FetchDescriptor<Device>())
         #expect(devices.count == 1)
@@ -49,7 +49,7 @@ struct SyncPersistenceServiceTests {
     @Test
     func persistsMonitoringResult() async throws {
         let service = makeService()
-        await service.persist(monitoringResult(), deviceId: deviceId, deviceName: deviceName)
+        try await service.persist(monitoringResult(), deviceId: deviceId, deviceName: deviceName)
 
         let samples = try service.modelContext.fetch(FetchDescriptor<ActivitySample>())
         #expect(samples.count == 1)
@@ -89,7 +89,7 @@ struct SyncPersistenceServiceTests {
     @Test
     func persistsSleepResult() async throws {
         let service = makeService()
-        await service.persist(sleepResult(), deviceId: deviceId, deviceName: deviceName)
+        try await service.persist(sleepResult(), deviceId: deviceId, deviceName: deviceName)
 
         let sessions = try service.modelContext.fetch(FetchDescriptor<SleepSession>())
         #expect(sessions.count == 1)
@@ -114,7 +114,7 @@ struct SyncPersistenceServiceTests {
     @Test
     func persistsHrvResult() async throws {
         let service = makeService()
-        await service.persist(hrvResult(), deviceId: deviceId, deviceName: deviceName)
+        try await service.persist(hrvResult(), deviceId: deviceId, deviceName: deviceName)
 
         let summaries = try service.modelContext.fetch(FetchDescriptor<HrvSummaryEntry>())
         #expect(summaries.count == 1)
@@ -128,7 +128,7 @@ struct SyncPersistenceServiceTests {
     @Test
     func persistsVitalsResult() async throws {
         let service = makeService()
-        await service.persist(vitalsResult(), deviceId: deviceId, deviceName: deviceName)
+        try await service.persist(vitalsResult(), deviceId: deviceId, deviceName: deviceName)
 
         let weights = try service.modelContext.fetch(FetchDescriptor<WeightEntry>())
         #expect(weights.count == 1)
@@ -146,8 +146,8 @@ struct SyncPersistenceServiceTests {
             activityResult(), monitoringResult(), sleepResult(), hrvResult(), vitalsResult(),
         ]
         for result in results {
-            await service.persist(result, deviceId: deviceId, deviceName: deviceName)
-            await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+            try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+            try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
         }
 
         #expect(try service.modelContext.fetch(FetchDescriptor<Device>()).count == 1)
@@ -174,8 +174,8 @@ struct SyncPersistenceServiceTests {
     @Test
     func sameTimestampOnDifferentDevicesIsNotDeduplicated() async throws {
         let service = makeService()
-        await service.persist(vitalsResult(), deviceId: "device-1", deviceName: "Watch One")
-        await service.persist(vitalsResult(), deviceId: "device-2", deviceName: "Watch Two")
+        try await service.persist(vitalsResult(), deviceId: "device-1", deviceName: "Watch One")
+        try await service.persist(vitalsResult(), deviceId: "device-2", deviceName: "Watch Two")
 
         #expect(try service.modelContext.fetch(FetchDescriptor<Device>()).count == 2)
         #expect(try service.modelContext.fetch(FetchDescriptor<WeightEntry>()).count == 2)

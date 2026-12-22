@@ -15,8 +15,8 @@ struct FileTransferResumeTests {
         let secondChunk = (10..<20).map { UInt8($0) }
 
         _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0x42, filetype: .activity, fileSize: 20))
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 20))
-        _ = try handler.handle(makeChunk(firstChunk, offset: 0, crcSeed: 0))
+        _ = try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 20))
+        _ = try handler.elaborate(makeChunk(firstChunk, offset: 0, crcSeed: 0))
 
         handler.suspendDownload()
         #expect(!handler.isDownloading)
@@ -32,8 +32,8 @@ struct FileTransferResumeTests {
         #expect(handler.isDownloading)
         #expect(!handler.isDownloadResumable)
 
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 20))
-        _ = try handler.handle(makeChunk(secondChunk, offset: 10, crcSeed: resume.crcSeed))
+        _ = try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 20))
+        _ = try handler.elaborate(makeChunk(secondChunk, offset: 10, crcSeed: resume.crcSeed))
 
         #expect(!handler.isDownloading)
         #expect(handler.downloadedEvents.count == 1)
@@ -62,13 +62,13 @@ struct FileTransferResumeTests {
         let chunk = (0..<10).map { UInt8($0) }
 
         _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0x42, filetype: .activity, fileSize: 20))
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 20))
-        _ = try handler.handle(makeChunk(chunk, offset: 0, crcSeed: 0))
+        _ = try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 20))
+        _ = try handler.elaborate(makeChunk(chunk, offset: 0, crcSeed: 0))
         handler.suspendDownload()
         _ = try handler.resumeDownload()
 
         #expect(throws: FileTransferError.sizeAlreadySet) {
-            try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 999))
+            try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 999))
         }
     }
 
@@ -78,9 +78,9 @@ struct FileTransferResumeTests {
         let chunk = (0..<10).map { UInt8($0) }
 
         _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0x42, filetype: .activity, fileSize: 20))
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 20))
-        _ = try handler.handle(makeChunk(chunk, offset: 0, crcSeed: 0))
-        _ = try handler.handle(makeDownloadStatus(ack: false, maxFileSize: 0))
+        _ = try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 20))
+        _ = try handler.elaborate(makeChunk(chunk, offset: 0, crcSeed: 0))
+        _ = try handler.elaborate(makeDownloadStatus(ack: false, maxFileSize: 0))
 
         #expect(!handler.isDownloading)
         #expect(handler.isDownloadResumable)
@@ -91,8 +91,8 @@ struct FileTransferResumeTests {
         #expect(resume.dataOffset == 10)
         #expect(resume.crcSeed == ChecksumCalculator.computeCrc(0, chunk))
 
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 20))
-        _ = try handler.handle(makeChunk((10..<20).map { UInt8($0) }, offset: 10, crcSeed: resume.crcSeed))
+        _ = try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 20))
+        _ = try handler.elaborate(makeChunk((10..<20).map { UInt8($0) }, offset: 10, crcSeed: resume.crcSeed))
 
         #expect(handler.downloadedEvents.count == 2)
         #expect(handler.downloadedEvents.last?.success == true)
@@ -103,7 +103,7 @@ struct FileTransferResumeTests {
     func discardResumableDownloadDropsPartialData() throws {
         let handler = FileTransferHandler()
         _ = handler.downloadDirectoryEntry(makeEntry(fileIndex: 0x42, filetype: .activity, fileSize: 20))
-        _ = try handler.handle(makeDownloadStatus(ack: true, maxFileSize: 20))
+        _ = try handler.elaborate(makeDownloadStatus(ack: true, maxFileSize: 20))
         handler.suspendDownload()
 
         handler.discardResumableDownload()

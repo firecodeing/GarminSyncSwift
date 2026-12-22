@@ -53,15 +53,20 @@ struct FileSyncServiceHandlerTests {
         response.status = .success
         response.sessionID = 99
 
+        // Android sends the continuation as a side-effect request while the
+        // page is elaborated, not as a returned reply.
+        var continuation: GDI_Proto_FileAccess_Service?
+        handler.onContinueFileList = { continuation = $0 }
+
         var service = GDI_Proto_FileAccess_Service()
         service.itemListResponse = response
         let replies = handler.handle(service)
 
-        #expect(replies.count == 1)
-        #expect(replies[0].hasItemListRequest)
-        #expect(replies[0].itemListRequest.hasSessionID)
-        #expect(replies[0].itemListRequest.sessionID == 99)
-        #expect(!replies[0].itemListRequest.hasTransactionID)
+        #expect(replies.isEmpty)
+        #expect(continuation?.hasItemListRequest ?? false)
+        #expect(continuation?.itemListRequest.hasSessionID ?? false)
+        #expect(continuation?.itemListRequest.sessionID == 99)
+        #expect(!(continuation?.itemListRequest.hasTransactionID ?? true))
 
         let request = handler.requestFileList().fileAccessService.itemListRequest
         #expect(request.hasSessionID)
@@ -257,15 +262,17 @@ struct FileSyncServiceHandlerTests {
     }
 
     @Test
-    func syncButtonNotificationSetsSyncButtonPressed() {
+    func syncButtonNotificationInvokesCallback() {
         let handler = FileSyncServiceHandler()
+        var callbackCount = 0
+        handler.onSyncButtonPressed = { callbackCount += 1 }
         var service = GDI_Proto_FileAccess_Service()
         service.syncButtonNotification = GDI_Proto_FileAccess_SyncButtonNotification()
 
         let replies = handler.handle(service)
 
         #expect(replies.isEmpty)
-        #expect(handler.syncButtonPressed)
+        #expect(callbackCount == 1)
     }
 
     @Test

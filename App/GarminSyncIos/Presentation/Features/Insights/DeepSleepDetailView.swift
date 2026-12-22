@@ -16,7 +16,7 @@ struct DeepSleepDetailView: View {
                         title: String(localized: "Deep sleep minutes"),
                         unit: String(localized: "min"),
                         tint: Color(.systemIndigo),
-                        points: series.map { ($0.date, $0.value) }
+                        points: series.map { InspectableBarChart.BarPoint(day: $0.date, value: $0.value) }
                     )
                     Text(
                         String(

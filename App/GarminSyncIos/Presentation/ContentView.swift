@@ -6,12 +6,15 @@ struct ContentView: View {
     @ObservedObject var dashboardViewModel: DeviceViewModel
     @ObservedObject var liveViewModel: LiveViewModel
     @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
+    #if DEBUG
     let persistenceService: SyncPersistenceService?
+    #endif
 
     @AppStorage("accentColorPreference") private var accentColorPreference: String =
         AppAccentColor.systemBlue.rawValue
     @State private var selectedTab: AppTab = .summary
 
+    #if DEBUG
     init(
         scanViewModel: ScanViewModel,
         dashboardViewModel: DeviceViewModel,
@@ -25,6 +28,19 @@ struct ContentView: View {
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
         self.persistenceService = persistenceService
     }
+    #else
+    init(
+        scanViewModel: ScanViewModel,
+        dashboardViewModel: DeviceViewModel,
+        liveViewModel: LiveViewModel,
+        registrationViewModel: DeviceRegistrationViewModel
+    ) {
+        _scanViewModel = ObservedObject(wrappedValue: scanViewModel)
+        _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
+        _liveViewModel = ObservedObject(wrappedValue: liveViewModel)
+        _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
+    }
+    #endif
 
     var body: some View {
         ZStack {
@@ -43,6 +59,7 @@ struct ContentView: View {
                     }
                     .tag(AppTab.summary)
                     NavigationStack {
+                        #if DEBUG
                         SettingsView(
                             dashboardViewModel: dashboardViewModel,
                             scanViewModel: scanViewModel,
@@ -50,6 +67,14 @@ struct ContentView: View {
                             accentColor: accentColorBinding,
                             persistenceService: persistenceService
                         )
+                        #else
+                        SettingsView(
+                            dashboardViewModel: dashboardViewModel,
+                            scanViewModel: scanViewModel,
+                            registrationViewModel: registrationViewModel,
+                            accentColor: accentColorBinding
+                        )
+                        #endif
                     }
                     .tabItem {
                         Label("Settings", systemImage: "gearshape.fill")

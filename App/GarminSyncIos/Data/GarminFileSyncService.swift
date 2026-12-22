@@ -1003,7 +1003,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             return "itemAddedNotification(\(service.itemAddedNotification.items.count) items)"
         }
         if service.hasPullItemResponse {
-            return "pullItemResponse(\(String(describing: service.pullItemResponse.result)))"
+            return "pullItemResponse(\(String(describing: service.pullItemResponse.result)), handle=\(service.pullItemResponse.transferHandle))"
         }
         if service.hasModifyFlagsResponse { return "modifyFlagsResponse" }
         if service.hasTransferStatusRequest { return "transferStatusRequest" }

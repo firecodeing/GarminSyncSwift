@@ -16,15 +16,13 @@ struct DashboardView: View {
                 .ignoresSafeArea()
             Group {
                 if viewModel.connectedDevice == nil {
-                    disconnectedCard
+                    disconnectedContent
                 } else {
                     summaryContent
                 }
             }
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("Summary")
-        .navigationBarTitleDisplayMode(.inline)
         .transparentNavigationBar()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -32,6 +30,7 @@ struct DashboardView: View {
                     viewModel.sync()
                 }
                 .disabled(viewModel.connectionState != .connected || viewModel.isSyncBusy)
+                .prominentGlassButtonStyle()
             }
         }
         .task {
@@ -39,15 +38,46 @@ struct DashboardView: View {
         }
     }
 
-    /// Overview cards in the confirmed order: Activity, Heart Rate, Live Metrics.
-    /// VStack (not LazyVStack) so the stack fills the scroll view's width and
-    /// proposes that full width to every card child.
+    /// Custom large-title header: the title plus the sync-date subtitle
+    /// (D9), replacing the navigation title on this screen.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Summary")
+                .font(.largeTitle.bold())
+            if let lastSyncDate = viewModel.myDayStats.lastSyncDate {
+                Text("Synced \(formatHeaderDate(lastSyncDate))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Overview cards in the My Day order: Activity, Heart Rate, Live
+    /// Metrics, then Sleep, Body Battery, Stress and HRV. VStack (not
+    /// LazyVStack) so the stack fills the scroll view's width and proposes
+    /// that full width to every card child.
     private var summaryContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                header
                 activityCard
                 heartRateCard
                 liveMetricsCard
+                sleepCard
+                bodyBatteryCard
+                stressCard
+                hrvCard
+            }
+            .padding()
+        }
+        .scrollContentBackground(.hidden)
+    }
+
+    private var disconnectedContent: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                header
+                disconnectedCard
             }
             .padding()
         }
@@ -62,92 +92,43 @@ struct DashboardView: View {
         }
     }
 
-    /// The two rings of the Activity card, outermost first: Move (the day's
-    /// active calories against the daily goal) and Exercise (the day's
-    /// intensive minutes against the daily goal). Goals and tints are the
-    /// shared constants on ActivityRingsView.
-    private var activityRings: [ActivityRingsView.Ring] {
-        [
-            ActivityRingsView.Ring(
-                label: "Move",
-                value: latestActivityTotal?.activeCalories,
-                goal: ActivityRingsView.moveGoalCalories,
-                unit: "KCAL",
-                color: ActivityRingsView.moveRingColor
-            ),
-            ActivityRingsView.Ring(
-                label: "Exercise",
-                value: intensiveMinutes,
-                goal: ActivityRingsView.exerciseGoalMinutes,
-                unit: "MIN",
-                color: ActivityRingsView.exerciseRingColor
-            ),
-        ]
-    }
-
-    /// Intensive minutes: moderate + vigorous samples of the day. Nil only
-    /// when both samples are missing, so a partial day still counts.
-    private var intensiveMinutes: Double? {
-        guard let total = latestActivityTotal else { return nil }
-        guard total.moderateMinutes != nil || total.vigorousMinutes != nil else { return nil }
-        return Double((total.moderateMinutes ?? 0) + (total.vigorousMinutes ?? 0))
-    }
-
+    /// The Activity card (D10): ONLY steps and active calories for the
+    /// latest day. The rings, total calories, floors climbed and distance
+    /// remain visible only on the Activity detail screen.
     private var activityCard: some View {
         CategoryCardView(
-            destination: ActivityDetailView(dailyActivity: viewModel.dailyActivity),
+            destination: ActivityDetailView(
+                dailyActivity: viewModel.dailyActivity,
+                lastSyncDate: viewModel.myDayStats.lastSyncDate
+            ),
             icon: "flame.fill",
             iconTint: Color(.systemOrange),
-            title: "Activity",
-            timestamp: viewModel.lastSyncDate.map { "Synced \(formatShortDate($0))" }
+            title: "Activity"
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                if let total = latestActivityTotal {
-                    metricColumns(for: total)
+            if let total = latestActivityTotal {
+                HStack(alignment: .top, spacing: 24) {
+                    metricColumn(
+                        label: "Steps",
+                        value: total.steps.map { formatInteger($0) } ?? "—"
+                    )
+                    metricColumn(
+                        label: "Active Cal",
+                        value: total.activeCalories.map { formatNumber($0) } ?? "—"
+                    )
                 }
-                ActivityRingsView(rings: activityRings)
+            } else {
+                Text("No synced data yet")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity)
     }
 
-    /// Metric columns (steps, calories, floors climbed, distance) for a day,
-    /// with colored small labels and large values.
-    @ViewBuilder
-    private func metricColumns(for total: DailyActivityTotal) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 24) {
-                metricColumn(
-                    label: "Steps",
-                    value: total.steps.map { formatInteger($0) } ?? "—",
-                    tint: Color(.systemBlue)
-                )
-                metricColumn(
-                    label: "Calories",
-                    value: total.calories.map { formatNumber($0) } ?? "—",
-                    tint: Color(.systemOrange)
-                )
-            }
-            HStack(alignment: .top, spacing: 24) {
-                metricColumn(
-                    label: "Floors climbed",
-                    value: total.ascent.map { formatNumber($0) } ?? "—",
-                    tint: Color(.systemGreen)
-                )
-                metricColumn(
-                    label: "Distance",
-                    value: total.distance.map { formatDistance($0) } ?? "—",
-                    tint: Color(.systemPurple)
-                )
-            }
-        }
-    }
-
-    private func metricColumn(label: String, value: String, tint: Color) -> some View {
+    private func metricColumn(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.caption)
-                .foregroundStyle(tint)
             Text(value)
                 .font(.title3.bold())
         }
@@ -157,11 +138,13 @@ struct DashboardView: View {
     private var heartRateCard: some View {
         if let point = viewModel.lastHeartRate {
             CategoryCardView(
-                destination: HeartRateDetailView(heartRateHistory: viewModel.heartRateHistory),
+                destination: HeartRateDetailView(
+                    heartRateHistory: viewModel.heartRateHistory,
+                    sampleDate: point.timestamp
+                ),
                 icon: "heart.fill",
                 iconTint: Color(.systemRed),
-                title: "Heart Rate",
-                timestamp: "Sampled \(formatShortDate(point.timestamp))"
+                title: "Heart Rate"
             ) {
                 Text("\(point.heartRate) bpm")
                     .font(.title2.bold())
@@ -191,6 +174,135 @@ struct DashboardView: View {
         .frame(maxWidth: .infinity)
     }
 
+    @ViewBuilder
+    private var sleepCard: some View {
+        if let session = viewModel.myDayStats.sleep.session {
+            CategoryCardView(
+                destination: SleepDetailView(sleep: viewModel.myDayStats.sleep),
+                icon: "moon.fill",
+                iconTint: Color(.systemIndigo),
+                title: "Sleep"
+            ) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let score = session.overallScore ?? viewModel.myDayStats.sleep.assessment?.overallScore {
+                        Text("Score \(score)")
+                            .font(.title2.bold())
+                    }
+                    Text(stageSummary(for: session))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            placeholderCard(title: String(localized: "Sleep"), message: String(localized: "No synced data yet"))
+        }
+    }
+
+    @ViewBuilder
+    private var bodyBatteryCard: some View {
+        if let level = viewModel.myDayStats.bodyBattery.currentLevel {
+            CategoryCardView(
+                destination: BodyBatteryDetailView(stats: viewModel.myDayStats.bodyBattery),
+                icon: batterySymbol(for: level),
+                iconTint: Color(.systemGreen),
+                title: "Body Battery"
+            ) {
+                Text("\(level)")
+                    .font(.title2.bold())
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            placeholderCard(
+                title: String(localized: "Body Battery"),
+                message: String(localized: "No synced data yet")
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var stressCard: some View {
+        if let score = viewModel.myDayStats.stress.averageScore {
+            CategoryCardView(
+                destination: StressDetailView(stats: viewModel.myDayStats.stress),
+                icon: "waveform.path",
+                iconTint: Color(.systemOrange),
+                title: "Stress"
+            ) {
+                Text("\(score) · \(stressCategory(for: score))")
+                    .font(.title2.bold())
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            placeholderCard(title: String(localized: "Stress"), message: String(localized: "No synced data yet"))
+        }
+    }
+
+    @ViewBuilder
+    private var hrvCard: some View {
+        if let summary = viewModel.myDayStats.hrv.summary, let lastNight = summary.lastNightAverage {
+            CategoryCardView(
+                destination: HrvDetailView(stats: viewModel.myDayStats.hrv),
+                icon: "pulse",
+                iconTint: Color(.systemPink),
+                title: "HRV"
+            ) {
+                Text("\(Int(lastNight.rounded())) ms · \(hrvStatus(lastNight: lastNight, summary: summary))")
+                    .font(.title2.bold())
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            placeholderCard(title: String(localized: "HRV"), message: String(localized: "No synced data yet"))
+        }
+    }
+
+    /// "deep 1h12m · light 4h05m · rem 1h38m" for the sleep card.
+    private func stageSummary(for session: MyDayStatsSnapshot.SleepSession) -> String {
+        [
+            "deep \(formatDuration(session.deepDuration))",
+            "light \(formatDuration(session.lightDuration))",
+            "rem \(formatDuration(session.remDuration))",
+        ]
+        .joined(separator: " · ")
+    }
+
+    /// Garmin stress ranges: Rest 0-25, Low 26-50, Medium 51-75, High 76-100.
+    private func stressCategory(for score: Int) -> String {
+        switch score {
+        case ...25:
+            return String(localized: "rest")
+        case 26...50:
+            return String(localized: "low")
+        case 51...75:
+            return String(localized: "medium")
+        default:
+            return String(localized: "high")
+        }
+    }
+
+    /// HRV status against the persisted baseline range.
+    private func hrvStatus(lastNight: Double, summary: MyDayStatsSnapshot.HrvSummary) -> String {
+        guard let lower = summary.baselineBalancedLower, let upper = summary.baselineBalancedUpper else {
+            return String(localized: "no baseline")
+        }
+        if lastNight < lower {
+            return String(localized: "low")
+        }
+        if lastNight > upper {
+            return String(localized: "high")
+        }
+        return String(localized: "balanced")
+    }
+
+    private func batterySymbol(for level: Int) -> String {
+        switch level {
+        case ..<25: return "battery.25"
+        case ..<50: return "battery.50"
+        case ..<75: return "battery.75"
+        default: return "battery.100"
+        }
+    }
+
     private func placeholderCard(title: String, message: String) -> some View {
         CardSurface {
             VStack(alignment: .leading, spacing: 8) {
@@ -217,16 +329,27 @@ struct DashboardView: View {
                 Button("Open Settings") {
                     selectedTab = .settings
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentGlassButtonStyle()
             }
         }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
     }
 
-    private func formatShortDate(_ date: Date) -> String {
+    /// Compact duration, e.g. "1h12m" or "24m".
+    private func formatDuration(_ interval: TimeInterval) -> String {
+        let totalMinutes = Int((interval / 60).rounded())
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if hours > 0 {
+            return String(format: "%dh%02dm", hours, minutes)
+        }
+        return "\(minutes)m"
+    }
+
+    /// Header subtitle date, e.g. "Mar 4".
+    private func formatHeaderDate(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d, HH:mm"
+        formatter.dateFormat = "MMM d"
         return formatter.string(from: date)
     }
 
@@ -241,12 +364,5 @@ struct DashboardView: View {
         formatter.numberStyle = .decimal
         formatter.maximumFractionDigits = 1
         return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
-    }
-
-    private func formatDistance(_ meters: Double) -> String {
-        if meters >= 1000 {
-            return "\(formatNumber(meters / 1000)) km"
-        }
-        return "\(formatInteger(Int(meters))) m"
     }
 }

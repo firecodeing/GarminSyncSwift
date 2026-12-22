@@ -18,12 +18,14 @@ final class DeviceViewModel: ObservableObject {
     @Published var lastHeartRate: HeartRatePoint?
     @Published var heartRateHistory: [HeartRatePoint] = []
     @Published var dailyActivity: [DailyActivityTotal] = []
+    @Published var myDayStats = MyDayStatsSnapshot()
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol
     private let syncPipeline: SyncPipelineUseCaseProtocol
     private let liveSessionUseCase: LiveSessionUseCaseProtocol
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
+    private let myDayStatsUseCase: MyDayStatsUseCaseProtocol
     private var cancellables: Set<AnyCancellable> = []
     private var healthStatsTask: Task<Void, Never>?
 
@@ -32,13 +34,15 @@ final class DeviceViewModel: ObservableObject {
         disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol,
         syncPipeline: SyncPipelineUseCaseProtocol,
         liveSessionUseCase: LiveSessionUseCaseProtocol,
-        healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
+        healthStatsUseCase: DashboardHealthStatsUseCaseProtocol,
+        myDayStatsUseCase: MyDayStatsUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.disconnectUseCase = disconnectUseCase
         self.syncPipeline = syncPipeline
         self.liveSessionUseCase = liveSessionUseCase
         self.healthStatsUseCase = healthStatsUseCase
+        self.myDayStatsUseCase = myDayStatsUseCase
         let state = stateUseCase.execute()
         state.connectionState.sink { [weak self] value in
             self?.connectionState = value
@@ -73,24 +77,27 @@ final class DeviceViewModel: ObservableObject {
         }.store(in: &cancellables)
     }
 
-    /// Reloads the synced health stats for the connected device, or clears
-    /// them when no device is connected.
+    /// Reloads the synced health stats and the My Day snapshot for the
+    /// connected device, or clears them when no device is connected.
     func loadHealthStats() {
         healthStatsTask?.cancel()
         guard let device = connectedDevice else {
             lastHeartRate = nil
             heartRateHistory = []
             dailyActivity = []
+            myDayStats = MyDayStatsSnapshot()
             return
         }
         let deviceId = device.id.uuidString
         healthStatsTask = Task { [weak self] in
             guard let self else { return }
             let snapshot = await healthStatsUseCase.execute(deviceId: deviceId, now: Date())
+            let myDaySnapshot = await myDayStatsUseCase.execute(deviceId: deviceId, now: Date())
             guard !Task.isCancelled else { return }
             lastHeartRate = snapshot.lastHeartRate
             heartRateHistory = snapshot.heartRateHistory
             dailyActivity = snapshot.dailyActivity
+            myDayStats = myDaySnapshot
         }
     }
 

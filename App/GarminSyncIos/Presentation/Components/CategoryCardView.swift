@@ -1,15 +1,14 @@
 import SwiftUI
 
 /// Garmin-style category card frame: a colored SF Symbol icon and the
-/// category title at the top left, a timestamp and a chevron at the top
-/// right, and a content slot below. The whole card is wrapped in a
-/// NavigationLink so tapping it (including the chevron) pushes the card's
-/// detail page.
+/// category title at the top left, a chevron at the top right, and a
+/// content slot below. The whole card is wrapped in a NavigationLink so
+/// tapping it (including the chevron) pushes the card's detail page.
+/// Timestamps live in the screen-header subtitle (D9), not on the card.
 struct CategoryCardView<Content: View>: View {
     let icon: String
     let iconTint: Color
     let title: String
-    let timestamp: String?
     let content: Content
     private let destination: AnyView
 
@@ -18,14 +17,12 @@ struct CategoryCardView<Content: View>: View {
         icon: String,
         iconTint: Color,
         title: String,
-        timestamp: String? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.destination = AnyView(destination)
         self.icon = icon
         self.iconTint = iconTint
         self.title = title
-        self.timestamp = timestamp
         self.content = content()
     }
 
@@ -50,11 +47,6 @@ struct CategoryCardView<Content: View>: View {
             Text(title)
                 .font(.headline)
             Spacer()
-            if let timestamp {
-                Text(timestamp)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)

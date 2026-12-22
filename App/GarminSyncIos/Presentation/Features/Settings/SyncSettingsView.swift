@@ -17,6 +17,7 @@ struct SyncSettingsView: View {
                 .disabled(
                     dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
                 )
+                .prominentGlassButtonStyle()
                 syncCard
                 ForEach(Array(dashboardViewModel.discoveredFiles.enumerated()), id: \.offset) { _, file in
                     Label(file.name, systemImage: "doc")

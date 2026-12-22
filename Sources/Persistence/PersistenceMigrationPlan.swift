@@ -24,7 +24,7 @@ public enum PersistenceMigrationPlan: SchemaMigrationPlan {
         // Only the latest schema version is kept: there are no data
         // migrations (users reinstall the app fresh), so the store is
         // created directly with the latest schema and no stages exist.
-        [PersistenceSchemaV3.self]
+        [PersistenceSchemaV4.self]
     }
 
     public static var stages: [MigrationStage] {

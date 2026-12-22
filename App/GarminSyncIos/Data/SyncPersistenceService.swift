@@ -19,7 +19,8 @@ final class SyncPersistenceService {
     init(configuration: ModelConfiguration, healthKitRepository: (any HealthKitRepository)? = nil) {
         do {
             modelContainer = try ModelContainer(
-                for: Device.self, ActivitySample.self, Workout.self, SleepSession.self, PaiScore.self,
+                for: Device.self, ActivitySample.self, Workout.self, SleepSession.self, SleepStageEvent.self,
+                PaiScore.self,
                 ActivityRecord.self, WorkoutLap.self, StressSample.self, BodyBatterySample.self,
                 Spo2Sample.self, RespirationRateSample.self, HrvSample.self, RestingHeartRateEntry.self,
                 RestingMetabolicRateEntry.self, SleepAssessmentEntry.self, NapEntry.self,
@@ -268,6 +269,21 @@ final class SyncPersistenceService {
                     device: device
                 ))
                 sessionKeys.insert(session.inBedStartDate)
+            }
+            // Persist each FIT stage event for the DAY hypnogram, keeping the
+            // SleepSession duration aggregation above unchanged.
+            var stageEventKeys = existingKeys(
+                SleepStageEvent.self, device: device, deviceKeyPath: \.device, key: \.startDate
+            )
+            for event in session.events {
+                if stageEventKeys.contains(event.startDate) { continue }
+                modelContext.insert(SleepStageEvent(
+                    startDate: event.startDate,
+                    endDate: event.endDate,
+                    stage: event.stage.rawValue,
+                    device: device
+                ))
+                stageEventKeys.insert(event.startDate)
             }
         }
         var assessmentKeys = existingKeys(

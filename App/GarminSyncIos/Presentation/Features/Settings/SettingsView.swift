@@ -23,7 +23,7 @@ struct SettingsView: View {
                         dashboardViewModel: dashboardViewModel
                     )
                 }
-                settingsLink(title: "Connection", systemImage: "antenna.radiowaves.left.and_right") {
+                settingsLink(title: "Connection", systemImage: "antenna.radiowaves.left.and.right") {
                     ConnectionSettingsView()
                 }
                 settingsLink(title: "About", systemImage: "info.circle.fill") {

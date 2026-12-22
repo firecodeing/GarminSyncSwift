@@ -3,9 +3,10 @@ import SwiftUI
 /// Shared card surface for grouped pages: standard padding, a rounded
 /// appearance-adaptive background, and a subtle semantic stroke so cards
 /// stay clearly visible against the page background in both appearances.
+/// On iOS 26+ the card is a translucent Liquid Glass surface floating on
+/// the page backdrop; on earlier versions the current opaque card and
+/// stroke are kept exactly as before.
 struct CardSurface<Content: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     private let cornerRadius: CGFloat
     private let content: Content
 
@@ -18,11 +19,25 @@ struct CardSurface<Content: View>: View {
         content
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(cardBackground, in: RoundedRectangle(cornerRadius: cornerRadius))
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            }
+            .modifier(CardSurfaceModifier(cornerRadius: cornerRadius))
+    }
+}
+
+private struct CardSurfaceModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(in: RoundedRectangle(cornerRadius: cornerRadius))
+        } else {
+            content
+                .background(cardBackground, in: RoundedRectangle(cornerRadius: cornerRadius))
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                }
+        }
     }
 
     private var cardBackground: Color {

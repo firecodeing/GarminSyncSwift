@@ -15,6 +15,7 @@ struct GarminSyncIosApp: App {
         let liveMetricsService = LiveMetricsService(bleRepository: bleRepository)
 
         let healthStatsRepository: any HealthStatsRepository
+        let myDayStatsRepository: any MyDayStatsRepository
         #if canImport(SwiftData)
         let healthKitService: HealthKitExportService?
         if #available(iOS 17, *) {
@@ -27,11 +28,14 @@ struct GarminSyncIosApp: App {
             fileSyncService.syncPersistenceService = persistenceService
             fileSyncService.healthKitRepository = healthKitService
             healthStatsRepository = persistenceService
+            myDayStatsRepository = persistenceService
         } else {
             healthStatsRepository = NullHealthStatsRepository()
+            myDayStatsRepository = NullMyDayStatsRepository()
         }
         #else
         healthStatsRepository = NullHealthStatsRepository()
+        myDayStatsRepository = NullMyDayStatsRepository()
         #endif
 
         let startScanningUseCase = StartScanningUseCase(repository: bleRepository)
@@ -48,6 +52,7 @@ struct GarminSyncIosApp: App {
         let syncPipeline = SyncPipelineUseCase(fileSyncRepository: fileSyncService)
         let liveSessionUseCase = LiveSessionUseCase(repository: liveMetricsService)
         let dashboardHealthStats = DashboardHealthStats(repository: healthStatsRepository)
+        let myDayStats = MyDayStats(repository: myDayStatsRepository)
         liveViewModel = LiveViewModel(repository: liveMetricsService)
 
         let registrationStore = DeviceRegistrationStore()
@@ -70,7 +75,8 @@ struct GarminSyncIosApp: App {
             disconnectUseCase: disconnectUseCase,
             syncPipeline: syncPipeline,
             liveSessionUseCase: liveSessionUseCase,
-            healthStatsUseCase: dashboardHealthStats
+            healthStatsUseCase: dashboardHealthStats,
+            myDayStatsUseCase: myDayStats
         )
         backgroundSyncManager = BackgroundSyncManager(
             repository: bleRepository,
@@ -88,5 +94,54 @@ struct GarminSyncIosApp: App {
                 registrationViewModel: registrationViewModel
             )
         }
+    }
+}
+
+/// Null repository used when SwiftData is unavailable, so the My Day
+/// dashboard shows its placeholders instead of fabricated data. Mirrors
+/// the NullHealthStatsRepository fallback pattern.
+@MainActor
+private final class NullMyDayStatsRepository: MyDayStatsRepository {
+    func lastSyncDate(deviceId: String) async -> Date? {
+        nil
+    }
+
+    func latestSleepSession(deviceId: String) async -> MyDayStatsSnapshot.SleepSession? {
+        nil
+    }
+
+    func latestSleepAssessment(deviceId: String) async -> MyDayStatsSnapshot.SleepAssessment? {
+        nil
+    }
+
+    func sleepStageEvents(
+        deviceId: String,
+        session: MyDayStatsSnapshot.SleepSession
+    ) async -> [MyDayStatsSnapshot.SleepStageEvent] {
+        []
+    }
+
+    func recentSleepSessions(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.SleepSession] {
+        []
+    }
+
+    func bodyBatterySamples(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.BodyBatteryPoint] {
+        []
+    }
+
+    func stressSamples(deviceId: String, from: Date, to: Date) async -> [MyDayStatsSnapshot.StressPoint] {
+        []
+    }
+
+    func activityMarkers(deviceId: String, from: Date, to: Date) async -> [MyDayStatsSnapshot.ActivityMarker] {
+        []
+    }
+
+    func latestHrvSummary(deviceId: String) async -> MyDayStatsSnapshot.HrvSummary? {
+        nil
+    }
+
+    func hrvSamples(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.HrvPoint] {
+        []
     }
 }

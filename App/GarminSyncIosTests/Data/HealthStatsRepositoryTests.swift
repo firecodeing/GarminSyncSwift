@@ -45,6 +45,117 @@ struct HealthStatsRepositoryTests {
         ))
     }
 
+    private func insertSleepSession(
+        _ service: SyncPersistenceService,
+        device: Device,
+        startDate: Date,
+        deepDuration: TimeInterval = 0,
+        lightDuration: TimeInterval = 0,
+        remDuration: TimeInterval = 0,
+        awakeDuration: TimeInterval = 0,
+        overallScore: Int? = nil
+    ) {
+        service.modelContext.insert(SleepSession(
+            startDate: startDate,
+            deepDuration: deepDuration,
+            lightDuration: lightDuration,
+            remDuration: remDuration,
+            awakeDuration: awakeDuration,
+            overallScore: overallScore,
+            device: device
+        ))
+    }
+
+    private func insertHrvSample(
+        _ service: SyncPersistenceService,
+        device: Device,
+        timestamp: Date,
+        value: Double?
+    ) {
+        service.modelContext.insert(HrvSample(timestamp: timestamp, value: value, device: device))
+    }
+
+    @Test
+    func sleepSessionTotalsConvertDurationsToMinutesAndSortAscending() async throws {
+        let service = makeService()
+        let device = insertDevice(service, deviceId: "device-1")
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        insertSleepSession(
+            service, device: device, startDate: base.addingTimeInterval(7_200),
+            deepDuration: 3_600, lightDuration: 1_800, remDuration: 600, awakeDuration: 300,
+            overallScore: 80
+        )
+        insertSleepSession(
+            service, device: device, startDate: base.addingTimeInterval(3_600),
+            deepDuration: 7_200, lightDuration: 3_600, remDuration: 1_200
+        )
+        try service.modelContext.save()
+
+        let totals = await service.sleepSessionTotals(deviceId: "device-1", since: base)
+
+        #expect(totals.count == 2)
+        #expect(totals[0] == SleepSessionTotal(
+            startDate: base.addingTimeInterval(3_600),
+            deepMinutes: 120,
+            lightMinutes: 60,
+            remMinutes: 20
+        ))
+        #expect(totals[1] == SleepSessionTotal(
+            startDate: base.addingTimeInterval(7_200),
+            deepMinutes: 60,
+            lightMinutes: 30,
+            remMinutes: 10,
+            awakeMinutes: 5,
+            overallScore: 80
+        ))
+    }
+
+    @Test
+    func sleepSessionTotalsRespectSinceWindow() async throws {
+        let service = makeService()
+        let device = insertDevice(service, deviceId: "device-1")
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        insertSleepSession(service, device: device, startDate: base.addingTimeInterval(-60), deepDuration: 600)
+        insertSleepSession(service, device: device, startDate: base, deepDuration: 1_200)
+        try service.modelContext.save()
+
+        let totals = await service.sleepSessionTotals(deviceId: "device-1", since: base)
+
+        #expect(totals == [SleepSessionTotal(startDate: base, deepMinutes: 20)])
+    }
+
+    @Test
+    func hrvPointsAreAscendingAndSkipNilValues() async throws {
+        let service = makeService()
+        let device = insertDevice(service, deviceId: "device-1")
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        insertHrvSample(service, device: device, timestamp: base.addingTimeInterval(120), value: 55)
+        insertHrvSample(service, device: device, timestamp: base.addingTimeInterval(60), value: 48)
+        insertHrvSample(service, device: device, timestamp: base.addingTimeInterval(180), value: nil)
+        try service.modelContext.save()
+
+        let points = await service.hrvPoints(deviceId: "device-1", since: base)
+
+        #expect(points == [
+            HrvPoint(timestamp: base.addingTimeInterval(60), value: 48),
+            HrvPoint(timestamp: base.addingTimeInterval(120), value: 55),
+        ])
+    }
+
+    @Test
+    func hrvPointsRespectSinceWindow() async throws {
+        let service = makeService()
+        let device = insertDevice(service, deviceId: "device-1")
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        insertHrvSample(service, device: device, timestamp: base.addingTimeInterval(-60), value: 40)
+        insertHrvSample(service, device: device, timestamp: base, value: 50)
+        try service.modelContext.save()
+
+        let points = await service.hrvPoints(deviceId: "device-1", since: base)
+
+        #expect(points == [HrvPoint(timestamp: base, value: 50)])
+    }
+
     @Test
     func latestHeartRateSkipsSamplesWithoutValue() async throws {
         let service = makeService()
@@ -155,11 +266,17 @@ struct HealthStatsRepositoryTests {
             heartRate: 100, steps: 10, activeCalories: 4, distance: 100
         )
         insertSample(service, device: deviceTwo, timestamp: timestamp, heartRate: 200, steps: 20)
+        insertSleepSession(service, device: deviceOne, startDate: timestamp, deepDuration: 600)
+        insertSleepSession(service, device: deviceTwo, startDate: timestamp, deepDuration: 1_200)
+        insertHrvSample(service, device: deviceOne, timestamp: timestamp, value: 45)
+        insertHrvSample(service, device: deviceTwo, timestamp: timestamp, value: 60)
         try service.modelContext.save()
 
         let point = await service.latestHeartRate(deviceId: "device-1")
         let history = await service.heartRateHistory(deviceId: "device-1", since: timestamp)
         let totals = await service.dailyActivityTotals(deviceId: "device-1", since: timestamp)
+        let sleep = await service.sleepSessionTotals(deviceId: "device-1", since: timestamp)
+        let hrv = await service.hrvPoints(deviceId: "device-1", since: timestamp)
 
         #expect(point == HeartRatePoint(timestamp: timestamp, heartRate: 100))
         #expect(history == [HeartRatePoint(timestamp: timestamp, heartRate: 100)])
@@ -170,6 +287,8 @@ struct HealthStatsRepositoryTests {
             activeCalories: 4,
             distance: 100
         )])
+        #expect(sleep == [SleepSessionTotal(startDate: timestamp, deepMinutes: 10)])
+        #expect(hrv == [HrvPoint(timestamp: timestamp, value: 45)])
     }
 
     @Test
@@ -179,10 +298,14 @@ struct HealthStatsRepositoryTests {
         let point = await service.latestHeartRate(deviceId: "unknown")
         let history = await service.heartRateHistory(deviceId: "unknown", since: Date())
         let totals = await service.dailyActivityTotals(deviceId: "unknown", since: Date())
+        let sleep = await service.sleepSessionTotals(deviceId: "unknown", since: Date())
+        let hrv = await service.hrvPoints(deviceId: "unknown", since: Date())
 
         #expect(point == nil)
         #expect(history.isEmpty)
         #expect(totals.isEmpty)
+        #expect(sleep.isEmpty)
+        #expect(hrv.isEmpty)
     }
 }
 #endif

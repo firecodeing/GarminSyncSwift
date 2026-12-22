@@ -1,25 +1,45 @@
 import Charts
 import SwiftUI
 
-/// Heart-rate line chart with tap/scrub inspection: a tap or drag on the
-/// chart area is mapped through the chart proxy to the nearest sample, a
-/// marker line and point follow the touch, and a label shows the exact date
-/// and value. The selection is held in state, so the indicator and label
-/// persist after the finger lifts.
+/// Line chart with tap/scrub inspection over generic date/value points: a
+/// tap or drag on the chart area is mapped through the chart proxy to the
+/// nearest sample, a marker line and point follow the touch, and a label
+/// shows the exact date and value. The selection is held in state, so the
+/// indicator and label persist after the finger lifts.
 struct InspectableLineChart: View {
-    let points: [HeartRatePoint]
+    /// One chart point; `id` is the date so the chart can identify points.
+    struct LinePoint: Identifiable {
+        let date: Date
+        let value: Double
+
+        var id: Date { date }
+    }
+
+    let points: [LinePoint]
+    let tint: Color
     let unit: String
+    let axisLabel: String
+    let accessibilityLabel: String
 
     @State private var selectedIndex: Int?
 
-    init(points: [HeartRatePoint], unit: String = "bpm") {
-        self.points = points
+    init(
+        points: [(date: Date, value: Double)],
+        tint: Color,
+        unit: String,
+        axisLabel: String,
+        accessibilityLabel: String
+    ) {
+        self.points = points.map { LinePoint(date: $0.date, value: $0.value) }
+        self.tint = tint
         self.unit = unit
+        self.axisLabel = axisLabel
+        self.accessibilityLabel = accessibilityLabel
     }
 
     var body: some View {
         if points.isEmpty {
-            Text("No synced data yet")
+            Text(String(localized: "No synced data yet"))
                 .foregroundStyle(.secondary)
         } else {
             VStack(spacing: 8) {
@@ -34,22 +54,22 @@ struct InspectableLineChart: View {
     }
 
     private var chart: some View {
-        Chart(points, id: \.timestamp) { point in
+        Chart(points, id: \.date) { point in
             LineMark(
-                x: .value("Time", point.timestamp),
-                y: .value("Heart Rate (bpm)", Double(point.heartRate))
+                x: .value(String(localized: "Time"), point.date),
+                y: .value(axisLabel, point.value)
             )
-            .foregroundStyle(Color(.systemRed))
-            if point.timestamp == points.first?.timestamp, let selected = selectedPoint {
-                RuleMark(x: .value("Selected", selected.timestamp))
+            .foregroundStyle(tint)
+            if point.date == points.first?.date, let selected = selectedPoint {
+                RuleMark(x: .value(String(localized: "Selected"), selected.date))
                     .foregroundStyle(.secondary)
             }
-            if let selected = selectedPoint, selected.timestamp == point.timestamp {
+            if let selected = selectedPoint, selected.date == point.date {
                 PointMark(
-                    x: .value("Time", point.timestamp),
-                    y: .value("Heart Rate (bpm)", Double(point.heartRate))
+                    x: .value(String(localized: "Time"), point.date),
+                    y: .value(axisLabel, point.value)
                 )
-                .foregroundStyle(Color(.systemRed))
+                .foregroundStyle(tint)
                 .symbolSize(120)
             }
         }
@@ -78,12 +98,10 @@ struct InspectableLineChart: View {
         .chartYAxis(.hidden)
         // Transparent background so the glass card surface shows through.
         .chartBackground { _ in Rectangle().fill(.clear) }
-        .accessibilityLabel(
-            "Heart rate line chart for the last 24 hours with \(points.count) samples"
-        )
+        .accessibilityLabel(accessibilityLabel)
     }
 
-    private var selectedPoint: HeartRatePoint? {
+    private var selectedPoint: LinePoint? {
         guard let selectedIndex, points.indices.contains(selectedIndex) else { return nil }
         return points[selectedIndex]
     }
@@ -92,15 +110,32 @@ struct InspectableLineChart: View {
     private func select(at x: CGFloat, proxy: ChartProxy) {
         guard let date = proxy.value(atX: x, as: Date.self) else { return }
         selectedIndex = points.indices.min(by: {
-            abs(points[$0].timestamp.timeIntervalSince(date))
-                < abs(points[$1].timestamp.timeIntervalSince(date))
+            abs(points[$0].date.timeIntervalSince(date)) < abs(points[$1].date.timeIntervalSince(date))
         })
     }
 
     /// Exact date and value of the selected sample, e.g. "Tue 14:00 — 142 bpm".
-    private func label(for point: HeartRatePoint) -> String {
+    private func label(for point: LinePoint) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "EEE HH:mm"
-        return "\(formatter.string(from: point.timestamp)) — \(point.heartRate) \(unit)"
+        return String(
+            format: NSLocalizedString(
+                "%@ — %@ %@",
+                comment: "Chart selection label: date, value, unit"
+            ),
+            formatter.string(from: point.date),
+            formatValue(point.value),
+            unit
+        )
+    }
+
+    private func formatValue(_ value: Double) -> String {
+        if value.rounded() == value {
+            return "\(Int(value))"
+        }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 1
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 }

@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%" : {
+
+    },
     "%@ bar chart: %@" : {
       "localizations" : {
         "en" : {
@@ -10,6 +13,9 @@
           }
         }
       }
+    },
+    "%@ — %@ %@" : {
+
     },
     "%@, %@" : {
       "localizations" : {
@@ -51,6 +57,39 @@
     "%d kcal" : {
 
     },
+    "%d min deficit" : {
+
+    },
+    "%d min variation" : {
+
+    },
+    "%d min vigorous of %d min" : {
+
+    },
+    "%d night/day pairs" : {
+
+    },
+    "%d nights" : {
+
+    },
+    "%d of %d days" : {
+
+    },
+    "%d of 100" : {
+
+    },
+    "%d pts below baseline" : {
+
+    },
+    "%d suppressed nights" : {
+
+    },
+    "%d suppressed nights in the last 7 days; baseline %d ms" : {
+
+    },
+    "%d training days" : {
+
+    },
     "%d up / %d down" : {
       "localizations" : {
         "en" : {
@@ -71,10 +110,37 @@
         }
       }
     },
+    "%d%% REM" : {
+
+    },
     "%d%% complete" : {
 
     },
+    "%d%% vigorous" : {
+
+    },
+    "%d%% vigorous of weekly minutes" : {
+
+    },
+    "%d%% weight" : {
+
+    },
     "%lld bpm" : {
+
+    },
+    "6+ training days" : {
+
+    },
+    "7-night average %d min vs %d min baseline" : {
+
+    },
+    "ACWR %.2f" : {
+
+    },
+    "ACWR %.2f — %@" : {
+
+    },
+    "ACWR is scientifically contested and is not an injury predictor." : {
 
     },
     "About" : {
@@ -100,6 +166,9 @@
 
     },
     "Alert" : {
+
+    },
+    "All metrics balanced" : {
 
     },
     "Appearance" : {
@@ -143,6 +212,9 @@
     "COM Act" : {
 
     },
+    "CV %.2f / %.2f" : {
+
+    },
     "Calendar" : {
 
     },
@@ -165,6 +237,9 @@
 
     },
     "Clubs" : {
+
+    },
+    "Collecting baseline" : {
 
     },
     "Connect automatically" : {
@@ -217,6 +292,9 @@
         }
       }
     },
+    "Consistency vs Intensity" : {
+
+    },
     "Could not encode request" : {
       "localizations" : {
         "en" : {
@@ -240,10 +318,25 @@
     "Courses" : {
 
     },
+    "Daily workload" : {
+
+    },
+    "Daily workload, last 28 days" : {
+
+    },
     "Day" : {
 
     },
     "Debug" : {
+
+    },
+    "Deep Sleep Debt" : {
+
+    },
+    "Deep sleep minutes" : {
+
+    },
+    "Deep sleep minutes, last 30 nights" : {
 
     },
     "Device" : {
@@ -356,6 +449,9 @@
     "HMD" : {
 
     },
+    "HRV" : {
+
+    },
     "HRV Status" : {
 
     },
@@ -374,7 +470,13 @@
     "Heart Rate (last 24 h)" : {
 
     },
+    "Heart rate line chart for the last 24 hours with %d samples" : {
+
+    },
     "Heart rate line chart for the last 24 hours with %lld samples" : {
+
+    },
+    "High" : {
 
     },
     "IQ Error Reports" : {
@@ -389,6 +491,15 @@
           }
         }
       }
+    },
+    "Insights" : {
+
+    },
+    "Intensity Distribution" : {
+
+    },
+    "Intermediate" : {
+
     },
     "KPI" : {
 
@@ -413,10 +524,19 @@
         }
       }
     },
+    "Last night %d%% vs %d%% baseline" : {
+
+    },
     "Live Metrics" : {
 
     },
+    "Load" : {
+
+    },
     "Location" : {
+
+    },
+    "Low" : {
 
     },
     "MLT Sport" : {
@@ -426,6 +546,15 @@
 
     },
     "Metrics" : {
+
+    },
+    "Moderate" : {
+
+    },
+    "Moderate minutes" : {
+
+    },
+    "Moderate minutes, last 7 days" : {
 
     },
     "Monitor" : {
@@ -460,7 +589,19 @@
         }
       }
     },
+    "No rest day" : {
+
+    },
     "No synced data yet" : {
+
+    },
+    "Nocturnal HRV baseline %d ms" : {
+
+    },
+    "Nocturnal HRV line chart over the last 30 nights with %d nights" : {
+
+    },
+    "Nocturnal HRV, last 30 nights" : {
 
     },
     "OK" : {
@@ -472,6 +613,9 @@
           }
         }
       }
+    },
+    "One dominant day" : {
+
     },
     "Open Settings" : {
 
@@ -501,6 +645,21 @@
 
     },
     "Purple" : {
+
+    },
+    "REM Trend" : {
+
+    },
+    "REM share" : {
+
+    },
+    "REM share, last 30 nights" : {
+
+    },
+    "Readiness" : {
+
+    },
+    "Ready" : {
 
     },
     "Real-time metrics from your watch while the Live Metrics screen is open" : {
@@ -533,6 +692,15 @@
     "Records" : {
 
     },
+    "Recover" : {
+
+    },
+    "Recovery" : {
+
+    },
+    "Recovery Gap" : {
+
+    },
     "Requesting file list…" : {
       "localizations" : {
         "en" : {
@@ -542,6 +710,12 @@
           }
         }
       }
+    },
+    "Rest days clustered" : {
+
+    },
+    "Resting HR" : {
+
     },
     "Roster" : {
 
@@ -609,6 +783,15 @@
     "Sleep" : {
 
     },
+    "Sleep & Performance" : {
+
+    },
+    "Sleep Regularity" : {
+
+    },
+    "Sleep and activity trends are consistent with your baseline." : {
+
+    },
     "Software" : {
 
     },
@@ -642,6 +825,9 @@
       }
     },
     "Summary" : {
+
+    },
+    "Sustainable" : {
 
     },
     "Sync" : {
@@ -693,6 +879,12 @@
 
     },
     "Tracking Records" : {
+
+    },
+    "Training Load" : {
+
+    },
+    "Training readiness %d of 100, %@" : {
 
     },
     "Turn on Bluetooth to scan for Garmin devices." : {
@@ -836,16 +1028,40 @@
         }
       }
     },
+    "Vigorous minutes" : {
+
+    },
+    "Vigorous minutes, last 7 days" : {
+
+    },
     "Waiting for data…" : {
 
     },
     "Watch Not Connected" : {
 
     },
+    "Weekly Structure" : {
+
+    },
     "Weight" : {
 
     },
     "Workouts" : {
+
+    },
+    "bpm" : {
+
+    },
+    "min" : {
+
+    },
+    "ms" : {
+
+    },
+    "r = %.2f" : {
+
+    },
+    "steps / vigorous" : {
 
     }
   },

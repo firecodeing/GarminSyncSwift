@@ -64,12 +64,15 @@ Data (Repository + Service Implementations)
 Dependencies flow inward only: `Presentation → Domain → Data`. The Data layer
 is wired at the app entry point (`GarminSyncIosApp.swift`).
 
-The app has Dashboard, Scan, and Settings tabs — Scan appears only when no
+The app has Dashboard, Insights, and Settings tabs — Scan appears only when no
 device is registered, for pairing a watch. The dashboard visualizes synced
 health data — such as heart rate history and daily activity charts — and
 provides sync and connection controls, plus a Live Metrics screen that
 streams real-time metrics (heart rate, steps, active and passive calories,
-floors, body battery) from the watch with start/stop controls.
+floors, body battery) from the watch with start/stop controls. The Insights
+tab analyzes already-synced sleep and activity data on device and surfaces
+personalized readiness and trend insights, loaded on demand when the tab is
+opened.
 
 ### Use case principles
 

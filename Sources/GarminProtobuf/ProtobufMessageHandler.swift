@@ -315,28 +315,34 @@ public final class ProtobufMessageHandler: MessageHandler {
     /// Records the Android ack override for a processed complete payload:
     /// ACK / KEPT / NO_ERROR with the watch's request id and data offset.
     private func setKeptAck(for protobuf: ProtobufMessage) {
-        guard let originalMessage = protobuf.garminMessage else { return }
-        ackOverride = (
-            requestId: protobuf.requestId,
-            dataOffset: protobuf.dataOffset,
-            status: .acknowledgement(
+        setAckOverride(for: protobuf) { originalMessage in
+            .acknowledgement(
                 for: originalMessage,
                 requestId: protobuf.requestId,
                 dataOffset: protobuf.dataOffset
             )
-        )
+        }
     }
 
     private func setDiscardedAck(for protobuf: ProtobufMessage) {
-        guard let originalMessage = protobuf.garminMessage else { return }
-        ackOverride = (
-            requestId: protobuf.requestId,
-            dataOffset: protobuf.dataOffset,
-            status: .discardedAcknowledgement(
+        setAckOverride(for: protobuf) { originalMessage in
+            .discardedAcknowledgement(
                 for: originalMessage,
                 requestId: protobuf.requestId,
                 dataOffset: protobuf.dataOffset
             )
+        }
+    }
+
+    private func setAckOverride(
+        for protobuf: ProtobufMessage,
+        status: (GarminMessageId) -> ProtobufStatusMessage
+    ) {
+        guard let originalMessage = protobuf.garminMessage else { return }
+        ackOverride = (
+            requestId: protobuf.requestId,
+            dataOffset: protobuf.dataOffset,
+            status: status(originalMessage)
         )
     }
 

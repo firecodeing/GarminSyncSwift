@@ -258,11 +258,16 @@ public final class MlrCommunicator {
         }
     }
 
+    /// Returns true if the communicator is closed, logging a warning for
+    /// the given context.
+    private func isClosed(context: String) -> Bool {
+        guard closed else { return false }
+        logger.warning("\(context): \(self.handle) attempted after close")
+        return true
+    }
+
     private func sendAckPacket() {
-        guard !closed else {
-            logger.warning("sendAckPacket: \(self.handle) attempted after close")
-            return
-        }
+        if isClosed(context: "sendAckPacket") { return }
         cancelAckTimer?()
         cancelAckTimer = nil
         let packet = Self.packet(handle: handle, reqNum: nextRcvSeq, seqNum: 0, data: [])
@@ -276,10 +281,7 @@ public final class MlrCommunicator {
     }
 
     private func runProtocol() {
-        guard !closed else {
-            logger.warning("runProtocol: \(self.handle) attempted after close")
-            return
-        }
+        if isClosed(context: "runProtocol") { return }
         let seqSpace = Int(Self.maxSeqNum) + 1
         while !fragmentQueue.isEmpty {
             let numSentUnacked = (Int(nextSendSeq) - Int(lastRcvAck) + seqSpace) % seqSpace
@@ -320,10 +322,7 @@ public final class MlrCommunicator {
     }
 
     private func onRetransmissionTimeout() {
-        guard !closed else {
-            logger.warning("onRetransmissionTimeout: \(self.handle) attempted after close")
-            return
-        }
+        if isClosed(context: "onRetransmissionTimeout") { return }
         retransmissionTimeoutMs = min(retransmissionTimeoutMs * 2, Self.maxRetransmissionTimeoutMs)
         maxNumUnackedSend = max(1, maxNumUnackedSend / 2)
         let seqSpace = Int(Self.maxSeqNum) + 1

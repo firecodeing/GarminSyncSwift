@@ -27,7 +27,7 @@ import OSLog
 /// ``wrap(_:)`` so request ids stay unique across follow-ups and
 /// service-initiated messages.
 public final class ProtobufMessageHandler: MessageHandler {
-    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "protobuf")
+    private let logger = SyncLogger(category: "protobuf")
 
     /// Called with each incoming file-access service before it is elaborated.
     public var onFileAccessService: ((GDI_Proto_FileAccess_Service) -> Void)?

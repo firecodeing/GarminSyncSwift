@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import GarminCore
 import OSLog
 
 // sourcery: AutoMockable
@@ -14,7 +15,7 @@ protocol SyncPipelineUseCaseProtocol: AnyObject {
 @MainActor
 final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     private let fileSyncRepository: GarminFileSyncRepository
-    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "pipeline")
+    private let logger = SyncLogger(category: "pipeline")
     private let progressSubject = CurrentValueSubject<PipelineProgress, Never>(
         PipelineProgress(stage: .idle, stageFraction: 0, overallFraction: 0)
     )

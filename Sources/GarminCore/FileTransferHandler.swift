@@ -29,7 +29,7 @@ public final class FileTransferHandler: MessageHandler {
     /// Also fired by a `FileAvailableMessage` carrying a directory entry.
     public var onDirectoryReceived: (() -> Void)?
 
-    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "transfer")
+    private let logger = SyncLogger(category: "transfer")
 
     private var downloadFragment: FileFragment?
     private var uploadFragment: FileFragment?

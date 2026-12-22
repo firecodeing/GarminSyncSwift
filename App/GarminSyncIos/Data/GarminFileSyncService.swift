@@ -15,7 +15,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     let lastSyncDateSubject = CurrentValueSubject<Date?, Never>(nil)
 
     private let bleRepository: BLEGarminRepository
-    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "sync")
+    private let logger = SyncLogger(category: "sync")
     /// Minimum byte distance between two download progress emissions.
     private static let progressEmitIntervalBytes = 64 * 1024
     private let messageHandlerChain = MessageHandlerChain()

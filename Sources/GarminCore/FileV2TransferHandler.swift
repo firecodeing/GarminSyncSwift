@@ -25,7 +25,7 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     /// deviation: Android's V2 path has no caps.
     private static let maxBufferedDataSize = 100 * 1024 * 1024
 
-    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "transfer")
+    private let logger = SyncLogger(category: "transfer")
 
     /// Transfer slot allocated by the pull item response. Nil until the watch
     /// answers the pull request: the service is registered first so the watch

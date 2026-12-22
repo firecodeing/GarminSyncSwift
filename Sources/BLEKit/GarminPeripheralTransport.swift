@@ -20,7 +20,7 @@ import GarminCore
 import os
 
 public final class GarminPeripheralTransport: CommunicatorTransport {
-    private static let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "transport")
+    private static let logger = SyncLogger(category: "transport")
     private weak var peripheral: CBPeripheral?
     private let receiveCharacteristic: CBCharacteristic
     private let transmitCharacteristic: CBCharacteristic

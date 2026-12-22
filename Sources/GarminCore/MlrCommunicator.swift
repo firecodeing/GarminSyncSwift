@@ -67,7 +67,7 @@ public final class MlrCommunicator {
     public typealias PacketSender = (_ packet: [UInt8]) -> Void
     public typealias DataReceiver = (_ data: [UInt8]) -> Void
 
-    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "mlr")
+    private let logger = SyncLogger(category: "mlr")
     private let handle: UInt8
     private let sendPacket: PacketSender
     private let onDataReceived: DataReceiver
@@ -166,7 +166,7 @@ public final class MlrCommunicator {
         }
         let prefix = packet.prefix(4).map { String(format: "%02x", $0) }.joined()
         logger.debug(
-            "mlr recv: reqNum=\(reqNum) seq=\(seqNum) len=\(packet.count) bytes=\(prefix, privacy: .public)"
+            "mlr recv: reqNum=\(reqNum) seq=\(seqNum) len=\(packet.count) bytes=\(prefix)", privacy: .public
         )
 
         var data: [UInt8]?
@@ -271,7 +271,7 @@ public final class MlrCommunicator {
         let ackHex = packet.map { String(format: "%02x", $0) }.joined()
         let handleHex = String(format: "%02x", handle)
         logger.log(
-            "mlr sendAck: h=\(handleHex, privacy: .public) reqNum=\(self.nextRcvSeq) bytes=\(ackHex, privacy: .public)"
+            "mlr sendAck: h=\(handleHex) reqNum=\(self.nextRcvSeq) bytes=\(ackHex)", privacy: .public
         )
         sendPacket(packet)
         lastSendAck = nextRcvSeq

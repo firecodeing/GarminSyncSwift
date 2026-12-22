@@ -18,7 +18,7 @@ import Foundation
 import OSLog
 
 public final class CommunicatorV2 {
-    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "transfer")
+    private let logger = SyncLogger(category: "transfer")
     public private(set) var maxWriteSize: Int
     public private(set) var receiveCharacteristic: UUID?
     public private(set) var transmitCharacteristic: UUID?
@@ -136,7 +136,7 @@ public final class CommunicatorV2 {
         }
         guard data.count > 1 else { return true }
         let rawPrefix = data.prefix(8).map { String(format: "%02x", $0) }.joined()
-        logger.debug("recv raw \(data.count)B: \(rawPrefix, privacy: .public)")
+        logger.debug("recv raw \(data.count)B: \(rawPrefix)", privacy: .public)
         // MLR packet: the handle lives in the header, not in a plain prefix
         // byte. A handle without a reliable registration may also have the
         // flag set (#5476), so it falls through to the plain dispatch.

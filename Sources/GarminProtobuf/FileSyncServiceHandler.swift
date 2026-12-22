@@ -45,7 +45,7 @@ public final class FileSyncServiceHandler {
     /// the reset is active.
     public private(set) var syncedFlagsResetActive = false
 
-    private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "filesync")
+    private let logger = SyncLogger(category: "filesync")
 
     private var nextPageId: UInt32?
     private var cursorId: UInt32?

@@ -81,6 +81,10 @@ implementation** — never a collection of unrelated types. Specifically:
   one shared type (e.g. a generic `ChartPoint` for date/value series)
   rather than keeping per-feature copies. Do not copy types into `Entities/`
   per feature.
+- **No localization in the Domain layer.** Entities and use cases contain
+  no user-facing strings — no `String(localized:)`, no string literals.
+  Format display text in the Presentation layer. See
+  [Localization](architecture/localization.md).
 - Extensions go in the file of the type they extend, or in a
   `TypeName+Extension.swift` file when they add behavior across files.
   UI-specific extensions (display formatting, view helpers) belong in the

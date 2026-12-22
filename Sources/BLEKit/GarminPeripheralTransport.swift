@@ -23,6 +23,11 @@ public final class GarminPeripheralTransport: CommunicatorTransport {
     private let receiveCharacteristic: CBCharacteristic
     private let transmitCharacteristic: CBCharacteristic
     private let writeType: CBCharacteristicWriteType
+    /// Serializes the write state. Writers come from several queues: the app
+    /// for GFDI messages, the BLE callback queue for MLR re-acks, and the MLR
+    /// timer queue for deferred acks and retransmissions — an unsynchronized
+    /// queue here silently drops packets mid-session.
+    private let writeQueue = DispatchQueue(label: "com.garminsync.transport.writes")
     private var pendingWrites: [Data] = []
     private var awaitingWriteResponse = false
 
@@ -39,8 +44,11 @@ public final class GarminPeripheralTransport: CommunicatorTransport {
     }
 
     public func write(_ data: [UInt8]) {
-        pendingWrites.append(Data(data))
-        flush()
+        let packet = Data(data)
+        writeQueue.async { [weak self] in
+            self?.pendingWrites.append(packet)
+            self?.flush()
+        }
     }
 
     public func enableNotifications(for characteristic: UUID) {
@@ -53,19 +61,26 @@ public final class GarminPeripheralTransport: CommunicatorTransport {
     }
 
     func handleReadyToWrite() {
-        flush()
+        writeQueue.async { [weak self] in
+            self?.flush()
+        }
     }
 
     func handleWriteCompleted() {
-        awaitingWriteResponse = false
-        flush()
+        writeQueue.async { [weak self] in
+            self?.awaitingWriteResponse = false
+            self?.flush()
+        }
     }
 
     func handleWriteFailed() {
-        awaitingWriteResponse = false
-        pendingWrites.removeAll()
+        writeQueue.async { [weak self] in
+            self?.awaitingWriteResponse = false
+            self?.pendingWrites.removeAll()
+        }
     }
 
+    /// Must run on ``writeQueue``.
     private func flush() {
         guard let peripheral else {
             pendingWrites.removeAll()

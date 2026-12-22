@@ -150,6 +150,17 @@ final class DeviceViewModel: ObservableObject {
         }
     }
 
+    /// The Stop button is enabled exactly while a sync is busy.
+    var stopDisabled: Bool {
+        !isSyncBusy
+    }
+
+    /// The Sync and "Mark All as Not Synced" buttons require a connected
+    /// device and no active sync.
+    var syncDisabled: Bool {
+        connectionState != .connected || isSyncBusy
+    }
+
     func sync() {
         syncPipeline.execute()
     }

@@ -339,6 +339,58 @@ struct DeviceViewModelTests {
         #expect(resetSyncedFlagsUseCase.executeVoidCallsCount == 1)
     }
 
+    @Test
+    func stopDisabledOnlyWhileSyncIsNotBusy() {
+        let (sut, _, _, _, _, _, _, _, _, _, progressSubject, _, _, _) = makeViewModel()
+
+        progressSubject.send(
+            PipelineProgress(stage: .idle, stageFraction: 0, overallFraction: 0)
+        )
+        #expect(sut.stopDisabled)
+
+        progressSubject.send(
+            PipelineProgress(
+                stage: .downloadingFiles(total: 5, current: nil, completed: 0),
+                stageFraction: 0.5,
+                overallFraction: 0.4
+            )
+        )
+        #expect(!sut.stopDisabled)
+
+        progressSubject.send(
+            PipelineProgress(stage: .completed, stageFraction: 1, overallFraction: 1)
+        )
+        #expect(sut.stopDisabled)
+    }
+
+    @Test
+    func syncDisabledWhenDisconnectedOrBusy() {
+        let (sut, _, _, _, _, connectionStateSubject, _, _, _, _, progressSubject, _, _, _) =
+            makeViewModel()
+
+        connectionStateSubject.send(.disconnected)
+        progressSubject.send(
+            PipelineProgress(stage: .idle, stageFraction: 0, overallFraction: 0)
+        )
+        #expect(sut.syncDisabled)
+
+        connectionStateSubject.send(.connected)
+        progressSubject.send(
+            PipelineProgress(stage: .idle, stageFraction: 0, overallFraction: 0)
+        )
+        #expect(!sut.syncDisabled)
+
+        connectionStateSubject.send(.connected)
+        progressSubject.send(
+            PipelineProgress(
+                stage: .downloadingFiles(total: 5, current: nil, completed: 0),
+                stageFraction: 0.5,
+                overallFraction: 0.4
+            )
+        )
+        #expect(sut.syncDisabled)
+    }
+
     private func makeViewModel() -> (
         DeviceViewModel,
         DisconnectGarminDeviceUseCaseProtocolMock,

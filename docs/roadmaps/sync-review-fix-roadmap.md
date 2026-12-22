@@ -73,3 +73,104 @@ Spec sources:
 - [ ] Verify `DebugLogging.swift` is included in version control and the app builds from a clean checkout.
 - [ ] Add or update tests for Stop during an active sync, late file-list pages, two-phase completion, and the chosen stop semantics.
 - [ ] Record explicit decisions and regression tests for P3–P6 and P15 rather than leaving silent spec deviations.
+
+# Plan
+
+## Verified current state (base commit d4b95f3)
+
+The roadmap above was written at `4c72704`, before two commits landed on this branch. Verified against the current tree:
+
+- **S1 is already fixed.** `Sources/GarminCore/DebugLogging.swift` was committed lint-clean in `fc68112` (after this roadmap). `swiftformat --lint .` reports 0/365 files requiring formatting and `swiftlint` reports 0 violations in 193 files at d4b95f3. No code change needed; the lint gates are the validation.
+- **P1 is already implemented** in `6335bbc`: `DebugLogRecorder.enabledDefaultsKey = "debugLoggingEnabled"`, an `@AppStorage` toggle in `App/GarminSyncIos/Presentation/Features/Settings/DebugSettingsView.swift` (Settings → Debug section, `#if DEBUG`), launch restore in `App/GarminSyncIos/GarminSyncIosApp.swift` (`init`, `#if DEBUG`), recorder tests in `Tests/GarminCoreTests/DebugLogRecorderTests.swift`, a README "Debug logging" section, and `DebugLogging.swift` is git-tracked. No production code change needed; verification only (see D1).
+- **P2's core is implemented.** Every `SyncLogger` method (`log`, `log(level:)`, `debug`, `error`, `warning`) guards on `DebugLogRecorder.shared.isEnabled` before both the os.log write and the file `record`, so disabled produces no os.log/console/file output from logger-routed call sites and enabled writes to both. The enabled path is now reachable through the P1 toggle. The two ungated `print` call sites are resolved by decision D2 (left unchanged).
+- **P13 is still present.** `SyncSettingsView.swift` applies `.disabled(connectionState != .connected || isSyncBusy)` to the `HStack` container holding both the Sync and Stop buttons, which disables Stop exactly while `isSyncBusy` is true and overrides the button's own `.disabled(!isSyncBusy)`.
+- **P14 is still present.** `SyncPipeline.swift` emits `.completed` from counters in two places: `.fileListReceived` (`processedFiles >= totalFiles`) and `.exportedToHealthKit` (`processedFiles >= totalFiles`), without waiting for the service's drain confirmation (`.allFilesProcessed`). A late file-list page can also regress the UI from `.completed` back to `.downloadingFiles`.
+
+## Confirmed user decisions (this route)
+
+- **D1 — debug-only toggle.** The persisted debug-logging toggle stays behind `#if DEBUG` in `DebugSettingsView.swift`, `GarminSyncIosApp.swift`, and the Settings → Debug section. Rationale: file-backed logs under Application Support are privacy-relevant debug-session artifacts; release builds keep debug logging disabled (already documented in README.md). P1 needs no code change.
+- **D2 — ungated prints stay.** The `print` calls at `Sources/GarminCore/ZlibInflator.swift:90` (non-Compression fallback branch, dead on iOS) and `App/GarminSyncIos/Data/BackgroundSyncManager.swift:47` (background-sync schedule failure) are intentionally left unchanged and are NOT routed through `SyncLogger`. This is an explicit deviation from a strict app-wide reading of P2's "no console output while disabled": that guarantee applies to `SyncLogger`-routed output only. Recorded here so review does not re-flag it.
+- **D3 — late pages after completion are ignored.** When a file-list page arrives after the session already emitted `.completed`, the pipeline latches session-over and ignores further `.fileListReceived`/progress/processing events for that session. Late files remain unsynced and are pulled on the next sync. No `GarminFileSyncService` change: any items a late page queues in the service are dropped by the next `requestFileList()` (which clears `pendingPullItems`).
+
+## Owning paths
+
+- `Sources/GarminCore/DebugLogging.swift` — S1 (lint), P1 (recorder), P2 (`SyncLogger` gate)
+- `App/GarminSyncIos/Presentation/Features/Settings/DebugSettingsView.swift`, `App/GarminSyncIos/GarminSyncIosApp.swift` — P1 (toggle + launch restore, verify only per D1)
+- `App/GarminSyncIos/Presentation/Features/Settings/SyncSettingsView.swift` — P13 (Stop button), S7 (condition dedupe)
+- `App/GarminSyncIos/Domain/UseCases/SyncPipeline.swift` — P14 (completion + session-over latch)
+- `App/GarminSyncIosTests/Domain/SyncPipelineTests.swift` — P14 test updates/additions
+- `App/GarminSyncIosTests/Presentation/SyncSettingsViewTests.swift` (new) — P13 predicate tests
+- `Tests/GarminCoreTests/DebugLogRecorderTests.swift` (or a new `SyncLoggerTests.swift` beside it) — P2 facade tests
+- No changes to `App/GarminSyncIos/Data/GarminFileSyncService.swift` (D3), no protocol changes, no sourcery mock regeneration.
+
+## S1 — SwiftFormat gate (verify only)
+
+No code change. `Sources/GarminCore/DebugLogging.swift` is already lint-clean at the base commit. The builder runs `swiftformat --lint .` and `swiftlint` before committing (AGENTS.md requirement) and must keep both clean after the P13/P14 edits.
+
+## P1 — persisted debug-logging toggle (implemented; verify only per D1)
+
+No code change. Confirm by inspection and test run that: the `@AppStorage(DebugLogRecorder.enabledDefaultsKey)` toggle in `DebugSettingsView.swift` writes the same UserDefaults key that `GarminSyncIosApp.init` reads at launch; the toggle lives in the Settings → Debug section behind `#if DEBUG` (D1); `Tests/GarminCoreTests/DebugLogRecorderTests.swift` passes; `Sources/GarminCore/DebugLogging.swift` is tracked by git so a clean checkout builds the logger call sites.
+
+## P2 — logging behavior consistency (core implemented; prints stay per D2)
+
+No production code change (D2). Add facade-level tests so the P2 contract is verified through `SyncLogger`, not only through the recorder directly: with the shared recorder's `directoryOverride` pointed at a temporary directory (the existing `withTemporaryRecorder` pattern), assert that while `isEnabled == false` a `SyncLogger(category:).log/debug/error/warning` call creates no log file and appends nothing, and while `isEnabled == true` each call appends a line to `logFileURL`. The os.log copy is gated by the same `guard DebugLogRecorder.shared.isEnabled else { return }` that precedes `writeToOSLog` in every method — verified by inspection; os.log output cannot be asserted in a unit test.
+
+## P13 — Stop button disabled state
+
+File: `App/GarminSyncIos/Presentation/Features/Settings/SyncSettingsView.swift`.
+
+1. Remove the container-level `.disabled(connectionState != .connected || isSyncBusy)` from the `HStack` that holds the Sync and Stop buttons. This is the line that disables Stop precisely while a sync is busy.
+2. Sync button keeps its own disabled state: `.disabled(connectionState != .connected || isSyncBusy)` and calls `dashboardViewModel.sync()`.
+3. Stop button: `.disabled(!dashboardViewModel.isSyncBusy)` — enabled exactly while a sync is busy (any stage other than `.idle`/`.completed`/`.failed`, per `DeviceViewModel.isSyncBusy`) — and calls `dashboardViewModel.stopSync()`, which forwards through `SyncPipelineUseCase.stopSync()` to `GarminFileSyncService.requestStopSync()` (all already implemented and tested in `DeviceViewModelTests`/`SyncPipelineTests`).
+4. S7 dedupe: express the repeated `connectionState != .connected || isSyncBusy` condition once (e.g. a private computed property such as `syncControlsUnavailable`) and use it for the Sync and "Mark All as Not Synced" buttons, so the condition is not repeated inline.
+5. Testability seam (matches the `ActivityRingsViewTests` pattern of testing extracted logic instead of rendering SwiftUI): extract the two disabled-state predicates as small pure internal functions (e.g. an internal `SyncControlAvailability` helper in `SyncSettingsView.swift` taking `GarminConnectionState`/`Bool` parameters) and unit-test them in a new `App/GarminSyncIosTests/Presentation/SyncSettingsViewTests.swift`: `stopDisabled` is false exactly when `isSyncBusy` is true; `syncDisabled` is true when disconnected or busy. No new dependencies, no protocol changes.
+
+## P14 — premature completion
+
+File: `App/GarminSyncIos/Domain/UseCases/SyncPipeline.swift`.
+
+The service's authoritative completion signal is `.allFilesProcessed`, sent from `GarminFileSyncService.startImportPhase()` only after the import batch finishes AND `sessionHasOutstandingDownloads()` is false (late pages during the import phase re-open the download phase first). The drain check (`finishDownloadPhaseIfDrained`) runs at the end of every incoming GFDI packet (`handleGFIDPacket` step 5) and via `defer` in `processDownloadedFile`, so even an empty file list completes through drain → `startImportPhase` → `.allFilesProcessed`. The pipeline must therefore complete only on `.allFilesProcessed`.
+
+Changes:
+
+1. `handleSyncState(.fileListReceived)`: remove the counter-based `if processedFiles >= totalFiles { emitProgress(.completed …) }` emission entirely. Keep updating `totalFiles` and emit the `downloadingFiles` progress only when the count grew and the session is not over.
+2. `handleFileProcessingEvent(.exportedToHealthKit)`: remove the counter-based `.completed` emission; always emit the `.exportingToHealthKit` progress (keep incrementing `processedFiles` for the stage/overall fractions).
+3. Add `private var sessionCompleted = false`. Set it to `true` when `.completed` is emitted (only from the `.allFilesProcessed` handler after the fix); clear it in `resetSession()` (which already runs on `.idle` and `.requestingFileList`).
+4. Session-over latch (D3): in `handleSyncState(.fileListReceived)`, `handleDownloadProgress`, and the `.downloaded`/`.persistedLocally`/`.exportedToHealthKit` cases of `handleFileProcessingEvent`, emit nothing once `sessionCompleted` is true (in addition to the existing `latchedFailure` guards). `.failed` already latches via `latchedFailure`.
+5. `.allFilesProcessed` handler: keep emitting `.completed` and keep the duplicate-suppression guard (now backed by `sessionCompleted`).
+
+Resulting state transitions: `.requestingFiles` → (file list pages update `totalFiles`, downloads emit `.downloadingFiles`) → drain → imports emit `.processingLocally`/`.exportingToHealthKit` → `.allFilesProcessed` → `.completed` (session over; late pages ignored) or → `.failed` (latched) or → `.idle` (stopped session). An empty file list (`.fileListReceived(0)`) emits no progress and completes at `.allFilesProcessed`.
+
+Test updates in `App/GarminSyncIosTests/Domain/SyncPipelineTests.swift` — several existing tests assert the counter-based completion and must be rewritten to drive `.allFilesProcessed` instead:
+
+- `twoPhaseFlowDownloadsAllBeforeImporting`, `midSyncUnchangedCountUpdateDoesNotResetProgress`, `paginationPageWithLargerCountStillCompletes`, `newFileDiscoveredMidSyncExtendsTotalAndCompletesAfterLastExport`: assert no `.completed` from exports alone, then send `.allFilesProcessed` and assert `.completed`.
+- `emptyInitialListCompletesImmediately` → becomes "empty list completes at drain confirmation": `.fileListReceived(0)` emits nothing, `.allFilesProcessed` yields `.completed`.
+- `newSessionAfterFailureCompletesNormally`, `stoppedSessionEndsIdleAndSubsequentSessionCompletes`: send `.allFilesProcessed` before asserting `.completed`.
+- `drainAfterCompletedDoesNotDuplicateCompletion`: rewrite — `.fileListReceived(0)` emits nothing; first `.allFilesProcessed` completes; a repeated `.allFilesProcessed` is suppressed.
+- New tests: `completionWaitsForDrainConfirmation` (counters reaching `totalFiles` never emit `.completed`); `latePageAfterCompletionIsIgnored` (D3: after `.completed`, a growing `.fileListReceived`, download progress, and processing events emit nothing and the stage stays `.completed`); `latePageDuringImportReopensDownloading` (a growing `.fileListReceived` during import emits `.downloadingFiles`, and `.completed` still waits for `.allFilesProcessed`).
+
+## Acceptance criteria
+
+- `Sources/GarminCore/DebugLogging.swift` — `swiftformat --lint .` and `swiftlint` both report zero violations; unmet if either reports any violation after the P13/P14 edits.
+- `App/GarminSyncIos/GarminSyncIosApp.swift` and `App/GarminSyncIos/Presentation/Features/Settings/DebugSettingsView.swift` — the debug-logging toggle persists across launch and is restored at launch in debug builds; unmet if a debug relaunch leaves `DebugLogRecorder.shared.isEnabled` inconsistent with the stored UserDefaults value for `DebugLogRecorder.enabledDefaultsKey`.
+- `Sources/GarminCore/DebugLogging.swift` — the file remains git-tracked; unmet if a clean checkout lacks it (logger call sites fail to build).
+- `Sources/GarminCore/DebugLogging.swift` (`SyncLogger`) — while `isEnabled` is false, `SyncLogger` calls produce no file output; unmet if a log call while disabled creates or appends to `DebugLogRecorder.logFileURL`.
+- `Sources/GarminCore/DebugLogging.swift` (`SyncLogger`) — while `isEnabled` is true, `SyncLogger` calls append a line to the log file behind the same guard that gates the os.log copy; unmet if an enabled call leaves no line in `logFileURL`.
+- `App/GarminSyncIos/Presentation/Features/Settings/SyncSettingsView.swift` — the Stop button is enabled exactly while `dashboardViewModel.isSyncBusy` is true and calls `stopSync()`; unmet if Stop is disabled during any active stage (`.connecting`/`.requestingFiles`/`.downloadingFiles`/`.processingLocally`/`.exportingToHealthKit`), enabled in `.idle`/`.completed`/`.failed`, or tapping it does not reach `stopSync()`.
+- `App/GarminSyncIos/Presentation/Features/Settings/SyncSettingsView.swift` — no ancestor of the Stop button applies a disabled modifier that includes `isSyncBusy`; unmet if the container-level `.disabled(connectionState != .connected || isSyncBusy)` on the Sync/Stop `HStack` (or any equivalent wrapper) survives.
+- `App/GarminSyncIos/Domain/UseCases/SyncPipeline.swift` — `.completed` is emitted only from the `.allFilesProcessed` drain confirmation; unmet if `.fileListReceived` or `.exportedToHealthKit` can emit `.completed` from counters while downloads or imports are still outstanding.
+- `App/GarminSyncIos/Domain/UseCases/SyncPipeline.swift` — session-over latch: once `.completed` (or `.failed`) is emitted, further `.fileListReceived`, download-progress, and processing events for that session emit nothing; unmet if a late `.fileListReceived` after `.completed` moves the stage back to `.downloadingFiles`.
+- `App/GarminSyncIos/Domain/UseCases/SyncPipeline.swift` — an empty file list still completes; unmet if a session that received `.fileListReceived(0)` never reaches `.completed` when `.allFilesProcessed` arrives.
+- `App/GarminSyncIosTests/Domain/SyncPipelineTests.swift` — covers completion-waits-for-drain, late-page-after-completion ignored, late-page-during-import re-opens downloading, and empty-list-completes-at-drain; unmet if any of these scenarios is missing.
+- `App/GarminSyncIosTests/Presentation/SyncSettingsViewTests.swift` — unit-tests the Stop/Sync disabled predicates (Stop enabled exactly while busy); unmet if the predicates are not covered by a test.
+
+## Tests, validation, and non-goals
+
+- Run the package tests and app tests with the repository's Xcode MCP workflow (never `xcodebuild` directly, per AGENTS.md); if the MCP tools are unavailable, report that instead of falling back. No protocols change, so no sourcery mock regeneration is needed.
+- Run `swiftformat --lint .` and `swiftlint`; both must be clean before committing.
+- Security/privacy: debug logs under Application Support contain watch file names and sync diagnostics; the toggle stays debug-only (D1) and recording never throws or blocks the sync path (existing design, unchanged).
+- Accessibility: the Sync/Stop disabled states are announced by VoiceOver through `.disabled` automatically; no additional work.
+- Migrations/rollback/compatibility: no data migrations, configuration, dependencies, or deployment-target changes; rollback is a plain revert of the commit. P13/P14 are self-contained and do not alter `GarminFileSyncService` behavior (D3).
+- Documentation: no doc changes required — README.md already documents the debug-logging toggle for debug builds, and P13/P14 are bug fixes with no user-facing concept change. Not applicable, with this reason.
+- Rollout: the fixes ship together; the debug toggle defaults to off.
+- Out of scope (other roadmap items): P3–P12, P15, S2–S14 remain open for their own routes; the orchestrator may check off the S1/P1/P2/P13/P14 boxes in this file after the commit lands.

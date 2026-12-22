@@ -29,6 +29,11 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     /// non-failure event emits nothing, so the last emitted stage stays
     /// .failed and the dashboard is not busy. Reset when a new session starts.
     private var latchedFailure: GarminSyncError?
+    /// Set once `.completed` is emitted — only from the `.allFilesProcessed`
+    /// drain confirmation. While set, late file-list pages, download
+    /// progress, and processing events of the finished session emit nothing
+    /// (decision D3). Cleared when a new session starts.
+    private var sessionCompleted = false
 
     var progress: AnyPublisher<PipelineProgress, Never> {
         progressSubject.eraseToAnyPublisher()
@@ -82,19 +87,21 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
                 logger.log(level: .default, "fileListReceived(\(count)): suppressed (failure latched)")
                 return
             }
+            guard !sessionCompleted else {
+                logger.log(level: .default, "fileListReceived(\(count)): suppressed (session completed)")
+                return
+            }
             // The reported count is cumulative and monotonic within a sync
             // session: pagination pages and item-added notifications extend
             // the total instead of restarting it, so the processed counter
             // must survive every update.
             let grew = count > totalFiles
             totalFiles = count
-            if processedFiles >= totalFiles {
-                emitProgress(stage: .completed, stageFraction: 1, overallFraction: 1)
-            } else if grew {
-                // A growing list arrives during the download phase: the
-                // completed count of the downloading stage is the number of
-                // files downloaded, not the imports (which run after the
-                // queue drained).
+            if grew {
+                // A growing list arrives during the download or import
+                // phase: reflect the new total as downloading progress.
+                // Completion waits for the service's drain confirmation
+                // (.allFilesProcessed), never for the counters.
                 emitProgress(
                     stage: .downloadingFiles(total: count, current: nil, completed: downloadedFiles),
                     stageFraction: 0,
@@ -109,6 +116,10 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     private func handleDownloadProgress(_ progress: DownloadProgress?) {
         guard latchedFailure == nil else {
             logger.log(level: .default, "downloadProgress: suppressed (failure latched)")
+            return
+        }
+        guard !sessionCompleted else {
+            logger.log(level: .default, "downloadProgress: suppressed (session completed)")
             return
         }
         guard let progress, totalFiles > 0 else { return }
@@ -128,6 +139,10 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
                 logger.log(level: .default, "event downloaded(\(fileName)): suppressed (failure latched)")
                 return
             }
+            guard !sessionCompleted else {
+                logger.log(level: .default, "event downloaded(\(fileName)): suppressed (session completed)")
+                return
+            }
             // Phase 1: the file is downloaded and saved locally; the import
             // (persist, HealthKit) starts once the whole queue drained.
             downloadedFiles += 1
@@ -142,6 +157,10 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
                 logger.log(level: .default, "event persistedLocally(\(fileName)): suppressed (failure latched)")
                 return
             }
+            guard !sessionCompleted else {
+                logger.log(level: .default, "event persistedLocally(\(fileName)): suppressed (session completed)")
+                return
+            }
             emitProgress(
                 stage: .processingLocally(current: fileName, total: totalFiles),
                 stageFraction: 0.5,
@@ -152,18 +171,20 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
                 logger.log(level: .default, "event exportedToHealthKit(\(fileName)): suppressed (failure latched)")
                 return
             }
+            guard !sessionCompleted else {
+                logger.log(level: .default, "event exportedToHealthKit(\(fileName)): suppressed (session completed)")
+                return
+            }
             processedFiles += 1
             let stageFraction = totalFiles > 0 ? Double(processedFiles) / Double(totalFiles) : 1
             let overallFraction = 0.7 + 0.3 * stageFraction
-            if processedFiles >= totalFiles {
-                emitProgress(stage: .completed, stageFraction: 1, overallFraction: 1)
-            } else {
-                emitProgress(
-                    stage: .exportingToHealthKit(current: fileName, total: totalFiles),
-                    stageFraction: stageFraction,
-                    overallFraction: overallFraction
-                )
-            }
+            // Completion waits for the drain confirmation (.allFilesProcessed);
+            // the counters only drive the stage/overall fractions.
+            emitProgress(
+                stage: .exportingToHealthKit(current: fileName, total: totalFiles),
+                stageFraction: stageFraction,
+                overallFraction: overallFraction
+            )
         case .failed(_, let error):
             latchFailure(error)
         case .allFilesProcessed:
@@ -171,14 +192,15 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
                 logger.log(level: .default, "event allFilesProcessed: suppressed (failure latched)")
                 return
             }
-            // Android has no failed-file summary (B1): the sync completes at
-            // drain even with failed files, unless the pipeline already
-            // reached .completed (for example an empty file list), avoiding a
-            // duplicate completion.
-            guard progressSubject.value.stage != .completed else {
+            // The service's drain confirmation is the only completion signal:
+            // it arrives after the import batch finished and no downloads are
+            // outstanding. Once completed, the session is over and a repeated
+            // drain event is suppressed.
+            guard !sessionCompleted else {
                 logger.log(level: .default, "event allFilesProcessed: already completed, suppressed")
                 return
             }
+            sessionCompleted = true
             emitProgress(stage: .completed, stageFraction: 1, overallFraction: 1)
         }
     }
@@ -197,11 +219,13 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
         emitProgress(stage: .failed(error), stageFraction: 0, overallFraction: 0)
     }
 
-    /// Starts a clean session: the latch and both counters are reset so a
-    /// fully successful sync can reach .completed again.
+    /// Starts a clean session: the latch, the completion flag, and both
+    /// counters are reset so a fully successful sync can reach .completed
+    /// again.
     private func resetSession() {
-        logger.log(level: .default, "resetSession: clearing latch and counters")
+        logger.log(level: .default, "resetSession: clearing latch, completion flag, and counters")
         latchedFailure = nil
+        sessionCompleted = false
         totalFiles = 0
         processedFiles = 0
         downloadedFiles = 0

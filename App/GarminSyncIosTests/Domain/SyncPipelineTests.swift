@@ -20,7 +20,7 @@ struct SyncPipelineTests {
         fileProcessingEventsSubject.send(.persistedLocally(fileName: "Metrics"))
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Metrics"))
 
-        // No completion before the last file is exported: the first export
+        // No completion before the drain confirmation: the first export
         // must not complete the session.
         #expect(!stages.contains(.completed))
         #expect(stages.contains(.downloadingFiles(total: 2, current: "Activity", completed: 2)))
@@ -28,6 +28,10 @@ struct SyncPipelineTests {
 
         fileProcessingEventsSubject.send(.persistedLocally(fileName: "Activity"))
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        // Even with every file exported, completion waits for the drain.
+        #expect(!stages.contains(.completed))
+
+        fileProcessingEventsSubject.send(.allFilesProcessed)
         #expect(stages.last == .completed)
         cancellable.cancel()
     }
@@ -41,16 +45,21 @@ struct SyncPipelineTests {
         syncStateSubject.send(.requestingFileList)
         syncStateSubject.send(.fileListReceived(2))
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
-        // A mid-sync update repeats the same cumulative count.
+        // A mid-sync update repeats the same cumulative count: it must not
+        // emit another downloading stage.
         syncStateSubject.send(.fileListReceived(2))
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
 
-        #expect(stages.last == .completed)
+        // Exports alone never complete the session.
+        #expect(!stages.contains(.completed))
         let downloadingStages = stages.filter { stage in
             if case .downloadingFiles = stage { return true }
             return false
         }
         #expect(downloadingStages.count == 1)
+
+        fileProcessingEventsSubject.send(.allFilesProcessed)
+        #expect(stages.last == .completed)
         cancellable.cancel()
     }
 
@@ -68,12 +77,16 @@ struct SyncPipelineTests {
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 3"))
 
+        #expect(!stages.contains(.completed))
+        #expect(stages.contains(.downloadingFiles(total: 3, current: nil, completed: 0)))
+
+        fileProcessingEventsSubject.send(.allFilesProcessed)
         #expect(stages.last == .completed)
         cancellable.cancel()
     }
 
     @Test
-    func newFileDiscoveredMidSyncExtendsTotalAndCompletesAfterLastExport() {
+    func newFileDiscoveredMidSyncExtendsTotalAndCompletesAtDrain() {
         let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
@@ -86,24 +99,31 @@ struct SyncPipelineTests {
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
 
         #expect(stages.contains(.downloadingFiles(total: 2, current: nil, completed: 0)))
+        #expect(!stages.contains(.completed))
+
+        fileProcessingEventsSubject.send(.allFilesProcessed)
         #expect(stages.last == .completed)
         cancellable.cancel()
     }
 
     @Test
-    func emptyInitialListCompletesImmediately() {
-        let (pipeline, syncStateSubject, _, _) = makePipeline()
+    func emptyListCompletesAtDrainConfirmation() {
+        let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
         syncStateSubject.send(.requestingFileList)
         syncStateSubject.send(.fileListReceived(0))
-
-        #expect(stages.last == .completed)
+        // An empty file list emits no progress of its own.
+        #expect(stages.count == 1)
         #expect(!stages.contains { stage in
             if case .downloadingFiles = stage { return true }
             return false
         })
+
+        // The drain confirmation completes the session.
+        fileProcessingEventsSubject.send(.allFilesProcessed)
+        #expect(stages.last == .completed)
         cancellable.cancel()
     }
 
@@ -202,10 +222,12 @@ struct SyncPipelineTests {
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity 2"))
 
-        // A new session starts clean and completes normally.
+        // A new session starts clean and completes normally at the drain.
         syncStateSubject.send(.requestingFileList)
         syncStateSubject.send(.fileListReceived(1))
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        #expect(!stages.contains(.completed))
+        fileProcessingEventsSubject.send(.allFilesProcessed)
 
         #expect(stages.last == .completed)
         #expect(stages.filter { $0 == .completed }.count == 1)
@@ -241,10 +263,11 @@ struct SyncPipelineTests {
             return false
         })
 
-        // A subsequent session starts clean and reaches .completed.
+        // A subsequent session starts clean and reaches .completed at the drain.
         syncStateSubject.send(.requestingFileList)
         syncStateSubject.send(.fileListReceived(1))
         fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+        fileProcessingEventsSubject.send(.allFilesProcessed)
 
         #expect(stages.last == .completed)
         cancellable.cancel()
@@ -332,14 +355,92 @@ struct SyncPipelineTests {
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
         syncStateSubject.send(.requestingFileList)
-        // An empty file list already completes the sync.
+        // An empty file list emits nothing on its own.
         syncStateSubject.send(.fileListReceived(0))
+        #expect(!stages.contains(.completed))
+
+        // The first drain confirmation completes the session.
+        fileProcessingEventsSubject.send(.allFilesProcessed)
         #expect(stages.last == .completed)
 
-        // The drain event for the empty list must not emit .completed again.
+        // A repeated drain event is suppressed by the session-over latch.
+        let stageCountAtCompletion = stages.count
         fileProcessingEventsSubject.send(.allFilesProcessed)
 
+        #expect(stages.count == stageCountAtCompletion)
         #expect(stages.filter { $0 == .completed }.count == 1)
+        cancellable.cancel()
+    }
+
+    @Test
+    func completionWaitsForDrainConfirmation() {
+        let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
+        var stages: [PipelineStage] = []
+        let cancellable = pipeline.progress.sink { stages.append($0.stage) }
+
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(2))
+        fileProcessingEventsSubject.send(.downloaded(fileName: "Metrics"))
+        fileProcessingEventsSubject.send(.downloaded(fileName: "Activity"))
+        fileProcessingEventsSubject.send(.persistedLocally(fileName: "Metrics"))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Metrics"))
+        fileProcessingEventsSubject.send(.persistedLocally(fileName: "Activity"))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Activity"))
+
+        // Every counter reached its total, but without the service's drain
+        // confirmation the session must not complete.
+        #expect(!stages.contains(.completed))
+        #expect(stages.last == .exportingToHealthKit(current: "Activity", total: 2))
+        cancellable.cancel()
+    }
+
+    @Test
+    func latePageAfterCompletionIsIgnored() {
+        let (pipeline, syncStateSubject, downloadProgressSubject, fileProcessingEventsSubject) = makePipeline()
+        var stages: [PipelineStage] = []
+        let cancellable = pipeline.progress.sink { stages.append($0.stage) }
+
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(1))
+        fileProcessingEventsSubject.send(.allFilesProcessed)
+        #expect(stages.last == .completed)
+        let stageCountAtCompletion = stages.count
+
+        // Decision D3: late pages and events of the finished session emit
+        // nothing and the stage stays .completed.
+        syncStateSubject.send(.fileListReceived(3))
+        downloadProgressSubject.send(DownloadProgress(fileName: "Late", bytesReceived: 50, totalBytes: 100))
+        fileProcessingEventsSubject.send(.downloaded(fileName: "Late"))
+        fileProcessingEventsSubject.send(.persistedLocally(fileName: "Late"))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Late"))
+        fileProcessingEventsSubject.send(.allFilesProcessed)
+
+        #expect(stages.count == stageCountAtCompletion)
+        #expect(stages.last == .completed)
+        cancellable.cancel()
+    }
+
+    @Test
+    func latePageDuringImportReopensDownloading() {
+        let (pipeline, syncStateSubject, _, fileProcessingEventsSubject) = makePipeline()
+        var stages: [PipelineStage] = []
+        let cancellable = pipeline.progress.sink { stages.append($0.stage) }
+
+        syncStateSubject.send(.requestingFileList)
+        syncStateSubject.send(.fileListReceived(1))
+        fileProcessingEventsSubject.send(.downloaded(fileName: "Metrics"))
+        fileProcessingEventsSubject.send(.persistedLocally(fileName: "Metrics"))
+        fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: "Metrics"))
+
+        // A late page arrives during the import phase: the total grows and
+        // the pipeline reflects downloading progress again.
+        syncStateSubject.send(.fileListReceived(2))
+        #expect(stages.last == .downloadingFiles(total: 2, current: nil, completed: 1))
+        #expect(!stages.contains(.completed))
+
+        // Completion still waits for the drain confirmation.
+        fileProcessingEventsSubject.send(.allFilesProcessed)
+        #expect(stages.last == .completed)
         cancellable.cancel()
     }
 }

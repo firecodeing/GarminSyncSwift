@@ -11,7 +11,7 @@ sleep, HRV, vitals), and exports health data to HealthKit.
 
 The protocol core, BLE transport, communicator v2, file sync, FIT parsing
 (activities, monitoring, sleep, HRV, vitals), and SwiftData persistence
-models are implemented and unit-tested (309 package tests). Synced sleep
+models are implemented and unit-tested. Synced sleep
 stages are persisted too, so sleep history renders in the app. The SwiftUI app
 shell with scan, a My Day–style summary dashboard, live metrics, insights, and
 settings screens exists, and synced health data is exported to HealthKit. Still
@@ -49,9 +49,13 @@ Watch-to-phone sync follows the Gadetbridge flow:
 - A file that fails is skipped without retry: it stays unsynced on the watch
   and is fetched again on the next sync.
 - Pressing the sync button on the watch starts a sync.
-- While a sync is running, a **Stop** button next to Sync stops it gracefully:
-  the file currently downloading finishes, no new files are requested, and the
-  session ends as idle — already-synced files are kept.
+- While a sync is running, Sync is disabled but the **Stop** button next to
+  it is enabled and stops the sync gracefully: the file currently
+  downloading finishes, no new files are requested, and the session ends as
+  idle — already-synced files are kept.
+- A sync shows as complete only after every file is downloaded and imported.
+  File-list updates that arrive after completion are ignored: files
+  discovered that late stay unsynced and are pulled on the next sync.
 - Downloads that are not FIT files (for example KPI, golf scorecard, backup,
   and GPS data) are saved to an export folder on the device instead of being
   discarded.

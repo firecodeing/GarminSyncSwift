@@ -9,6 +9,20 @@ struct SyncSettingsView: View {
         _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
     }
 
+    /// The Sync and "Mark All as Not Synced" buttons require a connected
+    /// device and no active sync.
+    private var syncControlsUnavailable: Bool {
+        SyncControlAvailability.syncDisabled(
+            connectionState: dashboardViewModel.connectionState,
+            isSyncBusy: dashboardViewModel.isSyncBusy
+        )
+    }
+
+    /// The Stop button is enabled exactly while a sync is busy.
+    private var stopDisabled: Bool {
+        SyncControlAvailability.stopDisabled(isSyncBusy: dashboardViewModel.isSyncBusy)
+    }
+
     var body: some View {
         Form {
             Section {
@@ -19,24 +33,17 @@ struct SyncSettingsView: View {
                     Button("Sync") {
                         dashboardViewModel.sync()
                     }
-                    .disabled(
-                        dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
-                    )
+                    .disabled(syncControlsUnavailable)
                     Button("Stop") {
                         dashboardViewModel.stopSync()
                     }
-                    .disabled(!dashboardViewModel.isSyncBusy)
+                    .disabled(stopDisabled)
                 }
-                .disabled(
-                    dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
-                )
                 .prominentGlassButtonStyle()
                 Button("Mark All as Not Synced") {
                     dashboardViewModel.resetSyncedFlags()
                 }
-                .disabled(
-                    dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
-                )
+                .disabled(syncControlsUnavailable)
                 .prominentGlassButtonStyle()
                 syncCard
                 ForEach(Array(dashboardViewModel.discoveredFiles.enumerated()), id: \.offset) { _, file in
@@ -248,5 +255,20 @@ struct SyncSettingsView: View {
             Text(value)
                 .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Pure disabled-state predicates for the Sync settings controls, extracted
+/// from the view so they can be unit-tested without rendering SwiftUI.
+enum SyncControlAvailability {
+    /// The Stop button is enabled exactly while a sync is busy.
+    static func stopDisabled(isSyncBusy: Bool) -> Bool {
+        !isSyncBusy
+    }
+
+    /// The Sync and "Mark All as Not Synced" buttons require a connected
+    /// device and no active sync.
+    static func syncDisabled(connectionState: GarminConnectionState, isSyncBusy: Bool) -> Bool {
+        connectionState != .connected || isSyncBusy
     }
 }

@@ -15,6 +15,7 @@
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
 import Foundation
+import OSLog
 import Testing
 @testable import GarminCore
 
@@ -52,6 +53,42 @@ struct DebugLogRecorderTests {
             #expect(FileManager.default.fileExists(atPath: recorder.logFileURL.path))
             recorder.clear()
             #expect(!FileManager.default.fileExists(atPath: recorder.logFileURL.path))
+        }
+    }
+
+    @Test
+    func syncLoggerDisabledCreatesNoFile() throws {
+        try withTemporaryRecorder { recorder in
+            recorder.isEnabled = false
+            let logger = SyncLogger(category: "SyncLoggerTests")
+            logger.log("must not be written")
+            logger.log(level: .info, "must not be written")
+            logger.debug("must not be written")
+            logger.error("must not be written")
+            logger.warning("must not be written")
+            #expect(!FileManager.default.fileExists(atPath: recorder.logFileURL.path))
+        }
+    }
+
+    @Test
+    func syncLoggerEnabledAppendsALinePerCall() throws {
+        try withTemporaryRecorder { recorder in
+            recorder.isEnabled = true
+            let logger = SyncLogger(category: "SyncLoggerTests")
+            logger.log("first line")
+            logger.log(level: .info, "second line")
+            logger.debug("third line")
+            logger.error("fourth line")
+            logger.warning("fifth line")
+            let data = try Data(contentsOf: recorder.logFileURL)
+            let contents = String(decoding: data, as: UTF8.self)
+            let lines = contents.split(whereSeparator: \.isNewline)
+            #expect(lines.count == 5)
+            #expect(lines[0].contains("first line"))
+            #expect(lines[1].contains("second line"))
+            #expect(lines[2].contains("third line"))
+            #expect(lines[3].contains("fourth line"))
+            #expect(lines[4].contains("fifth line"))
         }
     }
 

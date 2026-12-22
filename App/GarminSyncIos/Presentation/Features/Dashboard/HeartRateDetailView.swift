@@ -16,7 +16,6 @@ struct HeartRateDetailView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Heart Rate (last 24 h)")
                             .font(.headline)
-                            .foregroundStyle(Color(.systemRed))
                         InspectableLineChart(points: heartRateHistory)
                     }
                 }

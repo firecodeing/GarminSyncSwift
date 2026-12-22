@@ -130,29 +130,25 @@ struct ActivityDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 metricRow(
                     label: "Floors climbed",
-                    valueText: latestActivityTotal?.ascent.map { formatNumber($0) },
-                    tint: Color(.systemGreen)
+                    valueText: latestActivityTotal?.ascent.map { formatNumber($0) }
                 )
                 metricRow(
                     label: "Distance",
-                    valueText: latestActivityTotal?.distance.map { formatDistance($0) },
-                    tint: Color(.systemPurple)
+                    valueText: latestActivityTotal?.distance.map { formatDistance($0) }
                 )
                 metricRow(
                     label: "Total Calories",
-                    valueText: latestActivityTotal?.calories.map { formatNumber($0) },
-                    tint: Color(.systemOrange)
+                    valueText: latestActivityTotal?.calories.map { formatNumber($0) }
                 )
             }
         }
     }
 
     @ViewBuilder
-    private func metricRow(label: String, valueText: String?, tint: Color) -> some View {
+    private func metricRow(label: String, valueText: String?) -> some View {
         HStack(spacing: 8) {
             Text(label)
                 .font(.caption)
-                .foregroundStyle(tint)
             Spacer()
             if let valueText {
                 Text(valueText)

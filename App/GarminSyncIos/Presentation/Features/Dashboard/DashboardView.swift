@@ -109,13 +109,11 @@ struct DashboardView: View {
                 HStack(alignment: .top, spacing: 24) {
                     metricColumn(
                         label: "Steps",
-                        value: total.steps.map { formatInteger($0) } ?? "—",
-                        tint: Color(.systemBlue)
+                        value: total.steps.map { formatInteger($0) } ?? "—"
                     )
                     metricColumn(
                         label: "Active Cal",
-                        value: total.activeCalories.map { formatNumber($0) } ?? "—",
-                        tint: Color(.systemPink)
+                        value: total.activeCalories.map { formatNumber($0) } ?? "—"
                     )
                 }
             } else {
@@ -127,11 +125,10 @@ struct DashboardView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func metricColumn(label: String, value: String, tint: Color) -> some View {
+    private func metricColumn(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.caption)
-                .foregroundStyle(tint)
             Text(value)
                 .font(.title3.bold())
         }

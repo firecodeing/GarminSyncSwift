@@ -17,8 +17,10 @@
 #if canImport(CoreBluetooth)
 @preconcurrency import CoreBluetooth
 import GarminCore
+import os
 
 public final class GarminPeripheralTransport: CommunicatorTransport {
+    private static let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "transport")
     private weak var peripheral: CBPeripheral?
     private let receiveCharacteristic: CBCharacteristic
     private let transmitCharacteristic: CBCharacteristic
@@ -46,8 +48,10 @@ public final class GarminPeripheralTransport: CommunicatorTransport {
     public func write(_ data: [UInt8]) {
         let packet = Data(data)
         writeQueue.async { [weak self] in
-            self?.pendingWrites.append(packet)
-            self?.flush()
+            guard let self else { return }
+            self.pendingWrites.append(packet)
+            Self.logger.debug("transport: enqueue \(packet.count)B \(Self.hexPreview(packet))")
+            self.flush()
         }
     }
 
@@ -87,8 +91,15 @@ public final class GarminPeripheralTransport: CommunicatorTransport {
             return
         }
         if writeType == .withoutResponse {
+            guard !pendingWrites.isEmpty else { return }
+            guard peripheral.canSendWriteWithoutResponse else {
+                Self.logger
+                    .log("transport: canSendWriteWithoutResponse=false, \(self.pendingWrites.count) packet(s) queued")
+                return
+            }
             while !pendingWrites.isEmpty, peripheral.canSendWriteWithoutResponse {
                 let packet = pendingWrites.removeFirst()
+                Self.logger.debug("transport: write \(packet.count)B \(Self.hexPreview(packet))")
                 peripheral.writeValue(packet, for: transmitCharacteristic, type: .withoutResponse)
             }
         } else {
@@ -96,9 +107,16 @@ public final class GarminPeripheralTransport: CommunicatorTransport {
         }
     }
 
+    private static func hexPreview(_ data: Data, limit: Int = 12) -> String {
+        let bytes = data.prefix(limit).map { String(format: "%02x", $0) }
+        let suffix = data.count > limit ? "… (\(data.count)B)" : ""
+        return bytes.joined(separator: "") + suffix
+    }
+
     private func writeNextWithResponse() {
         guard let peripheral, !awaitingWriteResponse, !pendingWrites.isEmpty else { return }
         let packet = pendingWrites.removeFirst()
+        Self.logger.debug("transport: write-with-response \(packet.count)B \(Self.hexPreview(packet))")
         awaitingWriteResponse = true
         peripheral.writeValue(packet, for: transmitCharacteristic, type: .withResponse)
     }

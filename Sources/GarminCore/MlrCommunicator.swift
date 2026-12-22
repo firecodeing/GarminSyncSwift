@@ -164,6 +164,10 @@ public final class MlrCommunicator {
             )
             return
         }
+        let prefix = packet.prefix(4).map { String(format: "%02x", $0) }.joined()
+        logger.debug(
+            "mlr recv: reqNum=\(reqNum) seq=\(seqNum) len=\(packet.count) bytes=\(prefix, privacy: .public)"
+        )
 
         var data: [UInt8]?
         stateQueue.sync {
@@ -264,6 +268,11 @@ public final class MlrCommunicator {
         cancelAckTimer?()
         cancelAckTimer = nil
         let packet = Self.packet(handle: handle, reqNum: nextRcvSeq, seqNum: 0, data: [])
+        let ackHex = packet.map { String(format: "%02x", $0) }.joined()
+        let handleHex = String(format: "%02x", handle)
+        logger.log(
+            "mlr sendAck: h=\(handleHex, privacy: .public) reqNum=\(self.nextRcvSeq) bytes=\(ackHex, privacy: .public)"
+        )
         sendPacket(packet)
         lastSendAck = nextRcvSeq
     }
@@ -279,6 +288,7 @@ public final class MlrCommunicator {
             guard numSentUnacked < maxNumUnackedSend else { return }
             let fragment = fragmentQueue.removeFirst()
             let packet = Self.packet(handle: handle, reqNum: nextRcvSeq, seqNum: nextSendSeq, data: fragment.data)
+            logger.debug("mlr send: reqNum=\(self.nextRcvSeq) seq=\(self.nextSendSeq) len=\(fragment.data.count)")
             sendPacket(packet)
             sentFragments[Int(nextSendSeq)] = Fragment(data: fragment.data, reqNum: nextRcvSeq, num: fragment.num)
             nextSendSeq = UInt8((Int(nextSendSeq) + 1) % seqSpace)

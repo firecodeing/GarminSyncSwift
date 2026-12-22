@@ -1,0 +1,260 @@
+import Combine
+import Foundation
+import SwiftUI
+
+/// Stage block of the hypnogram, positioned along the night timeline.
+struct StageBlock: Identifiable {
+    let event: MyDayStatsSnapshot.SleepStageEvent
+    let x: CGFloat
+    let width: CGFloat
+
+    var id: Date { event.startDate }
+}
+
+/// One stacked bar: a day (week/month) or calendar month (year) bucket
+/// with its summed stage durations.
+struct SleepBar: Identifiable {
+    let id: Date
+    let label: String
+    let deep: TimeInterval
+    let light: TimeInterval
+    let rem: TimeInterval
+    let awake: TimeInterval
+
+    var total: TimeInterval { deep + light + rem + awake }
+}
+
+/// Average stage durations over a set of sleep sessions.
+struct SleepStageAverages {
+    let awake: TimeInterval
+    let rem: TimeInterval
+    let core: TimeInterval
+    let deep: TimeInterval
+}
+
+@MainActor
+final class SleepDetailScreenViewModel: ObservableObject {
+    @Published var selectedRange: GraphRange = .day
+    @Published var series: GraphSeriesSnapshot?
+    @Published var selectedBlock: StageBlock?
+    @Published var selectedBar: SleepBar?
+    @Published var connectedDevice: GarminDevice?
+
+    private let stateUseCase: DashboardStateUseCaseProtocol
+    private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
+    private var cancellables: Set<AnyCancellable> = []
+    private var hasLoaded = false
+
+    init(
+        stateUseCase: DashboardStateUseCaseProtocol,
+        graphSeriesUseCase: any GraphSeriesUseCaseProtocol
+    ) {
+        self.stateUseCase = stateUseCase
+        self.graphSeriesUseCase = graphSeriesUseCase
+        let state = stateUseCase.execute()
+        state.connectedDevice.sink { [weak self] value in
+            guard let self else { return }
+            connectedDevice = value
+            if hasLoaded {
+                Task { await load() }
+            }
+        }.store(in: &cancellables)
+    }
+
+    /// Loads the sleep series for the selected range.
+    func load() async {
+        hasLoaded = true
+        selectedBlock = nil
+        selectedBar = nil
+        guard let device = connectedDevice else {
+            series = nil
+            return
+        }
+        series = await graphSeriesUseCase.execute(
+            deviceId: device.id.uuidString,
+            metric: .sleep,
+            range: selectedRange,
+            now: Date()
+        )
+    }
+
+    // MARK: - Hypnogram derivation
+
+    private var stageEvents: [MyDayStatsSnapshot.SleepStageEvent] {
+        series?.sleepStageEvents ?? []
+    }
+
+    /// Stage blocks of one lane, positioned along the night timeline.
+    func blocks(
+        for stage: String,
+        nightStart: Date,
+        span: TimeInterval,
+        width: CGFloat
+    ) -> [StageBlock] {
+        stageEvents
+            .filter { $0.stage == stage }
+            .map { event in
+                let x = event.startDate.timeIntervalSince(nightStart) / span * width
+                let blockWidth = event.endDate.timeIntervalSince(event.startDate) / span * width
+                return StageBlock(event: event, x: x, width: blockWidth)
+            }
+    }
+
+    /// Hour boundaries within the night, for gridlines and labels.
+    func hourTicks(nightStart: Date, nightEnd: Date) -> [Date] {
+        let calendar = Calendar.current
+        var ticks: [Date] = []
+        let components = calendar.dateComponents([.year, .month, .day, .hour], from: nightStart)
+        let firstHour = calendar.date(from: components) ?? nightStart
+        if firstHour >= nightStart {
+            ticks.append(firstHour)
+        }
+        var tick = firstHour
+        while true {
+            guard let next = calendar.date(byAdding: .hour, value: 1, to: tick) else { break }
+            if next > nightEnd { break }
+            ticks.append(next)
+            tick = next
+        }
+        return ticks
+    }
+
+    func xFraction(of date: Date, nightStart: Date, span: TimeInterval) -> CGFloat {
+        CGFloat(date.timeIntervalSince(nightStart) / span)
+    }
+
+    /// Display title of a hypnogram stage ("awake", "rem", "light", "deep").
+    func stageTitle(for stage: String) -> String {
+        switch stage {
+        case "awake":
+            return "Awake"
+        case "rem":
+            return "REM"
+        case "light":
+            return "Core"
+        case "deep":
+            return "Deep"
+        default:
+            return stage
+        }
+    }
+
+    /// Caption of a tapped hypnogram block: stage and its time range.
+    func blockCaption(_ block: StageBlock) -> String {
+        let stage = stageTitle(for: block.event.stage)
+        let start = DateFormatters.timeOfDay(block.event.startDate)
+        let end = DateFormatters.timeOfDay(block.event.endDate)
+        return "\(stage) · \(start) – \(end)"
+    }
+
+    // MARK: - WEEK / MONTH / YEAR
+
+    /// One stacked bar per day (week/month) or per calendar month (year,
+    /// 12 bars with the sessions aggregated per month).
+    func sleepBars(sessions: [MyDayStatsSnapshot.SleepSession]) -> [SleepBar] {
+        if selectedRange == .year {
+            return monthlyBars(sessions: sessions)
+        }
+        let calendar = Calendar.current
+        return sessions.map { session in
+            SleepBar(
+                id: calendar.startOfDay(for: session.startDate),
+                label: DateFormatters.weekdayLabel(session.startDate),
+                deep: session.deepDuration,
+                light: session.lightDuration,
+                rem: session.remDuration,
+                awake: session.awakeDuration
+            )
+        }
+    }
+
+    /// Aggregates the sessions per calendar month for the year range.
+    func monthlyBars(sessions: [MyDayStatsSnapshot.SleepSession]) -> [SleepBar] {
+        let calendar = Calendar.current
+        var deep: [Date: TimeInterval] = [:]
+        var light: [Date: TimeInterval] = [:]
+        var rem: [Date: TimeInterval] = [:]
+        var awake: [Date: TimeInterval] = [:]
+        for session in sessions {
+            let components = calendar.dateComponents([.year, .month], from: session.startDate)
+            guard let month = calendar.date(from: components) else { continue }
+            deep[month, default: 0] += session.deepDuration
+            light[month, default: 0] += session.lightDuration
+            rem[month, default: 0] += session.remDuration
+            awake[month, default: 0] += session.awakeDuration
+        }
+        return deep.keys.sorted().map { month in
+            SleepBar(
+                id: month,
+                label: DateFormatters.monthLabel(month),
+                deep: deep[month] ?? 0,
+                light: light[month] ?? 0,
+                rem: rem[month] ?? 0,
+                awake: awake[month] ?? 0
+            )
+        }
+    }
+
+    /// Caption of a tapped stacked bar: the day or month and its stage
+    /// durations.
+    func barCaption(_ bar: SleepBar) -> String {
+        let dateText = selectedRange == .year
+            ? DateFormatters.barCaptionMonth(bar.id)
+            : DateFormatters.barCaptionDay(bar.id)
+        let parts = [
+            "deep \(DurationFormatters.detailed(bar.deep))",
+            "light \(DurationFormatters.detailed(bar.light))",
+            "rem \(DurationFormatters.detailed(bar.rem))",
+            "awake \(DurationFormatters.detailed(bar.awake))",
+        ]
+        return "\(dateText) · \(parts.joined(separator: " · "))"
+    }
+
+    // MARK: - Averages
+
+    func averageInBed(sessions: [MyDayStatsSnapshot.SleepSession]) -> TimeInterval {
+        let count = Double(max(sessions.count, 1))
+        return sessions.reduce(0.0) { $0 + inBedDuration($1) } / count
+    }
+
+    func averageAsleep(sessions: [MyDayStatsSnapshot.SleepSession]) -> TimeInterval {
+        let count = Double(max(sessions.count, 1))
+        return sessions.reduce(0.0) { $0 + asleepDuration($1) } / count
+    }
+
+    func stageAverages(sessions: [MyDayStatsSnapshot.SleepSession]) -> SleepStageAverages {
+        let count = Double(max(sessions.count, 1))
+        return SleepStageAverages(
+            awake: sessions.reduce(0.0) { $0 + $1.awakeDuration } / count,
+            rem: sessions.reduce(0.0) { $0 + $1.remDuration } / count,
+            core: sessions.reduce(0.0) { $0 + $1.lightDuration } / count,
+            deep: sessions.reduce(0.0) { $0 + $1.deepDuration } / count
+        )
+    }
+
+    // MARK: - Shared
+
+    func inBedDuration(_ session: MyDayStatsSnapshot.SleepSession) -> TimeInterval {
+        if let endDate = session.endDate {
+            return endDate.timeIntervalSince(session.startDate)
+        }
+        return session.deepDuration + session.lightDuration + session.remDuration + session.awakeDuration
+    }
+
+    func asleepDuration(_ session: MyDayStatsSnapshot.SleepSession) -> TimeInterval {
+        session.deepDuration + session.lightDuration + session.remDuration
+    }
+
+    func totalAsleep(of session: MyDayStatsSnapshot.SleepSession) -> TimeInterval {
+        asleepDuration(session)
+    }
+
+    func nightDateRange(session: MyDayStatsSnapshot.SleepSession) -> String {
+        DateFormatters.nightRange(start: session.startDate, end: session.endDate)
+    }
+
+    func dateRangeText(sessions: [MyDayStatsSnapshot.SleepSession]) -> String? {
+        guard let first = sessions.first, let last = sessions.last else { return nil }
+        return DateFormatters.rangeLabel(first: first.startDate, last: last.startDate)
+    }
+}

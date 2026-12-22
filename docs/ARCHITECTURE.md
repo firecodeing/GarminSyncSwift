@@ -90,10 +90,9 @@ implementation** — never a collection of unrelated types. Specifically:
   UI-specific extensions (display formatting, view helpers) belong in the
   `Presentation/` layer, not in `Domain/`.
 
-### Feature-based grouping
+### Layer organization
 
-Files are grouped by feature, mirroring the Presentation layer's
-`Features/<Feature>/` structure:
+**Domain** groups files by feature:
 
 ```
 Domain/
@@ -111,15 +110,27 @@ and `UseCases/` subfolders. Shared types that multiple features depend on
 stay in the top-level `Entities/`, `UseCases/`, and `Repositories/`
 directories.
 
+**Presentation** groups screens by feature (`Screens/<Feature>/`), keeps
+view models in a flat `ViewModels/` folder, and holds shared concerns in
+top-level folders:
+
+```
+Presentation/
+  Screens/<Feature>/   — SwiftUI views, one folder per feature area
+  ViewModels/          — one view model per screen
+  Formatters/          — display formatting (dates, durations, numbers)
+  Mapping/             — domain values mapped to display-ready labels
+  Components/, Common/ — reusable UI components and shared helpers
+```
+
+View models live apart from their screens so each state holder is easy to
+find.
+
 The app has Dashboard, Insights, and Settings tabs — Scan appears only when no
 device is registered, for pairing a watch. The dashboard visualizes synced
-health data — such as heart rate history and daily activity charts — and
-provides sync and connection controls, plus a Live Metrics screen that
-streams real-time metrics (heart rate, steps, active and passive calories,
-floors, body battery) from the watch with start/stop controls. The Insights
-tab analyzes already-synced sleep and activity data on device and surfaces
-personalized readiness and trend insights, loaded on demand when the tab is
-opened.
+health data with sync and connection controls, plus a Live Metrics screen
+streaming real-time metrics from the watch. The Insights tab analyzes synced
+sleep and activity data on device and surfaces readiness and trend insights.
 
 ### Use case principles
 

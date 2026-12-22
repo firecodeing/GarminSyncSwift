@@ -2,14 +2,22 @@ import SwiftUI
 
 @MainActor
 struct ContentView: View {
-    @ObservedObject var scanViewModel: ScanViewModel
-    @ObservedObject var dashboardViewModel: DeviceViewModel
-    @ObservedObject var liveViewModel: LiveViewModel
-    @ObservedObject var insightsViewModel: InsightsViewModel
-    @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
+    @ObservedObject var dashboardScreenViewModel: DashboardScreenViewModel
+    let scanScreenViewModel: ScanScreenViewModel
+    let syncSettingsScreenViewModel: SyncSettingsScreenViewModel
+    let deviceSettingsScreenViewModel: DeviceSettingsScreenViewModel
     #if DEBUG
-    let persistenceService: SyncPersistenceService?
+    let debugSettingsScreenViewModel: DebugSettingsScreenViewModel
     #endif
+    let activityDetailScreenViewModel: ActivityDetailScreenViewModel
+    let sleepDetailScreenViewModel: SleepDetailScreenViewModel
+    let stressDetailScreenViewModel: StressDetailScreenViewModel
+    let bodyBatteryDetailScreenViewModel: BodyBatteryDetailScreenViewModel
+    let heartRateDetailScreenViewModel: HeartRateDetailScreenViewModel
+    let hrvDetailScreenViewModel: HrvDetailScreenViewModel
+    let liveScreenViewModel: LiveScreenViewModel
+    let insightsScreenViewModel: InsightsScreenViewModel
+    @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
     let alertPresenter: TransientAlertRepository
 
     @AppStorage("accentColorPreference") private var accentColorPreference: String =
@@ -19,35 +27,67 @@ struct ContentView: View {
 
     #if DEBUG
     init(
-        scanViewModel: ScanViewModel,
-        dashboardViewModel: DeviceViewModel,
-        liveViewModel: LiveViewModel,
-        insightsViewModel: InsightsViewModel,
+        scanScreenViewModel: ScanScreenViewModel,
+        dashboardScreenViewModel: DashboardScreenViewModel,
+        syncSettingsScreenViewModel: SyncSettingsScreenViewModel,
+        deviceSettingsScreenViewModel: DeviceSettingsScreenViewModel,
+        debugSettingsScreenViewModel: DebugSettingsScreenViewModel,
+        activityDetailScreenViewModel: ActivityDetailScreenViewModel,
+        sleepDetailScreenViewModel: SleepDetailScreenViewModel,
+        stressDetailScreenViewModel: StressDetailScreenViewModel,
+        bodyBatteryDetailScreenViewModel: BodyBatteryDetailScreenViewModel,
+        heartRateDetailScreenViewModel: HeartRateDetailScreenViewModel,
+        hrvDetailScreenViewModel: HrvDetailScreenViewModel,
+        liveScreenViewModel: LiveScreenViewModel,
+        insightsScreenViewModel: InsightsScreenViewModel,
         registrationViewModel: DeviceRegistrationViewModel,
-        persistenceService: SyncPersistenceService?,
         alertPresenter: TransientAlertRepository
     ) {
-        _scanViewModel = ObservedObject(wrappedValue: scanViewModel)
-        _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
-        _liveViewModel = ObservedObject(wrappedValue: liveViewModel)
-        _insightsViewModel = ObservedObject(wrappedValue: insightsViewModel)
+        _dashboardScreenViewModel = ObservedObject(wrappedValue: dashboardScreenViewModel)
+        self.scanScreenViewModel = scanScreenViewModel
+        self.syncSettingsScreenViewModel = syncSettingsScreenViewModel
+        self.deviceSettingsScreenViewModel = deviceSettingsScreenViewModel
+        self.debugSettingsScreenViewModel = debugSettingsScreenViewModel
+        self.activityDetailScreenViewModel = activityDetailScreenViewModel
+        self.sleepDetailScreenViewModel = sleepDetailScreenViewModel
+        self.stressDetailScreenViewModel = stressDetailScreenViewModel
+        self.bodyBatteryDetailScreenViewModel = bodyBatteryDetailScreenViewModel
+        self.heartRateDetailScreenViewModel = heartRateDetailScreenViewModel
+        self.hrvDetailScreenViewModel = hrvDetailScreenViewModel
+        self.liveScreenViewModel = liveScreenViewModel
+        self.insightsScreenViewModel = insightsScreenViewModel
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
-        self.persistenceService = persistenceService
         self.alertPresenter = alertPresenter
     }
     #else
     init(
-        scanViewModel: ScanViewModel,
-        dashboardViewModel: DeviceViewModel,
-        liveViewModel: LiveViewModel,
-        insightsViewModel: InsightsViewModel,
+        scanScreenViewModel: ScanScreenViewModel,
+        dashboardScreenViewModel: DashboardScreenViewModel,
+        syncSettingsScreenViewModel: SyncSettingsScreenViewModel,
+        deviceSettingsScreenViewModel: DeviceSettingsScreenViewModel,
+        activityDetailScreenViewModel: ActivityDetailScreenViewModel,
+        sleepDetailScreenViewModel: SleepDetailScreenViewModel,
+        stressDetailScreenViewModel: StressDetailScreenViewModel,
+        bodyBatteryDetailScreenViewModel: BodyBatteryDetailScreenViewModel,
+        heartRateDetailScreenViewModel: HeartRateDetailScreenViewModel,
+        hrvDetailScreenViewModel: HrvDetailScreenViewModel,
+        liveScreenViewModel: LiveScreenViewModel,
+        insightsScreenViewModel: InsightsScreenViewModel,
         registrationViewModel: DeviceRegistrationViewModel,
         alertPresenter: TransientAlertRepository
     ) {
-        _scanViewModel = ObservedObject(wrappedValue: scanViewModel)
-        _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
-        _liveViewModel = ObservedObject(wrappedValue: liveViewModel)
-        _insightsViewModel = ObservedObject(wrappedValue: insightsViewModel)
+        _dashboardScreenViewModel = ObservedObject(wrappedValue: dashboardScreenViewModel)
+        self.scanScreenViewModel = scanScreenViewModel
+        self.syncSettingsScreenViewModel = syncSettingsScreenViewModel
+        self.deviceSettingsScreenViewModel = deviceSettingsScreenViewModel
+        self.activityDetailScreenViewModel = activityDetailScreenViewModel
+        self.sleepDetailScreenViewModel = sleepDetailScreenViewModel
+        self.stressDetailScreenViewModel = stressDetailScreenViewModel
+        self.bodyBatteryDetailScreenViewModel = bodyBatteryDetailScreenViewModel
+        self.heartRateDetailScreenViewModel = heartRateDetailScreenViewModel
+        self.hrvDetailScreenViewModel = hrvDetailScreenViewModel
+        self.liveScreenViewModel = liveScreenViewModel
+        self.insightsScreenViewModel = insightsScreenViewModel
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
         self.alertPresenter = alertPresenter
     }
@@ -58,9 +98,15 @@ struct ContentView: View {
             if registrationViewModel.isDeviceRegistered {
                 TabView(selection: $selectedTab) {
                     NavigationStack {
-                        DashboardView(
-                            viewModel: dashboardViewModel,
-                            liveViewModel: liveViewModel,
+                        DashboardScreen(
+                            viewModel: dashboardScreenViewModel,
+                            liveViewModel: liveScreenViewModel,
+                            activityDetailViewModel: activityDetailScreenViewModel,
+                            sleepDetailViewModel: sleepDetailScreenViewModel,
+                            stressDetailViewModel: stressDetailScreenViewModel,
+                            bodyBatteryDetailViewModel: bodyBatteryDetailScreenViewModel,
+                            heartRateDetailViewModel: heartRateDetailScreenViewModel,
+                            hrvDetailViewModel: hrvDetailScreenViewModel,
                             accentColor: accentColor,
                             selectedTab: $selectedTab
                         )
@@ -70,7 +116,7 @@ struct ContentView: View {
                     }
                     .tag(AppTab.summary)
                     NavigationStack {
-                        InsightsView(viewModel: insightsViewModel, accentColor: accentColor)
+                        InsightsScreen(viewModel: insightsScreenViewModel, accentColor: accentColor)
                     }
                     .tabItem {
                         Label(String(localized: "Insights"), systemImage: "sparkles")
@@ -78,18 +124,18 @@ struct ContentView: View {
                     .tag(AppTab.insights)
                     NavigationStack {
                         #if DEBUG
-                        SettingsView(
-                            dashboardViewModel: dashboardViewModel,
-                            scanViewModel: scanViewModel,
-                            registrationViewModel: registrationViewModel,
+                        SettingsScreen(
+                            deviceSettingsViewModel: deviceSettingsScreenViewModel,
+                            syncSettingsViewModel: syncSettingsScreenViewModel,
+                            scanViewModel: scanScreenViewModel,
                             accentColor: accentColorBinding,
-                            persistenceService: persistenceService
+                            debugSettingsViewModel: debugSettingsScreenViewModel
                         )
                         #else
-                        SettingsView(
-                            dashboardViewModel: dashboardViewModel,
-                            scanViewModel: scanViewModel,
-                            registrationViewModel: registrationViewModel,
+                        SettingsScreen(
+                            deviceSettingsViewModel: deviceSettingsScreenViewModel,
+                            syncSettingsViewModel: syncSettingsScreenViewModel,
+                            scanViewModel: scanScreenViewModel,
                             accentColor: accentColorBinding
                         )
                         #endif
@@ -101,15 +147,15 @@ struct ContentView: View {
                 }
             } else {
                 NavigationStack {
-                    ScanView(viewModel: scanViewModel)
+                    ScanScreen(viewModel: scanScreenViewModel)
                 }
             }
         }
         .tint(accentColor)
         .alert(String(localized: "Connection Error"), isPresented: errorBinding) {
-            Button(String(localized: "OK")) { dashboardViewModel.dismissError() }
+            Button(String(localized: "OK")) { dashboardScreenViewModel.dismissError() }
         } message: {
-            Text(dashboardViewModel.errorMessage ?? "")
+            Text(dashboardScreenViewModel.errorMessage ?? "")
         }
         .onReceive(alertPresenter.alerts) { alert in
             transientAlert = alert
@@ -134,8 +180,8 @@ struct ContentView: View {
 
     private var errorBinding: Binding<Bool> {
         Binding(
-            get: { dashboardViewModel.errorMessage != nil },
-            set: { if !$0 { dashboardViewModel.dismissError() } }
+            get: { dashboardScreenViewModel.errorMessage != nil },
+            set: { if !$0 { dashboardScreenViewModel.dismissError() } }
         )
     }
 

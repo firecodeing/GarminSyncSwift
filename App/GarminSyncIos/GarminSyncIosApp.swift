@@ -5,15 +5,24 @@ import SwiftUI
 @MainActor
 @main
 struct GarminSyncIosApp: App {
-    private let scanViewModel: ScanViewModel
-    private let dashboardViewModel: DeviceViewModel
-    private let liveViewModel: LiveViewModel
-    private let insightsViewModel: InsightsViewModel
-    private let registrationViewModel: DeviceRegistrationViewModel
-    private let backgroundSyncManager: BackgroundSyncManager
+    private let scanScreenViewModel: ScanScreenViewModel
+    private let dashboardScreenViewModel: DashboardScreenViewModel
+    private let syncSettingsScreenViewModel: SyncSettingsScreenViewModel
+    private let deviceSettingsScreenViewModel: DeviceSettingsScreenViewModel
     #if DEBUG
+    private let debugSettingsScreenViewModel: DebugSettingsScreenViewModel
     private var persistenceService: SyncPersistenceService?
     #endif
+    private let activityDetailScreenViewModel: ActivityDetailScreenViewModel
+    private let sleepDetailScreenViewModel: SleepDetailScreenViewModel
+    private let stressDetailScreenViewModel: StressDetailScreenViewModel
+    private let bodyBatteryDetailScreenViewModel: BodyBatteryDetailScreenViewModel
+    private let heartRateDetailScreenViewModel: HeartRateDetailScreenViewModel
+    private let hrvDetailScreenViewModel: HrvDetailScreenViewModel
+    private let liveScreenViewModel: LiveScreenViewModel
+    private let insightsScreenViewModel: InsightsScreenViewModel
+    private let registrationViewModel: DeviceRegistrationViewModel
+    private let backgroundSyncManager: BackgroundSyncManager
     private let alertPresenter: TransientAlertRepository
 
     init() {
@@ -78,7 +87,6 @@ struct GarminSyncIosApp: App {
         )
         let syncPipeline = SyncPipelineUseCase(fileSyncRepository: fileSyncService)
         let resetSyncedFlagsUseCase = ResetSyncedFlagsUseCase(repository: fileSyncService)
-        let liveSessionUseCase = LiveSessionUseCase(repository: liveMetricsService)
         let dashboardHealthStats = DashboardHealthStats(repository: healthStatsRepository)
         let myDayStats = MyDayStats(repository: myDayStatsRepository)
         let healthInsights = HealthInsights(repository: healthStatsRepository)
@@ -86,7 +94,7 @@ struct GarminSyncIosApp: App {
             healthStatsRepository: healthStatsRepository,
             myDayStatsRepository: myDayStatsRepository
         )
-        liveViewModel = LiveViewModel(repository: liveMetricsService)
+        liveScreenViewModel = LiveScreenViewModel(repository: liveMetricsService)
 
         let registrationStore = DeviceRegistrationStore()
         let deviceRegistrationUseCase = DeviceRegistrationUseCase(store: registrationStore)
@@ -96,24 +104,66 @@ struct GarminSyncIosApp: App {
             forgetDeviceUseCase: forgetDeviceUseCase
         )
 
-        scanViewModel = ScanViewModel(
+        scanScreenViewModel = ScanScreenViewModel(
             stateUseCase: scanStateUseCase,
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
             connectUseCase: connectUseCase,
             reconnectLastDeviceUseCase: reconnectLastDeviceUseCase
         )
-        dashboardViewModel = DeviceViewModel(
+        let dashboardViewModel = DashboardScreenViewModel(
+            stateUseCase: dashboardStateUseCase,
+            syncPipeline: syncPipeline,
+            healthStatsUseCase: dashboardHealthStats,
+            myDayStatsUseCase: myDayStats
+        )
+        dashboardScreenViewModel = dashboardViewModel
+        syncSettingsScreenViewModel = SyncSettingsScreenViewModel(
+            stateUseCase: dashboardStateUseCase,
+            syncPipeline: syncPipeline,
+            resetSyncedFlagsUseCase: resetSyncedFlagsUseCase
+        )
+        deviceSettingsScreenViewModel = DeviceSettingsScreenViewModel(
             stateUseCase: dashboardStateUseCase,
             disconnectUseCase: disconnectUseCase,
-            syncPipeline: syncPipeline,
-            resetSyncedFlagsUseCase: resetSyncedFlagsUseCase,
-            liveSessionUseCase: liveSessionUseCase,
+            forgetDeviceUseCase: forgetDeviceUseCase
+        )
+        #if DEBUG
+        debugSettingsScreenViewModel = DebugSettingsScreenViewModel(
+            persistenceService: persistenceService,
+            reloadStats: { dashboardViewModel.loadHealthStats() }
+        )
+        #endif
+        activityDetailScreenViewModel = ActivityDetailScreenViewModel(
+            stateUseCase: dashboardStateUseCase,
             healthStatsUseCase: dashboardHealthStats,
+            graphSeriesUseCase: graphSeries
+        )
+        sleepDetailScreenViewModel = SleepDetailScreenViewModel(
+            stateUseCase: dashboardStateUseCase,
+            graphSeriesUseCase: graphSeries
+        )
+        stressDetailScreenViewModel = StressDetailScreenViewModel(
+            stateUseCase: dashboardStateUseCase,
             myDayStatsUseCase: myDayStats,
             graphSeriesUseCase: graphSeries
         )
-        insightsViewModel = InsightsViewModel(
+        bodyBatteryDetailScreenViewModel = BodyBatteryDetailScreenViewModel(
+            stateUseCase: dashboardStateUseCase,
+            myDayStatsUseCase: myDayStats,
+            graphSeriesUseCase: graphSeries
+        )
+        heartRateDetailScreenViewModel = HeartRateDetailScreenViewModel(
+            stateUseCase: dashboardStateUseCase,
+            healthStatsUseCase: dashboardHealthStats,
+            graphSeriesUseCase: graphSeries
+        )
+        hrvDetailScreenViewModel = HrvDetailScreenViewModel(
+            stateUseCase: dashboardStateUseCase,
+            myDayStatsUseCase: myDayStats,
+            graphSeriesUseCase: graphSeries
+        )
+        insightsScreenViewModel = InsightsScreenViewModel(
             useCase: healthInsights,
             stateUseCase: dashboardStateUseCase
         )
@@ -128,20 +178,36 @@ struct GarminSyncIosApp: App {
         WindowGroup {
             #if DEBUG
             ContentView(
-                scanViewModel: scanViewModel,
-                dashboardViewModel: dashboardViewModel,
-                liveViewModel: liveViewModel,
-                insightsViewModel: insightsViewModel,
+                scanScreenViewModel: scanScreenViewModel,
+                dashboardScreenViewModel: dashboardScreenViewModel,
+                syncSettingsScreenViewModel: syncSettingsScreenViewModel,
+                deviceSettingsScreenViewModel: deviceSettingsScreenViewModel,
+                debugSettingsScreenViewModel: debugSettingsScreenViewModel,
+                activityDetailScreenViewModel: activityDetailScreenViewModel,
+                sleepDetailScreenViewModel: sleepDetailScreenViewModel,
+                stressDetailScreenViewModel: stressDetailScreenViewModel,
+                bodyBatteryDetailScreenViewModel: bodyBatteryDetailScreenViewModel,
+                heartRateDetailScreenViewModel: heartRateDetailScreenViewModel,
+                hrvDetailScreenViewModel: hrvDetailScreenViewModel,
+                liveScreenViewModel: liveScreenViewModel,
+                insightsScreenViewModel: insightsScreenViewModel,
                 registrationViewModel: registrationViewModel,
-                persistenceService: persistenceService,
                 alertPresenter: alertPresenter
             )
             #else
             ContentView(
-                scanViewModel: scanViewModel,
-                dashboardViewModel: dashboardViewModel,
-                liveViewModel: liveViewModel,
-                insightsViewModel: insightsViewModel,
+                scanScreenViewModel: scanScreenViewModel,
+                dashboardScreenViewModel: dashboardScreenViewModel,
+                syncSettingsScreenViewModel: syncSettingsScreenViewModel,
+                deviceSettingsScreenViewModel: deviceSettingsScreenViewModel,
+                activityDetailScreenViewModel: activityDetailScreenViewModel,
+                sleepDetailScreenViewModel: sleepDetailScreenViewModel,
+                stressDetailScreenViewModel: stressDetailScreenViewModel,
+                bodyBatteryDetailScreenViewModel: bodyBatteryDetailScreenViewModel,
+                heartRateDetailScreenViewModel: heartRateDetailScreenViewModel,
+                hrvDetailScreenViewModel: hrvDetailScreenViewModel,
+                liveScreenViewModel: liveScreenViewModel,
+                insightsScreenViewModel: insightsScreenViewModel,
                 registrationViewModel: registrationViewModel,
                 alertPresenter: alertPresenter
             )

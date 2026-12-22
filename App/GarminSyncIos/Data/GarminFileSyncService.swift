@@ -356,15 +356,17 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     }
 
     /// GFDI-ready hook, once per connection: runs the parked sync start (M3).
-    /// The Android `completeInitialization` message burst (supported file
-    /// types, sync ready, battery status) is deliberately NOT sent: the
-    /// pre-parity flow started the sync without it, and with it the watch
-    /// never answers the V2 file list request.
+    /// Sends the Android `completeInitialization` message burst: sync-ready
+    /// event and battery status request. Gadgetbridge parity (P4).
     private func handleGFDIReady() {
         guard let communicator = bleRepository.communicator else { return }
         guard gfdiReadyInitCommunicator !== communicator else { return }
         gfdiReadyInitCommunicator = communicator
         logger.log(level: .default, "handleGFDIReady: GFDI service ready")
+        // Send sync-ready event
+        sendGFDI(SystemEventMessage(eventType: .syncReady, value: nil))
+        // Request battery status
+        sendSmart(protobufMessageHandler.requestBatteryStatus())
         tryRunPendingSyncStart()
     }
 

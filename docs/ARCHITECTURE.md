@@ -80,6 +80,27 @@ implementation** — never a collection of unrelated types. Specifically:
 - Extensions go in the file of the type they extend, or in a
   `TypeName+Extension.swift` file when they add behavior across files.
 
+### Feature-based grouping
+
+Files are grouped by feature, mirroring the Presentation layer's
+`Features/<Feature>/` structure:
+
+```
+Domain/
+  Features/
+    Insights/
+      Entities/    — feature-specific entities and result types
+      UseCases/    — feature use cases (protocol + implementation)
+  Entities/        — shared entities used across features
+  UseCases/        — shared use cases
+  Repositories/    — shared repository protocols
+```
+
+Each feature gets its own folder under `Domain/Features/` with `Entities/`
+and `UseCases/` subfolders. Shared types that multiple features depend on
+stay in the top-level `Entities/`, `UseCases/`, and `Repositories/`
+directories.
+
 The app has Dashboard, Insights, and Settings tabs — Scan appears only when no
 device is registered, for pairing a watch. The dashboard visualizes synced
 health data — such as heart rate history and daily activity charts — and

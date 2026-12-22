@@ -21,6 +21,9 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     private var cancellables: Set<AnyCancellable> = []
     private var totalFiles = 0
     private var processedFiles = 0
+    /// Files downloaded in phase 1 (download everything first); the import
+    /// phase processes them afterwards, incrementing `processedFiles`.
+    private var downloadedFiles = 0
     /// Terminal failure of the current sync session. While set, every
     /// non-failure event emits nothing, so the last emitted stage stays
     /// .failed and the dashboard is not busy. Reset when a new session starts.
@@ -107,7 +110,7 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
         let stageFraction = progress.fraction
         let overallFraction = 0.2 + 0.4 * stageFraction
         emitProgress(
-            stage: .downloadingFiles(total: totalFiles, current: progress.fileName, completed: processedFiles),
+            stage: .downloadingFiles(total: totalFiles, current: progress.fileName, completed: downloadedFiles),
             stageFraction: stageFraction,
             overallFraction: overallFraction
         )
@@ -120,10 +123,14 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
                 logger.log(level: .default, "event downloaded(\(fileName)): suppressed (failure latched)")
                 return
             }
+            // Phase 1: the file is downloaded and saved locally; the import
+            // (persist, HealthKit) starts once the whole queue drained.
+            downloadedFiles += 1
+            let stageFraction = totalFiles > 0 ? Double(downloadedFiles) / Double(totalFiles) : 0
             emitProgress(
-                stage: .processingLocally(current: fileName, total: totalFiles),
-                stageFraction: 0,
-                overallFraction: 0.6
+                stage: .downloadingFiles(total: totalFiles, current: fileName, completed: downloadedFiles),
+                stageFraction: stageFraction,
+                overallFraction: 0.2 + 0.4 * stageFraction
             )
         case .persistedLocally(let fileName):
             guard latchedFailure == nil else {
@@ -192,6 +199,7 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
         latchedFailure = nil
         totalFiles = 0
         processedFiles = 0
+        downloadedFiles = 0
     }
 
     private func emitProgress(stage: PipelineStage, stageFraction: Double, overallFraction: Double) {

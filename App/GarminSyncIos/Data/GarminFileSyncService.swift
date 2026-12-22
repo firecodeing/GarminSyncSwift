@@ -35,6 +35,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// Set once the download queue has fully drained and the completion event
     /// has been sent for this session.
     private var downloadPhaseFinished = false
+    /// Bumped on every sync session start: the import phase stops importing
+    /// the previous session's files when a new session is requested.
+    private var syncSessionGeneration = 0
     /// True once the user requested a stop of the current sync session: no
     /// new pull requests go out, newly listed items are not queued, and the
     /// session ends idle at the drain instead of completing. Cleared when a
@@ -50,6 +53,14 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private var pendingTransferHandler: FileV2TransferHandler?
     private var transferHandlers: [UInt32: FileV2TransferHandler] = [:]
     var transferHandleToItem: [UInt32: GDI_Proto_FileAccess_ItemReference] = [:]
+    /// Files downloaded in phase 1, waiting for the download queue to drain
+    /// before the import phase processes them: persist, mark synced, export
+    /// to HealthKit. The raw bytes are mirrored to the pending directory on
+    /// disk as a local copy of the downloaded data.
+    private var downloadedFiles: [(item: GDI_Proto_FileAccess_ItemReference, data: [UInt8])] = []
+    /// Set once the import phase has started for this session, so the drain
+    /// check cannot start it twice.
+    private var importPhaseStarted = false
     private var lastSeenPendingDownloadCount = 0
     private var lastSeenAwaitingHandleCount = 0
     private var lastSeenDownloadedEventCount = 0
@@ -171,6 +182,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         pendingTransferHandler = nil
         transferHandlers = [:]
         transferHandleToItem = [:]
+        downloadedFiles = []
+        importPhaseStarted = false
+        syncSessionGeneration += 1
+        sweepDownloadedFileCopies()
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
         lastSeenDownloadedEventCount = 0
@@ -208,6 +223,13 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         lastSeenDownloadedEventCount = 0
         syncedFlagsResetInFlight = false
         stopRequested = false
+        // A new session cancels a still-running import phase of the previous
+        // one, and drops its un-imported downloads (they were not marked
+        // synced, so the watch serves them again).
+        syncSessionGeneration += 1
+        downloadedFiles = []
+        importPhaseStarted = false
+        sweepDownloadedFileCopies()
         requestHealthKitAuthIfNeeded()
         pendingSyncStart = .phoneButton
         tryRunPendingSyncStart()
@@ -282,6 +304,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         }
         guard let communicator = bleRepository.communicator, communicator.hasGFDIHandle else { return }
         pendingSyncStart = nil
+        syncSessionGeneration += 1
         discoveredFilesSubject.send([])
         syncStateSubject.send(.requestingFileList)
         startSyncSession(batteryRequest: pending == .phoneButton)
@@ -591,15 +614,17 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         guard lastSeenPendingDownloadCount == fileSyncHandler.pendingDownloads.count else { return }
         downloadPhaseFinished = true
         logger.log(level: .default, "finishDownloadPhaseIfDrained: queue drained")
-        // M4: the watch is told first, then the pipeline completion event.
-        sendGFDI(SystemEventMessage(eventType: .syncComplete, value: nil))
         if stopRequested {
             // A user-requested stop ends the session as idle, not as a
-            // completion: the pipeline returns to .idle and the files that
-            // were not synced stay unsynced for the next session.
+            // completion: the pipeline returns to .idle and the downloaded
+            // files were not marked synced, so they are pulled again in the
+            // next session.
+            downloadedFiles = []
             syncStateSubject.send(.idle)
         } else {
-            fileProcessingEventsSubject.send(.allFilesProcessed)
+            // Every file is downloaded: the local import phase (persist,
+            // HealthKit) runs before the session completes.
+            startImportPhase()
         }
     }
 
@@ -658,6 +683,9 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// simultaneous pull requests, so flooding the queue fails every download.
     private func processDownloadQueue() {
         guard !stopRequested else { return }
+        // The import phase runs after the queue drained: no new pull request
+        // may start once the session moved on to importing.
+        guard !importPhaseStarted else { return }
         // The watch aborts an item list page when a pull request or its
         // response arrives during the page transfer, so pulls wait until
         // the whole file list has been paginated.
@@ -754,17 +782,19 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         lastSeenAwaitingHandleCount = index
     }
 
-    /// Processes one downloaded file inline in the transfer-completion
-    /// callback (B3): parse → persist (SwiftData) or export-directory write
-    /// (non-FIT, A5) → mark synced (B2) → HealthKit export best-effort. The
-    /// next pull request and the drain check run at the next incoming GFDI
-    /// packet, not here (FLAG-7).
+    /// Phase 1 of the sync flow, in the transfer-completion callback: record
+    /// the downloaded file only. The raw bytes are saved to the pending
+    /// directory as the local copy of the download, and the item waits for the
+    /// import phase — nothing is parsed, persisted, marked synced, or exported
+    /// to HealthKit yet, so the download queue keeps flowing. The next pull
+    /// request runs at the next incoming GFDI packet (FLAG-7); the drain check
+    /// also runs here because the last transfer no longer triggers any
+    /// follow-up GFDI packet (mark-synced moved to the import phase).
     func processDownloadedFile(result: FileV2DownloadedData, handle: UInt32) async {
         defer {
             transferHandlers.removeValue(forKey: handle)
             transferHandleToItem.removeValue(forKey: handle)
             downloadProgressSubject.send(nil)
-            // FLAG-7: no queue advance or drain check in this callback.
         }
         guard let item = transferHandleToItem[handle], item.hasDataType else {
             // Without an identifiable item there is nothing to record: log
@@ -783,7 +813,47 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             return
         }
         logger.log(level: .default, "download ok: \(fileName) bytes=\(result.data.count) handle=\(handle)")
+        saveDownloadedFileCopy(item: item, data: result.data)
+        downloadedFiles.append((item, result.data))
         fileProcessingEventsSubject.send(.downloaded(fileName: fileName))
+        finishDownloadPhaseIfDrained()
+    }
+
+    /// Phase 2 of the sync flow: every file was downloaded, so import them in
+    /// order — parse → persist (SwiftData) or export-directory write (non-FIT,
+    /// A5) → mark synced (B2) → HealthKit export best-effort. Runs after the
+    /// download queue drained; a new sync session request stops the remaining
+    /// imports (the files were not marked synced and are pulled again then).
+    private func startImportPhase() {
+        guard !importPhaseStarted else { return }
+        importPhaseStarted = true
+        let files = downloadedFiles
+        downloadedFiles = []
+        guard !files.isEmpty else {
+            // Nothing was downloaded: the completion sequence runs directly,
+            // like the drain of a session whose every pull failed.
+            sendGFDI(SystemEventMessage(eventType: .syncComplete, value: nil))
+            fileProcessingEventsSubject.send(.allFilesProcessed)
+            return
+        }
+        logger.log(level: .default, "startImportPhase: importing \(files.count) downloaded file(s)")
+        let generation = syncSessionGeneration
+        Task { @MainActor [weak self] in
+            for file in files {
+                guard let self, self.syncSessionGeneration == generation else { return }
+                await self.importDownloadedFile(item: file.item, data: file.data)
+            }
+            guard let self, self.syncSessionGeneration == generation else { return }
+            // M4: the watch is told first, then the pipeline completion event.
+            self.sendGFDI(SystemEventMessage(eventType: .syncComplete, value: nil))
+            self.fileProcessingEventsSubject.send(.allFilesProcessed)
+        }
+    }
+
+    /// Imports one downloaded file: the per-file processing that used to run
+    /// inline in the transfer-completion callback.
+    private func importDownloadedFile(item: GDI_Proto_FileAccess_ItemReference, data: [UInt8]) async {
+        let fileName = displayName(for: item)
 
         // Resolve the file type like Android's downloadFileFromServiceV2.onClose.
         let typeName: String?
@@ -795,7 +865,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             typeName = nil
         }
         let fileType = typeName.flatMap { GarminFileType.findByTypeName($0) }
-        let sniffedExtension = ExportFileNaming.guessFileExtension(result.data)
+        let sniffedExtension = ExportFileNaming.guessFileExtension(data)
         let assumeFit = fileType?.isFitFile ?? (sniffedExtension == "fit")
 
         if !assumeFit {
@@ -804,7 +874,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             guard let fileExportRepository else {
                 logger.log(
                     level: .error,
-                    "processDownloadedFile: \(fileName) has no export repository wired; item stays unsynced"
+                    "importDownloadedFile: \(fileName) has no export repository wired; item stays unsynced"
                 )
                 return
             }
@@ -812,13 +882,13 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 try exportNonFitDownload(
                     repository: fileExportRepository,
                     item: item,
-                    data: result.data,
+                    data: data,
                     typeName: typeName,
                     sniffedExtension: sniffedExtension
                 )
             } catch {
                 // Export-write failure: log only, no mark-synced, continue (B1/B2).
-                logger.log(level: .error, "processDownloadedFile: \(fileName) export write failed \(error)")
+                logger.log(level: .error, "importDownloadedFile: \(fileName) export write failed \(error)")
                 return
             }
             markItemSynced(item)
@@ -830,17 +900,17 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             // FIT content without a resolvable file type: no typed parser can
             // handle it; mark synced and discard the bytes, like Android's
             // importer finding no records.
-            logger.log(level: .default, "processDownloadedFile: \(fileName) has no resolvable type; marking synced")
+            logger.log(level: .default, "importDownloadedFile: \(fileName) has no resolvable type; marking synced")
             markItemSynced(item)
             fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
             return
         }
-        logger.log(level: .default, "processDownloadedFile: \(fileName) parsed as \(String(describing: fileType))")
+        logger.log(level: .default, "importDownloadedFile: \(fileName) parsed as \(String(describing: fileType))")
         do {
-            guard let parsed = try FitParserRegistry.parse(result.data, fileType: fileType) else {
+            guard let parsed = try FitParserRegistry.parse(data, fileType: fileType) else {
                 // No typed parser for this file type: mark the item synced and
                 // discard the bytes.
-                logger.log(level: .default, "processDownloadedFile: no parser for \(fileName); marking synced")
+                logger.log(level: .default, "importDownloadedFile: no parser for \(fileName); marking synced")
                 markItemSynced(item)
                 fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
                 return
@@ -854,13 +924,13 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                         deviceId: device?.id.uuidString ?? "unknown",
                         deviceName: device?.name ?? "Garmin Watch"
                     )
-                    logger.log(level: .default, "processDownloadedFile: \(fileName) persisted locally")
+                    logger.log(level: .default, "importDownloadedFile: \(fileName) persisted locally")
                     fileProcessingEventsSubject.send(.persistedLocally(fileName: fileName))
                 } catch {
                     // FLAG-9 (documented deviation): the persist section
                     // failed — emit the transient alert and do NOT mark the
                     // item synced, so it is pulled again on the next sync.
-                    logger.log(level: .error, "processDownloadedFile: \(fileName) persist failed \(error)")
+                    logger.log(level: .error, "importDownloadedFile: \(fileName) persist failed \(error)")
                     presentPersistFailureAlert(fileName: fileName)
                     return
                 }
@@ -870,16 +940,16 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             // regardless of the HealthKit outcome.
             markItemSynced(item)
             if await exportToHealthKit(parsed, fileName: fileName) {
-                logger.log(level: .default, "processDownloadedFile: \(fileName) exported to HealthKit")
+                logger.log(level: .default, "importDownloadedFile: \(fileName) exported to HealthKit")
             } else {
                 // HealthKit export is best-effort (an iOS-only addition): log
                 // only, the item is already marked synced.
-                logger.log(level: .default, "processDownloadedFile: \(fileName) HealthKit export failed; log only")
+                logger.log(level: .default, "importDownloadedFile: \(fileName) HealthKit export failed; log only")
             }
             fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
         } catch {
             // Parse exception: log only, no mark-synced, item stays unsynced (B1/B2).
-            logger.log(level: .error, "processDownloadedFile: \(fileName) parse error \(error)")
+            logger.log(level: .error, "importDownloadedFile: \(fileName) parse error \(error)")
         }
     }
 
@@ -984,10 +1054,65 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     private func markItemSynced(_ item: GDI_Proto_FileAccess_ItemReference) {
         logger.log(level: .default, "markItemSynced: uid \(item.uid.mostSignificant)-\(item.uid.leastSignificant)")
+        // The item is fully processed: its local download copy is no longer
+        // needed (the watch is told to stop serving the file next).
+        removeDownloadedFileCopy(item)
         guard let service = fileSyncHandler.markSynced(item) else { return }
         var replySmart = GDI_Proto_Smart_Smart()
         replySmart.fileAccessService = service
         sendSmart(replySmart)
+    }
+
+    // MARK: - Local download copies
+
+    /// Directory holding the raw local copies of the files downloaded in the
+    /// current sync session, until each file is imported.
+    private var downloadedFileCopiesDirectory: URL {
+        FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("DownloadedSyncFiles", isDirectory: true)
+    }
+
+    private func downloadedFileCopyURL(_ item: GDI_Proto_FileAccess_ItemReference) -> URL {
+        downloadedFileCopiesDirectory
+            .appendingPathComponent("\(item.uid.mostSignificant)-\(item.uid.leastSignificant).garmin")
+    }
+
+    /// Saves the raw downloaded bytes to the pending directory (best effort:
+    /// a failure is logged and the download continues, the import phase reads
+    /// from memory).
+    private func saveDownloadedFileCopy(item: GDI_Proto_FileAccess_ItemReference, data: [UInt8]) {
+        let url = downloadedFileCopyURL(item)
+        do {
+            try FileManager.default.createDirectory(
+                at: downloadedFileCopiesDirectory,
+                withIntermediateDirectories: true
+            )
+            try Data(data).write(to: url, options: .atomic)
+        } catch {
+            logger.log(
+                level: .error,
+                "saveDownloadedFileCopy: uid \(item.uid.mostSignificant)-\(item.uid.leastSignificant) failed \(error)"
+            )
+        }
+    }
+
+    private func removeDownloadedFileCopy(_ item: GDI_Proto_FileAccess_ItemReference) {
+        try? FileManager.default.removeItem(at: downloadedFileCopyURL(item))
+    }
+
+    /// Removes leftover copies of previous sessions: un-imported files are
+    /// pulled again, and their copies are rewritten then.
+    private func sweepDownloadedFileCopies() {
+        do {
+            try FileManager.default.removeItem(at: downloadedFileCopiesDirectory)
+        } catch {
+            let nsError = error as NSError
+            guard nsError.code == NSFileNoSuchFileError else {
+                logger.log(level: .error, "sweepDownloadedFileCopies: \(error)")
+                return
+            }
+        }
     }
 
     private func sendClearSyncedFlags(_ item: GDI_Proto_FileAccess_ItemReference) {

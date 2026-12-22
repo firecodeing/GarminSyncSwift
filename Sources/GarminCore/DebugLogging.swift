@@ -28,6 +28,8 @@ import OSLog
 /// path: a failing write is dropped silently.
 public final class DebugLogRecorder: @unchecked Sendable {
     public static let shared = DebugLogRecorder()
+    /// UserDefaults key backing the Settings toggle for debug logging.
+    public static let enabledDefaultsKey = "debugLoggingEnabled"
 
     private let lock = NSLock()
     private var enabledStorage = false

@@ -60,6 +60,13 @@ Watch-to-phone sync follows the Gadetbridge flow:
 
 The Sync settings page shows sync progress and the discovered file list.
 
+### Debug logging
+
+Debug builds include **Settings → Debug → Logging → Enable debug logging**.
+The persisted toggle controls the sync logger's os.log and file output; logs
+are stored in `Application Support/DebugLogs/sync.log`. Release builds keep
+debug logging disabled.
+
 ## Dependencies
 
 - [apple/swift-protobuf](https://github.com/apple/swift-protobuf) — GDI

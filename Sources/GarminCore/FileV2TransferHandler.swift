@@ -139,13 +139,13 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
             return
         }
         guard !receivedData.isEmpty else {
-            // A zero-byte close means the watch never streamed anything: the
-            // item fails so the queue moves on to the next one instead of
-            // leaving the transfer slot occupied for the rest of the session.
+            // Gadgetbridge parity: a zero-byte close means the watch never
+            // streamed anything. Log a warning and return without producing
+            // a terminal result — the transfer slot stays occupied and the
+            // queue stalls, matching Android behavior (FLAG-1/AC-18).
             logger.warning(
-                "onClose: \(self.handleDescription) closed with zero buffered bytes; failing the item"
+                "onClose: \(self.handleDescription) closed with zero buffered bytes"
             )
-            terminateWithFailure()
             return
         }
         guard let inflated = ZlibInflator.inflate(receivedData) else {

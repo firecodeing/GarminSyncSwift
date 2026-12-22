@@ -110,13 +110,12 @@ struct FileV2TransferHandlerTests {
         #expect(handlers.prefix(6).allSatisfy { !$0.didStart })
         #expect(!handlers[6].didStart)
         // The seventh registration finds no free file-transfer service, so it
-        // closes synchronously: the item fails and the queue moves on.
+        // closes synchronously with zero bytes: no terminal result is produced.
         #expect(handlers.prefix(6).allSatisfy { $0.completedFiles.isEmpty })
-        #expect(handlers[6].completedFiles.count == 1)
-        #expect(handlers[6].completedFiles[0].success == false)
+        #expect(handlers[6].completedFiles.isEmpty)
         var delivered: [FileV2DownloadedData] = []
         handlers[6].onComplete = { delivered.append($0) }
-        #expect(delivered.count == 1)
+        #expect(delivered.isEmpty)
     }
 
     @Test
@@ -141,22 +140,20 @@ struct FileV2TransferHandlerTests {
     }
 
     @Test
-    func zeroByteCloseFailsTheItem() throws {
+    func zeroByteCloseProducesNoTerminalResult() throws {
         let (communicator, _) = makeCommunicator()
         let handler = makeHandler(communicator: communicator, transferHandle: 7)
         var completed: [FileV2DownloadedData] = []
         handler.onComplete = { completed.append($0) }
         connectService(communicator, handler: handler, service: .fileTransfer2, mlHandle: 0x05)
 
-        // A zero-byte close means the watch never streamed anything: the item
-        // fails so the queue moves on instead of stalling on the slot.
+        // Gadgetbridge parity: a zero-byte close logs a warning and returns
+        // without producing a terminal result. The slot stays occupied.
         _ = communicator.didReceive(from: receive, closeHandleResponsePacket(.fileTransfer2, handle: 0x05))
 
-        #expect(handler.completedFiles.count == 1)
-        #expect(handler.completedFiles[0].transferHandle == 7)
-        #expect(handler.completedFiles[0].success == false)
+        #expect(handler.completedFiles.isEmpty)
         #expect(handler.receivedData.isEmpty)
-        #expect(completed.count == 1)
+        #expect(completed.isEmpty)
     }
 
     @Test
@@ -217,13 +214,10 @@ struct FileV2TransferHandlerTests {
         #expect(completed.isEmpty)
         #expect(handler.receivedData.isEmpty)
 
-        // The close then fails the item with zero bytes.
+        // The close with zero bytes produces no terminal result (Gadgetbridge parity).
         _ = communicator.didReceive(from: receive, closeHandleResponsePacket(.fileTransfer2, handle: 0x05))
-        try #require(handler.completedFiles.count == 1)
-        #expect(handler.completedFiles[0].transferHandle == 7)
-        #expect(handler.completedFiles[0].success == false)
-        try #require(completed.count == 1)
-        #expect(completed[0].success == false)
+        #expect(handler.completedFiles.isEmpty)
+        #expect(completed.isEmpty)
     }
 
     @Test

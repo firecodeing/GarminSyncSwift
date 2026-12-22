@@ -16,6 +16,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     private let bleRepository: BLEGarminRepository
     private let logger = Logger(subsystem: "com.garminsync.GarminSyncIos", category: "sync")
+    /// Minimum byte distance between two download progress emissions.
+    private static let progressEmitIntervalBytes = 64 * 1024
     private let messageHandlerChain = MessageHandlerChain()
     /// The V1 GFDI transfer machinery (directory entries and V1 transfer
     /// status/chunk handling). Registered first in the chain, like Android's
@@ -681,9 +683,20 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         let handler = FileV2TransferHandler(communicator: communicator)
         let fileName = displayName(for: item)
         let totalBytes = item.dataSize == 0 ? nil : Int(item.dataSize)
+        // Progress is emitted per chunk otherwise; a multi-megabyte activity
+        // file then floods the main actor with thousands of UI updates, which
+        // starves the BLE callbacks that pace our own MLR acks. Throttle to
+        // the first chunk and then every 64 KiB, before hopping to the main
+        // actor. `onProgress` is invoked serially per chunk, so the captured
+        // state needs no further synchronization.
+        var lastEmittedBytes: Int?
         handler.onProgress = { [weak self] received in
+            guard let totalBytes else { return }
+            if let lastEmittedBytes, received - lastEmittedBytes < Self.progressEmitIntervalBytes {
+                return
+            }
+            lastEmittedBytes = received
             Task { @MainActor in
-                guard let totalBytes else { return }
                 self?.downloadProgressSubject.send(DownloadProgress(
                     fileName: fileName,
                     bytesReceived: received,

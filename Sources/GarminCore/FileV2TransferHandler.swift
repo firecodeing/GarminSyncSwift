@@ -49,9 +49,6 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
 
     /// Called after each chunk arrives, with the total bytes received so far.
     public var onProgress: ((Int) -> Void)?
-    /// Called when the service registration completes, so the owner sends the
-    /// pull request without waiting for the next GFDI packet.
-    public var onConnected: (() -> Void)?
 
     private let communicator: CommunicatorV2
     private var writer: ServiceWriter?
@@ -82,7 +79,6 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
         isConnected = true
         didStart = true
         logger.log(level: .default, "onConnect: transfer service ready (handle \(self.handleDescription))")
-        onConnected?()
         requestFileIfPossible()
     }
 

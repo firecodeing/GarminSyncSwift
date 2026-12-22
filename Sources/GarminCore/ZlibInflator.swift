@@ -16,9 +16,24 @@ public enum ZlibInflator {
         guard data.count > 2 else {
             return nil
         }
-        let isZlibWrapped = data[0] == 0x78
-            && ((UInt16(data[0]) << 8) | UInt16(data[1])) % 31 == 0
-        return rawInflate(isZlibWrapped ? Array(data.dropFirst(2)) : data, maxOutputSize: maxOutputSize)
+        // The watch compresses with a 2 KB window (pullItemResponse
+        // compressionWindow=11), so the zlib header is 0x38.., not the common
+        // 0x78.. (32 KB window). Accept any valid zlib header: deflate method,
+        // window exponent at most 7, header checksum divisible by 31.
+        let cm = data[0] & 0x0F
+        let cinfo = data[0] >> 4
+        let headerChecksum = (UInt16(data[0]) << 8) | UInt16(data[1])
+        let hasDict = data[1] & 0x20 != 0
+        let isZlibWrapped = cm == 0x08 && cinfo <= 0x07 && headerChecksum % 31 == 0
+        guard !isZlibWrapped else {
+            // A preset dictionary is announced by the FDICT bit and carried in
+            // four bytes after the header; the watch never sends one, and a
+            // stream that announces it cannot be inflated without the dictionary.
+            let headerSize = hasDict ? 6 : 2
+            guard !hasDict, data.count > headerSize else { return nil }
+            return rawInflate(Array(data.dropFirst(2)), maxOutputSize: maxOutputSize)
+        }
+        return rawInflate(data, maxOutputSize: maxOutputSize)
     }
 
     private static func rawInflate(_ input: [UInt8], maxOutputSize: Int) -> [UInt8]? {

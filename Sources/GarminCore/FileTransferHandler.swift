@@ -112,11 +112,6 @@ public final class FileTransferHandler: MessageHandler {
 
     // MARK: - MessageHandler conformance
 
-    /// ``MessageHandler`` conformance: a non-throwing entry point that
-    /// elaborates the message and returns the first follow-up message to
-    /// send, if any. Additional follow-ups are queued in
-    /// ``drainPendingFollowUps()``; elaboration errors are logged and produce
-    /// no follow-up.
     /// True when the last elaboration failed and the incoming message must
     /// not be acked. Android aborts `onMessage` on an elaboration exception
     /// (offset or CRC mismatch), so the chunk gets no ack at all and the
@@ -132,6 +127,11 @@ public final class FileTransferHandler: MessageHandler {
         return suppressed
     }
 
+    /// ``MessageHandler`` conformance: a non-throwing entry point that
+    /// elaborates the message and returns the first follow-up message to
+    /// send, if any. Additional follow-ups are queued in
+    /// ``drainPendingFollowUps()``; elaboration errors are logged and produce
+    /// no follow-up.
     @discardableResult
     public func handle(_ message: GFDIMessage) -> GFDIMessage? {
         do {

@@ -129,15 +129,13 @@ public final class MlrCommunicator {
             let fragmentSize = maxPacketSize - 2
             if fragmentSize > 0, message.count > fragmentSize {
                 var position = 0
-                var index = 0
                 while position < message.count {
                     let end = min(position + fragmentSize, message.count)
-                    fragmentQueue.append(Fragment(data: Array(message[position..<end]), reqNum: 0, num: index))
-                    index += 1
+                    fragmentQueue.append(Fragment(data: Array(message[position..<end]), reqNum: 0))
                     position = end
                 }
             } else {
-                fragmentQueue.append(Fragment(data: message, reqNum: 0, num: 0))
+                fragmentQueue.append(Fragment(data: message, reqNum: 0))
             }
             runProtocol()
         }
@@ -290,7 +288,7 @@ public final class MlrCommunicator {
             let packet = Self.packet(handle: handle, reqNum: nextRcvSeq, seqNum: nextSendSeq, data: fragment.data)
             logger.debug("mlr send: reqNum=\(self.nextRcvSeq) seq=\(self.nextSendSeq) len=\(fragment.data.count)")
             sendPacket(packet)
-            sentFragments[Int(nextSendSeq)] = Fragment(data: fragment.data, reqNum: nextRcvSeq, num: fragment.num)
+            sentFragments[Int(nextSendSeq)] = Fragment(data: fragment.data, reqNum: nextRcvSeq)
             nextSendSeq = UInt8((Int(nextSendSeq) + 1) % seqSpace)
 
             if numSentUnacked == 0 {
@@ -362,6 +360,5 @@ public final class MlrCommunicator {
     private struct Fragment {
         let data: [UInt8]
         let reqNum: UInt8
-        let num: Int
     }
 }

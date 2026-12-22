@@ -1003,10 +1003,26 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             return "itemAddedNotification(\(service.itemAddedNotification.items.count) items)"
         }
         if service.hasPullItemResponse {
-            return "pullItemResponse(\(String(describing: service.pullItemResponse.result)), handle=\(service.pullItemResponse.transferHandle))"
+            let response = service.pullItemResponse
+            var parts = ["result=\(String(describing: response.result))", "handle=\(response.transferHandle)"]
+            if response.hasTransport { parts.append("transport=\(String(describing: response.transport))") }
+            if response.hasCompressionWindow { parts.append("compressionWindow=\(response.compressionWindow)") }
+            if response.hasErrorCode { parts.append("errorCode=\(response.errorCode)") }
+            if response.hasErrorSource { parts.append("errorSource=\(response.errorSource)") }
+            return "pullItemResponse(\(parts.joined(separator: " ")))"
         }
         if service.hasModifyFlagsResponse { return "modifyFlagsResponse" }
-        if service.hasTransferStatusRequest { return "transferStatusRequest" }
+        if service.hasTransferStatusRequest {
+            let request = service.transferStatusRequest
+            var parts: [String] = []
+            if request.hasUid { parts.append("uid=\(request.uid)") }
+            if request.hasTransferHandle { parts.append("handle=\(request.transferHandle)") }
+            if request.hasFailureReason { parts.append("failure=\(String(describing: request.failureReason))") }
+            if request.hasTransportStatus { parts.append("transportStatus=\(request.transportStatus)") }
+            if request.hasTransportErrorCode { parts.append("transportError=\(request.transportErrorCode)") }
+            if request.hasNewPriority { parts.append("newPriority=\(request.newPriority)") }
+            return "transferStatusRequest(\(parts.joined(separator: " ")))"
+        }
         if service.hasItemUpdatedNotification { return "itemUpdatedNotification" }
         if service.hasSyncButtonNotification { return "syncButtonNotification" }
         if service.hasResourceUpdateNotification { return "resourceUpdateNotification" }

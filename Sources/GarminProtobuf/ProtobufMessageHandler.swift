@@ -238,6 +238,9 @@ public final class ProtobufMessageHandler: MessageHandler {
     /// (AC-9). A processed payload keeps its default ack (generic ACK for
     /// complete messages, KEPT / NO_ERROR for chunks).
     private func processCompletePayload(_ bytes: [UInt8], for protobuf: ProtobufMessage) -> GFDIMessage? {
+        if bytes.count <= 128 {
+            logger.log(level: .default, "protobuf payload (requestId=\(protobuf.requestId)): \(Self.hex(bytes))")
+        }
         guard let smart = parseSmart(bytes) else {
             logger.error(
                 "protobuf: unparseable payload (\(bytes.count) bytes), acking DISCARDED: \(Self.hex(bytes.prefix(64)))"

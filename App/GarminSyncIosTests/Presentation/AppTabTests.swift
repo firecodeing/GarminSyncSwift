@@ -3,7 +3,7 @@ import Testing
 
 struct AppTabTests {
     @Test
-    func allCasesAreSummaryAndSettings() {
-        #expect(AppTab.allCases == [.summary, .settings])
+    func allCasesAreSummaryInsightsAndSettings() {
+        #expect(AppTab.allCases == [.summary, .insights, .settings])
     }
 }

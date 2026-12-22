@@ -64,12 +64,62 @@ Data (Repository + Service Implementations)
 Dependencies flow inward only: `Presentation → Domain → Data`. The Data layer
 is wired at the app entry point (`GarminSyncIosApp.swift`).
 
-The app has Dashboard, Scan, and Settings tabs — Scan appears only when no
+### File organization
+
+Each Swift file contains **at most one protocol and its conforming
+implementation** — never a collection of unrelated types. Specifically:
+
+- One public type per file (matching the file name), with the license header
+  on top in ported `Sources/` package files.
+- A use case file contains exactly its protocol (`...UseCaseProtocol`) and
+  its struct (`...UseCase`) — nothing else.
+- Entity and result types each get their own file (e.g.
+  `DeepSleepDebtResult.swift`, `ReadinessScore.swift`), even when they are
+  small and conceptually related. Do not group multiple structs or enums
+  into a single "models" or "snapshot" file.
+- **No duplicate types.** If two types have the same shape, unify them into
+  one shared type (e.g. a generic `ChartPoint` for date/value series)
+  rather than keeping per-feature copies. Do not copy types into `Entities/`
+  per feature.
+- **No localization in the Domain layer.** Entities and use cases contain
+  no user-facing strings — no `String(localized:)`, no string literals.
+  Format display text in the Presentation layer. See
+  [Localization](architecture/localization.md).
+- Extensions go in the file of the type they extend, or in a
+  `TypeName+Extension.swift` file when they add behavior across files.
+  UI-specific extensions (display formatting, view helpers) belong in the
+  `Presentation/` layer, not in `Domain/`.
+
+### Feature-based grouping
+
+Files are grouped by feature, mirroring the Presentation layer's
+`Features/<Feature>/` structure:
+
+```
+Domain/
+  Features/
+    Insights/
+      Entities/    — feature-specific entities and result types
+      UseCases/    — feature use cases (protocol + implementation)
+  Entities/        — shared entities used across features
+  UseCases/        — shared use cases
+  Repositories/    — shared repository protocols
+```
+
+Each feature gets its own folder under `Domain/Features/` with `Entities/`
+and `UseCases/` subfolders. Shared types that multiple features depend on
+stay in the top-level `Entities/`, `UseCases/`, and `Repositories/`
+directories.
+
+The app has Dashboard, Insights, and Settings tabs — Scan appears only when no
 device is registered, for pairing a watch. The dashboard visualizes synced
 health data — such as heart rate history and daily activity charts — and
 provides sync and connection controls, plus a Live Metrics screen that
 streams real-time metrics (heart rate, steps, active and passive calories,
-floors, body battery) from the watch with start/stop controls.
+floors, body battery) from the watch with start/stop controls. The Insights
+tab analyzes already-synced sleep and activity data on device and surfaces
+personalized readiness and trend insights, loaded on demand when the tab is
+opened.
 
 ### Use case principles
 

@@ -6,6 +6,7 @@ struct GarminSyncIosApp: App {
     private let scanViewModel: ScanViewModel
     private let dashboardViewModel: DeviceViewModel
     private let liveViewModel: LiveViewModel
+    private let insightsViewModel: InsightsViewModel
     private let registrationViewModel: DeviceRegistrationViewModel
     private let backgroundSyncManager: BackgroundSyncManager
     #if DEBUG
@@ -65,6 +66,7 @@ struct GarminSyncIosApp: App {
         let liveSessionUseCase = LiveSessionUseCase(repository: liveMetricsService)
         let dashboardHealthStats = DashboardHealthStats(repository: healthStatsRepository)
         let myDayStats = MyDayStats(repository: myDayStatsRepository)
+        let healthInsights = HealthInsights(repository: healthStatsRepository)
         liveViewModel = LiveViewModel(repository: liveMetricsService)
 
         let registrationStore = DeviceRegistrationStore()
@@ -90,6 +92,10 @@ struct GarminSyncIosApp: App {
             healthStatsUseCase: dashboardHealthStats,
             myDayStatsUseCase: myDayStats
         )
+        insightsViewModel = InsightsViewModel(
+            useCase: healthInsights,
+            stateUseCase: dashboardStateUseCase
+        )
         backgroundSyncManager = BackgroundSyncManager(
             repository: bleRepository,
             store: registrationStore
@@ -104,6 +110,7 @@ struct GarminSyncIosApp: App {
                 scanViewModel: scanViewModel,
                 dashboardViewModel: dashboardViewModel,
                 liveViewModel: liveViewModel,
+                insightsViewModel: insightsViewModel,
                 registrationViewModel: registrationViewModel,
                 persistenceService: persistenceService
             )
@@ -112,6 +119,7 @@ struct GarminSyncIosApp: App {
                 scanViewModel: scanViewModel,
                 dashboardViewModel: dashboardViewModel,
                 liveViewModel: liveViewModel,
+                insightsViewModel: insightsViewModel,
                 registrationViewModel: registrationViewModel
             )
             #endif

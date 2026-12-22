@@ -14,9 +14,21 @@ struct HeartRateDetailView: View {
                 header
                 CardSurface {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Heart Rate (last 24 h)")
+                        Text(String(localized: "Heart Rate (last 24 h)"))
                             .font(.headline)
-                        InspectableLineChart(points: heartRateHistory)
+                        InspectableLineChart(
+                            points: heartRateHistory.map { ($0.timestamp, Double($0.heartRate)) },
+                            tint: Color(.systemRed),
+                            unit: String(localized: "bpm"),
+                            axisLabel: String(localized: "Heart Rate"),
+                            accessibilityLabel: String(
+                                format: NSLocalizedString(
+                                    "Heart rate line chart for the last 24 hours with %d samples",
+                                    comment: "Heart rate chart accessibility label"
+                                ),
+                                heartRateHistory.count
+                            )
+                        )
                     }
                 }
             }

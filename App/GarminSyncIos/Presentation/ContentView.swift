@@ -5,6 +5,7 @@ struct ContentView: View {
     @ObservedObject var scanViewModel: ScanViewModel
     @ObservedObject var dashboardViewModel: DeviceViewModel
     @ObservedObject var liveViewModel: LiveViewModel
+    @ObservedObject var insightsViewModel: InsightsViewModel
     @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
     #if DEBUG
     let persistenceService: SyncPersistenceService?
@@ -19,12 +20,14 @@ struct ContentView: View {
         scanViewModel: ScanViewModel,
         dashboardViewModel: DeviceViewModel,
         liveViewModel: LiveViewModel,
+        insightsViewModel: InsightsViewModel,
         registrationViewModel: DeviceRegistrationViewModel,
         persistenceService: SyncPersistenceService?
     ) {
         _scanViewModel = ObservedObject(wrappedValue: scanViewModel)
         _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
         _liveViewModel = ObservedObject(wrappedValue: liveViewModel)
+        _insightsViewModel = ObservedObject(wrappedValue: insightsViewModel)
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
         self.persistenceService = persistenceService
     }
@@ -33,11 +36,13 @@ struct ContentView: View {
         scanViewModel: ScanViewModel,
         dashboardViewModel: DeviceViewModel,
         liveViewModel: LiveViewModel,
+        insightsViewModel: InsightsViewModel,
         registrationViewModel: DeviceRegistrationViewModel
     ) {
         _scanViewModel = ObservedObject(wrappedValue: scanViewModel)
         _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
         _liveViewModel = ObservedObject(wrappedValue: liveViewModel)
+        _insightsViewModel = ObservedObject(wrappedValue: insightsViewModel)
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
     }
     #endif
@@ -55,9 +60,16 @@ struct ContentView: View {
                         )
                     }
                     .tabItem {
-                        Label("Summary", systemImage: "heart.text.square.fill")
+                        Label(String(localized: "Summary"), systemImage: "heart.text.square.fill")
                     }
                     .tag(AppTab.summary)
+                    NavigationStack {
+                        InsightsView(viewModel: insightsViewModel, accentColor: accentColor)
+                    }
+                    .tabItem {
+                        Label(String(localized: "Insights"), systemImage: "sparkles")
+                    }
+                    .tag(AppTab.insights)
                     NavigationStack {
                         #if DEBUG
                         SettingsView(
@@ -77,7 +89,7 @@ struct ContentView: View {
                         #endif
                     }
                     .tabItem {
-                        Label("Settings", systemImage: "gearshape.fill")
+                        Label(String(localized: "Settings"), systemImage: "gearshape.fill")
                     }
                     .tag(AppTab.settings)
                 }
@@ -88,8 +100,8 @@ struct ContentView: View {
             }
         }
         .tint(accentColor)
-        .alert("Connection Error", isPresented: errorBinding) {
-            Button("OK") { dashboardViewModel.dismissError() }
+        .alert(String(localized: "Connection Error"), isPresented: errorBinding) {
+            Button(String(localized: "OK")) { dashboardViewModel.dismissError() }
         } message: {
             Text(dashboardViewModel.errorMessage ?? "")
         }

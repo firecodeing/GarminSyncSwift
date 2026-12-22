@@ -4,6 +4,11 @@ All user-facing strings in the app must be translatable. This is a hard
 requirement — no hardcoded strings in views, view models, or anywhere in
 the presentation layer.
 
+**The Domain layer (including `Entities/`) contains no user-facing strings
+at all.** Entities are pure data types — no localized strings, no string
+literals, no `String(localized:)` calls. If a domain type needs display
+text, format it in the Presentation layer instead.
+
 ## Rules
 
 - **Use `String(localized:)`** for all user-facing text in SwiftUI views.

@@ -8,7 +8,9 @@ struct GarminSyncIosApp: App {
     private let liveViewModel: LiveViewModel
     private let registrationViewModel: DeviceRegistrationViewModel
     private let backgroundSyncManager: BackgroundSyncManager
+    #if DEBUG
     private var persistenceService: SyncPersistenceService?
+    #endif
 
     init() {
         let bleRepository = BLEGarminRepository()
@@ -26,18 +28,24 @@ struct GarminSyncIosApp: App {
         }
         if #available(iOS 17, *) {
             let service = SyncPersistenceService(healthKitRepository: healthKitService)
+            #if DEBUG
             persistenceService = service
+            #endif
             fileSyncService.syncPersistenceService = service
             fileSyncService.healthKitRepository = healthKitService
             healthStatsRepository = service
             myDayStatsRepository = service
         } else {
+            #if DEBUG
             persistenceService = nil
+            #endif
             healthStatsRepository = NullHealthStatsRepository()
             myDayStatsRepository = NullMyDayStatsRepository()
         }
         #else
+        #if DEBUG
         persistenceService = nil
+        #endif
         healthStatsRepository = NullHealthStatsRepository()
         myDayStatsRepository = NullMyDayStatsRepository()
         #endif
@@ -91,6 +99,7 @@ struct GarminSyncIosApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
             ContentView(
                 scanViewModel: scanViewModel,
                 dashboardViewModel: dashboardViewModel,
@@ -98,6 +107,14 @@ struct GarminSyncIosApp: App {
                 registrationViewModel: registrationViewModel,
                 persistenceService: persistenceService
             )
+            #else
+            ContentView(
+                scanViewModel: scanViewModel,
+                dashboardViewModel: dashboardViewModel,
+                liveViewModel: liveViewModel,
+                registrationViewModel: registrationViewModel
+            )
+            #endif
         }
     }
 }

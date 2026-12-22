@@ -7,7 +7,9 @@ struct SettingsView: View {
     @ObservedObject var scanViewModel: ScanViewModel
     @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
     let accentColor: Binding<AppAccentColor>
+    #if DEBUG
     let persistenceService: SyncPersistenceService?
+    #endif
 
     var body: some View {
         Form {

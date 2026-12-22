@@ -15,7 +15,7 @@ calendar, watchapps, HTTP proxying) are out of scope.
 
 - [x] Swift package layout with `GarminCore` library
 - [x] Dependencies wired: [apple/swift-protobuf](https://github.com/apple/swift-protobuf), [garmin/fit-swift-sdk](https://github.com/garmin/fit-swift-sdk)
-- [x] CI (`swift build` / `swift test` on Linux and macOS)
+- [x] CI (`swift build` / `swift test` on macOS)
 - [x] AGPL-3.0 license, README, architecture doc
 
 ## Phase 1 — Protocol core (offline) ✅

@@ -26,6 +26,13 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>UIAppFonts</key>
+	<array>
+		<string>IBMPlexSans-Regular.ttf</string>
+		<string>IBMPlexSans-Medium.ttf</string>
+		<string>IBMPlexSans-SemiBold.ttf</string>
+		<string>IBMPlexMono-Medium.ttf</string>
+	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>GarminSync uses Bluetooth to find, connect to, and sync with your Garmin watch.</string>
 	<key>NSHealthShareUsageDescription</key>

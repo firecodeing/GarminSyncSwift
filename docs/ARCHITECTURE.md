@@ -64,6 +64,22 @@ Data (Repository + Service Implementations)
 Dependencies flow inward only: `Presentation → Domain → Data`. The Data layer
 is wired at the app entry point (`GarminSyncIosApp.swift`).
 
+### File organization
+
+Each Swift file contains **at most one protocol and its conforming
+implementation** — never a collection of unrelated types. Specifically:
+
+- One public type per file (matching the file name), with the license header
+  on top in ported `Sources/` package files.
+- A use case file contains exactly its protocol (`...UseCaseProtocol`) and
+  its struct (`...UseCase`) — nothing else.
+- Entity and result types each get their own file (e.g.
+  `DeepSleepDebtResult.swift`, `ReadinessScore.swift`), even when they are
+  small and conceptually related. Do not group multiple structs or enums
+  into a single "models" or "snapshot" file.
+- Extensions go in the file of the type they extend, or in a
+  `TypeName+Extension.swift` file when they add behavior across files.
+
 The app has Dashboard, Insights, and Settings tabs — Scan appears only when no
 device is registered, for pairing a watch. The dashboard visualizes synced
 health data — such as heart rate history and daily activity charts — and

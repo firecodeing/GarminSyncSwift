@@ -1,0 +1,10 @@
+import Foundation
+
+/// Suggestion of the weekly-structure insight; the card fires when the
+/// suggestion list is non-empty.
+enum WeeklySuggestion: Equatable {
+    case noRestDay
+    case tooManyTrainingDays
+    case longestDayDominant
+    case clusteredRestDays
+}

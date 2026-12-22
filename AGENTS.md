@@ -15,7 +15,6 @@ Both tools are configured in this repository (`.swiftformat`,
 If they are not available in the local environment, apply their rules
 manually before committing — in particular:
 
-- one public type per file, with the license header on top;
 - access control on declarations, not on `extension` keywords
   (`--extensionacl on-declarations`);
 - `@Test` and other declaration attributes on their own line

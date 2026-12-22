@@ -22,15 +22,15 @@ struct InsightsSnapshot: Equatable {
     let consistency: ConsistencyResult?
     let weeklyStructure: WeeklyStructureResult?
     /// Deep minutes of the 30 most recent nights.
-    let deepSleepNights: [DailyValue]
+    let deepSleepNights: [ChartPoint]
     /// REM share in percent of the 30 most recent nights.
-    let remNights: [DailyValue]
+    let remNights: [ChartPoint]
     /// Workload of the trailing 28 days that have activity data.
-    let workloadDays: [DailyValue]
+    let workloadDays: [ChartPoint]
     /// Moderate and vigorous minutes of the trailing 7 days that have data.
     let intensityDays: [DailyIntensity]
     /// Nocturnal HRV nightly medians of the trailing 30 nights.
-    let nocturnalHrv: [HrvValue]
+    let nocturnalHrv: [ChartPoint]
 
     /// True when no insight data exists at all.
     var isEmpty: Bool {

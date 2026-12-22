@@ -776,7 +776,7 @@ struct HealthInsightsTests {
         let snapshot = await execute(hrv: hrv)
 
         #expect(snapshot.nocturnalHrv == [
-            HrvValue(timestamp: date(offset: -1, hour: 22), value: 90),
+            ChartPoint(date: date(offset: -1, hour: 22), value: 90),
         ])
     }
 

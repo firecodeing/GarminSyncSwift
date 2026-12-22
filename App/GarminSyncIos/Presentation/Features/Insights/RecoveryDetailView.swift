@@ -3,7 +3,7 @@ import SwiftUI
 /// Recovery Gap detail page: nocturnal HRV nightly medians for the last 30
 /// nights with tap/scrub inspection, plus the suppression status.
 struct RecoveryDetailView: View {
-    let series: [HrvValue]
+    let series: [ChartPoint]
     let result: RecoveryGapResult
 
     var body: some View {
@@ -13,7 +13,7 @@ struct RecoveryDetailView: View {
                     Text(String(localized: "Nocturnal HRV, last 30 nights"))
                         .font(.headline)
                     InspectableLineChart(
-                        points: series.map { ($0.timestamp, $0.value) },
+                        points: series.map { ($0.date, $0.value) },
                         tint: Color(.systemTeal),
                         unit: String(localized: "ms"),
                         axisLabel: String(localized: "HRV"),

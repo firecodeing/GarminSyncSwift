@@ -551,28 +551,28 @@ private struct InsightComputer {
     // MARK: - Chart series
 
     /// Deep minutes of the 30 most recent nights, oldest first.
-    var deepSleepNights: [DailyValue] {
+    var deepSleepNights: [ChartPoint] {
         nights.keys.sorted().suffix(30).compactMap { day in
             guard let session = nights[day] else { return nil }
-            return DailyValue(day: day, value: session.deepMinutes)
+            return ChartPoint(date: day, value: session.deepMinutes)
         }
     }
 
     /// REM share in percent of the 30 most recent nights, oldest first.
-    var remNights: [DailyValue] {
+    var remNights: [ChartPoint] {
         nights.keys.sorted().suffix(30).compactMap { day in
             guard let session = nights[day], let percent = session.remPercent else { return nil }
-            return DailyValue(day: day, value: percent)
+            return ChartPoint(date: day, value: percent)
         }
     }
 
     /// Workload of the trailing 28 days that have activity data.
-    var workloadDays: [DailyValue] {
+    var workloadDays: [ChartPoint] {
         trailingDays(28).compactMap { day in
             guard let total = activityByDay[day], let dayWorkload = workload(of: total) else {
                 return nil
             }
-            return DailyValue(day: day, value: dayWorkload)
+            return ChartPoint(date: day, value: dayWorkload)
         }
     }
 
@@ -592,11 +592,11 @@ private struct InsightComputer {
 
     /// Nocturnal HRV nightly medians of the trailing 30 nights, timestamped
     /// at the night's start (22:00).
-    var nocturnalHrv: [HrvValue] {
+    var nocturnalHrv: [ChartPoint] {
         trailingDays(30).compactMap { day in
             guard let value = nightlyHrv[day] else { return nil }
             let timestamp = calendar.date(byAdding: .hour, value: 22, to: day) ?? day
-            return HrvValue(timestamp: timestamp, value: value)
+            return ChartPoint(date: timestamp, value: value)
         }
     }
 }

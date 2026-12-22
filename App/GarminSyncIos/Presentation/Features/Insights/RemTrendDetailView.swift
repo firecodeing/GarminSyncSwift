@@ -3,7 +3,7 @@ import SwiftUI
 /// REM Trend detail page: REM share for the last 30 nights with tap/scrub
 /// inspection, plus last night against the baseline.
 struct RemTrendDetailView: View {
-    let series: [DailyValue]
+    let series: [ChartPoint]
     let result: RemTrendResult
 
     var body: some View {
@@ -16,7 +16,7 @@ struct RemTrendDetailView: View {
                         title: String(localized: "REM share"),
                         unit: String(localized: "%"),
                         tint: Color(.systemPurple),
-                        points: series.map { ($0.day, $0.value) }
+                        points: series.map { ($0.date, $0.value) }
                     )
                     Text(
                         String(

@@ -77,8 +77,14 @@ implementation** — never a collection of unrelated types. Specifically:
   `DeepSleepDebtResult.swift`, `ReadinessScore.swift`), even when they are
   small and conceptually related. Do not group multiple structs or enums
   into a single "models" or "snapshot" file.
+- **No duplicate types.** If two types have the same shape, unify them into
+  one shared type (e.g. a generic `ChartPoint` for date/value series)
+  rather than keeping per-feature copies. Do not copy types into `Entities/`
+  per feature.
 - Extensions go in the file of the type they extend, or in a
   `TypeName+Extension.swift` file when they add behavior across files.
+  UI-specific extensions (display formatting, view helpers) belong in the
+  `Presentation/` layer, not in `Domain/`.
 
 ### Feature-based grouping
 

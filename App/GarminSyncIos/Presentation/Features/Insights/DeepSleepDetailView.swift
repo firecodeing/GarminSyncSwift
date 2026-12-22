@@ -3,7 +3,7 @@ import SwiftUI
 /// Deep Sleep Debt detail page: deep minutes for the last 30 nights with
 /// tap/scrub inspection, plus the 7-night average against the baseline.
 struct DeepSleepDetailView: View {
-    let series: [DailyValue]
+    let series: [ChartPoint]
     let result: DeepSleepDebtResult
 
     var body: some View {
@@ -16,7 +16,7 @@ struct DeepSleepDetailView: View {
                         title: String(localized: "Deep sleep minutes"),
                         unit: String(localized: "min"),
                         tint: Color(.systemIndigo),
-                        points: series.map { ($0.day, $0.value) }
+                        points: series.map { ($0.date, $0.value) }
                     )
                     Text(
                         String(

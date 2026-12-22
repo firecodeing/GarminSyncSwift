@@ -4,7 +4,7 @@ import SwiftUI
 /// tap/scrub inspection, the ACWR band, and the caveat that ACWR is
 /// scientifically contested and is not an injury predictor.
 struct TrainingLoadDetailView: View {
-    let series: [DailyValue]
+    let series: [ChartPoint]
     let result: TrainingLoadResult
 
     var body: some View {
@@ -18,7 +18,7 @@ struct TrainingLoadDetailView: View {
                             title: String(localized: "Daily workload"),
                             unit: String(localized: "min"),
                             tint: Color(.systemOrange),
-                            points: series.map { ($0.day, $0.value) }
+                            points: series.map { ($0.date, $0.value) }
                         )
                         Text(
                             String(

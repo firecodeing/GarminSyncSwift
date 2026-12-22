@@ -50,9 +50,9 @@ Watch-to-phone sync follows the Gadetbridge flow:
   and is fetched again on the next sync.
 - Pressing the sync button on the watch starts a sync.
 - While a sync is running, Sync is disabled but the **Stop** button next to
-  it is enabled and stops the sync gracefully: the file currently
-  downloading finishes, no new files are requested, and the session ends as
-  idle — already-synced files are kept.
+  it is enabled and stops the sync gracefully: no new files are requested,
+  the session ends as idle, and downloaded files are not marked synced —
+  they are pulled again on the next sync.
 - A sync shows as complete only after every file is downloaded and imported.
   File-list updates that arrive after completion are ignored: files
   discovered that late stay unsynced and are pulled on the next sync.

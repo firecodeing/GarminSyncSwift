@@ -13,6 +13,17 @@ final class DebugSettingsScreenViewModel: ObservableObject {
         }
     }
 
+    /// Whether to send a device-information reply to the watch. When enabled,
+    /// generic (anonymized) identity data is sent instead of the real device
+    /// identity, for privacy.
+    @Published var deviceInfoReplyEnabled = UserDefaults.standard.object(
+        forKey: "deviceInfoReplyEnabled"
+    ) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(deviceInfoReplyEnabled, forKey: "deviceInfoReplyEnabled")
+        }
+    }
+
     @Published var feedbackMessage: String?
 
     private let persistenceService: SyncPersistenceService?

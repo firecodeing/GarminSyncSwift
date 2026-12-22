@@ -86,6 +86,19 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// the current device's UIDevice values; tests inject fixed identities.
     var deviceInformationIdentity: (bluetoothName: String, manufacturer: String, device: String)?
 
+    /// Generic (anonymized) identity sent to the watch for privacy.
+    private static let genericIdentity = (
+        bluetoothName: "Garmin Sync",
+        manufacturer: "Generic",
+        device: "Device"
+    )
+
+    /// Whether to send a device-information reply. Reads the UserDefaults
+    /// setting written by DebugSettingsScreenViewModel.
+    private var deviceInfoReplyEnabled: Bool {
+        UserDefaults.standard.object(forKey: "deviceInfoReplyEnabled") as? Bool ?? true
+    }
+
     /// The file sync handler owned by the protobuf message handler.
     private var fileSyncHandler: FileSyncServiceHandler {
         protobufMessageHandler.fileSyncHandler
@@ -417,9 +430,11 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 level: .default,
                 "device information: model \(deviceInfo.deviceModel) software \(deviceInfo.softwareVersionString)"
             )
-            if deviceInfoReplyCommunicator !== communicator {
+            if deviceInfoReplyEnabled, deviceInfoReplyCommunicator !== communicator {
                 deviceInfoReplyCommunicator = communicator
-                let identity = deviceInformationIdentity ?? Self.currentDeviceIdentity()
+                // Use generic identity for privacy; real identity is only
+                // used if explicitly injected by tests.
+                let identity = deviceInformationIdentity ?? Self.genericIdentity
                 if let reply = try? deviceInfo.makeReplyPacket(
                     bluetoothName: identity.bluetoothName,
                     manufacturer: identity.manufacturer,

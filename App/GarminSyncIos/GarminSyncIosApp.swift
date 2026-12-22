@@ -127,8 +127,7 @@ struct GarminSyncIosApp: App {
                 insightsViewModel: insightsViewModel,
                 registrationViewModel: registrationViewModel,
                 persistenceService: persistenceService,
-                alertPresenter: alertPresenter,
-                legacySyncFlushSetting: legacySyncFlushSetting
+                alertPresenter: alertPresenter
             )
             #else
             ContentView(

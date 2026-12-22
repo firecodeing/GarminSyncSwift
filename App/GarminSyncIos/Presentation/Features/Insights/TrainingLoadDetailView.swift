@@ -18,7 +18,7 @@ struct TrainingLoadDetailView: View {
                             title: String(localized: "Daily workload"),
                             unit: String(localized: "min"),
                             tint: Color(.systemOrange),
-                            points: series.map { ($0.date, $0.value) }
+                            points: series.map { InspectableBarChart.BarPoint(day: $0.date, value: $0.value) }
                         )
                         Text(
                             String(

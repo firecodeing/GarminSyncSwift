@@ -87,7 +87,7 @@ struct DeviceViewModelTests {
 
     @Test
     func stopSyncForwardsToSyncPipeline() {
-        let (sut, _, syncPipeline, _, _, _, _, _, _, _, _, _, _) = makeViewModel()
+        let (sut, _, syncPipeline, _, _, _, _, _, _, _, _, _, _, _) = makeViewModel()
 
         sut.stopSync()
 

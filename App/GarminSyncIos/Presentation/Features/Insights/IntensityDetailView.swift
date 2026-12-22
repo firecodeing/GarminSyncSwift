@@ -18,7 +18,7 @@ struct IntensityDetailView: View {
                             title: String(localized: "Moderate minutes"),
                             unit: String(localized: "min"),
                             tint: Color(.systemBlue),
-                            points: series.map { ($0.day, $0.moderateMinutes) }
+                            points: series.map { InspectableBarChart.BarPoint(day: $0.day, value: $0.moderateMinutes) }
                         )
                     }
                 }
@@ -30,7 +30,7 @@ struct IntensityDetailView: View {
                             title: String(localized: "Vigorous minutes"),
                             unit: String(localized: "min"),
                             tint: Color(.systemOrange),
-                            points: series.map { ($0.day, $0.vigorousMinutes) }
+                            points: series.map { InspectableBarChart.BarPoint(day: $0.day, value: $0.vigorousMinutes) }
                         )
                     }
                 }

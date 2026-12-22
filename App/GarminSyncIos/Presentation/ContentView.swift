@@ -25,8 +25,7 @@ struct ContentView: View {
         insightsViewModel: InsightsViewModel,
         registrationViewModel: DeviceRegistrationViewModel,
         persistenceService: SyncPersistenceService?,
-        alertPresenter: TransientAlertRepository,
-        legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
+        alertPresenter: TransientAlertRepository
     ) {
         _scanViewModel = ObservedObject(wrappedValue: scanViewModel)
         _dashboardViewModel = ObservedObject(wrappedValue: dashboardViewModel)
@@ -35,7 +34,6 @@ struct ContentView: View {
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
         self.persistenceService = persistenceService
         self.alertPresenter = alertPresenter
-        self.legacySyncFlushSetting = legacySyncFlushSetting
     }
     #else
     init(
@@ -85,8 +83,7 @@ struct ContentView: View {
                             scanViewModel: scanViewModel,
                             registrationViewModel: registrationViewModel,
                             accentColor: accentColorBinding,
-                            persistenceService: persistenceService,
-                            legacySyncFlushSetting: legacySyncFlushSetting
+                            persistenceService: persistenceService
                         )
                         #else
                         SettingsView(

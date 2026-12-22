@@ -10,7 +10,6 @@ struct SettingsView: View {
     #if DEBUG
     let persistenceService: SyncPersistenceService?
     #endif
-    let legacySyncFlushSetting: LegacySyncFlushSettingUseCaseProtocol
 
     var body: some View {
         Form {

@@ -31,7 +31,6 @@ struct SyncSettingsView: View {
                     dashboardViewModel.connectionState != .connected || dashboardViewModel.isSyncBusy
                 )
                 .prominentGlassButtonStyle()
-                Toggle("Legacy sync flush", isOn: legacySyncFlushBinding)
                 Button("Mark All as Not Synced") {
                     dashboardViewModel.resetSyncedFlags()
                 }

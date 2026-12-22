@@ -488,7 +488,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     }
 
     /// Wraps a fileAccessService in a Smart message and sends it.
-    private func sendSmartFileAccess(_ service: GDI_Proto_FileAccess_FileAccessService) {
+    private func sendSmartFileAccess(_ service: GDI_Proto_FileAccess_Service) {
         var smart = GDI_Proto_Smart_Smart()
         smart.fileAccessService = service
         sendSmart(smart)

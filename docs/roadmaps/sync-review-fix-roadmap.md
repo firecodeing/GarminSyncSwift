@@ -174,3 +174,12 @@ Test updates in `App/GarminSyncIosTests/Domain/SyncPipelineTests.swift` — seve
 - Documentation: no doc changes required — README.md already documents the debug-logging toggle for debug builds, and P13/P14 are bug fixes with no user-facing concept change. Not applicable, with this reason.
 - Rollout: the fixes ship together; the debug toggle defaults to off.
 - Out of scope (other roadmap items): P3–P12, P15, S2–S14 remain open for their own routes; the orchestrator may check off the S1/P1/P2/P13/P14 boxes in this file after the commit lands.
+
+## Review candidates — route fix-bluetooth-fallback
+
+Advisory (non-blocking) findings from the code review of the bluetooth-offline
+fix (branch `fix/bluetooth-offline-plan`, commit `14fc4e5`). Recorded as
+candidates, not scheduled.
+
+- [ ] **C1 — P2: Keep localization catalog regeneration out of feature diffs.** The offline fix's Xcode string extraction rewrote `App/GarminSyncIos/Resources/Localizable.xcstrings` with ~46 unrelated added keys and 8 removed stale keys (verified unreferenced in code). Accept as a regeneration artifact or regenerate the catalog in its own change so feature diffs stay limited to their owning paths.
+- [ ] **C2 — P2: Test the DashboardStateUseCase dataDeviceId fallback directly.** No test covers the fallback itself (connected device id vs retained last known id); every view-model test injects the id through mocks, so an inverted or dropped fallback would fail no test. Add a `DashboardStateUseCase` test asserting both branches.

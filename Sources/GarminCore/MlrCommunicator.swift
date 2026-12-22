@@ -129,15 +129,13 @@ public final class MlrCommunicator {
             let fragmentSize = maxPacketSize - 2
             if fragmentSize > 0, message.count > fragmentSize {
                 var position = 0
-                var index = 0
                 while position < message.count {
                     let end = min(position + fragmentSize, message.count)
-                    fragmentQueue.append(Fragment(data: Array(message[position..<end]), reqNum: 0, num: index))
-                    index += 1
+                    fragmentQueue.append(Fragment(data: Array(message[position..<end]), reqNum: 0))
                     position = end
                 }
             } else {
-                fragmentQueue.append(Fragment(data: message, reqNum: 0, num: 0))
+                fragmentQueue.append(Fragment(data: message, reqNum: 0))
             }
             runProtocol()
         }
@@ -164,7 +162,7 @@ public final class MlrCommunicator {
             )
             return
         }
-        let prefix = packet.prefix(4).map { String(format: "%02x", $0) }.joined()
+        let prefix = HexEncoding.encode(packet.prefix(4))
         logger.debug(
             "mlr recv: reqNum=\(reqNum) seq=\(seqNum) len=\(packet.count) bytes=\(prefix)", privacy: .public
         )
@@ -260,16 +258,21 @@ public final class MlrCommunicator {
         }
     }
 
+    /// Returns true if the communicator is closed, logging a warning for
+    /// the given context.
+    private func isClosed(context: String) -> Bool {
+        guard closed else { return false }
+        logger.warning("\(context): \(self.handle) attempted after close")
+        return true
+    }
+
     private func sendAckPacket() {
-        guard !closed else {
-            logger.warning("sendAckPacket: \(self.handle) attempted after close")
-            return
-        }
+        if isClosed(context: "sendAckPacket") { return }
         cancelAckTimer?()
         cancelAckTimer = nil
         let packet = Self.packet(handle: handle, reqNum: nextRcvSeq, seqNum: 0, data: [])
-        let ackHex = packet.map { String(format: "%02x", $0) }.joined()
-        let handleHex = String(format: "%02x", handle)
+        let ackHex = HexEncoding.encode(packet)
+        let handleHex = HexEncoding.encode(handle)
         logger.log(
             "mlr sendAck: h=\(handleHex) reqNum=\(self.nextRcvSeq) bytes=\(ackHex)", privacy: .public
         )
@@ -278,10 +281,7 @@ public final class MlrCommunicator {
     }
 
     private func runProtocol() {
-        guard !closed else {
-            logger.warning("runProtocol: \(self.handle) attempted after close")
-            return
-        }
+        if isClosed(context: "runProtocol") { return }
         let seqSpace = Int(Self.maxSeqNum) + 1
         while !fragmentQueue.isEmpty {
             let numSentUnacked = (Int(nextSendSeq) - Int(lastRcvAck) + seqSpace) % seqSpace
@@ -290,7 +290,7 @@ public final class MlrCommunicator {
             let packet = Self.packet(handle: handle, reqNum: nextRcvSeq, seqNum: nextSendSeq, data: fragment.data)
             logger.debug("mlr send: reqNum=\(self.nextRcvSeq) seq=\(self.nextSendSeq) len=\(fragment.data.count)")
             sendPacket(packet)
-            sentFragments[Int(nextSendSeq)] = Fragment(data: fragment.data, reqNum: nextRcvSeq, num: fragment.num)
+            sentFragments[Int(nextSendSeq)] = Fragment(data: fragment.data, reqNum: nextRcvSeq)
             nextSendSeq = UInt8((Int(nextSendSeq) + 1) % seqSpace)
 
             if numSentUnacked == 0 {
@@ -322,10 +322,7 @@ public final class MlrCommunicator {
     }
 
     private func onRetransmissionTimeout() {
-        guard !closed else {
-            logger.warning("onRetransmissionTimeout: \(self.handle) attempted after close")
-            return
-        }
+        if isClosed(context: "onRetransmissionTimeout") { return }
         retransmissionTimeoutMs = min(retransmissionTimeoutMs * 2, Self.maxRetransmissionTimeoutMs)
         maxNumUnackedSend = max(1, maxNumUnackedSend / 2)
         let seqSpace = Int(Self.maxSeqNum) + 1
@@ -362,6 +359,5 @@ public final class MlrCommunicator {
     private struct Fragment {
         let data: [UInt8]
         let reqNum: UInt8
-        let num: Int
     }
 }

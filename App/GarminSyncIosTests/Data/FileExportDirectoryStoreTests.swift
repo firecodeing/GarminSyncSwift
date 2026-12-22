@@ -9,21 +9,16 @@ struct FileExportDirectoryStoreTests {
         let root = try makeTemporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = FileExportDirectoryStore(exportRoot: root)
-
-        try store.exportDownload(
-            data: [1, 2, 3],
-            typeName: "DEVICE_XML",
-            fileDate: nil,
-            uidSuffix: "abc",
-            fileExtension: "xml"
-        )
-
-        let relative = ExportFileNaming.buildExportPath(
+        let descriptor = ExportDescriptor(
             typeName: "DEVICE_XML",
             date: nil,
             suffix: "abc",
             fileExtension: "xml"
         )
+
+        try store.exportDownload(data: [1, 2, 3], descriptor: descriptor)
+
+        let relative = ExportFileNaming.buildExportPath(descriptor)
         let output = root.appendingPathComponent(relative)
         #expect(FileManager.default.fileExists(atPath: output.path))
         #expect(try Data(contentsOf: output) == Data([1, 2, 3]))
@@ -34,30 +29,19 @@ struct FileExportDirectoryStoreTests {
         let root = try makeTemporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = FileExportDirectoryStore(exportRoot: root)
-
-        try store.exportDownload(
-            data: [1],
-            typeName: "DEVICE_XML",
-            fileDate: nil,
-            uidSuffix: "abc",
-            fileExtension: "xml"
-        )
-        try store.exportDownload(
-            data: [4, 5],
-            typeName: "DEVICE_XML",
-            fileDate: nil,
-            uidSuffix: "abc",
-            fileExtension: "xml"
-        )
-
-        // Android overwrites: the metadata of non-FIT files is not always
-        // available, potentially producing the same name for a newer file.
-        let relative = ExportFileNaming.buildExportPath(
+        let descriptor = ExportDescriptor(
             typeName: "DEVICE_XML",
             date: nil,
             suffix: "abc",
             fileExtension: "xml"
         )
+
+        try store.exportDownload(data: [1], descriptor: descriptor)
+        try store.exportDownload(data: [4, 5], descriptor: descriptor)
+
+        // Android overwrites: the metadata of non-FIT files is not always
+        // available, potentially producing the same name for a newer file.
+        let relative = ExportFileNaming.buildExportPath(descriptor)
         #expect(try Data(contentsOf: root.appendingPathComponent(relative)) == Data([4, 5]))
     }
 
@@ -67,21 +51,16 @@ struct FileExportDirectoryStoreTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let store = FileExportDirectoryStore(exportRoot: root)
         let date = Date(timeIntervalSince1970: 1_700_000_000)
-
-        try store.exportDownload(
-            data: [7],
-            typeName: "DEVICE_XML",
-            fileDate: date,
-            uidSuffix: nil,
-            fileExtension: "bin"
-        )
-
-        let relative = ExportFileNaming.buildExportPath(
+        let descriptor = ExportDescriptor(
             typeName: "DEVICE_XML",
             date: date,
             suffix: "",
             fileExtension: "bin"
         )
+
+        try store.exportDownload(data: [7], descriptor: descriptor)
+
+        let relative = ExportFileNaming.buildExportPath(descriptor)
         let output = root.appendingPathComponent(relative)
         #expect(FileManager.default.fileExists(atPath: output.path))
         let attributes = try FileManager.default.attributesOfItem(atPath: output.path)

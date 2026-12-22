@@ -98,11 +98,11 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
     public func abort(reason: String) {
         logger.log(level: .error, "abort: \(reason); closing the transfer service")
         writer?.close()
-        terminate(with: FileV2DownloadedData(transferHandle: transferHandle ?? 0, data: [], success: false))
+        terminateWithFailure()
     }
 
     public func onMessage(_ value: [UInt8]) {
-        let preview = value.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " ")
+        let preview = HexEncoding.encodeSpaced(value.prefix(16))
         logger.log(level: .default, "onMessage: handle \(self.handleDescription) chunk \(value.count) bytes \(preview)")
         guard !didOverflow, !didTerminate else { return }
         if !didValidateFirstMessage {
@@ -135,7 +135,7 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
         logger.log(level: .default, "onClose: handle \(self.handleDescription) \(closeSummary)")
         guard !didOverflow else {
             logger.log(level: .error, "onClose: \(self.handleDescription) overflowed")
-            terminate(with: FileV2DownloadedData(transferHandle: transferHandle ?? 0, data: [], success: false))
+            terminateWithFailure()
             return
         }
         guard !receivedData.isEmpty else {
@@ -145,7 +145,7 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
             logger.warning(
                 "onClose: \(self.handleDescription) closed with zero buffered bytes; failing the item"
             )
-            terminate(with: FileV2DownloadedData(transferHandle: transferHandle ?? 0, data: [], success: false))
+            terminateWithFailure()
             return
         }
         guard let inflated = ZlibInflator.inflate(receivedData) else {
@@ -153,12 +153,12 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
                 level: .error,
                 "onClose: \(self.handleDescription) inflate failed (\(self.receivedData.count) bytes)"
             )
-            terminate(with: FileV2DownloadedData(transferHandle: transferHandle ?? 0, data: [], success: false))
+            terminateWithFailure()
             return
         }
         guard !inflated.isEmpty else {
             logger.log(level: .error, "onClose: \(self.handleDescription) inflated to zero bytes")
-            terminate(with: FileV2DownloadedData(transferHandle: transferHandle ?? 0, data: [], success: false))
+            terminateWithFailure()
             return
         }
         logger.log(level: .default, "onClose: \(self.handleDescription) succeeded (\(inflated.count) bytes)")
@@ -172,7 +172,7 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
         // is unparked on the registration response), so the handler still
         // produces at most one terminal result.
         logger.log(level: .error, "onRegistrationFailed: status \(status)")
-        terminate(with: FileV2DownloadedData(transferHandle: transferHandle ?? 0, data: [], success: false))
+        terminateWithFailure()
     }
 
     private var handleDescription: String {
@@ -189,7 +189,7 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
         request.append(UInt8(truncatingIfNeeded: transferHandle >> 8))
         request.append(0x00)
         request.append(0x00)
-        let description = request.map { String(format: "%02x", $0) }.joined(separator: " ")
+        let description = HexEncoding.encodeSpaced(request)
         logger.log(level: .default, "requestFile: handle \(transferHandle) request \(description)")
         writer.write(request)
     }
@@ -205,5 +205,10 @@ public final class FileV2TransferHandler: CommunicatorServiceCallback {
         } else {
             pendingResult = result
         }
+    }
+
+    /// Terminates the transfer with a failed result.
+    private func terminateWithFailure() {
+        terminate(with: FileV2DownloadedData(transferHandle: transferHandle ?? 0, data: [], success: false))
     }
 }

@@ -108,9 +108,9 @@ public final class GarminPeripheralTransport: CommunicatorTransport {
     }
 
     private static func hexPreview(_ data: Data, limit: Int = 12) -> String {
-        let bytes = data.prefix(limit).map { String(format: "%02x", $0) }
+        let hex = HexEncoding.encode(data.prefix(limit))
         let suffix = data.count > limit ? "… (\(data.count)B)" : ""
-        return bytes.joined(separator: "") + suffix
+        return hex + suffix
     }
 
     private func writeNextWithResponse() {

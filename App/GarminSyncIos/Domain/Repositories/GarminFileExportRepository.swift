@@ -8,11 +8,5 @@ protocol GarminFileExportRepository: AnyObject {
     /// (typeName directory, year segment, optional timestamp and UUID
     /// suffix, content-sniffed extension). Existing files are overwritten.
     /// Throws when the write fails.
-    func exportDownload(
-        data: [UInt8],
-        typeName: String,
-        fileDate: Date?,
-        uidSuffix: String?,
-        fileExtension: String
-    ) throws
+    func exportDownload(data: [UInt8], descriptor: ExportDescriptor) throws
 }

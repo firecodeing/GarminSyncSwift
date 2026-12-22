@@ -126,9 +126,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             // The continuation is a side-effect request sent while the page
             // is being elaborated (before its ack), matching Android's
             // sendProtobufRequest("continue file list", …) inside the handler.
-            var smart = GDI_Proto_Smart_Smart()
-            smart.fileAccessService = service
-            self?.sendSmart(smart)
+            self?.sendSmartFileAccess(service)
         }
         protobufMessageHandler.onBatteryLevel = { [weak self] level in
             self?.handleBatteryLevel(level)
@@ -489,6 +487,13 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         return protobuf.ackBytestream
     }
 
+    /// Wraps a fileAccessService in a Smart message and sends it.
+    private func sendSmartFileAccess(_ service: GDI_Proto_FileAccess_FileAccessService) {
+        var smart = GDI_Proto_Smart_Smart()
+        smart.fileAccessService = service
+        sendSmart(smart)
+    }
+
     private func sendSmart(_ smart: GDI_Proto_Smart_Smart) {
         guard let communicator = bleRepository.communicator else { return }
         guard let message = protobufMessageHandler.wrap(smart) else {
@@ -509,7 +514,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     }
 
     private static func hex(_ bytes: [UInt8]) -> String {
-        bytes.map { String(format: "%02x", $0) }.joined()
+        HexEncoding.encode(bytes)
     }
 
     /// Compact description of an outgoing smart message for the sync logs.
@@ -743,9 +748,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             }
         }
         pendingTransferHandler = handler
-        var replySmart = GDI_Proto_Smart_Smart()
-        replySmart.fileAccessService = fileSyncHandler.requestFile(item)
-        sendSmart(replySmart)
+        sendSmartFileAccess(fileSyncHandler.requestFile(item))
     }
 
     private func processAwaitingTransferHandles() {
@@ -1004,13 +1007,13 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         }
         let suffix = item.hasUid ? Self.uuidString(item.uid) : ""
         let resolvedTypeName = typeName ?? (sniffedExtension ?? "bin").uppercased()
-        try repository.exportDownload(
-            data: data,
+        let descriptor = ExportDescriptor(
             typeName: resolvedTypeName,
-            fileDate: fileDate,
-            uidSuffix: suffix.isEmpty ? nil : suffix,
+            date: fileDate,
+            suffix: suffix,
             fileExtension: sniffedExtension ?? "bin"
         )
+        try repository.exportDownload(data: data, descriptor: descriptor)
     }
 
     /// The item UUID string, formatted like `java.util.UUID.toString()`:
@@ -1086,9 +1089,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         // needed (the watch is told to stop serving the file next).
         removeDownloadedFileCopy(item)
         guard let service = fileSyncHandler.markSynced(item) else { return }
-        var replySmart = GDI_Proto_Smart_Smart()
-        replySmart.fileAccessService = service
-        sendSmart(replySmart)
+        sendSmartFileAccess(service)
     }
 
     // MARK: - Local download copies
@@ -1148,9 +1149,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             level: .default,
             "sendClearSyncedFlags: uid \(item.uid.mostSignificant)-\(item.uid.leastSignificant)"
         )
-        var replySmart = GDI_Proto_Smart_Smart()
-        replySmart.fileAccessService = fileSyncHandler.clearSyncedFlags(item)
-        sendSmart(replySmart)
+        sendSmartFileAccess(fileSyncHandler.clearSyncedFlags(item))
     }
 
     private func collectDiscoveredFiles(from service: GDI_Proto_FileAccess_Service) {

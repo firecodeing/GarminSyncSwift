@@ -7,12 +7,11 @@ enum ExportFileNaming {
     /// `[TYPE]/[yyyy]/[TYPE]_[yyyy-MM-dd_HH-mm-ss]_[suffix].[extension]`.
     /// The year subdirectory and the timestamp body are skipped when `date`
     /// is nil, yielding `[TYPE]/[TYPE]_[suffix].[extension]`.
-    static func buildExportPath(
-        typeName: String,
-        date: Date?,
-        suffix: String,
-        fileExtension: String
-    ) -> String {
+    static func buildExportPath(_ descriptor: ExportDescriptor) -> String {
+        let typeName = descriptor.typeName
+        let date = descriptor.date
+        let suffix = descriptor.suffix
+        let fileExtension = descriptor.fileExtension
         var path = typeName + "/"
         if let date {
             path += "\(yearFormatter.string(from: date))/"

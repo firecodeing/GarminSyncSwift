@@ -14,19 +14,8 @@ final class FileExportDirectoryStore: GarminFileExportRepository {
         self.exportRoot = exportRoot ?? Self.defaultExportRoot(fileManager)
     }
 
-    func exportDownload(
-        data: [UInt8],
-        typeName: String,
-        fileDate: Date?,
-        uidSuffix: String?,
-        fileExtension: String
-    ) throws {
-        let relativePath = ExportFileNaming.buildExportPath(
-            typeName: typeName,
-            date: fileDate,
-            suffix: uidSuffix ?? "",
-            fileExtension: fileExtension
-        )
+    func exportDownload(data: [UInt8], descriptor: ExportDescriptor) throws {
+        let relativePath = ExportFileNaming.buildExportPath(descriptor)
         let outputURL = exportRoot.appendingPathComponent(relativePath)
         // Overwrite an existing file even when it exists: the metadata of
         // non-FIT files is not always available, potentially producing the
@@ -36,7 +25,7 @@ final class FileExportDirectoryStore: GarminFileExportRepository {
             withIntermediateDirectories: true
         )
         try Data(data).write(to: outputURL)
-        if let fileDate {
+        if let fileDate = descriptor.date {
             try fileManager.setAttributes([.modificationDate: fileDate], ofItemAtPath: outputURL.path)
         }
     }

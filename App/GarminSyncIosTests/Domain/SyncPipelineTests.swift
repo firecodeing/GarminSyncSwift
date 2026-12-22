@@ -214,7 +214,7 @@ struct SyncPipelineTests {
 
     @Test
     func stopSyncForwardsToRepositoryRequestStopSync() {
-        let (pipeline, repository, _, _) = makePipelineWithRepository()
+        let (pipeline, repository, _, _, _) = makePipelineWithRepository()
 
         pipeline.stopSync()
 
@@ -223,7 +223,7 @@ struct SyncPipelineTests {
 
     @Test
     func stoppedSessionEndsIdleAndSubsequentSessionCompletes() {
-        let (pipeline, _, syncStateSubject, fileProcessingEventsSubject) = makePipelineWithRepository()
+        let (pipeline, _, syncStateSubject, _, fileProcessingEventsSubject) = makePipelineWithRepository()
         var stages: [PipelineStage] = []
         let cancellable = pipeline.progress.sink { stages.append($0.stage) }
 
@@ -254,22 +254,6 @@ struct SyncPipelineTests {
         SyncPipelineUseCase,
         GarminFileSyncRepositoryMock,
         PassthroughSubject<GarminSyncState, Never>,
-        PassthroughSubject<FileProcessingEvent, Never>
-    ) {
-        let repository = GarminFileSyncRepositoryMock()
-        let syncStateSubject = PassthroughSubject<GarminSyncState, Never>()
-        let downloadProgressSubject = PassthroughSubject<DownloadProgress?, Never>()
-        let fileProcessingEventsSubject = PassthroughSubject<FileProcessingEvent, Never>()
-        repository.underlyingSyncState = syncStateSubject.eraseToAnyPublisher()
-        repository.underlyingDownloadProgress = downloadProgressSubject.eraseToAnyPublisher()
-        repository.underlyingFileProcessingEvents = fileProcessingEventsSubject.eraseToAnyPublisher()
-        let pipeline = SyncPipelineUseCase(fileSyncRepository: repository)
-        return (pipeline, repository, syncStateSubject, fileProcessingEventsSubject)
-    }
-
-    private func makePipeline() -> (
-        SyncPipelineUseCase,
-        PassthroughSubject<GarminSyncState, Never>,
         PassthroughSubject<DownloadProgress?, Never>,
         PassthroughSubject<FileProcessingEvent, Never>
     ) {
@@ -281,6 +265,17 @@ struct SyncPipelineTests {
         repository.underlyingDownloadProgress = downloadProgressSubject.eraseToAnyPublisher()
         repository.underlyingFileProcessingEvents = fileProcessingEventsSubject.eraseToAnyPublisher()
         let pipeline = SyncPipelineUseCase(fileSyncRepository: repository)
+        return (pipeline, repository, syncStateSubject, downloadProgressSubject, fileProcessingEventsSubject)
+    }
+
+    private func makePipeline() -> (
+        SyncPipelineUseCase,
+        PassthroughSubject<GarminSyncState, Never>,
+        PassthroughSubject<DownloadProgress?, Never>,
+        PassthroughSubject<FileProcessingEvent, Never>
+    ) {
+        let (pipeline, _, syncStateSubject, downloadProgressSubject, fileProcessingEventsSubject) =
+            makePipelineWithRepository()
         return (pipeline, syncStateSubject, downloadProgressSubject, fileProcessingEventsSubject)
     }
 

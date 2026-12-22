@@ -78,10 +78,7 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
             resetSession()
             emitProgress(stage: .requestingFiles, stageFraction: 0, overallFraction: 0.1)
         case .fileListReceived(let count):
-            guard latchedFailure == nil else {
-                logger.log(level: .default, "fileListReceived(\(count)): suppressed (failure latched)")
-                return
-            }
+            if isFailureLatched(context: "fileListReceived(\(count))") { return }
             // The reported count is cumulative and monotonic within a sync
             // session: pagination pages and item-added notifications extend
             // the total instead of restarting it, so the processed counter
@@ -107,10 +104,7 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     }
 
     private func handleDownloadProgress(_ progress: DownloadProgress?) {
-        guard latchedFailure == nil else {
-            logger.log(level: .default, "downloadProgress: suppressed (failure latched)")
-            return
-        }
+        if isFailureLatched(context: "downloadProgress") { return }
         guard let progress, totalFiles > 0 else { return }
         let stageFraction = progress.fraction
         let overallFraction = 0.2 + 0.4 * stageFraction
@@ -124,10 +118,7 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     private func handleFileProcessingEvent(_ event: FileProcessingEvent) {
         switch event {
         case .downloaded(let fileName):
-            guard latchedFailure == nil else {
-                logger.log(level: .default, "event downloaded(\(fileName)): suppressed (failure latched)")
-                return
-            }
+            if isFailureLatched(context: "event downloaded(\(fileName))") { return }
             // Phase 1: the file is downloaded and saved locally; the import
             // (persist, HealthKit) starts once the whole queue drained.
             downloadedFiles += 1
@@ -138,20 +129,14 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
                 overallFraction: 0.2 + 0.4 * stageFraction
             )
         case .persistedLocally(let fileName):
-            guard latchedFailure == nil else {
-                logger.log(level: .default, "event persistedLocally(\(fileName)): suppressed (failure latched)")
-                return
-            }
+            if isFailureLatched(context: "event persistedLocally(\(fileName))") { return }
             emitProgress(
                 stage: .processingLocally(current: fileName, total: totalFiles),
                 stageFraction: 0.5,
                 overallFraction: 0.7
             )
         case .exportedToHealthKit(let fileName):
-            guard latchedFailure == nil else {
-                logger.log(level: .default, "event exportedToHealthKit(\(fileName)): suppressed (failure latched)")
-                return
-            }
+            if isFailureLatched(context: "event exportedToHealthKit(\(fileName))") { return }
             processedFiles += 1
             let stageFraction = totalFiles > 0 ? Double(processedFiles) / Double(totalFiles) : 1
             let overallFraction = 0.7 + 0.3 * stageFraction
@@ -167,10 +152,7 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
         case .failed(_, let error):
             latchFailure(error)
         case .allFilesProcessed:
-            guard latchedFailure == nil else {
-                logger.log(level: .default, "event allFilesProcessed: suppressed (failure latched)")
-                return
-            }
+            if isFailureLatched(context: "event allFilesProcessed") { return }
             // Android has no failed-file summary (B1): the sync completes at
             // drain even with failed files, unless the pipeline already
             // reached .completed (for example an empty file list), avoiding a
@@ -186,6 +168,14 @@ final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
     /// Latches the terminal failure of the session and emits it exactly
     /// once. The first failure of a session is emitted; later failures in
     /// the same session are dropped so the dashboard presents a single
+    /// Returns true if a failure is latched, logging a suppression message
+    /// for the given context.
+    private func isFailureLatched(context: String) -> Bool {
+        guard latchedFailure != nil else { return false }
+        logger.log(level: .default, "\(context): suppressed (failure latched)")
+        return true
+    }
+
     /// alert instead of one per failed file.
     private func latchFailure(_ error: GarminSyncError) {
         guard latchedFailure == nil else {

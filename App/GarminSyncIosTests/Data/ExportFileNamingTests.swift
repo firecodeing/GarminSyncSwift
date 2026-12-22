@@ -11,10 +11,12 @@ struct ExportFileNamingTests {
         let timestamp = dateFormatter("yyyy-MM-dd_HH-mm-ss").string(from: date)
 
         let path = ExportFileNaming.buildExportPath(
-            typeName: "DEVICE_XML",
-            date: date,
-            suffix: "00000000-0000-0000-0000-000000000001",
-            fileExtension: "xml"
+            ExportDescriptor(
+                typeName: "DEVICE_XML",
+                date: date,
+                suffix: "00000000-0000-0000-0000-000000000001",
+                fileExtension: "xml"
+            )
         )
 
         #expect(path == "DEVICE_XML/\(year)/DEVICE_XML_\(timestamp)_00000000-0000-0000-0000-000000000001.xml")
@@ -23,10 +25,12 @@ struct ExportFileNamingTests {
     @Test
     func buildExportPathWithoutDateSkipsYearAndTimestampSegments() {
         let path = ExportFileNaming.buildExportPath(
-            typeName: "DEVICE_XML",
-            date: nil,
-            suffix: "abc",
-            fileExtension: "bin"
+            ExportDescriptor(
+                typeName: "DEVICE_XML",
+                date: nil,
+                suffix: "abc",
+                fileExtension: "bin"
+            )
         )
 
         #expect(path == "DEVICE_XML/DEVICE_XML_abc.bin")
@@ -35,10 +39,12 @@ struct ExportFileNamingTests {
     @Test
     func buildExportPathWithoutSuffixOmitsSuffixSegment() {
         let path = ExportFileNaming.buildExportPath(
-            typeName: "DEVICE_XML",
-            date: nil,
-            suffix: "",
-            fileExtension: "bin"
+            ExportDescriptor(
+                typeName: "DEVICE_XML",
+                date: nil,
+                suffix: "",
+                fileExtension: "bin"
+            )
         )
 
         #expect(path == "DEVICE_XML/DEVICE_XML.bin")

@@ -6,8 +6,6 @@ struct DeviceSettingsScreen: View {
     @ObservedObject var viewModel: DeviceSettingsScreenViewModel
     @ObservedObject var scanViewModel: ScanScreenViewModel
 
-    @State private var showsScan = false
-
     var body: some View {
         Form {
             Section("Device") {
@@ -15,16 +13,24 @@ struct DeviceSettingsScreen: View {
             }
             Section {
                 if viewModel.connectedDevice == nil {
-                    Button("Scan for Devices") {
-                        showsScan = true
+                    NavigationLink {
+                        ScanScreen(viewModel: scanViewModel)
+                    } label: {
+                        Text("Scan for Devices")
+                            .frame(maxWidth: .infinity)
                     }
                     .prominentGlassButtonStyle()
                 } else {
-                    Button("Change Device") {
-                        viewModel.disconnect()
-                        showsScan = true
+                    NavigationLink {
+                        ScanScreen(viewModel: scanViewModel)
+                    } label: {
+                        Text("Change Device")
+                            .frame(maxWidth: .infinity)
                     }
                     .prominentGlassButtonStyle()
+                    .onTapGesture {
+                        viewModel.disconnect()
+                    }
                 }
                 Button("Disconnect", role: .destructive) {
                     viewModel.disconnect()
@@ -36,9 +42,6 @@ struct DeviceSettingsScreen: View {
             }
         }
         .navigationTitle("Device")
-        .navigationDestination(isPresented: $showsScan) {
-            ScanScreen(viewModel: scanViewModel)
-        }
     }
 
     private var deviceCard: some View {

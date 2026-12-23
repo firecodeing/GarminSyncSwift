@@ -6,6 +6,10 @@ import SwiftUI
 /// On iOS 26+ the card is a translucent Liquid Glass surface floating on
 /// the page backdrop; on earlier versions the current opaque card and
 /// stroke are kept exactly as before.
+///
+/// Deprecated for Field Instrument screens — use bare content on
+/// `FieldPageBackground` instead. Still used by ScanScreen and
+/// MetricCardView (LiveScreen) pending their redesign.
 struct CardSurface<Content: View>: View {
     private let cornerRadius: CGFloat
     private let content: Content

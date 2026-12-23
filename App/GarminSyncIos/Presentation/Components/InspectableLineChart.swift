@@ -3,11 +3,13 @@ import SwiftUI
 
 /// Metric-agnostic line chart with the Apple Health-style treatment: visible
 /// x-axis time labels and y-axis value ticks, horizontal gridlines behind
-/// the marks, a gradient area fill under the line, a 200pt height, an
+/// the marks, a gradient area fill under the line, a fixed chart height, an
 /// average/min/max annotation strip, an optional shaded reference band, and
 /// tap/drag scrub inspection that keeps the selected point's exact date and
 /// value. Missing data shows a "No synced data for this period" placeholder
-/// — values are never fabricated.
+/// — values are never fabricated. Axis and gridline colors come from the
+/// Field Instrument palette so the chart sits directly on the page
+/// background without a card surface.
 struct InspectableLineChart: View {
     /// One chart point: a timestamp and its value.
     struct LinePoint: Identifiable {
@@ -50,15 +52,16 @@ struct InspectableLineChart: View {
     var body: some View {
         if points.isEmpty {
             Text("No synced data for this period")
-                .foregroundStyle(.secondary)
+                .font(FieldType.body)
+                .foregroundStyle(FieldPalette.labelSecondary)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
                 ChartSummaryStrip(values: points.map(\.value), unit: unit)
                 chartView
                 if let selected = selectedPoint {
                     Text(label(for: selected))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(FieldType.caption)
+                        .foregroundStyle(FieldPalette.labelSecondary)
                 }
             }
         }
@@ -73,7 +76,7 @@ struct InspectableLineChart: View {
                     yStart: .value("Lower", band.lower),
                     yEnd: .value("Upper", band.upper)
                 )
-                .foregroundStyle(Color.secondary.opacity(0.15))
+                .foregroundStyle(FieldPalette.labelSecondary.opacity(0.15))
             }
             AreaMark(
                 x: .value("Time", point.timestamp),
@@ -93,31 +96,34 @@ struct InspectableLineChart: View {
             .foregroundStyle(tint)
             if let selected = selectedPoint, selected.timestamp == point.timestamp {
                 RuleMark(x: .value("Selected", selected.timestamp))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(FieldPalette.labelSecondary)
                 PointMark(
                     x: .value("Time", selected.timestamp),
                     y: .value(unit, selected.value)
                 )
-                .foregroundStyle(tint)
+                .foregroundStyle(FieldPalette.garminBlue)
                 .symbolSize(120)
             }
         }
         .chartXAxis {
             AxisMarks { _ in
                 AxisValueLabel(format: xLabelFormat)
+                    .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
         .chartYAxis {
             AxisMarks { _ in
                 AxisGridLine()
+                    .foregroundStyle(FieldPalette.labelSecondary.opacity(0.3))
                 AxisValueLabel()
+                    .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
         .chartOverlay { proxy in
             scrubOverlay(proxy: proxy)
         }
-        .frame(height: 200)
-        // Transparent background so the glass card surface shows through.
+        .frame(height: FieldLayout.chartHeight)
+        // Transparent background so the page background shows through.
         .chartBackground { _ in Rectangle().fill(.clear) }
         .accessibilityLabel(accessibilitySummary)
 
@@ -172,7 +178,15 @@ struct InspectableLineChart: View {
     private func label(for point: LinePoint) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "EEE HH:mm"
-        return "\(formatter.string(from: point.timestamp)) — \(formatValue(point.value)) \(unit)"
+        return String(
+            format: NSLocalizedString(
+                "%@ — %@ %@",
+                comment: "Selected chart point: date, value and unit"
+            ),
+            formatter.string(from: point.timestamp),
+            formatValue(point.value),
+            unit
+        )
     }
 
     private func formatValue(_ value: Double) -> String {
@@ -200,8 +214,15 @@ struct InspectableLineChart: View {
         guard let first = points.first, let last = points.last else { return "" }
         let formatter = DateFormatter()
         formatter.dateFormat = "MMM d, HH:mm"
-        let range = "\(formatter.string(from: first.timestamp)) to \(formatter.string(from: last.timestamp))"
-        return "\(unit) line chart from \(range) with \(points.count) points. "
-            + "Tap or drag the chart to inspect a value."
+        return String(
+            format: NSLocalizedString(
+                "%@ line chart from %@ to %@ with %d points. Tap or drag the chart to inspect a value.",
+                comment: "Line chart accessibility summary"
+            ),
+            unit,
+            formatter.string(from: first.timestamp),
+            formatter.string(from: last.timestamp),
+            points.count
+        )
     }
 }

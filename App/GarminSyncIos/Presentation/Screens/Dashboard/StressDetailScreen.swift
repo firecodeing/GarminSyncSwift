@@ -1,28 +1,30 @@
 import SwiftUI
 
-/// Garmin Connect-style stress detail (D8): date navigation, a circular
-/// gauge with the day's overall score and category label, a restful-
-/// moments summary, a 2x2 breakdown grid (Rest / Low / Medium / High with
-/// the Garmin ranges) and a Daily Timeline rebuilt on the generalized
+/// Garmin Connect-style stress detail, restyled for the Field Instrument
+/// redesign: date navigation, an unboxed circular gauge with the day's
+/// overall score and category label in palette colors, a restful-moments
+/// summary, the breakdown as metric rows (Rest / Low / Medium / High with
+/// the Garmin ranges) and the Daily Timeline on the generalized
 /// InspectableBarChart with a D/W/M/Y range switcher — 24 hourly
 /// color-coded bars with activity markers for the selected day in the Day
 /// range, daily average bars in Week/Month and monthly average bars in
 /// Year. The gauge, breakdown, summary and date navigation stay day-scoped
-/// and unchanged. Everything is derived from the persisted stress samples
-/// by the screen view model — no new persistence.
+/// and unchanged in behavior. Everything is derived from the persisted
+/// stress samples by the screen view model — no new persistence. Missing
+/// data shows bare placeholder text, never a card.
 struct StressDetailScreen: View {
     @ObservedObject var viewModel: StressDetailScreenViewModel
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
                 ChartRangeSwitcher(selection: $viewModel.selectedRange)
                 dateNavigation
                 dayContent
             }
-            .padding()
+            .padding(FieldLayout.screenInset)
         }
-        .background(Color(.systemGroupedBackground))
+        .fieldPageBackground()
         .navigationTitle("Stress")
         .task(id: TimelineQuery(range: viewModel.selectedRange, date: viewModel.selectedDate)) {
             await viewModel.load()
@@ -36,15 +38,18 @@ struct StressDetailScreen: View {
                 viewModel.shiftDay(by: -1)
             } label: {
                 Image(systemName: "chevron.left")
+                    .foregroundStyle(FieldPalette.garminBlue)
             }
             Spacer()
             Text(viewModel.dateTitle)
-                .font(.headline)
+                .font(FieldType.title)
+                .foregroundStyle(FieldPalette.labelPrimary)
             Spacer()
             Button {
                 viewModel.shiftDay(by: 1)
             } label: {
                 Image(systemName: "chevron.right")
+                    .foregroundStyle(FieldPalette.garminBlue)
             }
         }
     }
@@ -53,156 +58,133 @@ struct StressDetailScreen: View {
     private var dayContent: some View {
         let daySamples = viewModel.samples(for: viewModel.selectedDate)
         if daySamples.isEmpty {
-            placeholderCard
+            placeholderText
         } else {
             let dayStats = viewModel.deriveDayStats(samples: daySamples)
-            VStack(alignment: .leading, spacing: 16) {
-                gaugeCard(dayStats: dayStats)
+            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
+                gaugeSection(dayStats: dayStats)
                 Text(viewModel.summarySentence(restDuration: dayStats.restDuration))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                breakdownCard(dayStats: dayStats)
-                timelineCard(dayStats: dayStats)
+                    .font(FieldType.body)
+                    .foregroundStyle(FieldPalette.labelSecondary)
+                breakdownRows(dayStats: dayStats)
+                timelineSection(dayStats: dayStats)
             }
         }
     }
 
-    // MARK: - Cards
+    // MARK: - Sections
 
-    private func gaugeCard(dayStats: DayStats) -> some View {
-        CardSurface {
-            VStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .stroke(Color.primary.opacity(0.12), lineWidth: 10)
-                    if let score = dayStats.averageScore {
-                        Circle()
-                            .trim(from: 0, to: CGFloat(score) / 100)
-                            .stroke(
-                                StressCategoryMapper.color(for: score),
-                                style: StrokeStyle(lineWidth: 10, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                        Text("\(score)")
-                            .font(.title.bold())
-                    } else {
-                        Text("—")
-                            .font(.title.bold())
-                    }
-                }
-                .frame(width: 120, height: 120)
+    /// Circular gauge: a divider-colored track with the score arc in the
+    /// category's palette color, the score centered in the numeric style.
+    private func gaugeSection(dayStats: DayStats) -> some View {
+        VStack(spacing: FieldLayout.spacing8) {
+            ZStack {
+                Circle()
+                    .stroke(FieldPalette.labelSecondary.opacity(0.2), lineWidth: 10)
                 if let score = dayStats.averageScore {
-                    Text("Overall · \(StressCategoryMapper.label(for: score))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(score) / 100)
+                        .stroke(
+                            StressCategoryMapper.color(for: score),
+                            style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                    Text("\(score)")
+                        .font(FieldType.numeric)
+                        .foregroundStyle(FieldPalette.labelPrimary)
+                        .minimumScaleFactor(0.5)
+                } else {
+                    Text("—")
+                        .font(FieldType.numeric)
+                        .foregroundStyle(FieldPalette.labelSecondary)
                 }
             }
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func breakdownCard(dayStats: DayStats) -> some View {
-        CardSurface {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                breakdownItem(
-                    dotColor: Color(.systemGreen),
-                    title: "Rest",
-                    range: "0-25",
-                    duration: dayStats.restDuration
-                )
-                breakdownItem(
-                    dotColor: Color(.systemYellow),
-                    title: "Low",
-                    range: "26-50",
-                    duration: dayStats.lowDuration
-                )
-                breakdownItem(
-                    dotColor: Color(.systemOrange),
-                    title: "Medium",
-                    range: "51-75",
-                    duration: dayStats.mediumDuration
-                )
-                breakdownItem(
-                    dotColor: Color(.systemRed),
-                    title: "High",
-                    range: "76-100",
-                    duration: dayStats.highDuration
-                )
+            .frame(width: 120, height: 120)
+            if let score = dayStats.averageScore {
+                Text("Overall · \(StressCategoryMapper.label(for: score))")
+                    .font(FieldType.caption)
+                    .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
-    private func breakdownItem(dotColor: Color, title: String, range: String, duration: TimeInterval) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(title) \(range)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(DurationFormatters.detailed(duration))
-                    .font(.caption.bold())
-            }
+    /// Garmin-range breakdown as metric rows: Rest / Low / Medium / High
+    /// with their duration for the selected day.
+    private func breakdownRows(dayStats: DayStats) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MetricRow(
+                title: String(localized: "Rest 0-25"),
+                value: DurationFormatters.detailed(dayStats.restDuration),
+                showsDivider: true
+            )
+            MetricRow(
+                title: String(localized: "Low 26-50"),
+                value: DurationFormatters.detailed(dayStats.lowDuration),
+                showsDivider: true
+            )
+            MetricRow(
+                title: String(localized: "Medium 51-75"),
+                value: DurationFormatters.detailed(dayStats.mediumDuration),
+                showsDivider: true
+            )
+            MetricRow(
+                title: String(localized: "High 76-100"),
+                value: DurationFormatters.detailed(dayStats.highDuration)
+            )
         }
     }
 
-    /// Daily Timeline card: the generalized bar chart loaded per range — 24
-    /// hourly color-coded bars with activity markers for the selected day in
-    /// the Day range, daily average bars in Week/Month, monthly average bars
-    /// in Year. The legend and the day-scoped unmeasurable note stay.
-    private func timelineCard(dayStats: DayStats) -> some View {
-        CardSurface {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Daily Timeline")
-                    .font(.headline)
-                InspectableBarChart(
-                    title: "Stress",
-                    unit: "stress",
-                    tint: Color(.systemOrange),
-                    points: viewModel.timelinePoints,
-                    markers: viewModel.timelineMarkers
-                )
-                legendRow
-                if viewModel.selectedRange == .day && dayStats.unmeasurableDuration > 0 {
-                    Text("Unmeasurable \(DurationFormatters.detailed(dayStats.unmeasurableDuration))")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+    /// Daily Timeline section: the generalized bar chart loaded per range —
+    /// 24 hourly color-coded bars with activity markers for the selected day
+    /// in the Day range, daily average bars in Week/Month, monthly average
+    /// bars in Year. The legend and the day-scoped unmeasurable note stay.
+    private func timelineSection(dayStats: DayStats) -> some View {
+        VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
+            Text("Daily Timeline")
+                .font(FieldType.title)
+                .foregroundStyle(FieldPalette.labelPrimary)
+            InspectableBarChart(
+                title: String(localized: "Stress"),
+                unit: String(localized: "stress"),
+                tint: FieldPalette.orange,
+                points: viewModel.timelinePoints,
+                markers: viewModel.timelineMarkers
+            )
+            legendRow
+            if viewModel.selectedRange == .day && dayStats.unmeasurableDuration > 0 {
+                Text("Unmeasurable \(DurationFormatters.detailed(dayStats.unmeasurableDuration))")
+                    .font(FieldType.caption)
+                    .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
     }
 
     private var legendRow: some View {
-        HStack(spacing: 12) {
-            legendItem(color: Color(.systemGreen), title: "Rest")
-            legendItem(color: Color(.systemYellow), title: "Low")
-            legendItem(color: Color(.systemOrange), title: "Medium")
-            legendItem(color: Color(.systemRed), title: "High")
-            legendItem(color: Color.accentColor, title: "Active")
+        HStack(spacing: FieldLayout.spacing12) {
+            legendItem(color: FieldPalette.green, title: String(localized: "Rest"))
+            legendItem(color: FieldPalette.amber, title: String(localized: "Low"))
+            legendItem(color: FieldPalette.orange, title: String(localized: "Medium"))
+            legendItem(color: FieldPalette.red, title: String(localized: "High"))
+            legendItem(color: FieldPalette.garminBlue, title: String(localized: "Active"))
         }
-        .font(.caption2)
     }
 
     private func legendItem(color: Color, title: String) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: FieldLayout.spacing4) {
             Circle()
                 .fill(color)
                 .frame(width: 8, height: 8)
             Text(title)
-                .foregroundStyle(.secondary)
+                .font(FieldType.caption)
+                .foregroundStyle(FieldPalette.labelSecondary)
         }
     }
 
-    private var placeholderCard: some View {
-        CardSurface {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Stress")
-                    .font(.headline)
-                Text("No synced data for this day")
-                    .foregroundStyle(.secondary)
-            }
-        }
+    private var placeholderText: some View {
+        Text("No synced data for this day")
+            .font(FieldType.body)
+            .foregroundStyle(FieldPalette.labelSecondary)
     }
 
     // MARK: - Nested types

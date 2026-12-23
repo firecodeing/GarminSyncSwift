@@ -17,9 +17,9 @@ struct StressCategoryMapperTests {
 
     @Test
     func colorMatchesGarminRanges() {
-        #expect(StressCategoryMapper.color(for: 10) == Color(.systemGreen))
-        #expect(StressCategoryMapper.color(for: 40) == Color(.systemYellow))
-        #expect(StressCategoryMapper.color(for: 60) == Color(.systemOrange))
-        #expect(StressCategoryMapper.color(for: 90) == Color(.systemRed))
+        #expect(StressCategoryMapper.color(for: 10) == FieldPalette.green)
+        #expect(StressCategoryMapper.color(for: 40) == FieldPalette.amber)
+        #expect(StressCategoryMapper.color(for: 60) == FieldPalette.orange)
+        #expect(StressCategoryMapper.color(for: 90) == FieldPalette.red)
     }
 }

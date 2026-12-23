@@ -40,6 +40,7 @@ struct StressDetailScreen: View {
                 Image(systemName: "chevron.left")
                     .foregroundStyle(FieldPalette.garminBlue)
             }
+            .accessibilityLabel(String(localized: "Previous day"))
             Spacer()
             Text(viewModel.dateTitle)
                 .font(FieldType.title)
@@ -51,6 +52,7 @@ struct StressDetailScreen: View {
                 Image(systemName: "chevron.right")
                     .foregroundStyle(FieldPalette.garminBlue)
             }
+            .accessibilityLabel(String(localized: "Next day"))
         }
     }
 

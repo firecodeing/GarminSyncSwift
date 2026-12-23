@@ -165,7 +165,7 @@ struct ScanScreen: View {
                     Text(String(localized: "Select your watch"))
                         .font(FieldType.display)
                         .foregroundStyle(FieldPalette.labelPrimary)
-                    Text("\(viewModel.discoveredDevices.count) devices found")
+                    Text(verbatim: localizedDeviceCount(viewModel.discoveredDevices.count))
                         .font(FieldType.body)
                         .foregroundStyle(FieldPalette.labelSecondary)
                 }
@@ -270,4 +270,15 @@ struct ScanScreen: View {
                 .multilineTextAlignment(.center)
         }
     }
+}
+
+/// Localized device count with the plural rules from `Plurals.stringsdict`:
+/// "1 device found" for one match, "%d devices found" otherwise.
+func localizedDeviceCount(_ count: Int) -> String {
+    let format = NSLocalizedString(
+        "device_count",
+        tableName: "Plurals",
+        comment: "Number of discovered devices"
+    ) as NSString
+    return NSString.localizedStringWithFormat(format, Int32(count)) as String
 }

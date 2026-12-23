@@ -346,6 +346,9 @@
     "Components" : {
 
     },
+    "Connect" : {
+
+    },
     "Connect automatically" : {
       "localizations" : {
         "en" : {
@@ -514,6 +517,9 @@
 
     },
     "ECG" : {
+
+    },
+    "End" : {
 
     },
     "Error Shutdown Reports" : {
@@ -799,6 +805,9 @@
     "Passive Calories" : {
 
     },
+    "Pinch to zoom, horizontal drag to scroll, double-tap to reset." : {
+
+    },
     "Power Guidance" : {
 
     },
@@ -869,6 +878,9 @@
         }
       }
     },
+    "Reset zoom" : {
+
+    },
     "Rest" : {
 
     },
@@ -882,6 +894,9 @@
 
     },
     "Roster" : {
+
+    },
+    "Row" : {
 
     },
     "Running Track" : {
@@ -970,8 +985,22 @@
     "Sleep Regularity" : {
 
     },
+    "Sleep Stages" : {
+
+    },
     "Sleep and activity trends are consistent with your baseline." : {
 
+    },
+    "Sleep stages chart. Total asleep %@: %@." : {
+      "comment" : "Sleep stages chart accessibility summary",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sleep stages chart. Total asleep %1$@: %2$@."
+          }
+        }
+      }
     },
     "Software" : {
 
@@ -980,6 +1009,12 @@
 
     },
     "Sports Backup" : {
+
+    },
+    "Stage" : {
+
+    },
+    "Start" : {
 
     },
     "Status" : {

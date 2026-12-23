@@ -61,10 +61,15 @@ struct ScanScreen: View {
     // MARK: - Welcome
 
     /// Bluetooth is on, idle, and no devices are known yet: the pairing
-    /// introduction with the numbered steps and the scan action.
+    /// introduction with the numbered steps and the scan action. The content
+    /// is vertically centered on the page: the geometry reader wraps the
+    /// scroll view from the outside so it reports the page height, and the
+    /// flexible spacers distribute the remaining space above and below the
+    /// content (a geometry reader inside the scroll view never receives the
+    /// viewport height, so the spacers would stay at their minimum).
     private var welcomeContent: some View {
-        ScrollView {
-            GeometryReader { geometry in
+        GeometryReader { geometry in
+            ScrollView {
                 VStack(spacing: FieldLayout.sectionGap) {
                     Spacer(minLength: FieldLayout.spacing32)
                     heroIcon(systemName: "applewatch", tint: FieldPalette.garminBlue)

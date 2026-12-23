@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Average / minimum / maximum annotation strip shown above a chart for its
 /// visible range, formatted with the shared decimal style and the chart's
-/// unit. An empty input renders nothing.
+/// unit. Uses the Field Instrument typography and palette tokens. An empty
+/// input renders nothing.
 struct ChartSummaryStrip: View {
     let values: [Double]
     let unit: String
@@ -11,22 +12,24 @@ struct ChartSummaryStrip: View {
         if values.isEmpty {
             EmptyView()
         } else {
-            HStack(spacing: 20) {
-                summaryColumn(title: "AVG", value: average)
-                summaryColumn(title: "MIN", value: minimum)
-                summaryColumn(title: "MAX", value: maximum)
+            HStack(spacing: FieldLayout.spacing24) {
+                summaryColumn(title: String(localized: "AVG"), value: average)
+                summaryColumn(title: String(localized: "MIN"), value: minimum)
+                summaryColumn(title: String(localized: "MAX"), value: maximum)
                 Spacer(minLength: 0)
             }
         }
     }
 
     private func summaryColumn(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: FieldLayout.spacing4) {
             Text(title)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(FieldType.label)
+                .tracking(FieldType.labelTracking)
+                .foregroundStyle(FieldPalette.labelSecondary)
             Text("\(value) \(unit)")
-                .font(.caption.bold())
+                .font(FieldType.caption)
+                .foregroundStyle(FieldPalette.labelPrimary)
         }
     }
 

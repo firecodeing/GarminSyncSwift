@@ -12,8 +12,8 @@ struct ActivityRingsView: View {
     /// when building the rings, so goals and colors live in one place.
     static let moveGoalCalories = 350.0
     static let exerciseGoalMinutes = 30.0
-    static let moveRingColor = Color(red: 0.98, green: 0.15, blue: 0.35)
-    static let exerciseRingColor = Color(red: 0.60, green: 0.94, blue: 0.15)
+    static let moveRingColor = FieldPalette.red
+    static let exerciseRingColor = FieldPalette.green
 
     private static let lineWidth: CGFloat = 14
     private static let ringSpacing: CGFloat = 5
@@ -44,8 +44,8 @@ struct ActivityRingsView: View {
 
             if !hasData {
                 Text("No synced data yet")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(FieldType.caption)
+                    .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
         .onAppear {
@@ -103,7 +103,7 @@ struct ActivityRingsView: View {
                     .font(.system(size: 15, weight: .semibold).monospacedDigit())
                 Text(ring.unit)
                     .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
         .accessibilityElement(children: .combine)

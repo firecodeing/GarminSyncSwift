@@ -6,6 +6,8 @@ final class HeartRateDetailScreenViewModel: ObservableObject {
     @Published var selectedRange: GraphRange = .day
     @Published var series: GraphSeriesSnapshot?
     @Published var sampleDate: Date?
+    /// The most recent heart-rate sample value, for the hero metric.
+    @Published var latestHeartRate: Int?
     /// The device whose persisted data this screen renders: the connected
     /// watch, or the last known device while disconnected.
     @Published var dataDeviceId: String?
@@ -46,6 +48,7 @@ final class HeartRateDetailScreenViewModel: ObservableObject {
         hasLoaded = true
         guard let deviceId = dataDeviceId else {
             sampleDate = nil
+            latestHeartRate = nil
             series = nil
             return
         }
@@ -64,6 +67,7 @@ final class HeartRateDetailScreenViewModel: ObservableObject {
         }.value
         guard !Task.isCancelled else { return }
         sampleDate = snapshot.lastHeartRate?.timestamp
+        latestHeartRate = snapshot.lastHeartRate?.heartRate
         series = loaded
     }
 

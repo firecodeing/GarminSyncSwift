@@ -23,6 +23,7 @@ struct HeartRateDetailScreenViewModelTests {
         await sut.load()
 
         #expect(sut.sampleDate == point.timestamp)
+        #expect(sut.latestHeartRate == 132)
         #expect(sut.series == series)
         let requests = graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
@@ -34,11 +35,13 @@ struct HeartRateDetailScreenViewModelTests {
     func loadWithoutDataDeviceClearsData() async {
         let (sut, _, _, _) = await makeViewModel()
         sut.sampleDate = Date()
+        sut.latestHeartRate = 132
         sut.series = GraphSeriesSnapshot(metric: .heartRate, range: .day)
 
         await sut.load()
 
         #expect(sut.sampleDate == nil)
+        #expect(sut.latestHeartRate == nil)
         #expect(sut.series == nil)
     }
 

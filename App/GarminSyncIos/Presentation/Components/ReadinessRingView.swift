@@ -52,11 +52,11 @@ struct ReadinessRingView: View {
     private var bandColor: Color {
         switch band {
         case .ready:
-            return Color(.systemGreen)
+            return FieldPalette.green
         case .moderate:
-            return Color(.systemYellow)
+            return FieldPalette.amber
         case .recover:
-            return Color(.systemRed)
+            return FieldPalette.red
         }
     }
 
@@ -83,10 +83,12 @@ struct ReadinessRingView: View {
     }
 
     /// Faint full track plus the progress arc starting at twelve o'clock.
+    /// The track uses the shared divider color so the ring sits quietly on
+    /// the page background.
     private func ringShape(progress: Double) -> some View {
         ZStack {
             Circle()
-                .stroke(bandColor.opacity(0.18), lineWidth: Self.lineWidth)
+                .stroke(FieldPalette.labelSecondary.opacity(0.2), lineWidth: Self.lineWidth)
             Circle()
                 .trim(from: 0, to: progress)
                 .stroke(

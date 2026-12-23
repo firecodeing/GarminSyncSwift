@@ -194,6 +194,43 @@ struct DashboardScreenViewModelTests {
     }
 
     @Test
+    func lastHeartRateFromPreviousDayIsNotShown() async {
+        let fixture = await makeViewModel()
+        let deviceId = UUID().uuidString
+        let calendar = Calendar.current
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) ?? Date()
+        let point = HeartRatePoint(timestamp: yesterday, heartRate: 132)
+        fixture.healthStatsUseCase
+            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
+            DashboardHealthStatsSnapshot(lastHeartRate: point, heartRateHistory: [point], dailyActivity: [])
+        let myDaySnapshot = MyDayStatsSnapshot(lastSyncDate: Date())
+        fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
+
+        fixture.dataDeviceId.yield(deviceId)
+
+        // myDayStats is assigned after lastHeartRate in the same Main-actor
+        // block, so awaiting it guarantees the filtered value has landed.
+        #expect(await waitUntil { fixture.sut.myDayStats == myDaySnapshot })
+        #expect(fixture.sut.lastHeartRate == nil)
+        #expect(fixture.sut.heartRateValue == "—")
+    }
+
+    @Test
+    func lastHeartRateFromTodayIsShown() async {
+        let fixture = await makeViewModel()
+        let deviceId = UUID().uuidString
+        let point = HeartRatePoint(timestamp: Date(), heartRate: 132)
+        fixture.healthStatsUseCase
+            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
+            DashboardHealthStatsSnapshot(lastHeartRate: point, heartRateHistory: [point], dailyActivity: [])
+
+        fixture.dataDeviceId.yield(deviceId)
+
+        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
+        #expect(fixture.sut.heartRateValue == "132 bpm")
+    }
+
+    @Test
     func statsRetainedWhenDeviceDisconnects() async {
         let fixture = await makeViewModel()
         let deviceId = UUID().uuidString
@@ -350,14 +387,29 @@ struct DashboardScreenViewModelTests {
     }
 
     @Test
-    func latestActivityTotalReturnsLatestDayWithSyncedData() async {
+    func latestActivityTotalReturnsTodaysTotal() async {
         let fixture = await makeViewModel()
-        let older = DailyActivityTotal(date: Date(), steps: nil, calories: nil)
-        let latest = DailyActivityTotal(date: Date(), steps: 100, calories: 50)
+        let today = DailyActivityTotal(date: Date(), steps: 100, calories: 50)
 
-        fixture.sut.dailyActivity = [older, latest]
+        fixture.sut.dailyActivity = [today]
 
-        #expect(fixture.sut.latestActivityTotal == latest)
+        #expect(fixture.sut.latestActivityTotal == today)
+        #expect(fixture.sut.stepsValue == "100")
+    }
+
+    @Test
+    func latestActivityTotalDoesNotFallBackToPreviousDay() async {
+        let fixture = await makeViewModel()
+        let calendar = Calendar.current
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) ?? Date()
+        let older = DailyActivityTotal(date: yesterday, steps: 100, calories: 50)
+        let todayEmpty = DailyActivityTotal(date: Date(), steps: nil, calories: nil)
+
+        fixture.sut.dailyActivity = [older, todayEmpty]
+
+        #expect(fixture.sut.latestActivityTotal == nil)
+        #expect(fixture.sut.stepsValue == "—")
+        #expect(fixture.sut.activeCaloriesValue == "—")
     }
 
     @Test

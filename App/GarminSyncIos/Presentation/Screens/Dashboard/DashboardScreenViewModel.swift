@@ -118,7 +118,14 @@ final class DashboardScreenViewModel: ObservableObject {
             let insightsSnapshot = await insights.execute(deviceId: deviceId, now: Date())
             await MainActor.run { [weak self] in
                 guard let self, !Task.isCancelled else { return }
-                self.lastHeartRate = snapshot.lastHeartRate
+                // Only a reading from today counts for the dashboard; a
+                // latest sample from a previous day renders as an em dash.
+                let today = Calendar.current.startOfDay(for: Date())
+                if let point = snapshot.lastHeartRate, point.timestamp >= today {
+                    self.lastHeartRate = point
+                } else {
+                    self.lastHeartRate = nil
+                }
                 self.dailyActivity = snapshot.dailyActivity
                 self.myDayStats = myDaySnapshot
                 self.readiness = insightsSnapshot.readiness
@@ -152,11 +159,14 @@ final class DashboardScreenViewModel: ObservableObject {
         errorMessage = nil
     }
 
-    /// The most recent day that has any synced activity data.
+    /// Today's activity total, or nil when today has no synced data —
+    /// previous days are never shown as a fallback.
     var latestActivityTotal: DailyActivityTotal? {
-        dailyActivity.last { total in
-            total.steps != nil || total.calories != nil || total.activeCalories != nil
-                || total.distance != nil || total.ascent != nil
+        let calendar = Calendar.current
+        return dailyActivity.last { total in
+            calendar.isDate(total.date, inSameDayAs: Date())
+                && (total.steps != nil || total.calories != nil || total.activeCalories != nil
+                    || total.distance != nil || total.ascent != nil)
         }
     }
 

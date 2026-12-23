@@ -4,7 +4,7 @@ import Foundation
 import Persistence
 import SwiftData
 
-@available(iOS 17, *)
+/// Actor-isolated My Day stats queries.
 extension SyncPersistenceService: MyDayStatsRepository {
     func lastSyncDate(deviceId: String) async -> Date? {
         guard let device = try? modelContext.fetch(FetchDescriptor<Device>()).first(where: {

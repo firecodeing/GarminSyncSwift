@@ -1,15 +1,17 @@
-import Combine
 import Foundation
 
 // sourcery: AutoMockable
-@MainActor
-protocol DeviceRegistrationRepository: AnyObject {
+/// Device registration contract. The small synchronous accessors are
+/// protected by a `Mutex` in the conforming store (concurrent threads may
+/// read them); state changes are published through async streams, and the
+/// mutating commands are `async`.
+protocol DeviceRegistrationRepository: AnyObject, Sendable {
     var isDeviceRegistered: Bool { get }
-    var isDeviceRegisteredPublisher: AnyPublisher<Bool, Never> { get }
+    var isDeviceRegisteredStream: AsyncStream<Bool> { get }
     var lastConnectedDeviceId: UUID? { get set }
-    var lastConnectedDeviceIdPublisher: AnyPublisher<UUID?, Never> { get }
+    var lastConnectedDeviceIdStream: AsyncStream<UUID?> { get }
 
-    func updateLastConnectedDevice(_ device: GarminDevice?)
-    func markDeviceRegistered()
-    func forgetDevice()
+    func updateLastConnectedDevice(_ device: GarminDevice?) async
+    func markDeviceRegistered() async
+    func forgetDevice() async
 }

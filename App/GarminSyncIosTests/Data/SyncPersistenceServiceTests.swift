@@ -6,7 +6,9 @@ import Testing
 @testable import GarminCore
 @testable import GarminSyncIos
 
-@MainActor
+/// The persistence owner is an actor: the tests assert on persisted rows
+/// through `withModelContext`, which runs the fetch on the actor and returns
+/// only `Sendable` projections — the `ModelContext` never leaves it.
 struct SyncPersistenceServiceTests {
     private let deviceId = "device-1"
     private let deviceName = "Test Watch"
@@ -20,11 +22,23 @@ struct SyncPersistenceServiceTests {
         let service = makeService()
         try await service.persist(activityResult(), deviceId: deviceId, deviceName: deviceName)
 
-        let devices = try service.modelContext.fetch(FetchDescriptor<Device>())
-        #expect(devices.count == 1)
-        #expect(devices.first?.deviceId == deviceId)
+        let deviceIds = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<Device>()).map(\.deviceId)
+        }
+        #expect(deviceIds == [deviceId])
 
-        let workouts = try service.modelContext.fetch(FetchDescriptor<Workout>())
+        let workouts = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<Workout>()).map {
+                (
+                    title: $0.title,
+                    distance: $0.distance,
+                    duration: $0.duration,
+                    averageHeartRate: $0.averageHeartRate,
+                    maxHeartRate: $0.maxHeartRate,
+                    calories: $0.calories
+                )
+            }
+        }
         #expect(workouts.count == 1)
         let workout = try #require(workouts.first)
         #expect(workout.title == "Workout")
@@ -34,13 +48,18 @@ struct SyncPersistenceServiceTests {
         #expect(workout.maxHeartRate == 170)
         #expect(workout.calories == 400)
 
-        let laps = try service.modelContext.fetch(FetchDescriptor<WorkoutLap>())
-        #expect(laps.count == 1)
-        #expect(laps.first?.workout?.persistentModelID == workout.persistentModelID)
+        let laps = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<WorkoutLap>()).map { $0.workout?.title }
+        }
+        #expect(laps == ["Workout"])
 
-        let records = try service.modelContext.fetch(FetchDescriptor<ActivityRecord>())
+        let records = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<ActivityRecord>()).map {
+                (heartRate: $0.heartRate, cadence: $0.cadence, distance: $0.distance, workout: $0.workout?.title)
+            }
+        }
         #expect(records.count == 2)
-        #expect(records.allSatisfy { $0.workout?.persistentModelID == workout.persistentModelID })
+        #expect(records.allSatisfy { $0.workout == "Workout" })
         let firstRecord = try #require(records.first { $0.heartRate == 150 })
         #expect(firstRecord.cadence == 80)
         #expect(firstRecord.distance == 100)
@@ -51,39 +70,50 @@ struct SyncPersistenceServiceTests {
         let service = makeService()
         try await service.persist(monitoringResult(), deviceId: deviceId, deviceName: deviceName)
 
-        let samples = try service.modelContext.fetch(FetchDescriptor<ActivitySample>())
+        let samples = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<ActivitySample>()).map {
+                (heartRate: $0.heartRate, activeCalories: $0.activeCalories, steps: $0.steps)
+            }
+        }
         #expect(samples.count == 1)
         #expect(samples.first?.heartRate == 120)
         #expect(samples.first?.activeCalories == 75)
         #expect(samples.first?.steps == 100)
 
-        let restingHeartRates = try service.modelContext.fetch(FetchDescriptor<RestingHeartRateEntry>())
-        #expect(restingHeartRates.count == 1)
-        #expect(restingHeartRates.first?.restingHeartRate == 60)
+        let restingHeartRates = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<RestingHeartRateEntry>()).map(\.restingHeartRate)
+        }
+        #expect(restingHeartRates == [60])
 
-        let metabolicRates = try service.modelContext.fetch(FetchDescriptor<RestingMetabolicRateEntry>())
-        #expect(metabolicRates.count == 1)
-        #expect(metabolicRates.first?.restingMetabolicRate == 1_500)
+        let metabolicRates = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<RestingMetabolicRateEntry>()).map(\.restingMetabolicRate)
+        }
+        #expect(metabolicRates == [1_500])
 
-        let stresses = try service.modelContext.fetch(FetchDescriptor<StressSample>())
-        #expect(stresses.count == 1)
-        #expect(stresses.first?.value == 40)
+        let stresses = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<StressSample>()).map(\.value)
+        }
+        #expect(stresses == [40])
 
-        let bodyBatterySamples = try service.modelContext.fetch(FetchDescriptor<BodyBatterySample>())
-        #expect(bodyBatterySamples.count == 1)
-        #expect(bodyBatterySamples.first?.level == 80)
+        let bodyBatterySamples = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<BodyBatterySample>()).map(\.level)
+        }
+        #expect(bodyBatterySamples == [80])
 
-        let spo2Samples = try service.modelContext.fetch(FetchDescriptor<Spo2Sample>())
-        #expect(spo2Samples.count == 1)
-        #expect(spo2Samples.first?.reading == 97)
+        let spo2Samples = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<Spo2Sample>()).map(\.reading)
+        }
+        #expect(spo2Samples == [97])
 
-        let respirationRates = try service.modelContext.fetch(FetchDescriptor<RespirationRateSample>())
-        #expect(respirationRates.count == 1)
-        #expect(respirationRates.first?.rate == 14.5)
+        let respirationRates = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<RespirationRateSample>()).map(\.rate)
+        }
+        #expect(respirationRates == [14.5])
 
-        let hrvSamples = try service.modelContext.fetch(FetchDescriptor<HrvSample>())
-        #expect(hrvSamples.count == 1)
-        #expect(hrvSamples.first?.value == 55.5)
+        let hrvSamples = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<HrvSample>()).map(\.value)
+        }
+        #expect(hrvSamples == [55.5])
     }
 
     @Test
@@ -91,7 +121,16 @@ struct SyncPersistenceServiceTests {
         let service = makeService()
         try await service.persist(sleepResult(), deviceId: deviceId, deviceName: deviceName)
 
-        let sessions = try service.modelContext.fetch(FetchDescriptor<SleepSession>())
+        let sessions = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<SleepSession>()).map {
+                (
+                    deepDuration: $0.deepDuration,
+                    lightDuration: $0.lightDuration,
+                    remDuration: $0.remDuration,
+                    overallScore: $0.overallScore
+                )
+            }
+        }
         #expect(sessions.count == 1)
         let session = try #require(sessions.first)
         #expect(session.deepDuration == 13_800)
@@ -99,16 +138,20 @@ struct SyncPersistenceServiceTests {
         #expect(session.remDuration == 0)
         #expect(session.overallScore == 80)
 
-        let assessments = try service.modelContext.fetch(FetchDescriptor<SleepAssessmentEntry>())
-        #expect(assessments.count == 1)
-        #expect(assessments.first?.overallScore == 80)
+        let assessments = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<SleepAssessmentEntry>()).map(\.overallScore)
+        }
+        #expect(assessments == [80])
 
-        let naps = try service.modelContext.fetch(FetchDescriptor<NapEntry>())
-        #expect(naps.count == 1)
+        let napCount = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<NapEntry>()).count
+        }
+        #expect(napCount == 1)
 
-        let disruptions = try service.modelContext.fetch(FetchDescriptor<SleepDisruptionEntry>())
-        #expect(disruptions.count == 1)
-        #expect(disruptions.first?.overnight == true)
+        let disruptions = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<SleepDisruptionEntry>()).map(\.overnight)
+        }
+        #expect(disruptions == [true])
     }
 
     @Test
@@ -116,13 +159,15 @@ struct SyncPersistenceServiceTests {
         let service = makeService()
         try await service.persist(hrvResult(), deviceId: deviceId, deviceName: deviceName)
 
-        let summaries = try service.modelContext.fetch(FetchDescriptor<HrvSummaryEntry>())
-        #expect(summaries.count == 1)
-        #expect(summaries.first?.weeklyAverage == 50)
+        let summaries = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<HrvSummaryEntry>()).map(\.weeklyAverage)
+        }
+        #expect(summaries == [50])
 
-        let hrvSamples = try service.modelContext.fetch(FetchDescriptor<HrvSample>())
-        #expect(hrvSamples.count == 1)
-        #expect(hrvSamples.first?.value == 55.5)
+        let hrvSamples = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<HrvSample>()).map(\.value)
+        }
+        #expect(hrvSamples == [55.5])
     }
 
     @Test
@@ -130,13 +175,15 @@ struct SyncPersistenceServiceTests {
         let service = makeService()
         try await service.persist(vitalsResult(), deviceId: deviceId, deviceName: deviceName)
 
-        let weights = try service.modelContext.fetch(FetchDescriptor<WeightEntry>())
-        #expect(weights.count == 1)
-        #expect(weights.first?.weight == 75.5)
+        let weights = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<WeightEntry>()).map(\.weight)
+        }
+        #expect(weights == [75.5])
 
-        let bloodPressures = try service.modelContext.fetch(FetchDescriptor<BloodPressureEntry>())
-        #expect(bloodPressures.count == 1)
-        #expect(bloodPressures.first?.systolic == 120)
+        let bloodPressures = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<BloodPressureEntry>()).map(\.systolic)
+        }
+        #expect(bloodPressures == [120])
     }
 
     @Test
@@ -150,25 +197,48 @@ struct SyncPersistenceServiceTests {
             try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
         }
 
-        #expect(try service.modelContext.fetch(FetchDescriptor<Device>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<Workout>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<WorkoutLap>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<ActivityRecord>()).count == 2)
-        #expect(try service.modelContext.fetch(FetchDescriptor<ActivitySample>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<RestingHeartRateEntry>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<RestingMetabolicRateEntry>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<StressSample>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<BodyBatterySample>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<Spo2Sample>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<RespirationRateSample>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<HrvSample>()).count == 2)
-        #expect(try service.modelContext.fetch(FetchDescriptor<SleepSession>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<SleepAssessmentEntry>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<NapEntry>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<SleepDisruptionEntry>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<HrvSummaryEntry>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<WeightEntry>()).count == 1)
-        #expect(try service.modelContext.fetch(FetchDescriptor<BloodPressureEntry>()).count == 1)
+        let counts = try await service.withModelContext { context -> [String: Int] in
+            var result: [String: Int] = [:]
+            result["Device"] = try context.fetch(FetchDescriptor<Device>()).count
+            result["Workout"] = try context.fetch(FetchDescriptor<Workout>()).count
+            result["WorkoutLap"] = try context.fetch(FetchDescriptor<WorkoutLap>()).count
+            result["ActivityRecord"] = try context.fetch(FetchDescriptor<ActivityRecord>()).count
+            result["ActivitySample"] = try context.fetch(FetchDescriptor<ActivitySample>()).count
+            result["RestingHeartRateEntry"] = try context.fetch(FetchDescriptor<RestingHeartRateEntry>()).count
+            result["RestingMetabolicRateEntry"] = try context.fetch(FetchDescriptor<RestingMetabolicRateEntry>()).count
+            result["StressSample"] = try context.fetch(FetchDescriptor<StressSample>()).count
+            result["BodyBatterySample"] = try context.fetch(FetchDescriptor<BodyBatterySample>()).count
+            result["Spo2Sample"] = try context.fetch(FetchDescriptor<Spo2Sample>()).count
+            result["RespirationRateSample"] = try context.fetch(FetchDescriptor<RespirationRateSample>()).count
+            result["HrvSample"] = try context.fetch(FetchDescriptor<HrvSample>()).count
+            result["SleepSession"] = try context.fetch(FetchDescriptor<SleepSession>()).count
+            result["SleepAssessmentEntry"] = try context.fetch(FetchDescriptor<SleepAssessmentEntry>()).count
+            result["NapEntry"] = try context.fetch(FetchDescriptor<NapEntry>()).count
+            result["SleepDisruptionEntry"] = try context.fetch(FetchDescriptor<SleepDisruptionEntry>()).count
+            result["HrvSummaryEntry"] = try context.fetch(FetchDescriptor<HrvSummaryEntry>()).count
+            result["WeightEntry"] = try context.fetch(FetchDescriptor<WeightEntry>()).count
+            result["BloodPressureEntry"] = try context.fetch(FetchDescriptor<BloodPressureEntry>()).count
+            return result
+        }
+        #expect(counts["Device"] == 1)
+        #expect(counts["Workout"] == 1)
+        #expect(counts["WorkoutLap"] == 1)
+        #expect(counts["ActivityRecord"] == 2)
+        #expect(counts["ActivitySample"] == 1)
+        #expect(counts["RestingHeartRateEntry"] == 1)
+        #expect(counts["RestingMetabolicRateEntry"] == 1)
+        #expect(counts["StressSample"] == 1)
+        #expect(counts["BodyBatterySample"] == 1)
+        #expect(counts["Spo2Sample"] == 1)
+        #expect(counts["RespirationRateSample"] == 1)
+        #expect(counts["HrvSample"] == 2)
+        #expect(counts["SleepSession"] == 1)
+        #expect(counts["SleepAssessmentEntry"] == 1)
+        #expect(counts["NapEntry"] == 1)
+        #expect(counts["SleepDisruptionEntry"] == 1)
+        #expect(counts["HrvSummaryEntry"] == 1)
+        #expect(counts["WeightEntry"] == 1)
+        #expect(counts["BloodPressureEntry"] == 1)
     }
 
     @Test
@@ -177,9 +247,16 @@ struct SyncPersistenceServiceTests {
         try await service.persist(vitalsResult(), deviceId: "device-1", deviceName: "Watch One")
         try await service.persist(vitalsResult(), deviceId: "device-2", deviceName: "Watch Two")
 
-        #expect(try service.modelContext.fetch(FetchDescriptor<Device>()).count == 2)
-        #expect(try service.modelContext.fetch(FetchDescriptor<WeightEntry>()).count == 2)
-        #expect(try service.modelContext.fetch(FetchDescriptor<BloodPressureEntry>()).count == 2)
+        let counts = try await service.withModelContext { context -> [String: Int] in
+            var result: [String: Int] = [:]
+            result["Device"] = try context.fetch(FetchDescriptor<Device>()).count
+            result["WeightEntry"] = try context.fetch(FetchDescriptor<WeightEntry>()).count
+            result["BloodPressureEntry"] = try context.fetch(FetchDescriptor<BloodPressureEntry>()).count
+            return result
+        }
+        #expect(counts["Device"] == 2)
+        #expect(counts["WeightEntry"] == 2)
+        #expect(counts["BloodPressureEntry"] == 2)
     }
 
     private func activityResult() -> FitParseResult {

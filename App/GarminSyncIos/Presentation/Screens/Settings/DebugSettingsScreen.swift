@@ -14,15 +14,9 @@ struct DebugSettingsScreen: View {
             Section("Logging") {
                 Toggle("Enable debug logging", isOn: $viewModel.debugLoggingEnabled)
             }
-            Section("Privacy") {
-                Toggle("Send device info reply", isOn: $viewModel.deviceInfoReplyEnabled)
-                Text("Sends generic (anonymized) device identity to the watch.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
             Section("Debug Data") {
                 Button("Insert Example Data") {
-                    viewModel.insertExampleData()
+                    Task { await viewModel.insertExampleData() }
                 }
                 .disabled(!viewModel.canInsertExampleData)
                 .prominentGlassButtonStyle()
@@ -49,7 +43,7 @@ struct DebugSettingsScreen: View {
             titleVisibility: .visible
         ) {
             Button("Delete All Data", role: .destructive) {
-                viewModel.clearStore()
+                Task { await viewModel.clearStore() }
             }
         }
     }

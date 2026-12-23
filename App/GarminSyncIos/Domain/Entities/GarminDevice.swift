@@ -1,6 +1,6 @@
 import Foundation
 
-struct GarminDevice: Equatable, Hashable {
+struct GarminDevice: Equatable, Hashable, Sendable {
     let id: UUID
     let name: String?
     let rssi: Int

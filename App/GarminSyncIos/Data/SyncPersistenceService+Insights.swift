@@ -4,7 +4,6 @@ import Foundation
 import Persistence
 import SwiftData
 
-@available(iOS 17, *)
 extension SyncPersistenceService {
     func sleepSessionTotals(deviceId: String, since: Date) async -> [SleepSessionTotal] {
         guard let sessions = try? modelContext.fetch(FetchDescriptor<SleepSession>()) else { return [] }

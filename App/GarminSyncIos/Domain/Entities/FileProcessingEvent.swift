@@ -1,4 +1,4 @@
-enum FileProcessingEvent: Equatable {
+enum FileProcessingEvent: Equatable, Sendable {
     case downloaded(fileName: String)
     case persistedLocally(fileName: String)
     /// Sent when a file finished processing (persisted locally, exported to

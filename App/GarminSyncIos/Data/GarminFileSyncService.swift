@@ -1,18 +1,103 @@
-import Combine
 import Foundation
 import GarminCore
 import GarminProtobuf
 import OSLog
+import Synchronization
 import UIKit
 
-@MainActor
-final class GarminFileSyncService: GarminFileSyncRepository {
-    let syncStateSubject = CurrentValueSubject<GarminSyncState, Never>(.idle)
-    let discoveredFilesSubject = CurrentValueSubject<[GarminSyncFile], Never>([])
-    let downloadProgressSubject = CurrentValueSubject<DownloadProgress?, Never>(nil)
-    let fileProcessingEventsSubject = PassthroughSubject<FileProcessingEvent, Never>()
-    let batteryLevelSubject = CurrentValueSubject<Int?, Never>(nil)
-    let lastSyncDateSubject = CurrentValueSubject<Date?, Never>(nil)
+/// Sync engine for the GFDI file-transfer protocol.
+///
+/// Concurrency model (the F1 bridge design): the packet-time unit —
+/// elaborate (`messageHandlerChain.handle`) → ack → device-info reply →
+/// follow-ups (including `fileTransferHandler.drainPendingFollowUps()`) →
+/// queue processing — and every piece of sync engine session state (file
+/// list, download queue, transfer handlers, stop flag, generation counters,
+/// failure-relevant flags) run **synchronously, queue-confined on the BLE
+/// serial delegate queue** (`GarminBLECentral/delegateQueue`), exactly where
+/// `CommunicatorV2` and its callbacks live. Inbound packets arrive
+/// synchronously through the `onGFIDPacket` callback on that queue — no
+/// hop, no stream, no task in the packet path — so strict arrival ordering
+/// and per-packet atomicity hold by construction. Outbound sends (acks,
+/// device-info reply, follow-ups) go out in the same synchronous unit.
+///
+/// The bridge in both directions:
+/// - UI commands (`requestFileList`, `requestStopSync`, `resetSyncedFlags`,
+///   `reset`) are `async` and enqueue onto the BLE queue, resuming their
+///   continuation exactly once when the work has run.
+/// - Heavy steps leave the queue via documented async bridges: the FIT parse
+///   via `Task.detached` (the CPU-bound parse must not block packet
+///   processing), persistence via the persistence actor, HealthKit export
+///   via its async API, and file writes on background executors. Results
+///   are delivered back onto the queue via `bleQueue` (FIFO).
+/// - UI-bound state publishes through async streams with thread-safe yield
+///   (see `StreamState`/`EventStream`), consumed by Main-actor consumers.
+///
+/// `@unchecked Sendable` with a documented safety invariant: every piece of
+/// mutable engine state is confined to the BLE delegate queue (the packet
+/// path and command bodies run there synchronously), and every piece of
+/// state shared across threads lives in a mutex-protected box (`StorageBox`,
+/// `StreamState`, `EventStream`, `identityStorage`); `WeakEngineBox` holds an
+/// immutable weak reference. Removal plan: once the communicator, handler
+/// chain, and transfer handler types are `Sendable`, the annotation can be
+/// dropped.
+final class GarminFileSyncService: GarminFileSyncRepository, @unchecked Sendable {
+    // MARK: - UI-bound state (async streams, thread-safe yield from any thread)
+
+    /// Reference box for a dependency wired from the Main actor and read on
+    /// the BLE delegate queue (the packet path and the import phase).
+    ///
+    /// A reference box (rather than a `Mutex` value) so instances can be
+    /// captured by the subscription task and delivery work items — `Mutex`
+    /// is `~Copyable` and cannot be copied or passed around. Only `Sendable`
+    /// values are stored, so the box is plain `Sendable`.
+    private final class StorageBox<Value: Sendable>: Sendable {
+        private let mutex: Mutex<Value>
+
+        init(_ initial: Value) {
+            mutex = Mutex(initial)
+        }
+
+        var value: Value {
+            get { mutex.withLock { $0 } }
+            set { mutex.withLock { $0 = newValue } }
+        }
+    }
+
+    /// Type-erased weak handle to the engine, so a background task can
+    /// enqueue a queue-side delivery without capturing the engine itself.
+    ///
+    /// `@unchecked Sendable` with a documented safety invariant: the box
+    /// holds an immutable *weak* reference (set once at construction, never
+    /// mutated) and weak reads are atomic, so crossing executor boundaries
+    /// is race-free; a deallocated engine simply makes the delivery a no-op.
+    /// Removal plan: once the compiler can prove the engine `Sendable`, the
+    /// box is replaced by a direct weak capture.
+    private final class WeakEngineBox: @unchecked Sendable {
+        let value: GarminFileSyncService?
+
+        init(_ value: GarminFileSyncService?) {
+            self.value = value
+        }
+    }
+
+    private let syncStateStorage = StreamState<GarminSyncState>(.idle)
+    private let discoveredFilesStorage = StreamState<[GarminSyncFile]>([])
+    private let downloadProgressStorage = StreamState<DownloadProgress?>(nil)
+    private let fileProcessingEventsStorage = EventStream<FileProcessingEvent>()
+    private let batteryLevelStorage = StreamState<Int?>(nil)
+    private let lastSyncDateStorage = StreamState<Date?>(nil)
+    private let transientAlertsStorage = EventStream<TransientAlert>()
+
+    var syncState: AsyncStream<GarminSyncState> { syncStateStorage.stream }
+    var discoveredFiles: AsyncStream<[GarminSyncFile]> { discoveredFilesStorage.stream }
+    var downloadProgress: AsyncStream<DownloadProgress?> { downloadProgressStorage.stream }
+    var fileProcessingEvents: AsyncStream<FileProcessingEvent> { fileProcessingEventsStorage.stream }
+    var batteryLevel: AsyncStream<Int?> { batteryLevelStorage.stream }
+    var lastSyncDate: AsyncStream<Date?> { lastSyncDateStorage.stream }
+    /// FLAG-9 transient alerts (persist failures), published for the Main
+    /// actor to present. UI-bound state goes through an async stream because
+    /// the queue-confined engine cannot hop to the Main actor synchronously.
+    var transientAlerts: AsyncStream<TransientAlert> { transientAlertsStorage.stream }
 
     private let bleRepository: BLEGarminRepository
     private let logger = SyncLogger(category: "sync")
@@ -24,7 +109,18 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// message handler order.
     private let fileTransferHandler = FileTransferHandler()
     private let protobufMessageHandler = ProtobufMessageHandler()
-    private var cancellables: Set<AnyCancellable> = []
+
+    /// The BLE serial delegate queue — the confinement domain for the whole
+    /// engine. Nil only when the repository was created without a central
+    /// (tests); every queue hop then no-ops.
+    private var bleQueue: DispatchQueue? { bleRepository.central?.delegateQueue }
+
+    /// Serial executor for the local download copies: every file operation on
+    /// the copies directory (write, remove, sweep) hops here so no disk I/O
+    /// blocks the BLE queue or the Main actor. FIFO keeps a copy write ordered
+    /// before the later removal that `markItemSynced` enqueues.
+    private let fileCopyQueue = DispatchQueue(label: "com.garminsync.syncfilecopies")
+
     /// The sync start requested before the GFDI service is registered, parked
     /// until `onGFDIReady` fires (M3).
     private var pendingSyncStart: PendingSyncStart?
@@ -75,42 +171,56 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// The communicator the device-information identity reply was sent
     /// for, so it goes out once per connection.
     private weak var deviceInfoReplyCommunicator: CommunicatorV2?
+    /// The downloaded file of each in-flight import, keyed by the sync
+    /// session generation that started it. The import chain is linear per
+    /// generation (the next file begins only when the previous one's outcome
+    /// is delivered back onto the queue), but a newer session's chain can be
+    /// in flight at the same time — the generation key keeps every delivery
+    /// paired with its own item.
+    private var inFlightImports: [Int: GDI_Proto_FileAccess_ItemReference] = [:]
 
-    /// Writes non-FIT downloads to the export directory (A5).
-    var fileExportRepository: (any GarminFileExportRepository)?
-
-    /// Emits the transient persist-failure alert (FLAG-9).
-    var presentTransientAlertUseCase: PresentTransientAlertUseCaseProtocol?
-
-    /// Real device identity for the device-information reply (M1). Defaults to
-    /// the current device's UIDevice values; tests inject fixed identities.
-    var deviceInformationIdentity: (bluetoothName: String, manufacturer: String, device: String)?
-
-    /// Generic (anonymized) identity sent to the watch for privacy.
-    private static let genericIdentity = (
-        bluetoothName: "Garmin Sync",
-        manufacturer: "Generic",
-        device: "Device"
-    )
-
-    /// Whether to send a device-information reply. Reads the UserDefaults
-    /// setting written by DebugSettingsScreenViewModel.
-    private var deviceInfoReplyEnabled: Bool {
-        UserDefaults.standard.object(forKey: "deviceInfoReplyEnabled") as? Bool ?? true
-    }
-
-    /// The file sync handler owned by the protobuf message handler.
-    private var fileSyncHandler: FileSyncServiceHandler {
-        protobufMessageHandler.fileSyncHandler
-    }
+    /// Dependencies wired from the Main actor and read on the BLE delegate
+    /// queue (the packet path and the import phase): mutex-protected, because
+    /// the writes and reads happen on different threads. Only `Sendable`
+    /// values cross into the queue-confined engine.
+    private let persistenceStorage = StorageBox<(any GarminSyncPersistenceRepository)?>(nil)
+    private let healthKitStorage = StorageBox<(any HealthKitRepository)?>(nil)
+    private let fileExportStorage = StorageBox<(any GarminFileExportRepository)?>(nil)
 
     #if canImport(SwiftData)
-    @available(iOS 17, *)
-    var syncPersistenceService: (any GarminSyncPersistenceRepository)?
+    var syncPersistenceService: (any GarminSyncPersistenceRepository)? {
+        get { persistenceStorage.value }
+        set { persistenceStorage.value = newValue }
+    }
     #endif
 
-    var healthKitRepository: (any HealthKitRepository)?
-    var hasRequestedHealthKitAuth = false
+    var healthKitRepository: (any HealthKitRepository)? {
+        get { healthKitStorage.value }
+        set { healthKitStorage.value = newValue }
+    }
+
+    /// Background writer for non-FIT downloads (A5). The export store
+    /// performs the file I/O on a background executor behind the
+    /// `GarminFileExportRepository` async API, so the import phase can await
+    /// it off the BLE queue and the Main actor.
+    var fileExportRepository: (any GarminFileExportRepository)? {
+        get { fileExportStorage.value }
+        set { fileExportStorage.value = newValue }
+    }
+
+    /// The device identity sent in the device-information reply (M1). The
+    /// app wires the current device's UIDevice values on the Main actor at
+    /// startup (UIDevice is Main-actor-isolated) and tests inject fixed
+    /// identities; the value is cached behind a mutex so the queue-confined
+    /// packet path reads it without a hop.
+    private let identityStorage: Mutex<(bluetoothName: String, manufacturer: String, device: String)?>
+
+    var deviceInformationIdentity: (bluetoothName: String, manufacturer: String, device: String)? {
+        get { identityStorage.withLock { $0 } }
+        set { identityStorage.withLock { $0 = newValue } }
+    }
+
+    private var hasRequestedHealthKitAuth = false
 
     /// The trigger of a parked sync start (M3).
     private enum PendingSyncStart {
@@ -120,8 +230,26 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         case watchButton
     }
 
+    /// The outcome of one imported file, delivered back to the BLE queue.
+    private enum ImportOutcome: Sendable {
+        /// Mark the item synced; `persistedLocally` gates the
+        /// `.persistedLocally` processing event.
+        case synced(fileName: String, persistedLocally: Bool)
+        /// FLAG-9: the persist section failed — transient alert, item
+        /// unsynced.
+        case persistFailed(fileName: String)
+        /// Log-only failure: the item stays unsynced.
+        case failed(fileName: String, reason: String)
+    }
+
+    /// Not Main-actor-isolated: the handler wiring is thread-safe, and every
+    /// piece of engine state the init sets up is thereafter confined to the
+    /// BLE delegate queue. Tests construct the service from a nonisolated
+    /// context. The device identity stays nil until the app wires it on the
+    /// Main actor (UIDevice is Main-actor-isolated).
     init(bleRepository: BLEGarminRepository) {
         self.bleRepository = bleRepository
+        identityStorage = Mutex(nil)
         messageHandlerChain.register(fileTransferHandler)
         messageHandlerChain.register(protobufMessageHandler)
         fileTransferHandler.onDirectoryReceived = { [weak self] in
@@ -147,41 +275,101 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         bleRepository.onGFDIReady = { [weak self] in
             self?.handleGFDIReady()
         }
-        bleRepository.connectedDevice.sink { [weak self] device in
-            self?.loadPersistedStats(for: device)
-        }.store(in: &cancellables)
         bleRepository.onGFIDPacket = { [weak self] packet in
-            Task { @MainActor in
-                self?.handleGFIDPacket(packet)
+            // Synchronous packet bridge: invoked on the BLE delegate queue,
+            // exactly where CommunicatorV2 and its callbacks live. No hop,
+            // no stream, no task in the packet path.
+            self?.handleGFIDPacket(packet)
+        }
+        // Replaces the Combine sink: reload the persisted stats whenever the
+        // connected device changes. The subscription task captures only
+        // `Sendable` values (no engine state), so it needs no Main-actor
+        // entry; the per-device work hops back onto the BLE queue (FIFO) and
+        // from there leaves via a task that captures only `Sendable` values.
+        let stream = bleRepository.connectedDevice
+        let queue = bleQueue
+        let persistence = persistenceStorage
+        let batteryLevel = batteryLevelStorage
+        let lastSyncDate = lastSyncDateStorage
+        Task { @concurrent in
+            for await device in stream {
+                guard let queue else { return }
+                queue.async(execute: DispatchWorkItem {
+                    Self.loadPersistedStats(
+                        for: device,
+                        persistenceStorage: persistence,
+                        batteryLevel: batteryLevel,
+                        lastSyncDate: lastSyncDate
+                    )
+                })
             }
         }
     }
 
-    var syncState: AnyPublisher<GarminSyncState, Never> {
-        syncStateSubject.eraseToAnyPublisher()
+    // MARK: - Commands (UI → engine: enqueue onto the BLE queue)
+
+    /// Runs `work` on the BLE delegate queue and resumes the awaiting task
+    /// once the work has run. The continuation is resumed exactly once;
+    /// `DispatchWorkItem` keeps the hop out of `@Sendable` closure-capture
+    /// checking (the engine is deliberately not `@unchecked Sendable`).
+    private func hopToBLEQueue(_ work: @escaping () -> Void) async {
+        guard let queue = bleQueue else { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            queue.async(execute: DispatchWorkItem {
+                work()
+                continuation.resume()
+            })
+        }
     }
 
-    var discoveredFiles: AnyPublisher<[GarminSyncFile], Never> {
-        discoveredFilesSubject.eraseToAnyPublisher()
+    /// Phone sync button (TYPE_SYNC): battery status request + start.
+    /// Parked until the GFDI service is registered (M3).
+    func requestFileList() async {
+        await hopToBLEQueue { self.requestFileListOnQueue() }
     }
 
-    var downloadProgress: AnyPublisher<DownloadProgress?, Never> {
-        downloadProgressSubject.eraseToAnyPublisher()
+    /// Graceful stop of the current sync session. A no-op without an active
+    /// session or during a synced-flags reset.
+    func requestStopSync() async {
+        await hopToBLEQueue { self.requestStopSyncOnQueue() }
     }
 
-    var fileProcessingEvents: AnyPublisher<FileProcessingEvent, Never> {
-        fileProcessingEventsSubject.eraseToAnyPublisher()
+    /// Internal test hook: records the download of `data` for `item` under
+    /// `handle` exactly as the watch's transfer-service close would,
+    /// running the queue-confined completion on the BLE delegate queue.
+    /// Test support for the download/import session tests; the packet-level
+    /// transfer protocol (header, zlib chunks, close) and the pull-item
+    /// pairing are covered by the GarminCore package tests and the
+    /// packet-driven tests in the app test target. Pass `item: nil` to
+    /// complete a transfer with no identifiable item.
+    func completeTransferForTest(
+        handle: UInt32,
+        item: GDI_Proto_FileAccess_ItemReference?,
+        data: [UInt8],
+        success: Bool
+    ) async {
+        await hopToBLEQueue {
+            if let item {
+                self.transferHandleToItem[handle] = item
+            }
+            self.completeTransfer(FileV2DownloadedData(transferHandle: handle, data: data, success: success))
+        }
     }
 
-    var batteryLevel: AnyPublisher<Int?, Never> {
-        batteryLevelSubject.eraseToAnyPublisher()
+    /// Marks every file on the watch as not synced. Debug/reset action;
+    /// suppressed while a sync is running.
+    func resetSyncedFlags() async {
+        await hopToBLEQueue { self.resetSyncedFlagsOnQueue() }
     }
 
-    var lastSyncDate: AnyPublisher<Date?, Never> {
-        lastSyncDateSubject.eraseToAnyPublisher()
+    /// Clears the sync session state.
+    func reset() async {
+        await hopToBLEQueue { self.resetOnQueue() }
     }
 
-    func reset() {
+    // MARK: - Queue-confined command bodies
+
+    private func resetOnQueue() {
         logger.log(level: .default, "reset: clearing sync session state")
         protobufMessageHandler.reset()
         pendingSyncStart = nil
@@ -204,16 +392,12 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         stopRequested = false
         gfdiReadyInitCommunicator = nil
         deviceInfoReplyCommunicator = nil
-        downloadProgressSubject.send(nil)
-        syncStateSubject.send(.idle)
-        discoveredFilesSubject.send([])
+        downloadProgressStorage.value = nil
+        syncStateStorage.value = .idle
+        discoveredFilesStorage.value = []
     }
 
-    // MARK: - File sync
-
-    /// Phone sync button (TYPE_SYNC): battery status request + start.
-    /// Parked until the GFDI service is registered (M3).
-    func requestFileList() {
+    private func requestFileListOnQueue() {
         logger.log(level: .default, "requestFileList: starting sync session")
         guard !syncedFlagsResetInFlight else {
             // A synced-flags reset lists the watch items with its own
@@ -246,37 +430,14 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         tryRunPendingSyncStart()
     }
 
-    /// Graceful stop of the current sync session: the in-flight transfer runs
-    /// to completion and its item is marked synced, no new pull request goes
-    /// out, newly listed items are not queued, and the session ends idle at
-    /// the drain. A no-op without an active session or during a
-    /// synced-flags reset.
-    func requestStopSync() {
+    private func requestStopSyncOnQueue() {
         guard isSyncSessionInProgress else { return }
         logger.log(level: .default, "requestStopSync: stopping the current sync session")
         stopRequested = true
         pendingPullItems = []
     }
 
-    /// True while a sync session is in progress: the start was requested and
-    /// the session has not drained. A fresh service, a finished session, and
-    /// a synced-flags reset are not sessions.
-    private var isSyncSessionInProgress: Bool {
-        guard !downloadPhaseFinished, !syncedFlagsResetInFlight else { return false }
-        if pendingSyncStart != nil { return true }
-        switch syncStateSubject.value {
-        case .requestingFileList, .fileListReceived:
-            return true
-        case .idle, .failed:
-            return false
-        }
-    }
-
-    /// Marks every file on the watch as not synced: lists all items,
-    /// including the ones already marked synced, and clears their synced
-    /// flag so the next sync pulls them again. Debug/reset action; the
-    /// progress is written to the log. Suppressed while a sync is running.
-    func resetSyncedFlags() {
+    private func resetSyncedFlagsOnQueue() {
         guard !syncedFlagsResetInFlight else { return }
         guard !isSyncSessionInProgress else {
             logger.log(level: .error, "resetSyncedFlags: suppressed (sync in progress)")
@@ -305,6 +466,20 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         sendSmart(fileSyncHandler.beginSyncedFlagsReset())
     }
 
+    /// True while a sync session is in progress: the start was requested and
+    /// the session has not drained. A fresh service, a finished session, and
+    /// a synced-flags reset are not sessions.
+    private var isSyncSessionInProgress: Bool {
+        guard !downloadPhaseFinished, !syncedFlagsResetInFlight else { return false }
+        if pendingSyncStart != nil { return true }
+        switch syncStateStorage.value {
+        case .requestingFileList, .fileListReceived:
+            return true
+        case .idle, .failed:
+            return false
+        }
+    }
+
     /// Runs the parked sync start once the GFDI service is registered (M3).
     private func tryRunPendingSyncStart() {
         guard let pending = pendingSyncStart else { return }
@@ -316,8 +491,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         guard let communicator = bleRepository.communicator, communicator.hasGFDIHandle else { return }
         pendingSyncStart = nil
         syncSessionGeneration += 1
-        discoveredFilesSubject.send([])
-        syncStateSubject.send(.requestingFileList)
+        discoveredFilesStorage.value = []
+        syncStateStorage.value = .requestingFileList
         startSyncSession(batteryRequest: pending == .phoneButton)
     }
 
@@ -356,10 +531,11 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     }
 
     /// GFDI-ready hook, once per connection: runs the parked sync start (M3).
-    /// The Android `completeInitialization` message burst (supported file
-    /// types, sync ready, battery status) is deliberately NOT sent: the
-    /// pre-parity flow started the sync without it, and with it the watch
-    /// never answers the V2 file list request.
+    /// Invoked on the BLE delegate queue by the communicator. The Android
+    /// `completeInitialization` message burst (supported file types, sync
+    /// ready, battery status) is deliberately NOT sent: the pre-parity flow
+    /// started the sync without it, and with it the watch never answers the
+    /// V2 file list request.
     private func handleGFDIReady() {
         guard let communicator = bleRepository.communicator else { return }
         guard gfdiReadyInitCommunicator !== communicator else { return }
@@ -368,8 +544,14 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         tryRunPendingSyncStart()
     }
 
-    // MARK: - GFDI packet handling
+    // MARK: - GFDI packet handling (synchronous, on the BLE delegate queue)
 
+    /// The packet-time unit: elaborate → ack → device-info reply → follow-ups
+    /// → queue processing. Invoked synchronously from the `onGFIDPacket`
+    /// callback on the BLE delegate queue — strict arrival ordering and
+    /// per-packet atomicity hold by construction (CoreBluetooth delivers
+    /// delegate callbacks serially on that queue, and this unit has no
+    /// suspension points).
     func handleGFIDPacket(_ packet: [UInt8]) {
         guard let communicator = bleRepository.communicator else { return }
         guard let message = try? GFDIParser.parseIncoming(packet) else { return }
@@ -383,17 +565,22 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         } else if let protobufStatus = message as? ProtobufStatusMessage {
             logger.log(
                 level: .error,
-                "gfdi: protobuf status original=\(String(describing: protobufStatus.originalMessage)) status=\(String(describing: protobufStatus.status)) requestId=\(protobufStatus.requestId) statusCode=\(String(describing: protobufStatus.statusCode)) chunk=\(String(describing: protobufStatus.chunkStatus)) offset=\(protobufStatus.dataOffset)"
+                "gfdi: protobuf status original=\(String(describing: protobufStatus.originalMessage)) "
+                    + "status=\(String(describing: protobufStatus.status)) requestId=\(protobufStatus.requestId) "
+                    + "statusCode=\(String(describing: protobufStatus.statusCode)) "
+                    + "chunk=\(String(describing: protobufStatus.chunkStatus)) offset=\(protobufStatus.dataOffset)"
             )
         } else if let generic = message as? GenericStatusMessage {
             logger.log(
                 level: .error,
-                "gfdi: generic status from watch original=\(String(describing: generic.originalMessage)) id=\(generic.originalMessageId) status=\(String(describing: generic.status))"
+                "gfdi: generic status from watch original=\(String(describing: generic.originalMessage)) "
+                    + "id=\(generic.originalMessageId) status=\(String(describing: generic.status))"
             )
         } else if let protobuf = message as? ProtobufMessage {
             logger.log(
                 level: .default,
-                "gfdi: protobuf requestId=\(protobuf.requestId) offset=\(protobuf.dataOffset) total=\(protobuf.totalProtobufLength) bytes=\(protobuf.messageBytes.count)"
+                "gfdi: protobuf requestId=\(protobuf.requestId) offset=\(protobuf.dataOffset) "
+                    + "total=\(protobuf.totalProtobufLength) bytes=\(protobuf.messageBytes.count)"
             )
         } else if let unhandled = message as? UnhandledMessage {
             let garminMessage = String(describing: unhandled.garminMessage)
@@ -430,16 +617,16 @@ final class GarminFileSyncService: GarminFileSyncRepository {
                 level: .default,
                 "device information: model \(deviceInfo.deviceModel) software \(deviceInfo.softwareVersionString)"
             )
-            if deviceInfoReplyEnabled, deviceInfoReplyCommunicator !== communicator {
+            if deviceInfoReplyCommunicator !== communicator {
                 deviceInfoReplyCommunicator = communicator
-                // Use generic identity for privacy; real identity is only
-                // used if explicitly injected by tests.
-                let identity = deviceInformationIdentity ?? Self.genericIdentity
-                if let reply = try? deviceInfo.makeReplyPacket(
-                    bluetoothName: identity.bluetoothName,
-                    manufacturer: identity.manufacturer,
-                    device: identity.device
-                ) {
+                if
+                    let identity = deviceInformationIdentity,
+                    let reply = try? deviceInfo.makeReplyPacket(
+                        bluetoothName: identity.bluetoothName,
+                        manufacturer: identity.manufacturer,
+                        device: identity.device
+                    )
+                {
                     communicator.sendMessage(reply)
                 }
             }
@@ -514,13 +701,10 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         guard let message = protobufMessageHandler.wrap(smart) else {
             // The sync cannot continue without a wrapped message.
             logger.log(level: .error, "sendSmart: wrap failed; failing sync")
-            syncStateSubject.send(.failed(.encodingFailed))
+            syncStateStorage.value = .failed(.encodingFailed)
             return
         }
-        var requestInfo = ""
-        if let protobuf = message as? ProtobufMessage {
-            requestInfo = " requestId=\(protobuf.requestId) total=\(protobuf.totalProtobufLength)"
-        }
+        let requestInfo = " requestId=\(message.requestId) total=\(message.totalProtobufLength)"
         logger.log(
             level: .default,
             "sendSmart: \(Self.describeSmart(smart))\(requestInfo) packet=\(Self.hex(message.packet))"
@@ -559,8 +743,11 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     /// The real device identity sent in the device-information reply (M1):
     /// the Bluetooth name (falling back to the app name when blank), the
-    /// manufacturer, and the model.
-    private static func currentDeviceIdentity() -> (bluetoothName: String, manufacturer: String, device: String) {
+    /// manufacturer, and the model. Called on the Main actor when the app
+    /// wires the service at startup (UIDevice is Main-actor-isolated); the
+    /// result is cached behind a mutex for the queue-confined packet path.
+    @MainActor
+    static func currentDeviceIdentity() -> (bluetoothName: String, manufacturer: String, device: String) {
         let name = UIDevice.current.name
         let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "GarminSync"
         return (
@@ -571,62 +758,63 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     }
 
     private func handleBatteryLevel(_ level: Int) {
-        batteryLevelSubject.send(level)
-        #if canImport(SwiftData)
-        if
-            #available(iOS 17, *), let persistenceService = syncPersistenceService,
-            let device = bleRepository.connectedDeviceSubject.value
-        {
-            persistenceService.recordBatteryLevel(
-                level,
-                deviceId: device.id.uuidString,
-                deviceName: device.name ?? "Garmin Watch"
-            )
+        batteryLevelStorage.value = level
+        guard
+            let persistenceService = syncPersistenceService,
+            let device = bleRepository.currentConnectedDevice else { return }
+        let deviceId = device.id.uuidString
+        let deviceName = device.name ?? "Garmin Watch"
+        // The persistence actor call leaves the queue; the task captures only
+        // `Sendable` values.
+        Task { @concurrent in
+            await persistenceService.recordBatteryLevel(level, deviceId: deviceId, deviceName: deviceName)
         }
-        #endif
     }
 
-    private func loadPersistedStats(for device: GarminDevice?) {
-        guard let device else {
-            batteryLevelSubject.send(nil)
-            lastSyncDateSubject.send(nil)
+    /// Runs on the BLE delegate queue (hopped back from the connected-device
+    /// stream subscription): reloads the persisted stats for the device and
+    /// publishes them. The actor call leaves the queue via a task capturing
+    /// only `Sendable` values. Static so the subscription task captures no
+    /// engine state.
+    private static func loadPersistedStats(
+        for device: GarminDevice?,
+        persistenceStorage: StorageBox<(any GarminSyncPersistenceRepository)?>,
+        batteryLevel: StreamState<Int?>,
+        lastSyncDate: StreamState<Date?>
+    ) {
+        guard let device, let persistenceService = persistenceStorage.value else {
+            batteryLevel.value = nil
+            lastSyncDate.value = nil
             return
         }
-        #if canImport(SwiftData)
-        if #available(iOS 17, *), let persistenceService = syncPersistenceService {
-            let stats = persistenceService.persistedStats(deviceId: device.id.uuidString)
-            batteryLevelSubject.send(stats.batteryLevel)
-            lastSyncDateSubject.send(stats.lastSyncDate)
-            return
+        let deviceId = device.id.uuidString
+        Task { @concurrent in
+            let stats = await persistenceService.persistedStats(deviceId: deviceId)
+            batteryLevel.value = stats.batteryLevel
+            lastSyncDate.value = stats.lastSyncDate
         }
-        #endif
-        batteryLevelSubject.send(nil)
-        lastSyncDateSubject.send(nil)
     }
 
     private func recordSyncNow() {
-        lastSyncDateSubject.send(Date())
-        #if canImport(SwiftData)
-        if
-            #available(iOS 17, *), let persistenceService = syncPersistenceService,
-            let device = bleRepository.connectedDeviceSubject.value
-        {
-            persistenceService.recordSync(
-                deviceId: device.id.uuidString,
-                deviceName: device.name ?? "Garmin Watch"
-            )
+        lastSyncDateStorage.value = Date()
+        guard
+            let persistenceService = syncPersistenceService,
+            let device = bleRepository.currentConnectedDevice else { return }
+        let deviceId = device.id.uuidString
+        let deviceName = device.name ?? "Garmin Watch"
+        Task { @concurrent in
+            await persistenceService.recordSync(deviceId: deviceId, deviceName: deviceName)
         }
-        #endif
     }
 
-    // MARK: - Downloads
+    // MARK: - Downloads (queue-confined)
 
     /// Sends the sync-complete system event and the pipeline completion event
     /// once the download queue has fully drained: no pending item, no active
     /// pull request, no transfer in flight, and every queued download
     /// consumed. The drain is only possible after the file list phase
     /// started, so it cannot fire during session start. Runs only at
-    /// incoming GFDI packets (FLAG-7).
+    /// incoming GFDI packets (FLAG-7) and at transfer completion.
     private func finishDownloadPhaseIfDrained() {
         guard !downloadPhaseFinished else { return }
         guard fileListPhaseStarted else { return }
@@ -644,7 +832,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             // next session. The watch is still told the sync is over.
             downloadedFiles = []
             sendGFDI(SystemEventMessage(eventType: .syncComplete, value: nil))
-            syncStateSubject.send(.idle)
+            syncStateStorage.value = .idle
         } else {
             // Every file is downloaded: the local import phase (persist,
             // HealthKit) runs before the session completes.
@@ -736,31 +924,28 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         let fileName = displayName(for: item)
         let totalBytes = item.dataSize == 0 ? nil : Int(item.dataSize)
         // Progress is emitted per chunk otherwise; a multi-megabyte activity
-        // file then floods the main actor with thousands of UI updates, which
-        // starves the BLE callbacks that pace our own MLR acks. Throttle to
-        // the first chunk and then every 64 KiB, before hopping to the main
-        // actor. `onProgress` is invoked serially per chunk, so the captured
-        // state needs no further synchronization.
+        // file then floods the UI with thousands of updates, which starves
+        // the BLE callbacks that pace our own MLR acks. Throttle to the
+        // first chunk and then every 64 KiB. `onProgress` is invoked
+        // serially per chunk on the BLE queue, and the progress stream yield
+        // is thread-safe — no hop is needed.
         var lastEmittedBytes: Int?
         handler.onProgress = { [weak self] received in
-            guard let totalBytes else { return }
+            guard let totalBytes, let self else { return }
             if let lastEmittedBytes, received - lastEmittedBytes < Self.progressEmitIntervalBytes {
                 return
             }
             lastEmittedBytes = received
-            Task { @MainActor in
-                self?.downloadProgressSubject.send(DownloadProgress(
-                    fileName: fileName,
-                    bytesReceived: received,
-                    totalBytes: totalBytes
-                ))
-            }
+            self.downloadProgressStorage.value = DownloadProgress(
+                fileName: fileName,
+                bytesReceived: received,
+                totalBytes: totalBytes
+            )
         }
         handler.onComplete = { [weak self] result in
-            Task { @MainActor in
-                self?.downloadProgressSubject.send(nil)
-                await self?.processDownloadedFile(result: result, handle: result.transferHandle)
-            }
+            // Invoked synchronously on the BLE queue inside the packet unit
+            // that closed the transfer service.
+            self?.completeTransfer(result)
         }
         pendingTransferHandler = handler
         sendSmartFileAccess(fileSyncHandler.requestFile(item))
@@ -804,15 +989,18 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         lastSeenAwaitingHandleCount = index
     }
 
-    /// Phase 1 of the sync flow, in the transfer-completion callback: record
-    /// the downloaded file only. The raw bytes are saved to the pending
-    /// directory as the local copy of the download, and the item waits for the
-    /// import phase — nothing is parsed, persisted, marked synced, or exported
-    /// to HealthKit yet, so the download queue keeps flowing. The next pull
-    /// request runs at the next incoming GFDI packet (FLAG-7); the drain check
-    /// also runs here because the last transfer no longer triggers any
-    /// follow-up GFDI packet (mark-synced moved to the import phase).
-    func processDownloadedFile(result: FileV2DownloadedData, handle: UInt32) async {
+    /// Transfer-completion callback, invoked synchronously on the BLE queue
+    /// inside the packet unit that closed the transfer service. Phase 1 of
+    /// the sync flow: record the downloaded file only. The raw bytes are
+    /// saved to the pending directory as the local copy of the download (the
+    /// write hops to the file-copy executor — no disk I/O on the queue), and
+    /// the item waits for the import phase — nothing is parsed, persisted,
+    /// marked synced, or exported to HealthKit yet, so the download queue
+    /// keeps flowing. The drain check runs here because the last transfer no
+    /// longer triggers any follow-up GFDI packet (mark-synced moved to the
+    /// import phase).
+    private func completeTransfer(_ result: FileV2DownloadedData) {
+        let handle = result.transferHandle
         // Defers run in reverse order: the slot cleanup runs first, then the
         // drain check — it must see the transfer slot already free, or it
         // can never fire after the last file.
@@ -820,7 +1008,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         defer {
             transferHandlers.removeValue(forKey: handle)
             transferHandleToItem.removeValue(forKey: handle)
-            downloadProgressSubject.send(nil)
+            downloadProgressStorage.value = nil
         }
         guard let item = transferHandleToItem[handle], item.hasDataType else {
             // Without an identifiable item there is nothing to record: log
@@ -834,14 +1022,15 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             // log only, no retry, no re-queue, no summary.
             logger.log(
                 level: .error,
-                "download failed: \(fileName) bytes=\(result.data.count) handle=\(handle) ok=\(result.success); skipping"
+                "download failed: \(fileName) bytes=\(result.data.count) handle=\(handle) "
+                    + "ok=\(result.success); skipping"
             )
             return
         }
         logger.log(level: .default, "download ok: \(fileName) bytes=\(result.data.count) handle=\(handle)")
         saveDownloadedFileCopy(item: item, data: result.data)
         downloadedFiles.append((item, result.data))
-        fileProcessingEventsSubject.send(.downloaded(fileName: fileName))
+        fileProcessingEventsStorage.yield(.downloaded(fileName: fileName))
         // The recorded download re-opens the download phase: an earlier
         // drain may have closed it while this transfer was still in flight
         // (for example a list page without pullable items). No import phase
@@ -852,6 +1041,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         importPhaseStarted = false
     }
 
+    // MARK: - Import phase (queue-confined chain, background per-file work)
+
     /// Phase 2 of the sync flow: every file was downloaded, so import them in
     /// order — parse → persist (SwiftData) or export-directory write (non-FIT,
     /// A5) → mark synced (B2) → HealthKit export best-effort. Runs after the
@@ -860,30 +1051,244 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     /// phase re-opens the download phase and the session continues. A new sync
     /// session request stops the remaining imports (the files were not marked
     /// synced and are pulled again then).
+    ///
+    /// The chain is linear and queue-confined: each file's heavy work runs in
+    /// a detached task (documented reason: the CPU-bound FIT parse must not
+    /// block packet processing and must not run on the Main actor) and its
+    /// outcome is delivered back onto the BLE queue (FIFO), where the
+    /// queue-confined session state is applied and the next file begins.
     private func startImportPhase() {
         guard !importPhaseStarted else { return }
         importPhaseStarted = true
-        logger.log(level: .default, "startImportPhase: importing \(self.downloadedFiles.count) downloaded file(s)")
-        let generation = syncSessionGeneration
-        Task { @MainActor [weak self] in
-            while let self, !self.downloadedFiles.isEmpty, self.syncSessionGeneration == generation {
-                let file = self.downloadedFiles.removeFirst()
-                await self.importDownloadedFile(item: file.item, data: file.data)
-            }
-            guard let self, self.syncSessionGeneration == generation else { return }
-            // New work arrived while the batch was importing (late pages,
-            // failed-list retries): back to the download phase.
-            if self.sessionHasOutstandingDownloads() {
-                logger.log(level: .default, "startImportPhase: new downloads queued; resuming the download phase")
-                self.downloadPhaseFinished = false
-                self.importPhaseStarted = false
-                self.processDownloadQueue()
-                return
-            }
-            // M4: the watch is told first, then the pipeline completion event.
-            self.sendGFDI(SystemEventMessage(eventType: .syncComplete, value: nil))
-            self.fileProcessingEventsSubject.send(.allFilesProcessed)
+        logger.log(level: .default, "startImportPhase: importing \(downloadedFiles.count) downloaded file(s)")
+        importNextFile(generation: syncSessionGeneration)
+    }
+
+    /// Begins importing the next downloaded file, or finishes the phase. Runs
+    /// on the BLE delegate queue.
+    private func importNextFile(generation: Int) {
+        guard syncSessionGeneration == generation else { return }
+        guard !downloadedFiles.isEmpty else {
+            finishImportPhase(generation: generation)
+            return
         }
+        let file = downloadedFiles.removeFirst()
+        beginImportFile(item: file.item, data: file.data, generation: generation)
+    }
+
+    /// Hands one file's heavy work to a detached task and returns to the
+    /// queue. Everything the background work needs is extracted here as
+    /// `Sendable` values — the protobuf item itself stays queue-confined in
+    /// `inFlightImports` so the delivery can be paired with it.
+    private func beginImportFile(
+        item: GDI_Proto_FileAccess_ItemReference,
+        data: [UInt8],
+        generation: Int
+    ) {
+        guard let queue = bleQueue else {
+            logger.log(level: .error, "import: no BLE delegate queue; item stays unsynced")
+            return
+        }
+        inFlightImports[generation] = item
+        let fileName = displayName(for: item)
+        // Resolve the file type like Android's downloadFileFromServiceV2.onClose.
+        let typeName: String?
+        if item.dataType.hasGdxmlString {
+            typeName = item.dataType.gdxmlString
+        } else if item.dataType.hasFormat, item.dataType.gdxmlStringKey == 3 {
+            typeName = GarminFileType.deviceXml.typeName
+        } else {
+            typeName = nil
+        }
+        // The export file date: the modified time (non-zero) or the uid upper
+        // 32 bits, mirroring Android's onClose.
+        var fileDate: Date?
+        if item.hasModifiedTime, item.modifiedTime != 0 {
+            fileDate = GarminTimeUtils.garminTimestampToDate(item.modifiedTime)
+        }
+        if fileDate == nil, item.hasUid {
+            let idTimestamp = UInt32(truncatingIfNeeded: item.uid.mostSignificant >> 32)
+            if idTimestamp != 0, idTimestamp != 0xFFFF_FFFF {
+                fileDate = GarminTimeUtils.garminTimestampToDate(idTimestamp)
+            }
+        }
+        let uidString = item.hasUid ? Self.uuidString(item.uid) : nil
+        let persistenceService = syncPersistenceService
+        let healthKit = healthKitRepository
+        let exportRepository = fileExportRepository
+        let device = bleRepository.currentConnectedDevice
+        let deviceId = device?.id.uuidString ?? "unknown"
+        let deviceName = device?.name ?? "Garmin Watch"
+        let logger = logger
+        // The detached task captures only `Sendable` values — the engine is
+        // reached through an immutable weak handle, so no engine state crosses
+        // into the task.
+        let engine = WeakEngineBox(self)
+        Task.detached {
+            // Documented reason for Task.detached: the CPU-bound FIT parse
+            // must not block the BLE queue's packet processing and must not
+            // run on the Main actor.
+            let outcome = await Self.processImportFile(
+                data: data,
+                fileName: fileName,
+                typeName: typeName,
+                fileDate: fileDate,
+                uidString: uidString,
+                persistenceService: persistenceService,
+                healthKitRepository: healthKit,
+                exportRepository: exportRepository,
+                deviceId: deviceId,
+                deviceName: deviceName,
+                logger: logger
+            )
+            // Deliver the outcome back onto the BLE queue (FIFO). The work
+            // item keeps the hop out of `@Sendable` closure-capture checking.
+            queue.async(execute: DispatchWorkItem {
+                engine.value?.onImportFinished(outcome: outcome, generation: generation)
+            })
+        }
+    }
+
+    /// The per-file import work, running off the BLE queue and the Main
+    /// actor. All inputs and the outcome are `Sendable`; the protobuf item
+    /// itself never crosses — it stays queue-confined in `inFlightImports`.
+    private static func processImportFile(
+        data: [UInt8],
+        fileName: String,
+        typeName: String?,
+        fileDate: Date?,
+        uidString: String?,
+        persistenceService: (any GarminSyncPersistenceRepository)?,
+        healthKitRepository: (any HealthKitRepository)?,
+        exportRepository: (any GarminFileExportRepository)?,
+        deviceId: String,
+        deviceName: String,
+        logger: SyncLogger
+    ) async -> ImportOutcome {
+        let sniffedExtension = ExportFileNaming.guessFileExtension(data)
+        let fileType = typeName.flatMap { GarminFileType.findByTypeName($0) }
+        let assumeFit = fileType?.isFitFile ?? (sniffedExtension == "fit")
+
+        if !assumeFit {
+            // A5: a non-FIT download is written to the export directory, then
+            // marked synced (B2).
+            guard let exportRepository else {
+                return .failed(fileName: fileName, reason: "has no export repository wired; item stays unsynced")
+            }
+            let descriptor = ExportDescriptor(
+                typeName: typeName ?? (sniffedExtension ?? "bin").uppercased(),
+                date: fileDate,
+                suffix: uidString ?? "",
+                fileExtension: sniffedExtension ?? "bin"
+            )
+            do {
+                try await exportRepository.exportDownload(data: data, descriptor: descriptor)
+            } catch {
+                // Export-write failure: log only, no mark-synced, continue (B1/B2).
+                return .failed(fileName: fileName, reason: "export write failed \(error)")
+            }
+            return .synced(fileName: fileName, persistedLocally: false)
+        }
+
+        guard let fileType else {
+            // FIT content without a resolvable file type: no typed parser can
+            // handle it; mark synced and discard the bytes, like Android's
+            // importer finding no records.
+            logger.log(level: .default, "importDownloadedFile: \(fileName) has no resolvable type; marking synced")
+            return .synced(fileName: fileName, persistedLocally: false)
+        }
+        logger.log(level: .default, "importDownloadedFile: \(fileName) parsed as \(String(describing: fileType))")
+        do {
+            guard let parsed = try FitParserRegistry.parse(data, fileType: fileType) else {
+                // No typed parser for this file type: mark the item synced and
+                // discard the bytes.
+                logger.log(level: .default, "importDownloadedFile: no parser for \(fileName); marking synced")
+                return .synced(fileName: fileName, persistedLocally: false)
+            }
+            var persistedLocally = false
+            #if canImport(SwiftData)
+            if let persistenceService {
+                do {
+                    try await persistenceService.persist(
+                        parsed,
+                        deviceId: deviceId,
+                        deviceName: deviceName
+                    )
+                    logger.log(level: .default, "importDownloadedFile: \(fileName) persisted locally")
+                    persistedLocally = true
+                } catch {
+                    // FLAG-9 (documented deviation): the persist section
+                    // failed — the queue side emits the transient alert and
+                    // does NOT mark the item synced, so it is pulled again on
+                    // the next sync.
+                    logger.log(level: .error, "importDownloadedFile: \(fileName) persist failed \(error)")
+                    return .persistFailed(fileName: fileName)
+                }
+            }
+            #endif
+            // B2: mark synced right after the successful download+import,
+            // regardless of the HealthKit outcome (applied queue-side).
+            if await exportToHealthKit(
+                parsed,
+                fileName: fileName,
+                healthKitRepository: healthKitRepository,
+                logger: logger
+            ) {
+                logger.log(level: .default, "importDownloadedFile: \(fileName) exported to HealthKit")
+            } else {
+                // HealthKit export is best-effort (an iOS-only addition): log
+                // only, the item is already marked synced.
+                logger.log(level: .default, "importDownloadedFile: \(fileName) HealthKit export failed; log only")
+            }
+            return .synced(fileName: fileName, persistedLocally: persistedLocally)
+        } catch {
+            // Parse exception: log only, no mark-synced, item stays unsynced (B1/B2).
+            return .failed(fileName: fileName, reason: "parse error \(error)")
+        }
+    }
+
+    /// Delivers one finished file import back onto the BLE queue (FIFO), where
+    /// the queue-confined session state is applied: mark-synced (which sends
+    /// the watch message), the processing events, the FLAG-9 alert, and the
+    /// next file of the chain.
+    private func onImportFinished(outcome: ImportOutcome, generation: Int) {
+        guard let item = inFlightImports.removeValue(forKey: generation) else {
+            logger.log(level: .error, "onImportFinished: no in-flight import for generation \(generation)")
+            importNextFile(generation: generation)
+            return
+        }
+        switch outcome {
+        case .synced(let fileName, let persistedLocally):
+            if persistedLocally {
+                fileProcessingEventsStorage.yield(.persistedLocally(fileName: fileName))
+            }
+            markItemSynced(item)
+            fileProcessingEventsStorage.yield(.exportedToHealthKit(fileName: fileName))
+        case .persistFailed(let fileName):
+            // FLAG-9: the persist section failed — emit the transient,
+            // non-latching alert without latching the pipeline failure state,
+            // and leave the item unsynced.
+            presentPersistFailureAlert(fileName: fileName)
+        case .failed(let fileName, let reason):
+            logger.log(level: .error, "importDownloadedFile: \(fileName) \(reason)")
+        }
+        importNextFile(generation: generation)
+    }
+
+    /// The import chain drained: either re-open the download phase when the
+    /// watch owes more files, or tell the watch and the pipeline the session
+    /// is complete (M4: the watch is told first, then the completion event).
+    private func finishImportPhase(generation: Int) {
+        guard syncSessionGeneration == generation else { return }
+        if sessionHasOutstandingDownloads() {
+            logger.log(level: .default, "startImportPhase: new downloads queued; resuming the download phase")
+            downloadPhaseFinished = false
+            importPhaseStarted = false
+            processDownloadQueue()
+            return
+        }
+        sendGFDI(SystemEventMessage(eventType: .syncComplete, value: nil))
+        fileProcessingEventsStorage.yield(.allFilesProcessed)
     }
 
     /// True while the watch still owes files: queued items, a pull in flight,
@@ -896,170 +1301,26 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         return false
     }
 
-    /// Imports one downloaded file: the per-file processing that used to run
-    /// inline in the transfer-completion callback.
-    private func importDownloadedFile(item: GDI_Proto_FileAccess_ItemReference, data: [UInt8]) async {
-        let fileName = displayName(for: item)
-
-        // Resolve the file type like Android's downloadFileFromServiceV2.onClose.
-        let typeName: String?
-        if item.dataType.hasGdxmlString {
-            typeName = item.dataType.gdxmlString
-        } else if item.dataType.hasFormat, item.dataType.gdxmlStringKey == 3 {
-            typeName = GarminFileType.deviceXml.typeName
-        } else {
-            typeName = nil
-        }
-        let fileType = typeName.flatMap { GarminFileType.findByTypeName($0) }
-        let sniffedExtension = ExportFileNaming.guessFileExtension(data)
-        let assumeFit = fileType?.isFitFile ?? (sniffedExtension == "fit")
-
-        if !assumeFit {
-            // A5: a non-FIT download is written to the export directory, then
-            // marked synced (B2).
-            guard let fileExportRepository else {
-                logger.log(
-                    level: .error,
-                    "importDownloadedFile: \(fileName) has no export repository wired; item stays unsynced"
-                )
-                return
-            }
-            do {
-                try exportNonFitDownload(
-                    repository: fileExportRepository,
-                    item: item,
-                    data: data,
-                    typeName: typeName,
-                    sniffedExtension: sniffedExtension
-                )
-            } catch {
-                // Export-write failure: log only, no mark-synced, continue (B1/B2).
-                logger.log(level: .error, "importDownloadedFile: \(fileName) export write failed \(error)")
-                return
-            }
-            markItemSynced(item)
-            fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
-            return
-        }
-
-        guard let fileType else {
-            // FIT content without a resolvable file type: no typed parser can
-            // handle it; mark synced and discard the bytes, like Android's
-            // importer finding no records.
-            logger.log(level: .default, "importDownloadedFile: \(fileName) has no resolvable type; marking synced")
-            markItemSynced(item)
-            fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
-            return
-        }
-        logger.log(level: .default, "importDownloadedFile: \(fileName) parsed as \(String(describing: fileType))")
-        do {
-            guard let parsed = try FitParserRegistry.parse(data, fileType: fileType) else {
-                // No typed parser for this file type: mark the item synced and
-                // discard the bytes.
-                logger.log(level: .default, "importDownloadedFile: no parser for \(fileName); marking synced")
-                markItemSynced(item)
-                fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
-                return
-            }
-            #if canImport(SwiftData)
-            if #available(iOS 17, *), let persistenceService = syncPersistenceService {
-                let device = bleRepository.connectedDeviceSubject.value
-                do {
-                    try await persistenceService.persist(
-                        parsed,
-                        deviceId: device?.id.uuidString ?? "unknown",
-                        deviceName: device?.name ?? "Garmin Watch"
-                    )
-                    logger.log(level: .default, "importDownloadedFile: \(fileName) persisted locally")
-                    fileProcessingEventsSubject.send(.persistedLocally(fileName: fileName))
-                } catch {
-                    // FLAG-9 (documented deviation): the persist section
-                    // failed — emit the transient alert and do NOT mark the
-                    // item synced, so it is pulled again on the next sync.
-                    logger.log(level: .error, "importDownloadedFile: \(fileName) persist failed \(error)")
-                    presentPersistFailureAlert(fileName: fileName)
-                    return
-                }
-            }
-            #endif
-            // B2: mark synced right after the successful download+import,
-            // regardless of the HealthKit outcome.
-            markItemSynced(item)
-            if await exportToHealthKit(parsed, fileName: fileName) {
-                logger.log(level: .default, "importDownloadedFile: \(fileName) exported to HealthKit")
-            } else {
-                // HealthKit export is best-effort (an iOS-only addition): log
-                // only, the item is already marked synced.
-                logger.log(level: .default, "importDownloadedFile: \(fileName) HealthKit export failed; log only")
-            }
-            fileProcessingEventsSubject.send(.exportedToHealthKit(fileName: fileName))
-        } catch {
-            // Parse exception: log only, no mark-synced, item stays unsynced (B1/B2).
-            logger.log(level: .error, "importDownloadedFile: \(fileName) parse error \(error)")
-        }
-    }
-
-    /// Writes a non-FIT download to the export directory (A5), mirroring
-    /// Android's onClose: the file date comes from the modified time (non-zero)
-    /// or the uid upper 32 bits, the suffix is the item UUID string, and the
-    /// extension is content-sniffed with a "bin" fallback.
-    private func exportNonFitDownload(
-        repository: any GarminFileExportRepository,
-        item: GDI_Proto_FileAccess_ItemReference,
-        data: [UInt8],
-        typeName: String?,
-        sniffedExtension: String?
-    ) throws {
-        var fileDate: Date?
-        if item.hasModifiedTime, item.modifiedTime != 0 {
-            fileDate = GarminTimeUtils.garminTimestampToDate(item.modifiedTime)
-        }
-        if fileDate == nil, item.hasUid {
-            let idTimestamp = UInt32(truncatingIfNeeded: item.uid.mostSignificant >> 32)
-            if idTimestamp != 0, idTimestamp != 0xFFFF_FFFF {
-                fileDate = GarminTimeUtils.garminTimestampToDate(idTimestamp)
-            }
-        }
-        let suffix = item.hasUid ? Self.uuidString(item.uid) : ""
-        let resolvedTypeName = typeName ?? (sniffedExtension ?? "bin").uppercased()
-        let descriptor = ExportDescriptor(
-            typeName: resolvedTypeName,
-            date: fileDate,
-            suffix: suffix,
-            fileExtension: sniffedExtension ?? "bin"
-        )
-        try repository.exportDownload(data: data, descriptor: descriptor)
-    }
-
-    /// The item UUID string, formatted like `java.util.UUID.toString()`:
-    /// lowercase hex in 8-4-4-4-12 groups.
-    private static func uuidString(_ uid: GDI_Proto_DataTypes_UUID) -> String {
-        let hex = hex16(uid.mostSignificant) + hex16(uid.leastSignificant)
-        return [
-            hex.prefix(8), hex.dropFirst(8).prefix(4), hex.dropFirst(12).prefix(4),
-            hex.dropFirst(16).prefix(4), hex.suffix(12),
-        ].joined(separator: "-")
-    }
-
-    private static func hex16(_ value: UInt64) -> String {
-        let digits = String(value, radix: 16)
-        return String(repeating: "0", count: 16 - digits.count) + digits
-    }
-
-    /// FLAG-9: the persist section failed — emit the transient, non-latching
+    /// FLAG-9: the persist section failed — publish the transient, non-latching
     /// alert (the Android GB.toast equivalent) without latching the pipeline
-    /// failure state.
+    /// failure state. UI-bound, so it goes through the async stream; the app
+    /// wiring presents it on the Main actor.
     private func presentPersistFailureAlert(fileName: String) {
-        presentTransientAlertUseCase?.execute(
+        transientAlertsStorage.yield(TransientAlert(
             title: String(localized: "Sync Error"),
             message: String(format: NSLocalizedString("Could not save %@", comment: ""), fileName)
-        )
+        ))
     }
 
     /// Exports the data types that already have a HealthKit representation.
     /// New data types are persisted locally only. Returns true when the export
-    /// finished; failures are logged by the caller and are best-effort only.
-    private func exportToHealthKit(_ parsed: FitParseResult, fileName: String) async -> Bool {
+    /// finished; failures are logged and are best-effort only.
+    private static func exportToHealthKit(
+        _ parsed: FitParseResult,
+        fileName: String,
+        healthKitRepository: (any HealthKitRepository)?,
+        logger: SyncLogger
+    ) async -> Bool {
         guard let healthKit = healthKitRepository else { return true }
         do {
             switch parsed {
@@ -1101,13 +1362,14 @@ final class GarminFileSyncService: GarminFileSyncRepository {
     private func markItemSynced(_ item: GDI_Proto_FileAccess_ItemReference) {
         logger.log(level: .default, "markItemSynced: uid \(item.uid.mostSignificant)-\(item.uid.leastSignificant)")
         // The item is fully processed: its local download copy is no longer
-        // needed (the watch is told to stop serving the file next).
+        // needed (the watch is told to stop serving the file next). The
+        // removal hops to the file-copy executor, ordered after the write.
         removeDownloadedFileCopy(item)
         guard let service = fileSyncHandler.markSynced(item) else { return }
         sendSmartFileAccess(service)
     }
 
-    // MARK: - Local download copies
+    // MARK: - Local download copies (file I/O on the file-copy executor)
 
     /// Directory holding the raw local copies of the files downloaded in the
     /// current sync session, until each file is imported.
@@ -1122,39 +1384,51 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             .appendingPathComponent("\(item.uid.mostSignificant)-\(item.uid.leastSignificant).garmin")
     }
 
-    /// Saves the raw downloaded bytes to the pending directory (best effort:
+    /// Enqueues the local copy write on the file-copy executor (best effort:
     /// a failure is logged and the download continues, the import phase reads
-    /// from memory).
+    /// from memory). Runs on the BLE queue; only `Sendable` values cross into
+    /// the executor closure.
     private func saveDownloadedFileCopy(item: GDI_Proto_FileAccess_ItemReference, data: [UInt8]) {
         let url = downloadedFileCopyURL(item)
-        do {
-            try FileManager.default.createDirectory(
-                at: downloadedFileCopiesDirectory,
-                withIntermediateDirectories: true
-            )
-            try Data(data).write(to: url, options: .atomic)
-        } catch {
-            logger.log(
-                level: .error,
-                "saveDownloadedFileCopy: uid \(item.uid.mostSignificant)-\(item.uid.leastSignificant) failed \(error)"
-            )
+        let directory = downloadedFileCopiesDirectory
+        let logger = logger
+        fileCopyQueue.async {
+            do {
+                try FileManager.default.createDirectory(
+                    at: directory,
+                    withIntermediateDirectories: true
+                )
+                try Data(data).write(to: url, options: .atomic)
+            } catch {
+                logger.log(
+                    level: .error,
+                    "saveDownloadedFileCopy: \(url.lastPathComponent) failed \(error)"
+                )
+            }
         }
     }
 
     private func removeDownloadedFileCopy(_ item: GDI_Proto_FileAccess_ItemReference) {
-        try? FileManager.default.removeItem(at: downloadedFileCopyURL(item))
+        let url = downloadedFileCopyURL(item)
+        fileCopyQueue.async {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
-    /// Removes leftover copies of previous sessions: un-imported files are
-    /// pulled again, and their copies are rewritten then.
+    /// Enqueues the removal of leftover copies of previous sessions: un-imported
+    /// files are pulled again, and their copies are rewritten then.
     private func sweepDownloadedFileCopies() {
-        do {
-            try FileManager.default.removeItem(at: downloadedFileCopiesDirectory)
-        } catch {
-            let nsError = error as NSError
-            guard nsError.code == NSFileNoSuchFileError else {
-                logger.log(level: .error, "sweepDownloadedFileCopies: \(error)")
-                return
+        let directory = downloadedFileCopiesDirectory
+        let logger = logger
+        fileCopyQueue.async {
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch {
+                let nsError = error as NSError
+                guard nsError.code == NSFileNoSuchFileError else {
+                    logger.log(level: .error, "sweepDownloadedFileCopies: \(error)")
+                    return
+                }
             }
         }
     }
@@ -1198,7 +1472,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             // because a reset and a stop are never active together.
             return
         }
-        var files = discoveredFilesSubject.value
+        var files = discoveredFilesStorage.value
         if service.hasItemListResponse {
             let items = service.itemListResponse.items
             let pullable = pullableItems(in: items, resolvingNamesFromResponse: true)
@@ -1221,8 +1495,8 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         } else {
             return
         }
-        discoveredFilesSubject.send(files)
-        syncStateSubject.send(.fileListReceived(pullableFileCount))
+        discoveredFilesStorage.value = files
+        syncStateStorage.value = .fileListReceived(pullableFileCount)
         recordSyncNow()
     }
 
@@ -1262,12 +1536,6 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         return "unknown"
     }
 
-    /// Counts the items that `FileSyncServiceHandler.conditionallyDownload`
-    /// would pull, so the reported file list total matches the files that are
-    /// actually downloaded. Item list responses resolve names through the
-    /// `gdxmlStringKey` map of the same response, like
-    /// `FileSyncServiceHandler.handleItemListResponse`; item added
-    /// notifications do not resolve names that way.
     /// Returns the items that `FileSyncServiceHandler.conditionallyDownload`
     /// would pull, each paired with its resolved type name. Name resolution
     /// mirrors `FileSyncServiceHandler.handleItemListResponse`: only the
@@ -1360,7 +1628,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         guard !hasRequestedHealthKitAuth, let healthKitRepository else { return }
         hasRequestedHealthKitAuth = true
         let useCase = RequestHealthKitAuthorizationUseCase(repository: healthKitRepository)
-        Task {
+        Task { @concurrent in
             try? await useCase.execute()
         }
     }
@@ -1369,7 +1637,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
 
     /// Converts a parsed FIT sleep session into the domain entity exported
     /// through `HealthKitRepository`, preserving every field losslessly.
-    private func exportedSleepSession(from session: FitSleepSession) -> ExportedSleepSession {
+    private static func exportedSleepSession(from session: FitSleepSession) -> ExportedSleepSession {
         ExportedSleepSession(
             inBedStartDate: session.inBedStartDate,
             inBedEndDate: session.inBedEndDate,
@@ -1383,7 +1651,7 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         )
     }
 
-    private func exportedSleepStage(from stage: SleepStage) -> ExportedSleepStage {
+    private static func exportedSleepStage(from stage: SleepStage) -> ExportedSleepStage {
         switch stage {
         case .awake:
             return .awake
@@ -1396,11 +1664,11 @@ final class GarminFileSyncService: GarminFileSyncRepository {
         }
     }
 
-    private func exportedHrvSample(from sample: FitHrvSample) -> ExportedHrvSample {
+    private static func exportedHrvSample(from sample: FitHrvSample) -> ExportedHrvSample {
         ExportedHrvSample(timestamp: sample.timestamp, value: sample.value)
     }
 
-    private func exportedWeightSample(from sample: FitWeightSample) -> ExportedWeightSample {
+    private static func exportedWeightSample(from sample: FitWeightSample) -> ExportedWeightSample {
         ExportedWeightSample(
             date: sample.date,
             weight: sample.weight,
@@ -1409,5 +1677,27 @@ final class GarminFileSyncService: GarminFileSyncRepository {
             muscleMass: sample.muscleMass,
             boneMass: sample.boneMass
         )
+    }
+
+    // MARK: - Export naming helpers
+
+    /// The item UUID string, formatted like `java.util.UUID.toString()`:
+    /// lowercase hex in 8-4-4-4-12 groups.
+    private static func uuidString(_ uid: GDI_Proto_DataTypes_UUID) -> String {
+        let hex = hex16(uid.mostSignificant) + hex16(uid.leastSignificant)
+        return [
+            hex.prefix(8), hex.dropFirst(8).prefix(4), hex.dropFirst(12).prefix(4),
+            hex.dropFirst(16).prefix(4), hex.suffix(12),
+        ].joined(separator: "-")
+    }
+
+    private static func hex16(_ value: UInt64) -> String {
+        let digits = String(value, radix: 16)
+        return String(repeating: "0", count: 16 - digits.count) + digits
+    }
+
+    /// The file sync handler owned by the protobuf message handler.
+    private var fileSyncHandler: FileSyncServiceHandler {
+        protobufMessageHandler.fileSyncHandler
     }
 }

@@ -3,7 +3,7 @@ import Foundation
 /// Result of the HealthInsights use case: the readiness score, the baseline
 /// progress, the per-insight results that fired (training load is present
 /// whenever computable), and the chart series the detail views render.
-struct InsightsSnapshot: Equatable {
+struct InsightsSnapshot: Equatable, Sendable {
     let readiness: ReadinessScore?
     /// Trailing calendar days (max 30) having both a sleep session and an
     /// activity total.

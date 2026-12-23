@@ -1,26 +1,25 @@
-import Combine
+import Foundation
 
 struct DeviceRegistrationSnapshot {
-    let isDeviceRegistered: AnyPublisher<Bool, Never>
+    let isDeviceRegistered: AsyncStream<Bool>
 }
 
 // sourcery: AutoMockable
-@MainActor
-protocol DeviceRegistrationUseCaseProtocol {
+protocol DeviceRegistrationUseCaseProtocol: Sendable {
     func execute() -> DeviceRegistrationSnapshot
 }
 
-@MainActor
+// sourcery: AutoMockable
 struct DeviceRegistrationUseCase: DeviceRegistrationUseCaseProtocol {
-    private let store: DeviceRegistrationRepository
+    private let store: any DeviceRegistrationRepository
 
-    init(store: DeviceRegistrationRepository) {
+    init(store: any DeviceRegistrationRepository) {
         self.store = store
     }
 
     func execute() -> DeviceRegistrationSnapshot {
         DeviceRegistrationSnapshot(
-            isDeviceRegistered: store.isDeviceRegisteredPublisher
+            isDeviceRegistered: store.isDeviceRegisteredStream
         )
     }
 }

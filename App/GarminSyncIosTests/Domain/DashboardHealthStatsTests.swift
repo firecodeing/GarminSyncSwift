@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import GarminSyncIos
 
-@MainActor
 struct DashboardHealthStatsTests {
     @Test
     func filtersHeartRateHistoryToLast24Hours() async throws {

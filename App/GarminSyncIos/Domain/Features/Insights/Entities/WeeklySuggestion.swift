@@ -2,7 +2,7 @@ import Foundation
 
 /// Suggestion of the weekly-structure insight; the card fires when the
 /// suggestion list is non-empty.
-enum WeeklySuggestion: Equatable {
+enum WeeklySuggestion: Equatable, Sendable {
     case noRestDay
     case tooManyTrainingDays
     case longestDayDominant

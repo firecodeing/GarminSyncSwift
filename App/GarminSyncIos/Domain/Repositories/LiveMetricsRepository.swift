@@ -1,13 +1,15 @@
-import Combine
+import Foundation
 
 // sourcery: AutoMockable
-@MainActor
-protocol LiveMetricsRepository: AnyObject {
-    var snapshot: AnyPublisher<LiveMetricsSnapshot?, Never> { get }
-    var isActive: AnyPublisher<Bool, Never> { get }
+/// Live metrics contract. State is exposed as async streams (thread-safe
+/// yield from the BLE delegate queue) instead of Combine publishers;
+/// `start`/`stop` are `async` and hop to the BLE delegate queue.
+protocol LiveMetricsRepository: AnyObject, Sendable {
+    var snapshot: AsyncStream<LiveMetricsSnapshot?> { get }
+    var isActive: AsyncStream<Bool> { get }
     /// Metrics the watch rejected at registration; their rows stay hidden.
-    var unsupportedMetrics: AnyPublisher<Set<LiveMetric>, Never> { get }
+    var unsupportedMetrics: AsyncStream<Set<LiveMetric>> { get }
 
-    func start()
-    func stop()
+    func start() async
+    func stop() async
 }

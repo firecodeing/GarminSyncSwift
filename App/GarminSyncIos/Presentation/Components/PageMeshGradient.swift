@@ -5,8 +5,7 @@ import SwiftUI
 /// from the app accent color blended with fixed companion hues, so it reacts
 /// when the accent color changes in Settings -> Appearance. A fade mask makes
 /// the bottom of the gradient transparent so it blends into the background
-/// with no hard edge. Falls back to a linear gradient on iOS 17, where
-/// MeshGradient is unavailable. Callers apply `.ignoresSafeArea()` to extend
+/// with no hard edge. Callers apply `.ignoresSafeArea()` to extend
 /// it under the status bar and navigation bar.
 struct PageMeshGradient: View {
     let accent: Color
@@ -18,29 +17,22 @@ struct PageMeshGradient: View {
     }
 
     var body: some View {
-        Group {
-            if #available(iOS 18.0, *) {
-                meshGradient
-            } else {
-                linearGradient
+        meshGradient
+            .frame(height: height)
+            .mask {
+                LinearGradient(
+                    gradient: Gradient(stops: [
+                        .init(color: .white, location: 0.0),
+                        .init(color: .white, location: 0.35),
+                        .init(color: .white.opacity(0.5), location: 0.65),
+                        .init(color: .clear, location: 1.0),
+                    ]),
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
             }
-        }
-        .frame(height: height)
-        .mask {
-            LinearGradient(
-                gradient: Gradient(stops: [
-                    .init(color: .white, location: 0.0),
-                    .init(color: .white, location: 0.35),
-                    .init(color: .white.opacity(0.5), location: 0.65),
-                    .init(color: .clear, location: 1.0),
-                ]),
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
     }
 
-    @available(iOS 18.0, *)
     private var meshGradient: some View {
         MeshGradient(
             width: 3,
@@ -51,14 +43,6 @@ struct PageMeshGradient: View {
                 .init(0.0, 1.0), .init(0.5, 1.0), .init(1.0, 1.0),
             ],
             colors: palette
-        )
-    }
-
-    private var linearGradient: some View {
-        LinearGradient(
-            colors: palette,
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
         )
     }
 

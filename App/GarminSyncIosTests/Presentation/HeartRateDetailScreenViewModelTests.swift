@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import Testing
 @testable import GarminSyncIos
@@ -7,7 +6,7 @@ import Testing
 struct HeartRateDetailScreenViewModelTests {
     @Test
     func loadPopulatesDataForDataDeviceWithoutConnection() async {
-        let (sut, healthStatsUseCase, graphSeriesUseCase, dataDeviceIdSubject) = makeViewModel()
+        let (sut, healthStatsUseCase, graphSeriesUseCase, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         let point = HeartRatePoint(timestamp: Date(), heartRate: 132)
         healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
@@ -19,7 +18,8 @@ struct HeartRateDetailScreenViewModelTests {
 
         // No device is ever connected: the fallback data device id drives
         // the load while disconnected.
-        dataDeviceIdSubject.send(deviceId)
+        dataDeviceIdSubject.yield(deviceId)
+        #expect(await waitUntil { sut.dataDeviceId == deviceId })
         await sut.load()
 
         #expect(sut.sampleDate == point.timestamp)
@@ -32,7 +32,7 @@ struct HeartRateDetailScreenViewModelTests {
 
     @Test
     func loadWithoutDataDeviceClearsData() async {
-        let (sut, _, _, _) = makeViewModel()
+        let (sut, _, _, _) = await makeViewModel()
         sut.sampleDate = Date()
         sut.series = GraphSeriesSnapshot(metric: .heartRate, range: .day)
 
@@ -42,25 +42,25 @@ struct HeartRateDetailScreenViewModelTests {
         #expect(sut.series == nil)
     }
 
-    private func makeViewModel() -> (
+    private func makeViewModel() async -> (
         HeartRateDetailScreenViewModel,
         DashboardHealthStatsUseCaseProtocolMock,
         GraphSeriesUseCaseProtocolMock,
-        PassthroughSubject<String?, Never>
+        TestStreamSource<String?>
     ) {
-        let dataDeviceIdSubject = PassthroughSubject<String?, Never>()
+        let dataDeviceIdSubject = TestStreamSource<String?>()
         let stateUseCase = DashboardStateUseCaseProtocolMock()
         stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
-            connectionState: PassthroughSubject<GarminConnectionState, Never>().eraseToAnyPublisher(),
-            connectedDevice: PassthroughSubject<GarminDevice?, Never>().eraseToAnyPublisher(),
-            bluetoothState: PassthroughSubject<BluetoothState, Never>().eraseToAnyPublisher(),
-            dataDeviceId: dataDeviceIdSubject.eraseToAnyPublisher(),
-            error: PassthroughSubject<GarminSyncError?, Never>().eraseToAnyPublisher(),
-            syncState: PassthroughSubject<GarminSyncState, Never>().eraseToAnyPublisher(),
-            discoveredFiles: PassthroughSubject<[GarminSyncFile], Never>().eraseToAnyPublisher(),
-            downloadProgress: PassthroughSubject<DownloadProgress?, Never>().eraseToAnyPublisher(),
-            batteryLevel: PassthroughSubject<Int?, Never>().eraseToAnyPublisher(),
-            lastSyncDate: PassthroughSubject<Date?, Never>().eraseToAnyPublisher()
+            connectionState: AsyncStream { _ in },
+            connectedDevice: AsyncStream { _ in },
+            bluetoothState: AsyncStream { _ in },
+            dataDeviceId: dataDeviceIdSubject.stream,
+            error: AsyncStream { _ in },
+            syncState: AsyncStream { _ in },
+            discoveredFiles: AsyncStream { _ in },
+            downloadProgress: AsyncStream { _ in },
+            batteryLevel: AsyncStream { _ in },
+            lastSyncDate: AsyncStream { _ in }
         )
         let healthStatsUseCase = DashboardHealthStatsUseCaseProtocolMock()
         healthStatsUseCase.executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
@@ -74,6 +74,7 @@ struct HeartRateDetailScreenViewModelTests {
             healthStatsUseCase: healthStatsUseCase,
             graphSeriesUseCase: graphSeriesUseCase
         )
+        #expect(await dataDeviceIdSubject.waitForSubscription())
         return (sut, healthStatsUseCase, graphSeriesUseCase, dataDeviceIdSubject)
     }
 }

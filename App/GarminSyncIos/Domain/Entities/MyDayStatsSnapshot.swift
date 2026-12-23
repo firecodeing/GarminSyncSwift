@@ -4,9 +4,9 @@ import Foundation
 /// screens need, built by the MyDayStats use case from the
 /// MyDayStatsRepository. Missing data stays nil or empty — values are
 /// never fabricated.
-struct MyDayStatsSnapshot: Equatable {
+struct MyDayStatsSnapshot: Equatable, Sendable {
     /// One persisted sleep stage event of a night (DAY hypnogram blocks).
-    struct SleepStageEvent: Equatable {
+    struct SleepStageEvent: Equatable, Sendable {
         let startDate: Date
         let endDate: Date
         /// Raw stage value: "awake", "light", "rem" or "deep".
@@ -16,7 +16,7 @@ struct MyDayStatsSnapshot: Equatable {
     /// A persisted sleep session with its stage durations. The duration
     /// fields are unchanged since the V3 schema so existing data keeps
     /// working for the WEEK/MONTH stacked bars.
-    struct SleepSession: Equatable {
+    struct SleepSession: Equatable, Sendable {
         let startDate: Date
         let endDate: Date?
         let deepDuration: TimeInterval
@@ -27,7 +27,7 @@ struct MyDayStatsSnapshot: Equatable {
     }
 
     /// Per-stage scores of the latest sleep assessment, when present.
-    struct SleepAssessment: Equatable {
+    struct SleepAssessment: Equatable, Sendable {
         let overallScore: Int?
         let deepScore: Int?
         let lightScore: Int?
@@ -37,7 +37,7 @@ struct MyDayStatsSnapshot: Equatable {
 
     /// Sleep stats: the last night plus the recent history for the
     /// WEEK, MONTH and 6M views.
-    struct SleepStats: Equatable {
+    struct SleepStats: Equatable, Sendable {
         let session: SleepSession?
         let assessment: SleepAssessment?
         /// Stage events of the last night, ascending by start date.
@@ -59,12 +59,12 @@ struct MyDayStatsSnapshot: Equatable {
     }
 
     /// One body-battery sample.
-    struct BodyBatteryPoint: Equatable {
+    struct BodyBatteryPoint: Equatable, Sendable {
         let timestamp: Date
         let level: Int
     }
 
-    struct BodyBatteryStats: Equatable {
+    struct BodyBatteryStats: Equatable, Sendable {
         /// Latest level since the start of the day, or nil when missing.
         let currentLevel: Int?
         /// Samples since the start of the day, ascending by timestamp.
@@ -77,18 +77,18 @@ struct MyDayStatsSnapshot: Equatable {
     }
 
     /// One stress sample.
-    struct StressPoint: Equatable {
+    struct StressPoint: Equatable, Sendable {
         let timestamp: Date
         let value: Int
     }
 
     /// An activity record used as a timeline marker.
-    struct ActivityMarker: Equatable {
+    struct ActivityMarker: Equatable, Sendable {
         let date: Date
         let title: String
     }
 
-    struct StressStats: Equatable {
+    struct StressStats: Equatable, Sendable {
         /// Today's average stress score, or nil when there are no samples.
         let averageScore: Int?
         /// Stress samples over the date-navigation range, ascending.
@@ -104,13 +104,13 @@ struct MyDayStatsSnapshot: Equatable {
     }
 
     /// One HRV sample.
-    struct HrvPoint: Equatable {
+    struct HrvPoint: Equatable, Sendable {
         let timestamp: Date
         let value: Double
     }
 
     /// Latest HRV summary entry: averages and baseline ranges.
-    struct HrvSummary: Equatable {
+    struct HrvSummary: Equatable, Sendable {
         let weeklyAverage: Double?
         let lastNightAverage: Double?
         let baselineLowUpper: Double?
@@ -132,7 +132,7 @@ struct MyDayStatsSnapshot: Equatable {
         }
     }
 
-    struct HrvStats: Equatable {
+    struct HrvStats: Equatable, Sendable {
         let summary: HrvSummary?
         /// Recent samples ascending by timestamp, for the trend line.
         let samples: [HrvPoint]

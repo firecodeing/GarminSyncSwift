@@ -2,7 +2,7 @@ import Foundation
 
 /// Training Readiness Score (R1): weighted 0–100 composite with its band
 /// and the five component sub-scores.
-struct ReadinessScore: Equatable {
+struct ReadinessScore: Equatable, Sendable {
     /// Composite score, 0–100.
     let score: Int
     let hrvSubScore: Int

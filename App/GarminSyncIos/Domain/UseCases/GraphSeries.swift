@@ -1,8 +1,7 @@
 import Foundation
 
 // sourcery: AutoMockable
-@MainActor
-protocol GraphSeriesUseCaseProtocol {
+protocol GraphSeriesUseCaseProtocol: Sendable {
     /// Loads the bucketed series for one metric and range. Missing data
     /// yields empty collections — values are never fabricated.
     func execute(
@@ -20,7 +19,11 @@ protocol GraphSeriesUseCaseProtocol {
 /// uses hourly buckets, the month range uses daily buckets, and the year
 /// range uses daily buckets for line metrics and monthly aggregates for
 /// bar metrics.
-@MainActor
+///
+/// Not Main-actor-isolated: bucketing and aggregation run on the caller's
+/// executor — presentation invokes `execute` from a `Task { @concurrent }`
+/// scope so opening a month or year chart never buckets thousands of
+/// samples on the Main actor.
 struct GraphSeries: GraphSeriesUseCaseProtocol {
     /// Raw sample counts above this aggregate into buckets instead of
     /// plotting raw points.

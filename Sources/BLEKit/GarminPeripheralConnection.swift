@@ -1,8 +1,18 @@
 #if canImport(CoreBluetooth)
+// `@preconcurrency` keeps the CoreBluetooth delegate conformance usable
+// without concurrency annotations; the documented invariant (see
+// ``GarminBLECentral``) is that every callback below is delivered on the
+// central's dedicated serial delegate queue, never the main thread.
 @preconcurrency import CoreBluetooth
 import GarminCore
 
-@MainActor
+/// A connected Garmin peripheral.
+///
+/// Not Main-actor-isolated: CoreBluetooth delivers the ``CBPeripheralDelegate``
+/// callbacks below on the central's dedicated serial delegate queue, which is
+/// the single-writer confinement domain for this type's mutable state
+/// (``transport``, ``communicator``) and for the ``CommunicatorV2`` packet
+/// pipeline they drive.
 public final class GarminPeripheralConnection: NSObject {
     public let peripheral: CBPeripheral
     public private(set) var communicator: CommunicatorV2?
@@ -35,7 +45,7 @@ public final class GarminPeripheralConnection: NSObject {
     }
 }
 
-extension GarminPeripheralConnection: @preconcurrency CBPeripheralDelegate {
+extension GarminPeripheralConnection: CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         let serviceCBUUID = CBUUIDBridge.cbUUID(GarminML.service)
         guard let service = peripheral.services?.first(where: { $0.uuid == serviceCBUUID }) else { return }

@@ -1,19 +1,21 @@
-import Combine
+import Foundation
 
 // sourcery: AutoMockable
-@MainActor
-protocol GarminDeviceRepository: AnyObject {
-    var bluetoothState: AnyPublisher<BluetoothState, Never> { get }
-    var connectionState: AnyPublisher<GarminConnectionState, Never> { get }
-    var isScanning: AnyPublisher<Bool, Never> { get }
-    var discoveredDevices: AnyPublisher<[GarminDevice], Never> { get }
-    var connectedDevice: AnyPublisher<GarminDevice?, Never> { get }
-    var error: AnyPublisher<GarminSyncError?, Never> { get }
-    var hasLastKnownDevice: AnyPublisher<Bool, Never> { get }
+/// Device repository contract. State is exposed as async streams (thread-safe
+/// yield from any thread) instead of Combine publishers; commands are `async`
+/// and hop to the owning executor (the BLE delegate queue).
+protocol GarminDeviceRepository: AnyObject, Sendable {
+    var bluetoothState: AsyncStream<BluetoothState> { get }
+    var connectionState: AsyncStream<GarminConnectionState> { get }
+    var isScanning: AsyncStream<Bool> { get }
+    var discoveredDevices: AsyncStream<[GarminDevice]> { get }
+    var connectedDevice: AsyncStream<GarminDevice?> { get }
+    var error: AsyncStream<GarminSyncError?> { get }
+    var hasLastKnownDevice: AsyncStream<Bool> { get }
 
-    func startScanning()
-    func stopScanning()
-    func connect(to device: GarminDevice)
-    func disconnect()
-    func reconnectToLastDevice()
+    func startScanning() async
+    func stopScanning() async
+    func connect(to device: GarminDevice) async
+    func disconnect() async
+    func reconnectToLastDevice() async
 }

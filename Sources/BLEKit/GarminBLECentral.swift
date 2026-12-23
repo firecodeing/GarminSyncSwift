@@ -1,9 +1,31 @@
 #if canImport(CoreBluetooth)
+// `@preconcurrency` is required because the CoreBluetooth module carries no
+// concurrency annotations. The documented invariant that keeps this safe:
+// every CBCentralManager/CBPeripheral delegate callback is delivered on
+// ``GarminBLECentral.delegateQueue`` — a dedicated serial queue that is
+// never the main thread — so no CoreBluetooth callback touches
+// Main-actor-isolated state. See ``GarminBLECentralDelegate``.
 @preconcurrency import CoreBluetooth
 import GarminCore
 
-@MainActor
+/// Bluetooth central for the Garmin GFDI service.
+///
+/// The ``CBCentralManager`` is created with ``delegateQueue``, a dedicated
+/// serial queue that serves all central and peripheral delegate callbacks
+/// (a CoreBluetooth platform requirement) instead of the main queue. All
+/// mutable state is single-writer confined to ``delegateQueue``: callers
+/// must invoke the public methods on that queue — the device repository
+/// hops its commands onto it. The same queue confines the packet pipeline,
+/// because each connection's ``CommunicatorV2`` delivers its callbacks from
+/// the peripheral delegate on ``delegateQueue``.
 public final class GarminBLECentral: NSObject {
+    /// Dedicated serial delegate queue — the confinement domain for the
+    /// central, its peripheral connections, and the GFDI packet pipeline.
+    public let delegateQueue: DispatchQueue
+    /// Marks ``delegateQueue`` so queue confinement can be verified:
+    /// delegate callbacks observe this key (asserted by BLEKitTests).
+    static let delegateQueueKey = DispatchSpecificKey<Int>()
+
     public weak var delegate: GarminBLECentralDelegate?
     private let central: CBCentralManager
     private let onGFDIPacket: ([UInt8]) -> Void
@@ -21,19 +43,24 @@ public final class GarminBLECentral: NSObject {
     ) {
         self.delegate = delegate
         self.onGFDIPacket = onGFDIPacket
+        delegateQueue = DispatchQueue(label: "com.garminsync.ble.central")
+        delegateQueue.setSpecific(key: Self.delegateQueueKey, value: 1)
         var options: [String: Any] = [:]
         if let restoreIdentifier {
             options[CBCentralManagerOptionRestoreIdentifierKey] = restoreIdentifier
         }
-        central = CBCentralManager(delegate: nil, queue: .main, options: options)
+        central = CBCentralManager(delegate: nil, queue: delegateQueue, options: options)
         super.init()
         central.delegate = self
     }
 
+    /// Current central state. ``CBCentralManager`` is thread-safe, so this
+    /// read is safe from any thread.
     public var state: CBManagerState {
         central.state
     }
 
+    /// Starts scanning. Must be called on ``delegateQueue``.
     public func scan() {
         guard central.state == .poweredOn else { return }
         for identifier in connecting {
@@ -46,6 +73,7 @@ public final class GarminBLECentral: NSObject {
         central.scanForPeripherals(withServices: [CBUUIDBridge.cbUUID(GarminML.service)])
     }
 
+    /// Stops scanning. Must be called on ``delegateQueue``.
     public func stopScan() {
         guard central.state == .poweredOn else { return }
         central.stopScan()
@@ -58,10 +86,12 @@ public final class GarminBLECentral: NSObject {
         }
     }
 
+    /// Must be called on ``delegateQueue``.
     public func connect(_ device: DiscoveredGarminDevice) {
         connect(withIdentifier: device.identifier)
     }
 
+    /// Must be called on ``delegateQueue``.
     public func connect(withIdentifier identifier: UUID) {
         guard central.state == .poweredOn else { return }
         desiredConnections.insert(identifier)
@@ -77,10 +107,12 @@ public final class GarminBLECentral: NSObject {
         }
     }
 
+    /// Must be called on ``delegateQueue``.
     public func disconnect(_ device: DiscoveredGarminDevice) {
         disconnect(withIdentifier: device.identifier)
     }
 
+    /// Must be called on ``delegateQueue``.
     public func disconnect(withIdentifier identifier: UUID) {
         desiredConnections.remove(identifier)
         pendingIdentifierConnects.remove(identifier)
@@ -118,7 +150,7 @@ public final class GarminBLECentral: NSObject {
     }
 }
 
-extension GarminBLECentral: @preconcurrency CBCentralManagerDelegate {
+extension GarminBLECentral: CBCentralManagerDelegate {
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state == .poweredOn {
             let restored = restoredPeripherals

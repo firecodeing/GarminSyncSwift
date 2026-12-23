@@ -16,6 +16,7 @@
 
 import Foundation
 import OSLog
+import Synchronization
 
 /// File-backed debug logging for on-watch diagnosis sessions.
 ///
@@ -24,17 +25,35 @@ import OSLog
 /// log line to a file under Application Support, but only while ``isEnabled``
 /// is set — the app exposes a persisted toggle in Settings, so a debug
 /// session can be switched on, the app rebuilt or relaunched, and the log
-/// file shared afterwards. Recording never throws and never blocks the sync
-/// path: a failing write is dropped silently.
-public final class DebugLogRecorder: @unchecked Sendable {
+/// file shared afterwards.
+///
+/// Concurrency model: `record` never performs file I/O on the calling
+/// thread. Lines are formatted and appended to a ``Mutex``-protected buffer;
+/// a dedicated serial executor (``fileQueue``) drains the buffer and writes
+/// to disk, so enabling the Settings toggle never stalls the UI or the
+/// sync path. Recording never throws and a failing write is dropped
+/// silently. All mutable state lives behind the mutex, so the recorder is
+/// plain `Sendable` — the previous `NSLock` + `@unchecked Sendable` pair is
+/// replaced by `Synchronization.Mutex` (available at the iOS 18.0 target).
+public final class DebugLogRecorder: Sendable {
     public static let shared = DebugLogRecorder()
     /// UserDefaults key backing the Settings toggle for debug logging.
     public static let enabledDefaultsKey = "debugLoggingEnabled"
 
-    private let lock = NSLock()
-    private var enabledStorage = false
-    /// Test hook: redirects the log file into a temporary directory.
-    internal var directoryOverride: URL?
+    private struct State: Sendable {
+        var enabled = false
+        /// Test hook: redirects the log file into a temporary directory.
+        var directoryOverride: URL?
+        /// Lines recorded but not yet flushed to disk.
+        var pendingLines: [String] = []
+        /// Whether a flush is already queued on the file executor.
+        var flushScheduled = false
+    }
+
+    private let state = Mutex(State())
+    /// Dedicated serial executor for every file operation (flush, rotation,
+    /// clear). Serial, so flushes and clears keep their enqueue order.
+    private let fileQueue = DispatchQueue(label: "com.garminsync.debuglog.file")
     /// Rotation threshold: one backup file is kept, older history is dropped.
     private let maxFileSize = 4 * 1024 * 1024
 
@@ -44,16 +63,14 @@ public final class DebugLogRecorder: @unchecked Sendable {
     /// from the persisted Settings toggle at launch. When off, `SyncLogger`
     /// writes neither to os.log nor to the log file.
     public var isEnabled: Bool {
-        get {
-            lock.lock()
-            defer { lock.unlock() }
-            return enabledStorage
-        }
-        set {
-            lock.lock()
-            enabledStorage = newValue
-            lock.unlock()
-        }
+        get { state.withLock { $0.enabled } }
+        set { state.withLock { $0.enabled = newValue } }
+    }
+
+    /// Test hook: redirects the log file into a temporary directory.
+    internal var directoryOverride: URL? {
+        get { state.withLock { $0.directoryOverride } }
+        set { state.withLock { $0.directoryOverride = newValue } }
     }
 
     /// The file every enabled log line is appended to.
@@ -65,11 +82,52 @@ public final class DebugLogRecorder: @unchecked Sendable {
     }
 
     /// Appends one line. Safe to call from any queue at any time; a no-op
-    /// while disabled.
+    /// while disabled. The line is buffered under the mutex and flushed to
+    /// disk on the dedicated file executor — no file I/O happens on the
+    /// calling thread.
     public func record(category: String, level: String, message: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard enabledStorage else { return }
+        let line = Self.formatLine(category: category, level: level, message: message)
+        var shouldFlush = false
+        state.withLock { storage in
+            guard storage.enabled else { return }
+            storage.pendingLines.append(line)
+            if !storage.flushScheduled {
+                storage.flushScheduled = true
+                shouldFlush = true
+            }
+        }
+        guard shouldFlush else { return }
+        fileQueue.async { [self] in flushPendingLines() }
+    }
+
+    /// Deletes the log file and its rotation backup, and drops any buffered
+    /// lines. The file removal runs on the dedicated file executor, after
+    /// any flush queued before this call.
+    public func clear() {
+        state.withLock { $0.pendingLines = [] }
+        fileQueue.async { [self] in
+            let url = logFileURL
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: url.appendingPathExtension("1"))
+        }
+    }
+
+    private static func formatLine(category: String, level: String, message: String) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return "\(formatter.string(from: Date())) | \(category) | \(level) | \(message)\n"
+    }
+
+    /// Drains the buffered lines and appends them to the log file. Runs only
+    /// on ``fileQueue`` — the single place where file I/O happens.
+    private func flushPendingLines() {
+        var lines: [String] = []
+        state.withLock { storage in
+            lines = storage.pendingLines
+            storage.pendingLines = []
+            storage.flushScheduled = false
+        }
+        guard !lines.isEmpty else { return }
         let url = logFileURL
         do {
             try FileManager.default.createDirectory(
@@ -77,31 +135,21 @@ public final class DebugLogRecorder: @unchecked Sendable {
                 withIntermediateDirectories: true
             )
             rotateIfNeeded(url)
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            let line = "\(formatter.string(from: Date())) | \(category) | \(level) | \(message)\n"
+            let data = Data(lines.joined().utf8)
             if FileManager.default.fileExists(atPath: url.path) {
                 let handle = try FileHandle(forWritingTo: url)
                 defer { try? handle.close() }
                 try handle.seekToEnd()
-                try handle.write(contentsOf: Data(line.utf8))
+                try handle.write(contentsOf: data)
             } else {
-                try Data(line.utf8).write(to: url, options: .atomic)
+                try data.write(to: url, options: .atomic)
             }
         } catch {
             // A logging failure must never surface in the sync path.
         }
     }
 
-    /// Deletes the log file and its rotation backup.
-    public func clear() {
-        lock.lock()
-        defer { lock.unlock() }
-        let url = logFileURL
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("1"))
-    }
-
+    /// Must be called on ``fileQueue``.
     private func rotateIfNeeded(_ url: URL) {
         guard
             let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
@@ -111,6 +159,24 @@ public final class DebugLogRecorder: @unchecked Sendable {
         try? FileManager.default.removeItem(at: backup)
         try? FileManager.default.moveItem(at: url, to: backup)
     }
+
+    // MARK: - Test hooks
+
+    /// Test hook: suspends until every file operation queued on the
+    /// dedicated file executor so far (flushes and clears) has completed,
+    /// so tests can assert on the file contents deterministically.
+    internal func flushForTesting() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            fileQueue.async { continuation.resume() }
+        }
+    }
+
+    /// Test hook: enqueues `work` on the dedicated file executor without
+    /// waiting for it, so a test can occupy the executor and prove that
+    /// `record` performs no file I/O on the calling thread.
+    internal func enqueueOnFileExecutorForTesting(_ work: @escaping () -> Void) {
+        fileQueue.async(execute: DispatchWorkItem(block: work))
+    }
 }
 
 /// Drop-in replacement for `os.Logger` that writes to os.log and records
@@ -118,8 +184,9 @@ public final class DebugLogRecorder: @unchecked Sendable {
 /// disabled, it produces no os.log/console output and no file writes. The
 /// call shape matches the os.Logger methods used in this codebase (`log`,
 /// `log(level:)`, `debug`, `error`, `warning`, with optional `privacy:`), so
-/// existing call sites keep working unchanged.
-public final class SyncLogger: @unchecked Sendable {
+/// existing call sites keep working unchanged. Plain `Sendable`: all state
+/// is immutable after init.
+public final class SyncLogger: Sendable {
     /// Privacy choices for the os.log copy of a message.
     public enum Privacy: Sendable {
         case auto

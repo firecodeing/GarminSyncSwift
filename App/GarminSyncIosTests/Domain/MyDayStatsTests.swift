@@ -7,7 +7,6 @@ import SwiftData
 @testable import GarminCore
 #endif
 
-@MainActor
 struct MyDayStatsTests {
     // MARK: - Domain: MyDayStats use case
 
@@ -239,13 +238,26 @@ struct MyDayStatsTests {
         let service = SyncPersistenceService(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
         try await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
 
-        let events = try service.modelContext.fetch(FetchDescriptor<SleepStageEvent>())
+        let events = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<SleepStageEvent>()).map {
+                (stage: $0.stage, deviceId: $0.device?.deviceId)
+            }
+        }
         #expect(events.count == 2)
         #expect(events.map(\.stage).sorted() == ["deep", "light"])
-        #expect(events.allSatisfy { $0.device?.deviceId == "device-1" })
+        #expect(events.allSatisfy { $0.deviceId == "device-1" })
 
         // The SleepSession duration aggregation is unchanged.
-        let sessions = try service.modelContext.fetch(FetchDescriptor<SleepSession>())
+        let sessions = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<SleepSession>()).map {
+                (
+                    deepDuration: $0.deepDuration,
+                    lightDuration: $0.lightDuration,
+                    remDuration: $0.remDuration,
+                    awakeDuration: $0.awakeDuration
+                )
+            }
+        }
         #expect(sessions.count == 1)
         let session = try #require(sessions.first)
         #expect(session.deepDuration == 13_800)
@@ -260,8 +272,14 @@ struct MyDayStatsTests {
         try await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
         try await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
 
-        #expect(try service.modelContext.fetch(FetchDescriptor<SleepStageEvent>()).count == 2)
-        #expect(try service.modelContext.fetch(FetchDescriptor<SleepSession>()).count == 1)
+        let counts = try await service.withModelContext { context -> [String: Int] in
+            var result: [String: Int] = [:]
+            result["SleepStageEvent"] = try context.fetch(FetchDescriptor<SleepStageEvent>()).count
+            result["SleepSession"] = try context.fetch(FetchDescriptor<SleepSession>()).count
+            return result
+        }
+        #expect(counts["SleepStageEvent"] == 2)
+        #expect(counts["SleepSession"] == 1)
     }
 
     private func sleepResult() -> FitParseResult {

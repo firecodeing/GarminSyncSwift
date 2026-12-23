@@ -5,7 +5,6 @@ private enum TestError: Error {
     case testError
 }
 
-@MainActor
 struct RequestHealthKitAuthorizationTests {
     @Test
     func executeForwardsToRepository() async throws {

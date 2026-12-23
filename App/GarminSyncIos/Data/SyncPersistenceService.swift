@@ -5,20 +5,38 @@ import GarminCore
 import Persistence
 import SwiftData
 
-@available(iOS 17, *)
-@MainActor
-class SyncPersistenceService: GarminSyncPersistenceRepository {
-    private let modelContainer: ModelContainer
-    let modelContext: ModelContext
+/// Persistence owner for all SwiftData access.
+///
+/// A dedicated actor (not a `Mutex<ModelContext>`): `ModelContext` is not
+/// `Sendable` and must stay confined to one serial context — a mutex around
+/// it would force an undocumented `@unchecked Sendable` escape hatch. Every
+/// persist/fetch API is `async` and hops to this actor; only `Sendable`
+/// domain entities cross the boundary, and `PersistentModel` objects never
+/// leave it.
+///
+/// The `ModelContainer`/`ModelContext` are created lazily on first use, so
+/// the store is opened on the actor's executor instead of the thread that
+/// constructed the service (the app constructs it on the Main actor).
+actor SyncPersistenceService: GarminSyncPersistenceRepository {
+    private let configuration: ModelConfiguration
+    private var modelContainer: ModelContainer?
+    private var contextStorage: ModelContext?
     private let healthKitRepository: (any HealthKitRepository)?
 
-    convenience init(healthKitRepository: (any HealthKitRepository)? = nil) {
-        self.init(configuration: ModelConfiguration(), healthKitRepository: healthKitRepository)
+    init(
+        configuration: ModelConfiguration = ModelConfiguration(),
+        healthKitRepository: (any HealthKitRepository)? = nil
+    ) {
+        self.configuration = configuration
+        self.healthKitRepository = healthKitRepository
     }
 
-    init(configuration: ModelConfiguration, healthKitRepository: (any HealthKitRepository)? = nil) {
+    /// The sole SwiftData context, created lazily on this actor on first
+    /// use. Confined to this actor: `PersistentModel` objects never leave it.
+    var modelContext: ModelContext {
+        if let contextStorage { return contextStorage }
         do {
-            modelContainer = try ModelContainer(
+            let container = try ModelContainer(
                 for: Device.self, ActivitySample.self, Workout.self, SleepSession.self, SleepStageEvent.self,
                 PaiScore.self,
                 ActivityRecord.self, WorkoutLap.self, StressSample.self, BodyBatterySample.self,
@@ -28,11 +46,22 @@ class SyncPersistenceService: GarminSyncPersistenceRepository {
                 migrationPlan: PersistenceMigrationPlan.self,
                 configurations: configuration
             )
-            modelContext = ModelContext(modelContainer)
+            let context = ModelContext(container)
+            modelContainer = container
+            contextStorage = context
+            return context
         } catch {
             fatalError("Failed to create ModelContainer: \(error)")
         }
-        self.healthKitRepository = healthKitRepository
+    }
+
+    /// Internal test hook: runs `body` against the confined context on this
+    /// actor. The context never leaves the actor — the closure executes on
+    /// the actor's executor and only `Sendable` values cross back out, so
+    /// no `PersistentModel` object can escape. Tests use it to assert on
+    /// persisted rows without leaving the confinement boundary.
+    func withModelContext<T: Sendable>(_ body: (ModelContext) throws -> T) async rethrows -> T {
+        try body(modelContext)
     }
 
     /// Persists the parsed content of a downloaded FIT file. Throws when the
@@ -421,14 +450,14 @@ class SyncPersistenceService: GarminSyncPersistenceRepository {
 
     /// Records that a sync session reached the device, updating its
     /// last-sync date.
-    func recordSync(deviceId: String, deviceName: String) {
+    func recordSync(deviceId: String, deviceName: String) async {
         guard let device = findOrCreateDevice(deviceId: deviceId, deviceName: deviceName) else { return }
         device.lastSyncDate = Date()
         try? modelContext.save()
     }
 
     /// Persists the watch battery level for the device.
-    func recordBatteryLevel(_ percent: Int, deviceId: String, deviceName: String) {
+    func recordBatteryLevel(_ percent: Int, deviceId: String, deviceName: String) async {
         guard let device = findOrCreateDevice(deviceId: deviceId, deviceName: deviceName) else { return }
         device.batteryLevel = percent
         try? modelContext.save()
@@ -436,7 +465,7 @@ class SyncPersistenceService: GarminSyncPersistenceRepository {
 
     /// Reads the persisted dashboard stats (battery level and last-sync
     /// date) for a device, or nil values when the device is unknown.
-    func persistedStats(deviceId: String) -> (batteryLevel: Int?, lastSyncDate: Date?) {
+    func persistedStats(deviceId: String) async -> (batteryLevel: Int?, lastSyncDate: Date?) {
         let descriptor = FetchDescriptor<Device>()
         guard let device = try? modelContext.fetch(descriptor).first(where: { $0.deviceId == deviceId }) else {
             return (nil, nil)

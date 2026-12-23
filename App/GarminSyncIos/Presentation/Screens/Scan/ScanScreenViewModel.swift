@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 
 @MainActor
@@ -15,7 +14,10 @@ final class ScanScreenViewModel: ObservableObject {
     private let stopScanningUseCase: StopScanningUseCaseProtocol
     private let connectUseCase: ConnectGarminDeviceUseCaseProtocol
     private let reconnectLastDeviceUseCase: ReconnectLastDeviceUseCaseProtocol
-    private var cancellables: Set<AnyCancellable> = []
+    /// Structured subscriptions to the state streams; cancelled with the
+    /// view model. Each loop body writes `@Published` state, so the tasks
+    /// keep the inherited Main-actor entry.
+    private var stateTasks: [Task<Void, Never>] = []
     /// Whether the scan screen is currently presented; the lifecycle
     /// decisions below are gated on it so background state changes do not
     /// start or stop scanning.
@@ -34,36 +36,48 @@ final class ScanScreenViewModel: ObservableObject {
         self.connectUseCase = connectUseCase
         self.reconnectLastDeviceUseCase = reconnectLastDeviceUseCase
         let state = stateUseCase.execute()
-        state.bluetoothState.sink { [weak self] value in
-            guard let self else { return }
-            bluetoothState = value
-            // Auto-start scanning when Bluetooth powers on while the
-            // screen is presented.
-            if isScreenActive && value == .poweredOn {
-                startScanning()
+        stateTasks.append(Task { [weak self] in
+            for await value in state.bluetoothState {
+                guard let self else { break }
+                self.bluetoothState = value
+                // Auto-start scanning when Bluetooth powers on while the
+                // screen is presented.
+                if self.isScreenActive && value == .poweredOn {
+                    await self.startScanningUseCase.execute()
+                }
             }
-        }.store(in: &cancellables)
-        state.isScanning.sink { [weak self] value in
-            self?.isScanning = value
-        }.store(in: &cancellables)
-        state.discoveredDevices.sink { [weak self] value in
-            self?.discoveredDevices = value
-        }.store(in: &cancellables)
-        state.connectedDevice.sink { [weak self] value in
-            guard let self else { return }
-            connectedDevice = value
-            // Restart scanning when the connection drops while the screen
-            // is presented.
-            if isScreenActive && value == nil {
-                startScanning()
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.isScanning {
+                self?.isScanning = value
             }
-        }.store(in: &cancellables)
-        state.error.sink { [weak self] value in
-            self?.errorMessage = value.map { $0.localizedMessage }
-        }.store(in: &cancellables)
-        state.hasLastKnownDevice.sink { [weak self] value in
-            self?.hasLastKnownDevice = value
-        }.store(in: &cancellables)
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.discoveredDevices {
+                self?.discoveredDevices = value
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.connectedDevice {
+                guard let self else { break }
+                self.connectedDevice = value
+                // Restart scanning when the connection drops while the
+                // screen is presented.
+                if self.isScreenActive && value == nil {
+                    await self.startScanningUseCase.execute()
+                }
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.error {
+                self?.errorMessage = value.map { $0.localizedMessage }
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.hasLastKnownDevice {
+                self?.hasLastKnownDevice = value
+            }
+        })
     }
 
     /// Called when the scan screen appears.
@@ -84,19 +98,31 @@ final class ScanScreenViewModel: ObservableObject {
     }
 
     func startScanning() {
-        startScanningUseCase.execute()
+        let useCase = startScanningUseCase
+        Task { @concurrent in
+            await useCase.execute()
+        }
     }
 
     func stopScanning() {
-        stopScanningUseCase.execute()
+        let useCase = stopScanningUseCase
+        Task { @concurrent in
+            await useCase.execute()
+        }
     }
 
     func connect(to device: GarminDevice) {
-        connectUseCase.execute(to: device)
+        let useCase = connectUseCase
+        Task { @concurrent in
+            await useCase.execute(to: device)
+        }
     }
 
     func reconnectToLastDevice() {
-        reconnectLastDeviceUseCase.execute()
+        let useCase = reconnectLastDeviceUseCase
+        Task { @concurrent in
+            await useCase.execute()
+        }
     }
 
     func dismissError() {

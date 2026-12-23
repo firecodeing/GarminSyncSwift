@@ -1,12 +1,15 @@
 import Foundation
 
 // sourcery: AutoMockable
-@MainActor
-protocol HealthInsightsUseCaseProtocol {
+protocol HealthInsightsUseCaseProtocol: Sendable {
     func execute(deviceId: String, now: Date) async -> InsightsSnapshot
 }
 
-@MainActor
+/// Not Main-actor-isolated: the 30-day aggregation and the
+/// sleep/activity/readiness computers run on the caller's executor —
+/// presentation invokes `execute` from a `Task { @concurrent }` scope so
+/// opening the Insights tab never aggregates a month of samples on the
+/// Main actor.
 struct HealthInsights: HealthInsightsUseCaseProtocol {
     private let repository: any HealthStatsRepository
 

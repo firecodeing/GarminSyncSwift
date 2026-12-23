@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import GarminSyncIos
 
-@MainActor
 struct HealthInsightsTests {
     private let calendar = Calendar.current
 

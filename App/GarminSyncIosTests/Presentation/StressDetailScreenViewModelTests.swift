@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import Testing
 @testable import GarminSyncIos
@@ -6,8 +5,8 @@ import Testing
 @MainActor
 struct StressDetailScreenViewModelTests {
     @Test
-    func deriveDayStatsBucketsSamplesIntoGarminRanges() {
-        let (sut, _, _, _) = makeViewModel()
+    func deriveDayStatsBucketsSamplesIntoGarminRanges() async {
+        let (sut, _, _, _) = await makeViewModel()
         let start = Date()
         let samples = [
             stressPoint(at: start, value: 10),
@@ -29,8 +28,8 @@ struct StressDetailScreenViewModelTests {
     }
 
     @Test
-    func deriveDayStatsTreatsCoverageLongerThan15MinutesAsUnmeasurable() {
-        let (sut, _, _, _) = makeViewModel()
+    func deriveDayStatsTreatsCoverageLongerThan15MinutesAsUnmeasurable() async {
+        let (sut, _, _, _) = await makeViewModel()
         let start = Date()
         let samples = [
             stressPoint(at: start, value: 10),
@@ -47,8 +46,8 @@ struct StressDetailScreenViewModelTests {
     }
 
     @Test
-    func deriveDayStatsHandlesEmptySamples() {
-        let (sut, _, _, _) = makeViewModel()
+    func deriveDayStatsHandlesEmptySamples() async {
+        let (sut, _, _, _) = await makeViewModel()
 
         let stats = sut.deriveDayStats(samples: [])
 
@@ -58,8 +57,8 @@ struct StressDetailScreenViewModelTests {
     }
 
     @Test
-    func samplesForFiltersSamplesToTheSelectedDay() throws {
-        let (sut, _, _, _) = makeViewModel()
+    func samplesForFiltersSamplesToTheSelectedDay() async throws {
+        let (sut, _, _, _) = await makeViewModel()
         let calendar = Calendar.current
         let day = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 10)))
         let otherDay = day.addingTimeInterval(24 * 3_600)
@@ -76,8 +75,8 @@ struct StressDetailScreenViewModelTests {
     }
 
     @Test
-    func summarySentenceMapsRestDurationThresholds() {
-        let (sut, _, _, _) = makeViewModel()
+    func summarySentenceMapsRestDurationThresholds() async {
+        let (sut, _, _, _) = await makeViewModel()
 
         #expect(
             sut.summarySentence(restDuration: 10 * 60)
@@ -94,8 +93,8 @@ struct StressDetailScreenViewModelTests {
     }
 
     @Test
-    func shiftDayMovesTheSelectedDate() {
-        let (sut, _, _, _) = makeViewModel()
+    func shiftDayMovesTheSelectedDate() async {
+        let (sut, _, _, _) = await makeViewModel()
         let start = sut.selectedDate
 
         sut.shiftDay(by: -1)
@@ -109,7 +108,7 @@ struct StressDetailScreenViewModelTests {
 
     @Test
     func loadAnchorsTheSeriesOnTheEndOfTheSelectedDay() async throws {
-        let (sut, graphSeriesUseCase, myDayStatsUseCase, dataDeviceIdSubject) = makeViewModel()
+        let (sut, graphSeriesUseCase, myDayStatsUseCase, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         let calendar = Calendar.current
         let selectedDay = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 10)))
@@ -117,7 +116,8 @@ struct StressDetailScreenViewModelTests {
 
         // No device is ever connected: the fallback data device id drives
         // the load while disconnected.
-        dataDeviceIdSubject.send(deviceId)
+        dataDeviceIdSubject.yield(deviceId)
+        #expect(await waitUntil { sut.dataDeviceId == deviceId })
         await sut.load()
 
         let expectedNow = try #require(calendar.date(
@@ -136,7 +136,7 @@ struct StressDetailScreenViewModelTests {
 
     @Test
     func loadPopulatesSamplesForDataDeviceWithoutConnection() async {
-        let (sut, graphSeriesUseCase, myDayStatsUseCase, dataDeviceIdSubject) = makeViewModel()
+        let (sut, graphSeriesUseCase, myDayStatsUseCase, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         let samples = [stressPoint(at: Date(), value: 50)]
         myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = MyDayStatsSnapshot(
@@ -147,7 +147,8 @@ struct StressDetailScreenViewModelTests {
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
             series
 
-        dataDeviceIdSubject.send(deviceId)
+        dataDeviceIdSubject.yield(deviceId)
+        #expect(await waitUntil { sut.dataDeviceId == deviceId })
         await sut.load()
 
         #expect(sut.stressSamples == samples)
@@ -159,7 +160,7 @@ struct StressDetailScreenViewModelTests {
 
     @Test
     func loadWithoutDataDeviceClearsData() async {
-        let (sut, _, _, _) = makeViewModel()
+        let (sut, _, _, _) = await makeViewModel()
         sut.series = GraphSeriesSnapshot(metric: .stress, range: .day)
         sut.stressSamples = [stressPoint(at: Date(), value: 50)]
 
@@ -173,25 +174,25 @@ struct StressDetailScreenViewModelTests {
         MyDayStatsSnapshot.StressPoint(timestamp: date, value: value)
     }
 
-    private func makeViewModel() -> (
+    private func makeViewModel() async -> (
         StressDetailScreenViewModel,
         GraphSeriesUseCaseProtocolMock,
         MyDayStatsUseCaseProtocolMock,
-        PassthroughSubject<String?, Never>
+        TestStreamSource<String?>
     ) {
-        let dataDeviceIdSubject = PassthroughSubject<String?, Never>()
+        let dataDeviceIdSubject = TestStreamSource<String?>()
         let stateUseCase = DashboardStateUseCaseProtocolMock()
         stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
-            connectionState: PassthroughSubject<GarminConnectionState, Never>().eraseToAnyPublisher(),
-            connectedDevice: PassthroughSubject<GarminDevice?, Never>().eraseToAnyPublisher(),
-            bluetoothState: PassthroughSubject<BluetoothState, Never>().eraseToAnyPublisher(),
-            dataDeviceId: dataDeviceIdSubject.eraseToAnyPublisher(),
-            error: PassthroughSubject<GarminSyncError?, Never>().eraseToAnyPublisher(),
-            syncState: PassthroughSubject<GarminSyncState, Never>().eraseToAnyPublisher(),
-            discoveredFiles: PassthroughSubject<[GarminSyncFile], Never>().eraseToAnyPublisher(),
-            downloadProgress: PassthroughSubject<DownloadProgress?, Never>().eraseToAnyPublisher(),
-            batteryLevel: PassthroughSubject<Int?, Never>().eraseToAnyPublisher(),
-            lastSyncDate: PassthroughSubject<Date?, Never>().eraseToAnyPublisher()
+            connectionState: AsyncStream { _ in },
+            connectedDevice: AsyncStream { _ in },
+            bluetoothState: AsyncStream { _ in },
+            dataDeviceId: dataDeviceIdSubject.stream,
+            error: AsyncStream { _ in },
+            syncState: AsyncStream { _ in },
+            discoveredFiles: AsyncStream { _ in },
+            downloadProgress: AsyncStream { _ in },
+            batteryLevel: AsyncStream { _ in },
+            lastSyncDate: AsyncStream { _ in }
         )
         let graphSeriesUseCase = GraphSeriesUseCaseProtocolMock()
         graphSeriesUseCase
@@ -204,6 +205,7 @@ struct StressDetailScreenViewModelTests {
             myDayStatsUseCase: myDayStatsUseCase,
             graphSeriesUseCase: graphSeriesUseCase
         )
+        #expect(await dataDeviceIdSubject.waitForSubscription())
         return (sut, graphSeriesUseCase, myDayStatsUseCase, dataDeviceIdSubject)
     }
 }

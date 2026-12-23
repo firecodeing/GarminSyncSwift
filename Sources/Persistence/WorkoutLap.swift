@@ -2,7 +2,6 @@
 import Foundation
 import SwiftData
 
-@available(iOS 17, macOS 14, *)
 @Model
 public final class WorkoutLap {
     public var startTime: Date?

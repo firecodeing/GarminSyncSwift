@@ -1,51 +1,56 @@
-import Combine
 import Testing
 @testable import GarminSyncIos
 
 @MainActor
 struct DeviceRegistrationViewModelTests {
     @Test
-    func publishedFlagFollowsUseCasePublisher() {
+    func publishedFlagFollowsUseCaseStream() async {
         let useCase = DeviceRegistrationUseCaseProtocolMock()
-        let isDeviceRegisteredSubject = CurrentValueSubject<Bool, Never>(false)
+        let isDeviceRegistered = TestStreamSource<Bool>(replay: true)
+        isDeviceRegistered.yield(false)
         useCase.executeDeviceRegistrationSnapshotReturnValue = DeviceRegistrationSnapshot(
-            isDeviceRegistered: isDeviceRegisteredSubject.eraseToAnyPublisher()
+            isDeviceRegistered: isDeviceRegistered.stream
         )
         let forgetUseCase = ForgetDeviceUseCaseProtocolMock()
         let sut = DeviceRegistrationViewModel(useCase: useCase, forgetDeviceUseCase: forgetUseCase)
-        #expect(sut.isDeviceRegistered == false)
+        #expect(await waitUntil { sut.isDeviceRegistered == false })
 
-        isDeviceRegisteredSubject.send(true)
-        #expect(sut.isDeviceRegistered == true)
+        isDeviceRegistered.yield(true)
+        #expect(await waitUntil { sut.isDeviceRegistered == true })
 
-        isDeviceRegisteredSubject.send(false)
-        #expect(sut.isDeviceRegistered == false)
+        isDeviceRegistered.yield(false)
+        #expect(await waitUntil { sut.isDeviceRegistered == false })
     }
 
     @Test
-    func publishedFlagReflectsPersistedRegistration() {
+    func publishedFlagReflectsPersistedRegistration() async {
         let store = DeviceRegistrationRepositoryMock()
-        store.underlyingIsDeviceRegisteredPublisher = Just(true).eraseToAnyPublisher()
+        let isDeviceRegistered = TestStreamSource<Bool>(replay: true)
+        isDeviceRegistered.yield(true)
+        store.underlyingIsDeviceRegisteredStream = isDeviceRegistered.stream
+        store.underlyingIsDeviceRegistered = true
         let useCase = DeviceRegistrationUseCase(store: store)
         let forgetUseCase = ForgetDeviceUseCase(store: store)
 
         let sut = DeviceRegistrationViewModel(useCase: useCase, forgetDeviceUseCase: forgetUseCase)
 
-        #expect(sut.isDeviceRegistered == true)
+        #expect(await waitUntil { sut.isDeviceRegistered == true })
     }
 
     @Test
-    func forgetDeviceCallsUseCase() {
+    func forgetDeviceCallsUseCase() async {
         let useCase = DeviceRegistrationUseCaseProtocolMock()
-        let isDeviceRegisteredSubject = CurrentValueSubject<Bool, Never>(false)
+        let isDeviceRegistered = TestStreamSource<Bool>(replay: true)
+        isDeviceRegistered.yield(false)
         useCase.executeDeviceRegistrationSnapshotReturnValue = DeviceRegistrationSnapshot(
-            isDeviceRegistered: isDeviceRegisteredSubject.eraseToAnyPublisher()
+            isDeviceRegistered: isDeviceRegistered.stream
         )
         let forgetUseCase = ForgetDeviceUseCaseProtocolMock()
         let sut = DeviceRegistrationViewModel(useCase: useCase, forgetDeviceUseCase: forgetUseCase)
+        #expect(await waitUntil { sut.isDeviceRegistered == false })
 
         sut.forgetDevice()
 
-        #expect(forgetUseCase.executeVoidCallsCount == 1)
+        #expect(await waitUntil { forgetUseCase.executeVoidCallsCount == 1 })
     }
 }

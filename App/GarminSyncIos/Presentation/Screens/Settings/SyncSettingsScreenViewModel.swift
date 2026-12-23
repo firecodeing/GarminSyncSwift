@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 
 /// Pipeline step state of the sync settings stepper.
@@ -22,7 +21,10 @@ final class SyncSettingsScreenViewModel: ObservableObject {
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let syncPipeline: SyncPipelineUseCaseProtocol
     private let resetSyncedFlagsUseCase: ResetSyncedFlagsUseCaseProtocol
-    private var cancellables: Set<AnyCancellable> = []
+    /// Structured subscriptions to the state streams; cancelled with the
+    /// view model. Each loop body writes `@Published` state, so the tasks
+    /// keep the inherited Main-actor entry.
+    private var stateTasks: [Task<Void, Never>] = []
 
     init(
         stateUseCase: DashboardStateUseCaseProtocol,
@@ -33,18 +35,26 @@ final class SyncSettingsScreenViewModel: ObservableObject {
         self.syncPipeline = syncPipeline
         self.resetSyncedFlagsUseCase = resetSyncedFlagsUseCase
         let state = stateUseCase.execute()
-        state.connectionState.sink { [weak self] value in
-            self?.connectionState = value
-        }.store(in: &cancellables)
-        state.discoveredFiles.sink { [weak self] value in
-            self?.discoveredFiles = value
-        }.store(in: &cancellables)
-        state.lastSyncDate.sink { [weak self] value in
-            self?.lastSyncDate = value
-        }.store(in: &cancellables)
-        syncPipeline.progress.sink { [weak self] value in
-            self?.pipelineProgress = value
-        }.store(in: &cancellables)
+        stateTasks.append(Task { [weak self] in
+            for await value in state.connectionState {
+                self?.connectionState = value
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.discoveredFiles {
+                self?.discoveredFiles = value
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in state.lastSyncDate {
+                self?.lastSyncDate = value
+            }
+        })
+        stateTasks.append(Task { [weak self] in
+            for await value in syncPipeline.progress {
+                self?.pipelineProgress = value
+            }
+        })
     }
 
     var isSyncBusy: Bool {
@@ -68,15 +78,24 @@ final class SyncSettingsScreenViewModel: ObservableObject {
     }
 
     func sync() {
-        syncPipeline.execute()
+        let pipeline = syncPipeline
+        Task { @concurrent in
+            await pipeline.execute()
+        }
     }
 
     func stopSync() {
-        syncPipeline.stopSync()
+        let pipeline = syncPipeline
+        Task { @concurrent in
+            await pipeline.stopSync()
+        }
     }
 
     func resetSyncedFlags() {
-        resetSyncedFlagsUseCase.execute()
+        let useCase = resetSyncedFlagsUseCase
+        Task { @concurrent in
+            await useCase.execute()
+        }
     }
 
     // MARK: - Pipeline stepper

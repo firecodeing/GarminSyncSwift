@@ -1,14 +1,13 @@
 import Testing
 @testable import GarminSyncIos
 
-@MainActor
 struct RequestGarminFileListTests {
     @Test
-    func executeForwardsToRepository() {
+    func executeForwardsToRepository() async {
         let repository = GarminFileSyncRepositoryMock()
         let sut = RequestGarminFileListUseCase(repository: repository)
 
-        sut.execute()
+        await sut.execute()
 
         #expect(repository.requestFileListVoidCallsCount == 1)
     }

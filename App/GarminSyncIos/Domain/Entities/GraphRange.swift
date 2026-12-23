@@ -4,7 +4,7 @@ import Foundation
 /// The windows are the documented rolling windows relative to the `now`
 /// passed to ``startDate(now:)``: Day = the last 24 hours, Week = the last
 /// 7 days, Month = the last 30 days, Year = the last 12 months.
-enum GraphRange: String, CaseIterable {
+enum GraphRange: String, CaseIterable, Sendable {
     case day
     case week
     case month

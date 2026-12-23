@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import SwiftUI
 
@@ -44,7 +43,9 @@ final class SleepDetailScreenViewModel: ObservableObject {
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
-    private var cancellables: Set<AnyCancellable> = []
+    /// Structured subscription to the data-device stream; cancelled with
+    /// the view model.
+    private var stateTask: Task<Void, Never>?
     private var hasLoaded = false
 
     init(
@@ -54,16 +55,20 @@ final class SleepDetailScreenViewModel: ObservableObject {
         self.stateUseCase = stateUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
         let state = stateUseCase.execute()
-        state.dataDeviceId.sink { [weak self] value in
-            guard let self, self.dataDeviceId != value else { return }
-            dataDeviceId = value
-            if hasLoaded {
-                Task { await load() }
+        stateTask = Task { [weak self] in
+            for await value in state.dataDeviceId {
+                guard let self else { break }
+                guard self.dataDeviceId != value else { continue }
+                self.dataDeviceId = value
+                if self.hasLoaded {
+                    await self.load()
+                }
             }
-        }.store(in: &cancellables)
+        }
     }
 
-    /// Loads the sleep series for the selected range.
+    /// Loads the sleep series for the selected range. The heavy aggregation
+    /// runs in a `@concurrent` task so it never occupies the Main actor.
     func load() async {
         hasLoaded = true
         selectedBlock = nil
@@ -72,12 +77,16 @@ final class SleepDetailScreenViewModel: ObservableObject {
             series = nil
             return
         }
-        series = await graphSeriesUseCase.execute(
-            deviceId: deviceId,
-            metric: .sleep,
-            range: selectedRange,
-            now: Date()
-        )
+        let range = selectedRange
+        let graphSeries = graphSeriesUseCase
+        series = await Task { @concurrent in
+            await graphSeries.execute(
+                deviceId: deviceId,
+                metric: .sleep,
+                range: range,
+                now: Date()
+            )
+        }.value
     }
 
     // MARK: - Hypnogram derivation

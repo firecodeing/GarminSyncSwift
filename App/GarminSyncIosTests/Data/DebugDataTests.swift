@@ -6,7 +6,9 @@ import SwiftData
 import Testing
 @testable import GarminSyncIos
 
-@MainActor
+/// The persistence owner is an actor: row assertions run through
+/// `withModelContext`, which fetches on the actor and returns only
+/// `Sendable` projections — the `ModelContext` never leaves it.
 @Suite(.serialized)
 struct DebugDataTests {
     private let deviceId = "debug-device-1"
@@ -17,34 +19,36 @@ struct DebugDataTests {
         SyncPersistenceService(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
     }
 
-    private func seed(_ service: SyncPersistenceService) {
-        service.insertExampleData(deviceId: deviceId, deviceName: deviceName, now: fixedNow)
+    private func seed(_ service: SyncPersistenceService) async {
+        await service.insertExampleData(deviceId: deviceId, deviceName: deviceName, now: fixedNow)
     }
 
-    private func rowCount<M: PersistentModel>(_ type: M.Type, in service: SyncPersistenceService) throws -> Int {
-        try service.modelContext.fetch(FetchDescriptor<M>()).count
+    private func rowCount<M: PersistentModel>(_ type: M.Type, in service: SyncPersistenceService) async throws -> Int {
+        try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<M>()).count
+        }
     }
 
     @Test
-    func seedingCreatesRowsInEverySeededModel() throws {
+    func seedingCreatesRowsInEverySeededModel() async throws {
         let service = makeService()
-        seed(service)
+        await seed(service)
 
-        #expect(try rowCount(Device.self, in: service) == 1)
-        #expect(try rowCount(ActivitySample.self, in: service) > 0)
-        #expect(try rowCount(SleepSession.self, in: service) == 5)
-        #expect(try rowCount(SleepStageEvent.self, in: service) > 0)
-        #expect(try rowCount(SleepAssessmentEntry.self, in: service) == 5)
-        #expect(try rowCount(BodyBatterySample.self, in: service) > 0)
-        #expect(try rowCount(StressSample.self, in: service) > 0)
-        #expect(try rowCount(HrvSample.self, in: service) > 0)
-        #expect(try rowCount(HrvSummaryEntry.self, in: service) > 0)
+        #expect(try await rowCount(Device.self, in: service) == 1)
+        #expect(try await rowCount(ActivitySample.self, in: service) > 0)
+        #expect(try await rowCount(SleepSession.self, in: service) == 5)
+        #expect(try await rowCount(SleepStageEvent.self, in: service) > 0)
+        #expect(try await rowCount(SleepAssessmentEntry.self, in: service) == 5)
+        #expect(try await rowCount(BodyBatterySample.self, in: service) > 0)
+        #expect(try await rowCount(StressSample.self, in: service) > 0)
+        #expect(try await rowCount(HrvSample.self, in: service) > 0)
+        #expect(try await rowCount(HrvSummaryEntry.self, in: service) > 0)
     }
 
     @Test
     func seededActivityCoversSevenDaysWithCumulativeCounters() async throws {
         let service = makeService()
-        seed(service)
+        await seed(service)
 
         let since = fixedNow.addingTimeInterval(-8 * 24 * 3_600)
         let totals = await service.dailyActivityTotals(deviceId: deviceId, since: since)
@@ -57,35 +61,47 @@ struct DebugDataTests {
     }
 
     @Test
-    func seededSleepEventsStayWithinSessionBounds() throws {
+    func seededSleepEventsStayWithinSessionBounds() async throws {
         let service = makeService()
-        seed(service)
+        await seed(service)
 
-        let sessions = try service.modelContext.fetch(FetchDescriptor<SleepSession>())
+        let data = try await service.withModelContext { context -> (
+            sessions: [(start: Date, end: Date?, deep: Double, light: Double, rem: Double, awake: Double)],
+            events: [(stage: String, start: Date, end: Date)]
+        ) in
+            let sessions = try context.fetch(FetchDescriptor<SleepSession>()).map {
+                ($0.startDate, $0.endDate, $0.deepDuration, $0.lightDuration, $0.remDuration, $0.awakeDuration)
+            }
+            let events = try context.fetch(FetchDescriptor<SleepStageEvent>()).map {
+                ($0.stage, $0.startDate, $0.endDate)
+            }
+            return (sessions, events)
+        }
+        let sessions = data.sessions
+        let events = data.events
         #expect(sessions.count == 5)
-        let events = try service.modelContext.fetch(FetchDescriptor<SleepStageEvent>())
         #expect(!events.isEmpty)
         let validStages = ["awake", "light", "deep", "rem"]
         for event in events {
             #expect(validStages.contains(event.stage))
             let contained = sessions.contains { session in
-                guard let end = session.endDate else { return false }
-                return event.startDate >= session.startDate && event.endDate <= end
+                guard let end = session.end else { return false }
+                return event.start >= session.start && event.end <= end
             }
             #expect(contained)
         }
         for session in sessions {
-            guard let end = session.endDate else { continue }
+            guard let end = session.end else { continue }
             let nightEvents = events
-                .filter { $0.startDate >= session.startDate && $0.startDate <= end }
-                .sorted { $0.startDate < $1.startDate }
+                .filter { $0.start >= session.start && $0.start <= end }
+                .sorted { $0.start < $1.start }
             #expect(!nightEvents.isEmpty)
             var deep = 0.0
             var light = 0.0
             var rem = 0.0
             var awake = 0.0
             for event in nightEvents {
-                let duration = event.endDate.timeIntervalSince(event.startDate)
+                let duration = event.end.timeIntervalSince(event.start)
                 switch event.stage {
                 case "deep": deep += duration
                 case "light": light += duration
@@ -93,82 +109,87 @@ struct DebugDataTests {
                 default: awake += duration
                 }
             }
-            #expect(abs(session.deepDuration - deep) < 0.001)
-            #expect(abs(session.lightDuration - light) < 0.001)
-            #expect(abs(session.remDuration - rem) < 0.001)
-            #expect(abs(session.awakeDuration - awake) < 0.001)
+            #expect(abs(session.deep - deep) < 0.001)
+            #expect(abs(session.light - light) < 0.001)
+            #expect(abs(session.rem - rem) < 0.001)
+            #expect(abs(session.awake - awake) < 0.001)
         }
     }
 
     @Test
-    func seededBodyBatteryRisesOvernight() throws {
+    func seededBodyBatteryRisesOvernight() async throws {
         let service = makeService()
-        seed(service)
+        await seed(service)
 
         let calendar = Calendar.current
         let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: fixedNow))
         let dayStart = calendar.startOfDay(for: yesterday)
         let morningEnd = dayStart.addingTimeInterval(7 * 3_600)
-        let samples = try service.modelContext.fetch(FetchDescriptor<BodyBatterySample>())
+        let samples = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<BodyBatterySample>()).map { ($0.timestamp, $0.level) }
+        }
         let nightSamples = samples
-            .filter { $0.timestamp >= dayStart && $0.timestamp < morningEnd }
-            .sorted { $0.timestamp < $1.timestamp }
+            .filter { $0.0 >= dayStart && $0.0 < morningEnd }
+            .sorted { $0.0 < $1.0 }
         #expect(!nightSamples.isEmpty)
-        let firstLevel = try #require(nightSamples.first?.level)
-        let peakLevel = try #require(nightSamples.compactMap(\.level).max())
+        let firstLevel = try #require(nightSamples.first?.1)
+        let peakLevel = try #require(nightSamples.compactMap(\.1).max())
         #expect(peakLevel > firstLevel)
     }
 
     @Test
-    func insertExampleDataForRegisteredDeviceReturnsFalseWithoutRegistration() throws {
+    func insertExampleDataForRegisteredDeviceReturnsFalseWithoutRegistration() async throws {
         let service = makeService()
         DeviceRegistrationStore().lastConnectedDeviceId = nil
 
-        #expect(service.insertExampleDataForRegisteredDevice(now: fixedNow) == false)
-        #expect(try service.modelContext.fetch(FetchDescriptor<Device>()).isEmpty)
+        #expect(await service.insertExampleDataForRegisteredDevice(now: fixedNow) == false)
+        #expect(try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<Device>()).isEmpty
+        })
     }
 
     @Test
-    func insertExampleDataForRegisteredDeviceSeedsRegisteredDevice() throws {
+    func insertExampleDataForRegisteredDeviceSeedsRegisteredDevice() async throws {
         let service = makeService()
         let registeredId = UUID()
         DeviceRegistrationStore().lastConnectedDeviceId = registeredId
         defer { DeviceRegistrationStore().lastConnectedDeviceId = nil }
 
-        #expect(service.insertExampleDataForRegisteredDevice(now: fixedNow) == true)
-        let devices = try service.modelContext.fetch(FetchDescriptor<Device>())
-        #expect(devices.count == 1)
-        #expect(devices.first?.deviceId == registeredId.uuidString)
+        #expect(await service.insertExampleDataForRegisteredDevice(now: fixedNow) == true)
+        let deviceIds = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<Device>()).map(\.deviceId)
+        }
+        #expect(deviceIds == [registeredId.uuidString])
     }
 
     @Test
-    func clearAllDataRemovesEveryRow() throws {
+    func clearAllDataRemovesEveryRow() async throws {
         let service = makeService()
-        seed(service)
+        await seed(service)
 
-        try service.clearAllData()
+        try await service.clearAllData()
 
-        #expect(try rowCount(Device.self, in: service) == 0)
-        #expect(try rowCount(ActivitySample.self, in: service) == 0)
-        #expect(try rowCount(Workout.self, in: service) == 0)
-        #expect(try rowCount(WorkoutLap.self, in: service) == 0)
-        #expect(try rowCount(ActivityRecord.self, in: service) == 0)
-        #expect(try rowCount(SleepSession.self, in: service) == 0)
-        #expect(try rowCount(SleepStageEvent.self, in: service) == 0)
-        #expect(try rowCount(PaiScore.self, in: service) == 0)
-        #expect(try rowCount(StressSample.self, in: service) == 0)
-        #expect(try rowCount(BodyBatterySample.self, in: service) == 0)
-        #expect(try rowCount(Spo2Sample.self, in: service) == 0)
-        #expect(try rowCount(RespirationRateSample.self, in: service) == 0)
-        #expect(try rowCount(HrvSample.self, in: service) == 0)
-        #expect(try rowCount(RestingHeartRateEntry.self, in: service) == 0)
-        #expect(try rowCount(RestingMetabolicRateEntry.self, in: service) == 0)
-        #expect(try rowCount(SleepAssessmentEntry.self, in: service) == 0)
-        #expect(try rowCount(NapEntry.self, in: service) == 0)
-        #expect(try rowCount(SleepDisruptionEntry.self, in: service) == 0)
-        #expect(try rowCount(HrvSummaryEntry.self, in: service) == 0)
-        #expect(try rowCount(WeightEntry.self, in: service) == 0)
-        #expect(try rowCount(BloodPressureEntry.self, in: service) == 0)
+        #expect(try await rowCount(Device.self, in: service) == 0)
+        #expect(try await rowCount(ActivitySample.self, in: service) == 0)
+        #expect(try await rowCount(Workout.self, in: service) == 0)
+        #expect(try await rowCount(WorkoutLap.self, in: service) == 0)
+        #expect(try await rowCount(ActivityRecord.self, in: service) == 0)
+        #expect(try await rowCount(SleepSession.self, in: service) == 0)
+        #expect(try await rowCount(SleepStageEvent.self, in: service) == 0)
+        #expect(try await rowCount(PaiScore.self, in: service) == 0)
+        #expect(try await rowCount(StressSample.self, in: service) == 0)
+        #expect(try await rowCount(BodyBatterySample.self, in: service) == 0)
+        #expect(try await rowCount(Spo2Sample.self, in: service) == 0)
+        #expect(try await rowCount(RespirationRateSample.self, in: service) == 0)
+        #expect(try await rowCount(HrvSample.self, in: service) == 0)
+        #expect(try await rowCount(RestingHeartRateEntry.self, in: service) == 0)
+        #expect(try await rowCount(RestingMetabolicRateEntry.self, in: service) == 0)
+        #expect(try await rowCount(SleepAssessmentEntry.self, in: service) == 0)
+        #expect(try await rowCount(NapEntry.self, in: service) == 0)
+        #expect(try await rowCount(SleepDisruptionEntry.self, in: service) == 0)
+        #expect(try await rowCount(HrvSummaryEntry.self, in: service) == 0)
+        #expect(try await rowCount(WeightEntry.self, in: service) == 0)
+        #expect(try await rowCount(BloodPressureEntry.self, in: service) == 0)
     }
 }
 #endif

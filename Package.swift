@@ -5,8 +5,8 @@ import PackageDescription
 let package = Package(
     name: "GarminSync",
     platforms: [
-        .macOS(.v12),
-        .iOS(.v17),
+        .macOS(.v15),
+        .iOS(.v18),
     ],
     products: [
         .library(
@@ -82,6 +82,10 @@ let package = Package(
         .testTarget(
             name: "HealthKitExportTests",
             dependencies: ["HealthKitExport", "Persistence"]
+        ),
+        .testTarget(
+            name: "BLEKitTests",
+            dependencies: ["BLEKit"]
         ),
     ]
 )

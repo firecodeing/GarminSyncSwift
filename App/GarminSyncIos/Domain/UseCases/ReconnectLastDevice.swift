@@ -1,18 +1,17 @@
 // sourcery: AutoMockable
-@MainActor
-protocol ReconnectLastDeviceUseCaseProtocol {
-    func execute()
+protocol ReconnectLastDeviceUseCaseProtocol: Sendable {
+    func execute() async
 }
 
-@MainActor
+// sourcery: AutoMockable
 struct ReconnectLastDeviceUseCase: ReconnectLastDeviceUseCaseProtocol {
-    private let repository: GarminDeviceRepository
+    private let repository: any GarminDeviceRepository
 
-    init(repository: GarminDeviceRepository) {
+    init(repository: any GarminDeviceRepository) {
         self.repository = repository
     }
 
-    func execute() {
-        repository.reconnectToLastDevice()
+    func execute() async {
+        await repository.reconnectToLastDevice()
     }
 }

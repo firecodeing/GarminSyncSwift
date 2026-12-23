@@ -1,19 +1,17 @@
 // sourcery: AutoMockable
-@MainActor
-protocol ForgetDeviceUseCaseProtocol {
-    func execute()
+protocol ForgetDeviceUseCaseProtocol: Sendable {
+    func execute() async
 }
 
 // sourcery: AutoMockable
-@MainActor
 struct ForgetDeviceUseCase: ForgetDeviceUseCaseProtocol {
-    private let store: DeviceRegistrationRepository
+    private let store: any DeviceRegistrationRepository
 
-    init(store: DeviceRegistrationRepository) {
+    init(store: any DeviceRegistrationRepository) {
         self.store = store
     }
 
-    func execute() {
-        store.forgetDevice()
+    func execute() async {
+        await store.forgetDevice()
     }
 }

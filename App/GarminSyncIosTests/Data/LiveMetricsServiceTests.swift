@@ -4,11 +4,9 @@ import UIKit
 @testable import GarminCore
 @testable import GarminSyncIos
 
-@MainActor
 struct LiveMetricsServiceTests {
     private let receive = UUID(uuidString: "6A4E2810-667B-11E3-949A-0800200C9A66")!
     private let transmit = UUID(uuidString: "6A4E2820-667B-11E3-949A-0800200C9A66")!
-    private let clientIDBytes: [UInt8] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
 
     private func registerResponsePacket(_ service: CommunicatorService, status: UInt8 = 0, handle: UInt8) -> [UInt8] {
         var writer = MessageWriter()
@@ -30,21 +28,56 @@ struct LiveMetricsServiceTests {
         return [0x00] + writer.bytes
     }
 
-    private func makeConnectedService() -> (
-        LiveMetricsService, BLEGarminRepository, CommunicatorTransportMock, CommunicatorV2
-    ) {
-        let transport = CommunicatorTransportMock()
-        let repository = BLEGarminRepository(createCentral: false)
-        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
-        communicator.start(discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit]))
-        repository.communicator = communicator
-        repository.connectionStateSubject.send(.connected)
-        let service = LiveMetricsService(bleRepository: repository)
-        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
-        return (service, repository, transport, communicator)
+    private struct Fixture {
+        let service: LiveMetricsService
+        let repository: BLEGarminRepository
+        let transport: CommunicatorTransportMock
+        let communicator: CommunicatorV2
     }
 
-    private func answerRegistrations(_ communicator: CommunicatorV2) {
+    /// Builds the queue-driven fixture: a repository with a real BLE
+    /// delegate queue, a communicator over the transport mock wired as
+    /// connected, and the live metrics service. The central's initial state
+    /// callback is awaited first so a spontaneous non-connected state cannot
+    /// clear the communicator wired below.
+    private func makeFixture(wiresCommunicator: Bool = true) async -> Fixture {
+        let transport = CommunicatorTransportMock()
+        let repository = BLEGarminRepository()
+        // The test simulator's CoreBluetooth XPC connection is invalid and
+        // delivers spurious central state callbacks; each non-connected
+        // state clears the repository's communicator. The fixtures drive
+        // packets through the communicator directly, so the central's
+        // delegate is silenced to keep the wired communicator stable.
+        repository.central?.delegate = nil
+        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
+        // The communicator only dispatches incoming packets once it has
+        // started with the discovered characteristics; the close-all it
+        // writes is cleared so write assertions see only session traffic.
+        await onBLEQueue(repository) {
+            _ = communicator.start(
+                discovered: DiscoveredMLCharacteristics(notifiable: [receive], writable: [transmit])
+            )
+        }
+        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
+        if wiresCommunicator {
+            repository.communicator = communicator
+        }
+        let service = LiveMetricsService(bleRepository: repository)
+        return Fixture(service: service, repository: repository, transport: transport, communicator: communicator)
+    }
+
+    /// Runs `work` on the repository's BLE delegate queue — the confinement
+    /// domain for the communicator and the metrics session.
+    private func onBLEQueue<T: Sendable>(_ repository: BLEGarminRepository, _ work: @escaping () -> T) async -> T {
+        guard let queue = repository.central?.delegateQueue else { return work() }
+        return await withCheckedContinuation { continuation in
+            queue.async(execute: DispatchWorkItem {
+                continuation.resume(returning: work())
+            })
+        }
+    }
+
+    private func answerRegistrations(_ fixture: Fixture) async {
         let handles: [(CommunicatorService, UInt8)] = [
             (.realtimeHeartRate, 6),
             (.realtimeSteps, 7),
@@ -52,33 +85,43 @@ struct LiveMetricsServiceTests {
             (.realtimeFloors, 9),
             (.realtimeBodyBattery, 10),
         ]
-        for (service, handle) in handles {
-            communicator.didReceive(from: receive, registerResponsePacket(service, handle: handle))
+        await onBLEQueue(fixture.repository) {
+            for (service, handle) in handles {
+                fixture.communicator.didReceive(
+                    from: receive,
+                    registerResponsePacket(service, handle: handle)
+                )
+            }
         }
     }
 
-    @Test
-    func startRequiresActiveConnection() {
-        let transport = CommunicatorTransportMock()
-        let repository = BLEGarminRepository(createCentral: false)
-        let communicator = CommunicatorV2(transport: transport, onGFDIPacket: { _ in })
-        repository.communicator = communicator
-        let service = LiveMetricsService(bleRepository: repository)
+    private func isActive(_ fixture: Fixture) async -> Bool? {
+        await currentValue(of: fixture.service.isActive)
+    }
 
-        service.start()
-
-        #expect(service.isActiveSubject.value == false)
-        #expect(transport.writeDataUInt8VoidReceivedInvocations.isEmpty)
+    private func snapshot(_ fixture: Fixture) async -> LiveMetricsSnapshot? {
+        let value = await currentValue(of: fixture.service.snapshot)
+        return value ?? nil
     }
 
     @Test
-    func startRegistersFiveMetricServices() {
-        let (service, _, transport, _) = makeConnectedService()
+    func startRequiresActiveConnection() async {
+        let fixture = await makeFixture(wiresCommunicator: false)
 
-        service.start()
+        await fixture.service.start()
 
-        #expect(service.isActiveSubject.value == true)
-        #expect(transport.writeDataUInt8VoidReceivedInvocations == [
+        #expect(await isActive(fixture) == false)
+        #expect(fixture.transport.writeDataUInt8VoidReceivedInvocations.isEmpty)
+    }
+
+    @Test
+    func startRegistersFiveMetricServices() async {
+        let fixture = await makeFixture()
+
+        await fixture.service.start()
+
+        #expect(await isActive(fixture) == true)
+        #expect(fixture.transport.writeDataUInt8VoidReceivedInvocations == [
             HandleManagementMessage.registerService(.realtimeHeartRate, reliable: false),
             HandleManagementMessage.registerService(.realtimeSteps, reliable: false),
             HandleManagementMessage.registerService(.realtimeCalories, reliable: false),
@@ -89,36 +132,52 @@ struct LiveMetricsServiceTests {
 
     @Test
     func snapshotIsPublishedWhenSamplesArrive() async {
-        let (service, _, _, communicator) = makeConnectedService()
-        service.start()
-        answerRegistrations(communicator)
+        let fixture = await makeFixture()
+        await fixture.service.start()
+        await answerRegistrations(fixture)
 
-        communicator.didReceive(from: receive, [6, 0x00, 72, 60])
-        communicator.didReceive(from: receive, [7, 0xD2, 0x04, 0x00, 0x00, 0x10, 0x27, 0x00, 0x00])
-        communicator.didReceive(from: receive, [10, 85])
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        await onBLEQueue(fixture.repository) {
+            fixture.communicator.didReceive(from: receive, [6, 0x00, 72, 60])
+        }
+        #expect(await waitUntil { (await snapshot(fixture))?.heartRate == 72 })
 
-        let snapshot = service.snapshotSubject.value
-        #expect(snapshot?.heartRate == 72)
-        #expect(snapshot?.steps == 1234)
-        #expect(snapshot?.bodyBattery == 85)
+        // The samples inside the publish interval are throttled: the
+        // published snapshot is unchanged until the trailing publish.
+        await onBLEQueue(fixture.repository) {
+            fixture.communicator.didReceive(from: receive, [7, 0xD2, 0x04, 0x00, 0x00, 0x10, 0x27, 0x00, 0x00])
+            fixture.communicator.didReceive(from: receive, [10, 85])
+        }
+        #expect((await snapshot(fixture))?.steps == nil)
+
+        // The trailing publish delivers the merged snapshot.
+        #expect(
+            await waitUntil(timeout: .seconds(5)) {
+                let snapshot = await snapshot(fixture)
+                return snapshot?.steps == 1234 && snapshot?.bodyBattery == 85
+            }
+        )
+        let published = await snapshot(fixture)
+        #expect(published?.heartRate == 72)
+        #expect(published?.steps == 1234)
+        #expect(published?.bodyBattery == 85)
     }
 
     @Test
     func stopClosesServicesAndClearsSnapshot() async {
-        let (service, _, transport, communicator) = makeConnectedService()
-        service.start()
-        answerRegistrations(communicator)
-        communicator.didReceive(from: receive, [6, 0x00, 72, 60])
-        try? await Task.sleep(nanoseconds: 100_000_000)
-        #expect(service.snapshotSubject.value?.heartRate == 72)
-        transport.writeDataUInt8VoidReceivedInvocations.removeAll()
+        let fixture = await makeFixture()
+        await fixture.service.start()
+        await answerRegistrations(fixture)
+        await onBLEQueue(fixture.repository) {
+            fixture.communicator.didReceive(from: receive, [6, 0x00, 72, 60])
+        }
+        #expect(await waitUntil { (await snapshot(fixture))?.heartRate == 72 })
+        fixture.transport.writeDataUInt8VoidReceivedInvocations.removeAll()
 
-        service.stop()
+        await fixture.service.stop()
 
-        #expect(service.isActiveSubject.value == false)
-        #expect(service.snapshotSubject.value == nil)
-        let closes = Set(transport.writeDataUInt8VoidReceivedInvocations)
+        #expect(await isActive(fixture) == false)
+        #expect(await snapshot(fixture) == nil)
+        let closes = Set(fixture.transport.writeDataUInt8VoidReceivedInvocations)
         #expect(closes.contains(HandleManagementMessage.closeService(.realtimeHeartRate, handle: 6)))
         #expect(closes.contains(HandleManagementMessage.closeService(.realtimeSteps, handle: 7)))
         #expect(closes.contains(HandleManagementMessage.closeService(.realtimeCalories, handle: 8)))
@@ -128,85 +187,115 @@ struct LiveMetricsServiceTests {
 
     @Test
     func noSnapshotsArriveAfterStop() async {
-        let (service, _, _, communicator) = makeConnectedService()
-        service.start()
-        answerRegistrations(communicator)
-        service.stop()
+        let fixture = await makeFixture()
+        await fixture.service.start()
+        await answerRegistrations(fixture)
+        await fixture.service.stop()
 
-        communicator.didReceive(from: receive, [6, 0x00, 72, 60])
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        await onBLEQueue(fixture.repository) {
+            fixture.communicator.didReceive(from: receive, [6, 0x00, 72, 60])
+        }
+        try? await Task.sleep(for: .milliseconds(100))
 
-        #expect(service.snapshotSubject.value == nil)
-        #expect(service.isActiveSubject.value == false)
+        #expect(await snapshot(fixture) == nil)
+        #expect(await isActive(fixture) == false)
     }
 
     @Test
-    func autoStopOnDisconnect() {
-        let (service, repository, _, communicator) = makeConnectedService()
-        service.start()
-        answerRegistrations(communicator)
-        #expect(service.isActiveSubject.value == true)
+    func autoStopOnDisconnect() async throws {
+        let fixture = await makeFixture()
+        await fixture.service.start()
+        await answerRegistrations(fixture)
+        #expect(await isActive(fixture) == true)
 
-        repository.connectionStateSubject.send(.disconnected)
+        // A Bluetooth power-off drives the connection state to
+        // .disconnected, which stops the session through the repository
+        // subscription.
+        await onBLEQueue(fixture.repository) {
+            if let central = fixture.repository.central {
+                fixture.repository.garminCentral(central, didUpdateState: .poweredOff)
+            }
+        }
 
-        #expect(service.isActiveSubject.value == false)
-        #expect(service.snapshotSubject.value == nil)
+        #expect(await waitUntil { await isActive(fixture) == false })
+        #expect(await snapshot(fixture) == nil)
     }
 
     @Test
     func autoStopOnBackground() async {
-        let (service, _, _, _) = makeConnectedService()
-        service.start()
-        #expect(service.isActiveSubject.value == true)
+        let fixture = await makeFixture()
+        await fixture.service.start()
+        #expect(await isActive(fixture) == true)
 
         NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
-        try? await Task.sleep(nanoseconds: 100_000_000)
 
-        #expect(service.isActiveSubject.value == false)
-        #expect(service.snapshotSubject.value == nil)
+        #expect(await waitUntil { await isActive(fixture) == false })
+        #expect(await snapshot(fixture) == nil)
     }
 
     @Test
     func watchCloseEndsSession() async {
-        let (service, _, _, communicator) = makeConnectedService()
-        service.start()
-        answerRegistrations(communicator)
-        #expect(service.isActiveSubject.value == true)
+        let fixture = await makeFixture()
+        await fixture.service.start()
+        await answerRegistrations(fixture)
+        #expect(await isActive(fixture) == true)
 
-        communicator.didReceive(from: receive, closeHandleResponsePacket(.realtimeHeartRate, handle: 6))
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        await onBLEQueue(fixture.repository) {
+            fixture.communicator.didReceive(
+                from: receive,
+                closeHandleResponsePacket(.realtimeHeartRate, handle: 6)
+            )
+        }
 
-        #expect(service.isActiveSubject.value == false)
-        #expect(service.snapshotSubject.value == nil)
+        #expect(await waitUntil { await isActive(fixture) == false })
+        #expect(await snapshot(fixture) == nil)
     }
 
     @Test
     func rejectedRegistrationPublishesUnsupportedMetric() async {
-        let (service, _, _, communicator) = makeConnectedService()
-        service.start()
+        let fixture = await makeFixture()
+        await fixture.service.start()
 
-        communicator.didReceive(from: receive, registerResponsePacket(.realtimeHeartRate, handle: 6))
-        communicator.didReceive(from: receive, registerResponsePacket(.realtimeSteps, handle: 7))
-        communicator.didReceive(from: receive, registerResponsePacket(.realtimeCalories, handle: 8))
-        communicator.didReceive(from: receive, registerResponsePacket(.realtimeBodyBattery, handle: 10))
-        communicator.didReceive(from: receive, registerResponsePacket(.realtimeFloors, status: 1, handle: 9))
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        await onBLEQueue(fixture.repository) {
+            fixture.communicator.didReceive(
+                from: receive, registerResponsePacket(.realtimeHeartRate, handle: 6)
+            )
+            fixture.communicator.didReceive(
+                from: receive, registerResponsePacket(.realtimeSteps, handle: 7)
+            )
+            fixture.communicator.didReceive(
+                from: receive, registerResponsePacket(.realtimeCalories, handle: 8)
+            )
+            fixture.communicator.didReceive(
+                from: receive, registerResponsePacket(.realtimeBodyBattery, handle: 10)
+            )
+            fixture.communicator.didReceive(
+                from: receive, registerResponsePacket(.realtimeFloors, status: 1, handle: 9)
+            )
+        }
 
-        #expect(service.unsupportedMetricsSubject.value == [.floors])
-        #expect(service.isActiveSubject.value == true)
+        #expect(
+            await waitUntil { await currentValue(of: fixture.service.unsupportedMetrics) == [.floors] }
+        )
+        #expect(await isActive(fixture) == true)
     }
 
     @Test
     func stopClearsUnsupportedMetrics() async {
-        let (service, _, _, communicator) = makeConnectedService()
-        service.start()
+        let fixture = await makeFixture()
+        await fixture.service.start()
 
-        communicator.didReceive(from: receive, registerResponsePacket(.realtimeFloors, status: 1, handle: 9))
-        try? await Task.sleep(nanoseconds: 100_000_000)
-        #expect(service.unsupportedMetricsSubject.value == [.floors])
+        await onBLEQueue(fixture.repository) {
+            fixture.communicator.didReceive(
+                from: receive, registerResponsePacket(.realtimeFloors, status: 1, handle: 9)
+            )
+        }
+        #expect(
+            await waitUntil { await currentValue(of: fixture.service.unsupportedMetrics) == [.floors] }
+        )
 
-        service.stop()
+        await fixture.service.stop()
 
-        #expect(service.unsupportedMetricsSubject.value == [])
+        #expect(await currentValue(of: fixture.service.unsupportedMetrics) == [])
     }
 }

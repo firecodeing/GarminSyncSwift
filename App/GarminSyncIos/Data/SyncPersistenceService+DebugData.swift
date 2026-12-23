@@ -5,26 +5,29 @@ import Foundation
 import Persistence
 import SwiftData
 
-@available(iOS 17, *)
 extension SyncPersistenceService {
     /// UUID string of the registered device, or nil when no device is
-    /// registered. The debug menu uses it to disable seeding.
+    /// registered. The debug menu uses it to disable seeding. The registration
+    /// store is Main-actor-isolated until the stores phase, so the read hops
+    /// there.
     var registeredDeviceId: String? {
-        DeviceRegistrationStore().lastConnectedDeviceId?.uuidString
+        get async {
+            await MainActor.run { DeviceRegistrationStore().lastConnectedDeviceId?.uuidString }
+        }
     }
 
     /// Seeds example data for the registered device. Returns false when no
     /// device is registered, in which case nothing is inserted.
-    func insertExampleDataForRegisteredDevice(now: Date = Date()) -> Bool {
-        guard let deviceId = registeredDeviceId else { return false }
-        insertExampleData(deviceId: deviceId, deviceName: "Example Watch", now: now)
+    func insertExampleDataForRegisteredDevice(now: Date = Date()) async -> Bool {
+        guard let deviceId = await registeredDeviceId else { return false }
+        await insertExampleData(deviceId: deviceId, deviceName: "Example Watch", now: now)
         return true
     }
 
     /// Inserts a week of realistic example data for the given device: activity
     /// samples with cumulative daily counters, five nights of sleep with stage
     /// events and assessments, body battery, stress and HRV series.
-    func insertExampleData(deviceId: String, deviceName: String, now: Date) {
+    func insertExampleData(deviceId: String, deviceName: String, now: Date) async {
         let calendar = Calendar.current
         guard let device = findOrCreateExampleDevice(deviceId: deviceId, deviceName: deviceName, now: now) else {
             return
@@ -40,7 +43,7 @@ extension SyncPersistenceService {
 
     /// Deletes every row of every registered model, then saves. Destructive:
     /// only reachable from the debug menu behind a confirmation dialog.
-    func clearAllData() throws {
+    func clearAllData() async throws {
         try deleteAllRows(ActivitySample.self)
         try deleteAllRows(Workout.self)
         try deleteAllRows(WorkoutLap.self)

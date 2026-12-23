@@ -1,7 +1,7 @@
 import Foundation
 
 /// ACWR band of the training-load insight.
-enum AcwrBand: Equatable {
+enum AcwrBand: Equatable, Sendable {
     /// ACWR above 1.5 — workload spiking above the chronic baseline.
     case high
     /// ACWR below 0.7 — workload dropping far below the chronic baseline.

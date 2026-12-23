@@ -1,17 +1,23 @@
-import Combine
 import Foundation
 
 // sourcery: AutoMockable
-@MainActor
-protocol GarminFileSyncRepository: AnyObject {
-    var syncState: AnyPublisher<GarminSyncState, Never> { get }
-    var discoveredFiles: AnyPublisher<[GarminSyncFile], Never> { get }
-    var downloadProgress: AnyPublisher<DownloadProgress?, Never> { get }
-    var fileProcessingEvents: AnyPublisher<FileProcessingEvent, Never> { get }
-    var batteryLevel: AnyPublisher<Int?, Never> { get }
-    var lastSyncDate: AnyPublisher<Date?, Never> { get }
+/// File sync repository contract. State is exposed as async streams
+/// (thread-safe yield from any thread) instead of Combine publishers;
+/// commands are `async` and enqueue onto the BLE delegate queue.
+///
+/// GFDI packets are **not** exposed as a stream: they are delivered
+/// synchronously via the `onGFIDPacket` callback on the BLE queue into the
+/// queue-confined engine; processing events publish to UI-bound consumers as
+/// `AsyncStream` values.
+protocol GarminFileSyncRepository: AnyObject, Sendable {
+    var syncState: AsyncStream<GarminSyncState> { get }
+    var discoveredFiles: AsyncStream<[GarminSyncFile]> { get }
+    var downloadProgress: AsyncStream<DownloadProgress?> { get }
+    var fileProcessingEvents: AsyncStream<FileProcessingEvent> { get }
+    var batteryLevel: AsyncStream<Int?> { get }
+    var lastSyncDate: AsyncStream<Date?> { get }
 
-    func requestFileList()
-    func requestStopSync()
-    func resetSyncedFlags()
+    func requestFileList() async
+    func requestStopSync() async
+    func resetSyncedFlags() async
 }

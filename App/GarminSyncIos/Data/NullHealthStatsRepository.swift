@@ -1,6 +1,8 @@
 import Foundation
 
-@MainActor
+/// Null repository used when SwiftData is unavailable. Not
+/// Main-actor-isolated: the protocol is de-isolated and the struct is
+/// Sendable by inference.
 struct NullHealthStatsRepository: HealthStatsRepository {
     func latestHeartRate(deviceId: String) async -> HeartRatePoint? {
         nil

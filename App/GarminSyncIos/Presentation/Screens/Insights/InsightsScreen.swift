@@ -5,14 +5,14 @@ struct InsightsScreen: View {
     @ObservedObject var viewModel: InsightsScreenViewModel
     /// Retained because `ContentView` (Phases 1–2 scope) still passes an
     /// accent color; the Field Instrument screens render on the fixed brand
-    /// blue of `SubtitleGradient` instead.
+    /// palette of `FieldMeshGradient` instead.
     let accentColor: Color
 
     var body: some View {
         ZStack(alignment: .top) {
             // Applied here (outermost) so the wash extends under the
             // status bar and the transparent navigation bar.
-            SubtitleGradient()
+            FieldMeshGradient()
                 .ignoresSafeArea()
             Group {
                 if let snapshot = viewModel.snapshot, !snapshot.isEmpty {
@@ -51,10 +51,8 @@ struct InsightsScreen: View {
                             acwrCaveat
                         }
                     }
-                    let hasSleep = snapshot.deepSleepDebt != nil || snapshot.sleepPerformance != nil
-                        || snapshot.remTrend != nil || snapshot.sleepRegularity != nil
-                    let hasActivity = snapshot.intensityDistribution != nil || snapshot.recoveryGap != nil
-                        || snapshot.consistency != nil || snapshot.weeklyStructure != nil
+                    let hasSleep = viewModel.hasSleepInsights(for: snapshot)
+                    let hasActivity = viewModel.hasActivityInsights(for: snapshot)
                     if !hasSleep && !hasActivity {
                         balancedPlaceholder
                     } else {
@@ -114,18 +112,9 @@ struct InsightsScreen: View {
             Text(String(localized: "Collecting baseline"))
                 .font(FieldType.title)
                 .foregroundStyle(FieldPalette.labelPrimary)
-            Text(
-                String(
-                    format: NSLocalizedString(
-                        "%d of %d days",
-                        comment: "Baseline progress"
-                    ),
-                    days,
-                    target
-                )
-            )
-            .font(FieldType.body)
-            .foregroundStyle(FieldPalette.labelSecondary)
+            Text(viewModel.baselineProgressText(days: days, target: target))
+                .font(FieldType.body)
+                .foregroundStyle(FieldPalette.labelSecondary)
             ProgressView(value: Double(days) / Double(target))
                 .tint(FieldPalette.garminBlue)
         }
@@ -136,10 +125,7 @@ struct InsightsScreen: View {
     private func trainingLoadRow(result: TrainingLoadResult, snapshot: InsightsSnapshot) -> some View {
         MetricRow(
             title: String(localized: "Training Load"),
-            value: String(
-                format: NSLocalizedString("ACWR %.2f", comment: "ACWR value"),
-                result.acwr
-            ),
+            value: viewModel.trainingLoadValue(for: result),
             systemImage: "flame.fill",
             destination: TrainingLoadDetailScreen(series: snapshot.workloadDays, result: result)
         )
@@ -224,10 +210,7 @@ struct InsightsScreen: View {
     ) -> some View {
         MetricRow(
             title: String(localized: "Deep Sleep Debt"),
-            value: String(
-                format: NSLocalizedString("%d min deficit", comment: "Deep sleep deficit"),
-                Int(result.deficitMinutes)
-            ),
+            value: viewModel.deepSleepDebtValue(for: result),
             systemImage: "moon.zzz.fill",
             destination: DeepSleepDetailScreen(series: snapshot.deepSleepNights, result: result),
             showsDivider: showsDivider
@@ -238,10 +221,7 @@ struct InsightsScreen: View {
     private func sleepPerformanceRow(result: SleepPerformanceResult, showsDivider: Bool) -> some View {
         MetricRow(
             title: String(localized: "Sleep & Performance"),
-            value: String(
-                format: NSLocalizedString("r = %.2f", comment: "Sleep-performance correlation"),
-                result.pearson
-            ),
+            value: viewModel.sleepPerformanceValue(for: result),
             systemImage: "chart.line.uptrend.xyaxis",
             showsDivider: showsDivider
         )
@@ -255,10 +235,7 @@ struct InsightsScreen: View {
     ) -> some View {
         MetricRow(
             title: String(localized: "REM Trend"),
-            value: String(
-                format: NSLocalizedString("%d%% REM", comment: "REM share"),
-                Int(result.lastRemPercent)
-            ),
+            value: viewModel.remTrendValue(for: result),
             systemImage: "moon.stars.fill",
             destination: RemTrendDetailScreen(series: snapshot.remNights, result: result),
             showsDivider: showsDivider
@@ -269,10 +246,7 @@ struct InsightsScreen: View {
     private func sleepRegularityRow(result: SleepRegularityResult) -> some View {
         MetricRow(
             title: String(localized: "Sleep Regularity"),
-            value: String(
-                format: NSLocalizedString("%d min variation", comment: "Sleep start variation"),
-                Int(result.startTimeStdDevMinutes)
-            ),
+            value: viewModel.sleepRegularityValue(for: result),
             systemImage: "clock.fill"
         )
     }
@@ -285,10 +259,7 @@ struct InsightsScreen: View {
     ) -> some View {
         MetricRow(
             title: String(localized: "Intensity Distribution"),
-            value: String(
-                format: NSLocalizedString("%d%% vigorous", comment: "Vigorous share"),
-                Int(result.vigorousPercent)
-            ),
+            value: viewModel.intensityValue(for: result),
             systemImage: "flame.fill",
             destination: IntensityDetailScreen(series: snapshot.intensityDays, result: result),
             showsDivider: showsDivider
@@ -303,10 +274,7 @@ struct InsightsScreen: View {
     ) -> some View {
         MetricRow(
             title: String(localized: "Recovery Gap"),
-            value: String(
-                format: NSLocalizedString("%d suppressed nights", comment: "Suppressed night count"),
-                result.suppressedNights
-            ),
+            value: viewModel.recoveryGapValue(for: result),
             systemImage: "heart.circle.fill",
             destination: RecoveryDetailScreen(series: snapshot.nocturnalHrv, result: result),
             showsDivider: showsDivider
@@ -317,14 +285,7 @@ struct InsightsScreen: View {
     private func consistencyRow(result: ConsistencyResult, showsDivider: Bool) -> some View {
         MetricRow(
             title: String(localized: "Consistency vs Intensity"),
-            value: String(
-                format: NSLocalizedString(
-                    "CV %.2f / %.2f",
-                    comment: "Steps and vigorous coefficients of variation"
-                ),
-                result.stepsCV,
-                result.vigorousCV
-            ),
+            value: viewModel.consistencyValue(for: result),
             systemImage: "scope",
             showsDivider: showsDivider
         )
@@ -336,19 +297,13 @@ struct InsightsScreen: View {
         VStack(alignment: .leading, spacing: FieldLayout.spacing4) {
             MetricRow(
                 title: String(localized: "Weekly Structure"),
-                value: String(
-                    format: NSLocalizedString("%d training days", comment: "Training day count"),
-                    result.trainingDays
-                ),
+                value: viewModel.weeklyStructureValue(for: result),
                 systemImage: "calendar"
             )
             if !result.suggestions.isEmpty {
-                Text(
-                    result.suggestions.map { WeeklySuggestionMapper.label(for: $0) }
-                        .joined(separator: ", ")
-                )
-                .font(FieldType.caption)
-                .foregroundStyle(FieldPalette.labelSecondary)
+                Text(viewModel.weeklySuggestionsText(for: result))
+                    .font(FieldType.caption)
+                    .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
     }

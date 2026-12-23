@@ -66,6 +66,129 @@ struct InsightsScreenViewModelTests {
         #expect(sut.dataDeviceId == deviceId)
     }
 
+    @Test
+    func baselineProgressTextFormatsDays() async {
+        let (sut, _, _) = await makeViewModel()
+
+        #expect(sut.baselineProgressText(days: 20, target: 14) == "20 of 14 days")
+    }
+
+    @Test
+    func insightRowValuesFormatResults() async {
+        let (sut, _, _) = await makeViewModel()
+
+        #expect(
+            sut.trainingLoadValue(
+                for: TrainingLoadResult(acwr: 1.234, acuteLoad: 100, chronicLoad: 80, band: .sustainable)
+            ) == "ACWR 1.23"
+        )
+        #expect(
+            sut.deepSleepDebtValue(
+                for: DeepSleepDebtResult(averageDeepMinutes: 100, baselineDeepMinutes: 145, deficitMinutes: 45)
+            ) == "45 min deficit"
+        )
+        #expect(
+            sut.sleepPerformanceValue(for: SleepPerformanceResult(pearson: 0.4237, pairCount: 20)) == "r = 0.42"
+        )
+        #expect(
+            sut.remTrendValue(
+                for: RemTrendResult(lastRemPercent: 22.6, baselineRemPercent: 25, dropPoints: 2.4)
+            ) == "22% REM"
+        )
+        #expect(
+            sut.sleepRegularityValue(
+                for: SleepRegularityResult(startTimeStdDevMinutes: 35.7, nightCount: 20)
+            ) == "35 min variation"
+        )
+        #expect(
+            sut.intensityValue(
+                for: IntensityResult(vigorousPercent: 18.9, totalModerateMinutes: 100, totalVigorousMinutes: 20)
+            ) == "18% vigorous"
+        )
+        #expect(
+            sut.recoveryGapValue(for: RecoveryGapResult(suppressedNights: 3, baselineHrv: 45)) == "3 suppressed nights"
+        )
+        #expect(
+            sut.consistencyValue(for: ConsistencyResult(stepsCV: 0.314, vigorousCV: 0.423)) == "CV 0.31 / 0.42"
+        )
+        #expect(
+            sut.weeklyStructureValue(
+                for: WeeklyStructureResult(
+                    trainingDays: 4, restDays: 3, longestDayWorkload: 90, medianDayWorkload: 60, suggestions: []
+                )
+            ) == "4 training days"
+        )
+    }
+
+    @Test
+    func weeklySuggestionsTextJoinsLabels() async {
+        let (sut, _, _) = await makeViewModel()
+        let result = WeeklyStructureResult(
+            trainingDays: 7,
+            restDays: 0,
+            longestDayWorkload: 120,
+            medianDayWorkload: 60,
+            suggestions: [.noRestDay, .tooManyTrainingDays]
+        )
+
+        #expect(sut.weeklySuggestionsText(for: result) == "No rest day, 6+ training days")
+    }
+
+    @Test
+    func sectionPresenceFollowsSnapshotInsights() async {
+        let (sut, _, _) = await makeViewModel()
+
+        let empty = makeSnapshot()
+        #expect(sut.hasSleepInsights(for: empty) == false)
+        #expect(sut.hasActivityInsights(for: empty) == false)
+
+        let withSleepDebt = InsightsSnapshot(
+            readiness: nil,
+            baselineDays: 0,
+            baselineTargetDays: 14,
+            baselineComplete: false,
+            deepSleepDebt: DeepSleepDebtResult(averageDeepMinutes: 100, baselineDeepMinutes: 145, deficitMinutes: 45),
+            sleepPerformance: nil,
+            remTrend: nil,
+            sleepRegularity: nil,
+            trainingLoad: nil,
+            intensityDistribution: nil,
+            recoveryGap: nil,
+            consistency: nil,
+            weeklyStructure: nil,
+            deepSleepNights: [],
+            remNights: [],
+            workloadDays: [],
+            intensityDays: [],
+            nocturnalHrv: []
+        )
+        #expect(sut.hasSleepInsights(for: withSleepDebt) == true)
+        #expect(sut.hasActivityInsights(for: withSleepDebt) == false)
+
+        let withRecoveryGap = InsightsSnapshot(
+            readiness: nil,
+            baselineDays: 0,
+            baselineTargetDays: 14,
+            baselineComplete: false,
+            deepSleepDebt: nil,
+            sleepPerformance: nil,
+            remTrend: nil,
+            sleepRegularity: nil,
+            trainingLoad: nil,
+            intensityDistribution: nil,
+            recoveryGap: RecoveryGapResult(suppressedNights: 3, baselineHrv: 45),
+            consistency: nil,
+            weeklyStructure: nil,
+            deepSleepNights: [],
+            remNights: [],
+            workloadDays: [],
+            intensityDays: [],
+            nocturnalHrv: []
+        )
+        #expect(sut.hasSleepInsights(for: withRecoveryGap) == false)
+        #expect(sut.hasActivityInsights(for: withRecoveryGap) == true)
+    }
+
     private func makeSnapshot() -> InsightsSnapshot {
         InsightsSnapshot(
             readiness: ReadinessScore(

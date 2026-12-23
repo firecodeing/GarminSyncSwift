@@ -169,4 +169,141 @@ final class DashboardScreenViewModel: ObservableObject {
         ]
         .joined(separator: " · ")
     }
+
+    // MARK: - Dashboard display values
+
+    /// Time-of-day greeting for the header.
+    var greeting: String {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 5..<12:
+            return String(localized: "Good morning")
+        case 12..<17:
+            return String(localized: "Good afternoon")
+        default:
+            return String(localized: "Good evening")
+        }
+    }
+
+    /// Today's date as the header title.
+    var todayTitle: String {
+        DateFormatters.dayTitle(Date())
+    }
+
+    /// "Synced <date>" subtitle under the header title, or nil when no
+    /// sync has been recorded yet.
+    var syncSubtitle: String? {
+        myDayStats.lastSyncDate.map { date in
+            String(
+                format: NSLocalizedString("Synced %@", comment: "Last-sync date subtitle"),
+                DateFormatters.headerDate(date)
+            )
+        }
+    }
+
+    /// The connection warning shown while the watch is not connected:
+    /// Bluetooth off (or unauthorized/unsupported) gets its own variant,
+    /// every other state while disconnected is "watch not connected".
+    /// Nil while connected, so no content renders.
+    var connectionWarning: (systemImage: String, title: String, message: String)? {
+        guard connectionState != .connected else { return nil }
+        switch bluetoothState {
+        case .poweredOff, .unauthorized, .unsupported:
+            return (
+                systemImage: "antenna.radiowaves.left.and.right",
+                title: String(localized: "Bluetooth Is Off"),
+                message: String(localized: "Turn on Bluetooth to reconnect your watch and sync new data.")
+            )
+        default:
+            return (
+                systemImage: "figure.run.circle",
+                title: String(localized: "Watch Not Connected"),
+                message: String(localized: "Open Settings to reconnect your watch or sync your data.")
+            )
+        }
+    }
+
+    /// Band label of the readiness pill, or nil while no readiness score
+    /// is computable — the pill renders only alongside a score.
+    var readinessBandLabel: String? {
+        readiness.map { bandLabel(for: $0.band) }
+    }
+
+    /// Pill tint of the readiness band, or nil while no readiness score
+    /// is computable — the pill renders only alongside a score.
+    var readinessBandTint: StatusPill.Tint? {
+        readiness.map { bandTint(for: $0.band) }
+    }
+
+    /// Readiness band mapping: the pill label of each band.
+    private func bandLabel(for band: ReadinessBand) -> String {
+        switch band {
+        case .ready:
+            return String(localized: "Ready")
+        case .moderate:
+            return String(localized: "Moderate")
+        case .recover:
+            return String(localized: "Recover")
+        }
+    }
+
+    /// Readiness band mapping: the pill tint of each band.
+    private func bandTint(for band: ReadinessBand) -> StatusPill.Tint {
+        switch band {
+        case .ready:
+            return .green
+        case .moderate:
+            return .amber
+        case .recover:
+            return .red
+        }
+    }
+
+    /// Missing metric data renders as an em dash, never a fabricated value.
+    var stepsValue: String {
+        guard let steps = latestActivityTotal?.steps else { return "—" }
+        return NumberFormatters.integer(steps)
+    }
+
+    var activeCaloriesValue: String {
+        guard let activeCalories = latestActivityTotal?.activeCalories else { return "—" }
+        return NumberFormatters.decimal1(activeCalories)
+    }
+
+    var heartRateValue: String {
+        guard let point = lastHeartRate else { return "—" }
+        return String(
+            format: NSLocalizedString("%d bpm", comment: "Heart rate in beats per minute"),
+            point.heartRate
+        )
+    }
+
+    var bodyBatteryValue: String {
+        guard let level = myDayStats.bodyBattery.currentLevel else { return "—" }
+        return "\(level)"
+    }
+
+    var bodyBatterySymbol: String? {
+        myDayStats.bodyBattery.currentLevel.map {
+            BatterySymbolMapper.batterySymbol(for: $0)
+        }
+    }
+
+    var sleepRowValue: String {
+        let score = myDayStats.sleep.session?.overallScore
+            ?? myDayStats.sleep.assessment?.overallScore
+        guard let score else { return "—" }
+        return String(format: NSLocalizedString("Score %d", comment: "Sleep score"), score)
+    }
+
+    var stressRowValue: String {
+        guard let score = myDayStats.stress.averageScore else { return "—" }
+        return "\(score) · \(StressCategoryMapper.label(for: score))"
+    }
+
+    var hrvRowValue: String {
+        guard
+            let summary = myDayStats.hrv.summary,
+            let lastNight = summary.lastNightAverage else { return "—" }
+        return "\(Int(lastNight.rounded())) ms · \(HrvStatusMapper.shortStatus(lastNight: lastNight, summary: summary))"
+    }
 }

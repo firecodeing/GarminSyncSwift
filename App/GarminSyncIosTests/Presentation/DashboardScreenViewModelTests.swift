@@ -383,6 +383,175 @@ struct DashboardScreenViewModelTests {
         #expect(fixture.sut.stageSummary(for: session) == "deep 1h00m · light 4h05m · rem 1h38m")
     }
 
+    @Test
+    func greetingReturnsTimeOfDayGreeting() async {
+        let fixture = await makeViewModel()
+
+        #expect(["Good morning", "Good afternoon", "Good evening"].contains(fixture.sut.greeting))
+    }
+
+    @Test
+    func todayTitleFormatsToday() async {
+        let fixture = await makeViewModel()
+
+        #expect(fixture.sut.todayTitle == DateFormatters.dayTitle(Date()))
+    }
+
+    @Test
+    func syncSubtitleIsNilWithoutLastSync() async {
+        let fixture = await makeViewModel()
+
+        #expect(fixture.sut.syncSubtitle == nil)
+    }
+
+    @Test
+    func syncSubtitleFormatsLastSyncDate() async {
+        let fixture = await makeViewModel()
+        let date = Date(timeIntervalSince1970: 1_772_000_000)
+        fixture.sut.myDayStats = MyDayStatsSnapshot(lastSyncDate: date)
+
+        #expect(fixture.sut.syncSubtitle == "Synced \(DateFormatters.headerDate(date))")
+    }
+
+    @Test
+    func connectionWarningIsNilWhenConnected() async {
+        let fixture = await makeViewModel()
+
+        fixture.connectionState.yield(.connected)
+        #expect(await waitUntil { fixture.sut.connectionState == .connected })
+
+        #expect(fixture.sut.connectionWarning == nil)
+    }
+
+    @Test
+    func connectionWarningBluetoothVariantWhenBluetoothOff() async {
+        let fixture = await makeViewModel()
+
+        fixture.connectionState.yield(.disconnected)
+        fixture.bluetoothState.yield(.poweredOff)
+        #expect(await waitUntil { fixture.sut.bluetoothState == .poweredOff })
+
+        let warning = fixture.sut.connectionWarning
+        #expect(warning?.systemImage == "antenna.radiowaves.left.and.right")
+        #expect(warning?.title == "Bluetooth Is Off")
+        #expect(warning?.message == "Turn on Bluetooth to reconnect your watch and sync new data.")
+    }
+
+    @Test
+    func connectionWarningWatchVariantWhenDisconnected() async {
+        let fixture = await makeViewModel()
+
+        fixture.connectionState.yield(.disconnected)
+        fixture.bluetoothState.yield(.poweredOn)
+        #expect(await waitUntil { fixture.sut.bluetoothState == .poweredOn })
+
+        let warning = fixture.sut.connectionWarning
+        #expect(warning?.systemImage == "figure.run.circle")
+        #expect(warning?.title == "Watch Not Connected")
+        #expect(warning?.message == "Open Settings to reconnect your watch or sync your data.")
+    }
+
+    @Test
+    func readinessBandLabelAndTintFollowScoreBand() async {
+        let fixture = await makeViewModel()
+
+        #expect(fixture.sut.readinessBandLabel == nil)
+        #expect(fixture.sut.readinessBandTint == nil)
+
+        fixture.sut.readiness = ReadinessScore(
+            score: 86, hrvSubScore: 90, rhrSubScore: 70,
+            sleepSubScore: 80, loadSubScore: 100, recoverySubScore: 100
+        )
+        #expect(fixture.sut.readinessBandLabel == "Ready")
+        #expect(fixture.sut.readinessBandTint == .green)
+
+        fixture.sut.readiness = ReadinessScore(
+            score: 70, hrvSubScore: 70, rhrSubScore: 70,
+            sleepSubScore: 70, loadSubScore: 70, recoverySubScore: 70
+        )
+        #expect(fixture.sut.readinessBandLabel == "Moderate")
+        #expect(fixture.sut.readinessBandTint == .amber)
+
+        fixture.sut.readiness = ReadinessScore(
+            score: 50, hrvSubScore: 50, rhrSubScore: 50,
+            sleepSubScore: 50, loadSubScore: 50, recoverySubScore: 50
+        )
+        #expect(fixture.sut.readinessBandLabel == "Recover")
+        #expect(fixture.sut.readinessBandTint == .red)
+    }
+
+    @Test
+    func metricValuesRenderEmDashWithoutData() async {
+        let fixture = await makeViewModel()
+
+        #expect(fixture.sut.stepsValue == "—")
+        #expect(fixture.sut.activeCaloriesValue == "—")
+        #expect(fixture.sut.heartRateValue == "—")
+        #expect(fixture.sut.bodyBatteryValue == "—")
+        #expect(fixture.sut.bodyBatterySymbol == nil)
+        #expect(fixture.sut.sleepRowValue == "—")
+        #expect(fixture.sut.stressRowValue == "—")
+        #expect(fixture.sut.hrvRowValue == "—")
+    }
+
+    @Test
+    func metricValuesFormatSyncedData() async {
+        let fixture = await makeViewModel()
+        fixture.sut.dailyActivity = [
+            DailyActivityTotal(date: Date(), steps: 100, calories: 50, activeCalories: 30.5),
+        ]
+        fixture.sut.lastHeartRate = HeartRatePoint(timestamp: Date(), heartRate: 132)
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            sleep: MyDayStatsSnapshot.SleepStats(
+                session: MyDayStatsSnapshot.SleepSession(
+                    startDate: Date(),
+                    endDate: nil,
+                    deepDuration: 0,
+                    lightDuration: 0,
+                    remDuration: 0,
+                    awakeDuration: 0,
+                    overallScore: 85
+                )
+            ),
+            bodyBattery: MyDayStatsSnapshot.BodyBatteryStats(currentLevel: 80),
+            stress: MyDayStatsSnapshot.StressStats(averageScore: 30),
+            hrv: MyDayStatsSnapshot.HrvStats(
+                summary: MyDayStatsSnapshot.HrvSummary(
+                    lastNightAverage: 45,
+                    baselineBalancedLower: 40,
+                    baselineBalancedUpper: 50
+                )
+            )
+        )
+
+        #expect(fixture.sut.stepsValue == "100")
+        #expect(fixture.sut.activeCaloriesValue == NumberFormatters.decimal1(30.5))
+        #expect(fixture.sut.heartRateValue == "132 bpm")
+        #expect(fixture.sut.bodyBatteryValue == "80")
+        #expect(fixture.sut.bodyBatterySymbol == "battery.100")
+        #expect(fixture.sut.sleepRowValue == "Score 85")
+        #expect(fixture.sut.stressRowValue == "30 · low")
+        #expect(fixture.sut.hrvRowValue == "45 ms · balanced")
+    }
+
+    @Test
+    func sleepRowValueFallsBackToAssessmentScore() async {
+        let fixture = await makeViewModel()
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            sleep: MyDayStatsSnapshot.SleepStats(
+                assessment: MyDayStatsSnapshot.SleepAssessment(
+                    overallScore: 70,
+                    deepScore: nil,
+                    lightScore: nil,
+                    remScore: nil,
+                    awakeScore: nil
+                )
+            )
+        )
+
+        #expect(fixture.sut.sleepRowValue == "Score 70")
+    }
+
     private func makeInsightsSnapshot(readiness: ReadinessScore?) -> InsightsSnapshot {
         InsightsSnapshot(
             readiness: readiness,

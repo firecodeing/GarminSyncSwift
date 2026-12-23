@@ -41,59 +41,17 @@ struct DashboardScreen: View {
     /// last-sync date as subtitle (D9), replacing the navigation title.
     private var header: some View {
         VStack(alignment: .leading, spacing: FieldLayout.spacing4) {
-            Text(greeting)
+            Text(viewModel.greeting)
                 .font(FieldType.display)
                 .foregroundStyle(FieldPalette.labelPrimary)
-            Text(DateFormatters.dayTitle(Date()))
+            Text(viewModel.todayTitle)
                 .font(FieldType.title)
                 .foregroundStyle(FieldPalette.labelSecondary)
-            if let lastSyncDate = viewModel.myDayStats.lastSyncDate {
-                Text("Synced \(DateFormatters.headerDate(lastSyncDate))")
+            if let syncSubtitle = viewModel.syncSubtitle {
+                Text(syncSubtitle)
                     .font(FieldType.caption)
                     .foregroundStyle(FieldPalette.labelSecondary)
             }
-        }
-    }
-
-    /// Time-of-day greeting for the header.
-    private var greeting: String {
-        switch Calendar.current.component(.hour, from: Date()) {
-        case 5..<12:
-            return String(localized: "Good morning")
-        case 12..<17:
-            return String(localized: "Good afternoon")
-        default:
-            return String(localized: "Good evening")
-        }
-    }
-
-    /// The content of the connection warning shown while the watch is not
-    /// connected.
-    private struct ConnectionWarning {
-        let systemImage: String
-        let title: String
-        let message: String
-    }
-
-    /// The connection warning shown while the watch is not connected:
-    /// Bluetooth off (or unauthorized/unsupported) gets its own variant,
-    /// every other state while disconnected is "watch not connected".
-    /// Nil while connected, so no content renders.
-    private var connectionWarning: ConnectionWarning? {
-        guard viewModel.connectionState != .connected else { return nil }
-        switch viewModel.bluetoothState {
-        case .poweredOff, .unauthorized, .unsupported:
-            return ConnectionWarning(
-                systemImage: "antenna.radiowaves.left.and.right",
-                title: String(localized: "Bluetooth Is Off"),
-                message: String(localized: "Turn on Bluetooth to reconnect your watch and sync new data.")
-            )
-        default:
-            return ConnectionWarning(
-                systemImage: "figure.run.circle",
-                title: String(localized: "Watch Not Connected"),
-                message: String(localized: "Open Settings to reconnect your watch or sync your data.")
-            )
         }
     }
 
@@ -101,7 +59,7 @@ struct DashboardScreen: View {
     /// no card. Synced data below always renders, connected or not.
     @ViewBuilder
     private var connectionWarningContent: some View {
-        if let warning = connectionWarning {
+        if let warning = viewModel.connectionWarning {
             VStack(spacing: FieldLayout.spacing12) {
                 Image(systemName: warning.systemImage)
                     .font(FieldType.title)
@@ -137,10 +95,12 @@ struct DashboardScreen: View {
                         label: String(localized: "Readiness"),
                         value: "\(readiness.score)"
                     )
-                    StatusPill(
-                        label: bandLabel(for: readiness.band),
-                        tint: bandTint(for: readiness.band)
-                    )
+                    if let bandLabel = viewModel.readinessBandLabel, let bandTint = viewModel.readinessBandTint {
+                        StatusPill(
+                            label: bandLabel,
+                            tint: bandTint
+                        )
+                    }
                 }
                 .contentShape(Rectangle())
             }
@@ -152,37 +112,15 @@ struct DashboardScreen: View {
         }
     }
 
-    private func bandLabel(for band: ReadinessBand) -> String {
-        switch band {
-        case .ready:
-            return String(localized: "Ready")
-        case .moderate:
-            return String(localized: "Moderate")
-        case .recover:
-            return String(localized: "Recover")
-        }
-    }
-
-    private func bandTint(for band: ReadinessBand) -> StatusPill.Tint {
-        switch band {
-        case .ready:
-            return .green
-        case .moderate:
-            return .amber
-        case .recover:
-            return .red
-        }
-    }
-
     /// Quick stats row: the four headline numbers of the day side by side.
     private var quickStats: some View {
         MetricsGrid(
             columns: 4,
             cells: [
-                .init(label: String(localized: "Steps"), value: stepsValue),
-                .init(label: String(localized: "Active Cal"), value: activeCaloriesValue),
-                .init(label: String(localized: "Heart Rate"), value: heartRateValue),
-                .init(label: String(localized: "Body Battery"), value: bodyBatteryValue),
+                .init(label: String(localized: "Steps"), value: viewModel.stepsValue),
+                .init(label: String(localized: "Active Cal"), value: viewModel.activeCaloriesValue),
+                .init(label: String(localized: "Heart Rate"), value: viewModel.heartRateValue),
+                .init(label: String(localized: "Body Battery"), value: viewModel.bodyBatteryValue),
             ]
         )
     }
@@ -194,14 +132,14 @@ struct DashboardScreen: View {
         VStack(spacing: 0) {
             MetricRow(
                 title: String(localized: "Activity"),
-                value: stepsValue,
+                value: viewModel.stepsValue,
                 systemImage: "flame.fill",
                 destination: ActivityDetailScreen(viewModel: activityDetailViewModel),
                 showsDivider: true
             )
             MetricRow(
                 title: String(localized: "Heart Rate"),
-                value: heartRateValue,
+                value: viewModel.heartRateValue,
                 systemImage: "heart.fill",
                 destination: HeartRateDetailScreen(viewModel: heartRateDetailViewModel),
                 showsDivider: true
@@ -215,28 +153,28 @@ struct DashboardScreen: View {
             )
             MetricRow(
                 title: String(localized: "Sleep"),
-                value: sleepRowValue,
+                value: viewModel.sleepRowValue,
                 systemImage: "moon.fill",
                 destination: SleepDetailScreen(viewModel: sleepDetailViewModel),
                 showsDivider: true
             )
             MetricRow(
                 title: String(localized: "Body Battery"),
-                value: bodyBatteryValue,
-                systemImage: bodyBatterySymbol,
+                value: viewModel.bodyBatteryValue,
+                systemImage: viewModel.bodyBatterySymbol,
                 destination: BodyBatteryDetailScreen(viewModel: bodyBatteryDetailViewModel),
                 showsDivider: true
             )
             MetricRow(
                 title: String(localized: "Stress"),
-                value: stressRowValue,
+                value: viewModel.stressRowValue,
                 systemImage: "waveform.path",
                 destination: StressDetailScreen(viewModel: stressDetailViewModel),
                 showsDivider: true
             )
             MetricRow(
                 title: String(localized: "HRV"),
-                value: hrvRowValue,
+                value: viewModel.hrvRowValue,
                 systemImage: "pulse",
                 destination: HrvDetailScreen(viewModel: hrvDetailViewModel)
             )
@@ -254,50 +192,5 @@ struct DashboardScreen: View {
             }
             .padding(FieldLayout.screenInset)
         }
-    }
-
-    private var stepsValue: String {
-        guard let steps = viewModel.latestActivityTotal?.steps else { return "—" }
-        return NumberFormatters.integer(steps)
-    }
-
-    private var activeCaloriesValue: String {
-        guard let activeCalories = viewModel.latestActivityTotal?.activeCalories else { return "—" }
-        return NumberFormatters.decimal1(activeCalories)
-    }
-
-    private var heartRateValue: String {
-        guard let point = viewModel.lastHeartRate else { return "—" }
-        return String(format: NSLocalizedString("%d bpm", comment: "Heart rate in beats per minute"), point.heartRate)
-    }
-
-    private var bodyBatteryValue: String {
-        guard let level = viewModel.myDayStats.bodyBattery.currentLevel else { return "—" }
-        return "\(level)"
-    }
-
-    private var bodyBatterySymbol: String? {
-        viewModel.myDayStats.bodyBattery.currentLevel.map {
-            BatterySymbolMapper.batterySymbol(for: $0)
-        }
-    }
-
-    private var sleepRowValue: String {
-        let score = viewModel.myDayStats.sleep.session?.overallScore
-            ?? viewModel.myDayStats.sleep.assessment?.overallScore
-        guard let score else { return "—" }
-        return String(format: NSLocalizedString("Score %d", comment: "Sleep score"), score)
-    }
-
-    private var stressRowValue: String {
-        guard let score = viewModel.myDayStats.stress.averageScore else { return "—" }
-        return "\(score) · \(StressCategoryMapper.label(for: score))"
-    }
-
-    private var hrvRowValue: String {
-        guard
-            let summary = viewModel.myDayStats.hrv.summary,
-            let lastNight = summary.lastNightAverage else { return "—" }
-        return "\(Int(lastNight.rounded())) ms · \(HrvStatusMapper.shortStatus(lastNight: lastNight, summary: summary))"
     }
 }

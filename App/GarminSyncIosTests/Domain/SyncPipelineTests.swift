@@ -167,11 +167,7 @@ struct SyncPipelineTests {
             )
         )
         #expect(
-            await sendEvent(
-                fixture,
-                .failed(fileType: .activity, error: .fileProcessingFailed(fileType: .activity)),
-                expect: .failed(.fileProcessingFailed(fileType: .activity))
-            )
+            await sendSyncState(fixture, .failed(.encodingFailed), expect: .failed(.encodingFailed))
         )
         let stageCountAtFailure = fixture.stages.count
 
@@ -188,21 +184,19 @@ struct SyncPipelineTests {
         await quiesce()
 
         #expect(fixture.stages.count == stageCountAtFailure)
-        #expect(fixture.stageValues.last == .failed(.fileProcessingFailed(fileType: .activity)))
+        #expect(fixture.stageValues.last == .failed(.encodingFailed))
         #expect(!fixture.stageValues.contains(.completed))
 
         // A later failure in the same session neither re-emits nor replaces
         // the latched error: the first failure stays the visible one.
-        fixture.events.yield(
-            .failed(fileType: .weight, error: .connectionFailed(deviceName: nil))
-        )
+        fixture.syncState.yield(.failed(.connectionFailed(deviceName: nil)))
         await quiesce()
         #expect(fixture.stages.count == stageCountAtFailure)
-        #expect(fixture.stageValues.last == .failed(.fileProcessingFailed(fileType: .activity)))
+        #expect(fixture.stageValues.last == .failed(.encodingFailed))
     }
 
     @Test
-    func multipleFailedFileEventsEmitFailedStageOnce() async {
+    func multipleFailuresEmitFailedStageOnce() async {
         let fixture = await makePipeline()
 
         #expect(await sendSyncState(fixture, .requestingFileList, expect: .requestingFiles))
@@ -211,18 +205,12 @@ struct SyncPipelineTests {
                 fixture, .fileListReceived(3), expect: .downloadingFiles(total: 3, current: nil, completed: 0)
             )
         )
-        // Three files fail in one session: the terminal .failed stage must
-        // be emitted exactly once, carrying the first failure. The events
+        // Three failures in one session: the terminal .failed stage must
+        // be emitted exactly once, carrying the first failure. The sync-state
         // stream is FIFO, so the three failures are processed in order.
-        fixture.events.yield(
-            .failed(fileType: .activity, error: .fileProcessingFailed(fileType: .activity))
-        )
-        fixture.events.yield(
-            .failed(fileType: .weight, error: .fileProcessingFailed(fileType: .weight))
-        )
-        fixture.events.yield(
-            .failed(fileType: .sleep, error: .fileProcessingFailed(fileType: .sleep))
-        )
+        fixture.syncState.yield(.failed(.encodingFailed))
+        fixture.syncState.yield(.failed(.connectionFailed(deviceName: "Watch")))
+        fixture.syncState.yield(.failed(.connectionFailed(deviceName: "Other")))
         await quiesce()
 
         let failedStages = fixture.stageValues.filter { stage in
@@ -230,7 +218,7 @@ struct SyncPipelineTests {
             return false
         }
         #expect(failedStages.count == 1)
-        #expect(fixture.stageValues.last == .failed(.fileProcessingFailed(fileType: .activity)))
+        #expect(fixture.stageValues.last == .failed(.encodingFailed))
     }
 
     @Test
@@ -268,15 +256,10 @@ struct SyncPipelineTests {
             )
         )
         #expect(
-            await sendEvent(
-                fixture,
-                .failed(fileType: .activity, error: .fileProcessingFailed(fileType: .activity)),
-                expect: .failed(.fileProcessingFailed(fileType: .activity))
-            )
+            await sendSyncState(fixture, .failed(.encodingFailed), expect: .failed(.encodingFailed))
         )
         // The failed session keeps delivering events; they must not complete
-        // it. They share the events stream with the new session's export,
-        // so the FIFO order keeps them ahead of it.
+        // it.
         fixture.events.yield(.exportedToHealthKit(fileType: .activity))
         fixture.events.yield(.exportedToHealthKit(fileType: .weight))
         await quiesce()

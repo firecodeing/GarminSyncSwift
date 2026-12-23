@@ -183,8 +183,6 @@ public final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
                         overallFraction: overallFraction
                     )
                 }
-            case .failed(_, let error):
-                latchFailure(in: &state, error: error)
             case .allFilesProcessed:
                 if isFailureLatched(state) { return }
                 // Android has no failed-file summary (B1): the sync completes at

@@ -386,7 +386,6 @@ struct GarminFileSyncServiceTests {
         )
         #expect(await onBLEQueue(fixture.repository) { modifyFlagsRequests(fixture.transport).count } == 1)
         #expect(await waitUntil { collector.values.contains { containsCompletionEvent($0) } })
-        #expect(!collector.values.contains { containsFailedEvent($0) })
     }
 
     @Test
@@ -400,7 +399,6 @@ struct GarminFileSyncServiceTests {
         )
 
         #expect(events.contains { containsCompletionEvent($0) })
-        #expect(!events.contains { containsFailedEvent($0) })
     }
 
     @Test
@@ -414,7 +412,6 @@ struct GarminFileSyncServiceTests {
         )
 
         #expect(events.contains { containsCompletionEvent($0) })
-        #expect(!events.contains { containsFailedEvent($0) })
     }
 
     @Test
@@ -571,7 +568,6 @@ struct GarminFileSyncServiceTests {
         await sendPacket(fixture, try pullItemResponsePacket(result: .noAvailableResources))
         #expect(await pullRequestUids(fixture) == [101, 102])
         #expect(await onBLEQueue(fixture.repository) { fixture.service.transferHandleToItem.isEmpty })
-        #expect(!collector.values.contains { containsFailedEvent($0) })
     }
 
     @Test
@@ -836,7 +832,6 @@ struct GarminFileSyncServiceTests {
         let events = try await downloadAndCollectEvents(named: "fit_type_68", data: Self.emptyFitFile)
 
         #expect(events.contains { containsCompletionEvent($0) })
-        #expect(!events.contains { containsFailedEvent($0) })
     }
 
     @Test
@@ -850,7 +845,6 @@ struct GarminFileSyncServiceTests {
 
         #expect(healthKit.exportHrvSampleSampleExportedHrvSampleVoidCallsCount == 2)
         #expect(events.contains { containsCompletionEvent($0) })
-        #expect(!events.contains { containsFailedEvent($0) })
     }
 
     @Test
@@ -864,7 +858,6 @@ struct GarminFileSyncServiceTests {
 
         #expect(healthKit.exportWeightSampleSampleExportedWeightSampleVoidCallsCount == 1)
         #expect(events.contains { containsCompletionEvent($0) })
-        #expect(!events.contains { containsFailedEvent($0) })
     }
 
     @Test
@@ -882,7 +875,6 @@ struct GarminFileSyncServiceTests {
         #expect(healthKit.exportHrvSampleSampleExportedHrvSampleVoidCallsCount == 0)
         #expect(healthKit.activitySampleExportCallsCount == 0)
         #expect(events.contains { containsCompletionEvent($0) })
-        #expect(!events.contains { containsFailedEvent($0) })
     }
 
     @Test
@@ -909,7 +901,6 @@ struct GarminFileSyncServiceTests {
 
         #expect(healthKit.activitySampleExportCallsCount == 1)
         #expect(events.contains { containsCompletionEvent($0) })
-        #expect(!events.contains { containsFailedEvent($0) })
     }
 
     @Test
@@ -919,7 +910,6 @@ struct GarminFileSyncServiceTests {
         let events = try await downloadAndCollectEvents(named: "fit_type_5", data: Self.emptyFitFile)
 
         #expect(events.contains { containsCompletionEvent($0) })
-        #expect(!events.contains { containsFailedEvent($0) })
     }
 
     @Test
@@ -927,7 +917,6 @@ struct GarminFileSyncServiceTests {
         let events = try await downloadAndCollectEvents(named: "NOT_A_KNOWN_TYPE", data: Self.emptyFitFile)
 
         #expect(events.contains { containsCompletionEvent($0) })
-        #expect(!events.contains { containsFailedEvent($0) })
     }
 
     // MARK: - Graceful stop
@@ -1515,11 +1504,6 @@ struct GarminFileSyncServiceTests {
 
     private func containsCompletionEvent(_ event: FileProcessingEvent) -> Bool {
         if case .allFilesProcessed = event { return true }
-        return false
-    }
-
-    private func containsFailedEvent(_ event: FileProcessingEvent) -> Bool {
-        if case .failed = event { return true }
         return false
     }
 

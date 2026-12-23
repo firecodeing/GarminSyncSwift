@@ -12,11 +12,6 @@ extension GarminSyncError {
             )
         case .encodingFailed:
             return String(localized: "Could not encode request")
-        case .fileProcessingFailed(let fileType):
-            return String(
-                format: NSLocalizedString("Could not sync %@", comment: ""),
-                fileType.localizedDisplayName
-            )
         }
     }
 }

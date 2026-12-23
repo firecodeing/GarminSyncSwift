@@ -69,6 +69,30 @@ actor SyncPersistenceService: GarminSyncPersistenceRepository {
     /// persist-failure alert and leave the item unsynced (FLAG-9).
     func persist(_ result: FitParseResult, deviceId: String, deviceName: String) async throws {
         guard let device = findOrCreateDevice(deviceId: deviceId, deviceName: deviceName) else { return }
+        try persist(result, device: device)
+    }
+
+    /// Persists the parsed content of an imported FIT file with no device
+    /// link. Reachable only through the explicit "No device" choice in the
+    /// import device picker; the rows join the standalone dedup domain
+    /// (rows whose device is nil).
+    func persistStandalone(_ result: FitParseResult) async throws {
+        try persist(result, device: nil)
+    }
+
+    /// Every device row stored in SwiftData, as Sendable DTOs sorted by
+    /// name, for the import device picker. No `PersistentModel` object
+    /// leaves the actor.
+    func knownDevices() async -> [DeviceInfo] {
+        guard let devices = try? modelContext.fetch(FetchDescriptor<Device>()) else { return [] }
+        return devices.map { DeviceInfo(deviceId: $0.deviceId, name: $0.name) }
+            .sorted { $0.name < $1.name }
+    }
+
+    /// The single atomic persist path shared by the device-bound and the
+    /// standalone imports: one `modelContext.save()` per import, so a failed
+    /// save leaves no partial rows.
+    private func persist(_ result: FitParseResult, device: Device?) throws {
         switch result {
         case .activity(let data):
             persistActivity(data, device: device)
@@ -84,7 +108,7 @@ actor SyncPersistenceService: GarminSyncPersistenceRepository {
         try modelContext.save()
     }
 
-    private func persistActivity(_ data: FitActivityData, device: Device) {
+    private func persistActivity(_ data: FitActivityData, device: Device?) {
         var workoutByStartDate: [Date: Workout] = [:]
         for workout in fetchForDevice(Workout.self, device: device, deviceKeyPath: \.device) {
             workoutByStartDate[workout.startDate] = workout
@@ -170,7 +194,7 @@ actor SyncPersistenceService: GarminSyncPersistenceRepository {
         return workouts.count == 1 ? workouts.first : nil
     }
 
-    private func persistMonitoring(_ data: FitMonitoringData, device: Device) {
+    private func persistMonitoring(_ data: FitMonitoringData, device: Device?) {
         var sampleKeys = existingKeys(ActivitySample.self, device: device, deviceKeyPath: \.device, key: \.timestamp)
         for sample in data.samples {
             guard let date = sample.date else { continue }
@@ -272,7 +296,7 @@ actor SyncPersistenceService: GarminSyncPersistenceRepository {
         // SwiftData model for them.
     }
 
-    private func persistSleep(_ data: FitSleepData, device: Device) {
+    private func persistSleep(_ data: FitSleepData, device: Device?) {
         var sessionKeys = existingKeys(SleepSession.self, device: device, deviceKeyPath: \.device, key: \.startDate)
         if let session = data.session {
             var deepDuration = 0.0
@@ -360,7 +384,7 @@ actor SyncPersistenceService: GarminSyncPersistenceRepository {
         }
     }
 
-    private func persistHrv(_ data: FitHrvData, device: Device) {
+    private func persistHrv(_ data: FitHrvData, device: Device?) {
         var summaryKeys = existingKeys(HrvSummaryEntry.self, device: device, deviceKeyPath: \.device, key: \.date)
         for summary in data.summaries {
             guard let date = summary.date else { continue }
@@ -385,7 +409,7 @@ actor SyncPersistenceService: GarminSyncPersistenceRepository {
         }
     }
 
-    private func persistVitals(_ data: FitVitalsData, device: Device) {
+    private func persistVitals(_ data: FitVitalsData, device: Device?) {
         var weightKeys = existingKeys(WeightEntry.self, device: device, deviceKeyPath: \.device, key: \.date)
         for weight in data.weights {
             guard let date = weight.date else { continue }
@@ -420,14 +444,21 @@ actor SyncPersistenceService: GarminSyncPersistenceRepository {
     }
 
     /// Fetches the rows already stored for `device` in the given model type.
+    /// With `device == nil` it fetches the standalone rows (whose device
+    /// relationship is nil), the dedup domain of the explicit "No device"
+    /// import choice.
     private func fetchForDevice<M: PersistentModel>(
         _ type: M.Type,
-        device: Device,
+        device: Device?,
         deviceKeyPath: KeyPath<M, Device?>
     ) -> [M] {
         guard let items = try? modelContext.fetch(FetchDescriptor<M>()) else { return [] }
-        return items.filter {
-            $0[keyPath: deviceKeyPath]?.persistentModelID == device.persistentModelID
+        return items.filter { item in
+            let rowDevice = item[keyPath: deviceKeyPath]
+            if let device {
+                return rowDevice?.persistentModelID == device.persistentModelID
+            }
+            return rowDevice == nil
         }
     }
 
@@ -435,7 +466,7 @@ actor SyncPersistenceService: GarminSyncPersistenceRepository {
     /// model type, so that re-downloaded files skip rows that already exist.
     private func existingKeys<M: PersistentModel, K: Hashable>(
         _ type: M.Type,
-        device: Device,
+        device: Device?,
         deviceKeyPath: KeyPath<M, Device?>,
         key: (M) -> K?
     ) -> Set<K> {

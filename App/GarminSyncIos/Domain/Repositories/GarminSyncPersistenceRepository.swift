@@ -10,6 +10,13 @@ protocol GarminSyncPersistenceRepository: AnyObject, Sendable {
     /// persist section fails, so the sync service can emit the transient
     /// persist-failure alert and leave the item unsynced (FLAG-9).
     func persist(_ result: FitParseResult, deviceId: String, deviceName: String) async throws
+    /// Persists the parsed content of an imported FIT file without a device
+    /// link (standalone domain). Reachable only through the explicit
+    /// "No device" choice in the import device picker.
+    func persistStandalone(_ result: FitParseResult) async throws
+    /// Every device row stored in SwiftData, as Sendable DTOs, for the
+    /// import device picker.
+    func knownDevices() async -> [DeviceInfo]
     func persistedStats(deviceId: String) async -> (batteryLevel: Int?, lastSyncDate: Date?)
     func recordBatteryLevel(_ percent: Int, deviceId: String, deviceName: String) async
     func recordSync(deviceId: String, deviceName: String) async

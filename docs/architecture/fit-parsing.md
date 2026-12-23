@@ -6,6 +6,21 @@ for persistence and HealthKit export. `FitParserRegistry` picks the parser
 for each downloaded file from its Garmin file type, so the sync flow never
 deals with file-type specifics itself.
 
+## Importing FIT files from device storage
+
+FIT files can also reach the app from the iOS device's own storage, not only
+from the paired watch. The Settings screen has an **Import FIT file** row
+that opens a dedicated import screen where the user picks a `.fit` file.
+
+- The file type is read from the FIT `file_id` message inside the file. When
+  the type cannot be determined, the user picks it manually from the
+  importable types — the app never guesses by trying every parser.
+- Imported data is linked to a device so it appears alongside watch-synced
+  data; when no device is registered or connected, the user chooses the
+  source device (or explicitly imports without one).
+- Imported data can optionally be exported to HealthKit via a persisted
+  toggle on the import screen, matching the behavior of watch-synced data.
+
 ## File types and parsers
 
 | FIT file type | Parser | Parsed content |

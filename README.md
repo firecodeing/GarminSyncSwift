@@ -33,6 +33,8 @@ to come: background sync and a real-watch smoke test.
       battery; display-only). Metrics the watch does not support are
       hidden from the live screen.
 - [x] HealthKit export of synced health data
+- [x] FIT file import from device storage (Settings → **Import FIT file**),
+      with optional HealthKit export
 - [ ] Background sync (real-watch smoke test pending)
 
 See [ROADMAP.md](ROADMAP.md) for the migration roadmap and

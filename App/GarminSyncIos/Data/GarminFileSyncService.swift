@@ -43,69 +43,6 @@ import UIKit
 final class GarminFileSyncService: GarminFileSyncRepository, @unchecked Sendable {
     // MARK: - UI-bound state (async streams, thread-safe yield from any thread)
 
-    /// Multicasts a state value to async-stream subscribers.
-    ///
-    /// Writes happen on the BLE delegate queue (single writer); subscriber
-    /// registration happens on arbitrary threads, so the current value and
-    /// the continuation registry are guarded by a mutex. Each new subscriber
-    /// immediately receives the current value, like the replaced
-    /// `CurrentValueSubject`. Yields are thread-safe; a yield after the
-    /// stream is cancelled is a no-op.
-    private final class StreamState<Value: Sendable>: Sendable {
-        private struct Registry: Sendable {
-            var current: Value
-            var continuations: [UUID: AsyncStream<Value>.Continuation] = [:]
-        }
-
-        private let mutex: Mutex<Registry>
-
-        init(_ current: Value) {
-            mutex = Mutex(Registry(current: current))
-        }
-
-        var value: Value {
-            get { mutex.withLock { $0.current } }
-            set {
-                mutex.withLock {
-                    $0.current = newValue
-                    for continuation in $0.continuations.values {
-                        continuation.yield(newValue)
-                    }
-                }
-            }
-        }
-
-        var stream: AsyncStream<Value> {
-            AsyncStream { continuation in
-                mutex.withLock {
-                    $0.continuations[UUID()] = continuation
-                    continuation.yield($0.current)
-                }
-            }
-        }
-    }
-
-    /// Multicasts events to async-stream subscribers (passthrough semantics,
-    /// like the replaced `PassthroughSubject`: no current value is replayed
-    /// to new subscribers). Yields are thread-safe from any thread.
-    private final class EventStream<Value: Sendable>: Sendable {
-        private let mutex = Mutex<[UUID: AsyncStream<Value>.Continuation]>([:])
-
-        func yield(_ value: Value) {
-            mutex.withLock { storage in
-                for continuation in storage.values {
-                    continuation.yield(value)
-                }
-            }
-        }
-
-        var stream: AsyncStream<Value> {
-            AsyncStream { continuation in
-                mutex.withLock { $0[UUID()] = continuation }
-            }
-        }
-    }
-
     /// Reference box for a dependency wired from the Main actor and read on
     /// the BLE delegate queue (the packet path and the import phase).
     ///

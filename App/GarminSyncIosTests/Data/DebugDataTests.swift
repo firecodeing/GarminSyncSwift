@@ -4,6 +4,7 @@ import Foundation
 import Persistence
 import SwiftData
 import Testing
+@testable import GarminCore
 @testable import GarminSyncIos
 
 /// The persistence owner is an actor: row assertions run through
@@ -27,6 +28,28 @@ struct DebugDataTests {
         try await service.withModelContext { context in
             try context.fetch(FetchDescriptor<M>()).count
         }
+    }
+
+    /// Runs `body` with the shared debug log recorder redirected into a
+    /// fresh temporary directory, so clearing the store never touches the
+    /// real log files. The prior enabled state and directory override are
+    /// restored after a final file-executor barrier.
+    private func withTemporaryLogRecorder(
+        _ body: (DebugLogRecorder) async throws -> Void
+    ) async throws {
+        let recorder = DebugLogRecorder.shared
+        let priorEnabled = recorder.isEnabled
+        let priorOverride = recorder.directoryOverride
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        recorder.directoryOverride = temporaryDirectory
+        defer {
+            recorder.isEnabled = priorEnabled
+            recorder.directoryOverride = priorOverride
+            try? FileManager.default.removeItem(at: temporaryDirectory)
+        }
+        try await body(recorder)
+        await recorder.flushForTesting()
     }
 
     @Test
@@ -167,7 +190,9 @@ struct DebugDataTests {
         let service = makeService()
         await seed(service)
 
-        try await service.clearAllData()
+        try await withTemporaryLogRecorder { _ in
+            try await service.clearAllData()
+        }
 
         #expect(try await rowCount(Device.self, in: service) == 0)
         #expect(try await rowCount(ActivitySample.self, in: service) == 0)
@@ -190,6 +215,49 @@ struct DebugDataTests {
         #expect(try await rowCount(HrvSummaryEntry.self, in: service) == 0)
         #expect(try await rowCount(WeightEntry.self, in: service) == 0)
         #expect(try await rowCount(BloodPressureEntry.self, in: service) == 0)
+    }
+
+    @Test
+    func clearAllDataClearsUserDefaultsState() async throws {
+        let service = makeService()
+        let defaults = UserDefaults.standard
+        let store = DeviceRegistrationStore()
+        store.lastConnectedDeviceId = UUID()
+        await store.markDeviceRegistered()
+        defaults.set(true, forKey: DebugLogRecorder.enabledDefaultsKey)
+        defer {
+            defaults.removeObject(forKey: "lastConnectedDeviceId")
+            defaults.removeObject(forKey: "hasRegisteredDevice")
+            defaults.removeObject(forKey: DebugLogRecorder.enabledDefaultsKey)
+        }
+
+        try await withTemporaryLogRecorder { _ in
+            try await service.clearAllData()
+        }
+
+        #expect(defaults.object(forKey: "lastConnectedDeviceId") == nil)
+        #expect(defaults.object(forKey: "hasRegisteredDevice") == nil)
+        #expect(defaults.object(forKey: DebugLogRecorder.enabledDefaultsKey) == nil)
+        #expect(DeviceRegistrationStore().lastConnectedDeviceId == nil)
+        #expect(!DeviceRegistrationStore().isDeviceRegistered)
+    }
+
+    @Test
+    func clearAllDataClearsDebugLogFiles() async throws {
+        let service = makeService()
+        try await withTemporaryLogRecorder { recorder in
+            recorder.isEnabled = true
+            recorder.record(category: "Test", level: "log", message: "hello")
+            await recorder.flushForTesting()
+            let logURL = recorder.logFileURL
+            #expect(FileManager.default.fileExists(atPath: logURL.path))
+
+            try await service.clearAllData()
+
+            await recorder.flushForTesting()
+            #expect(!FileManager.default.fileExists(atPath: logURL.path))
+            #expect(!FileManager.default.fileExists(atPath: logURL.appendingPathExtension("1").path))
+        }
     }
 }
 #endif

@@ -71,6 +71,9 @@ The persisted toggle controls the sync logger's os.log and file output; logs
 are stored in `Application Support/DebugLogs/sync.log`. Release builds keep
 debug logging disabled.
 
+**Settings → Debug → Debug Data → Clear Store** also resets this toggle and
+deletes the log files.
+
 ## Dependencies
 
 - [apple/swift-protobuf](https://github.com/apple/swift-protobuf) — GDI

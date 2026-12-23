@@ -7,9 +7,7 @@ public struct ContentView: View {
     let scanScreenViewModel: ScanScreenViewModel
     let syncSettingsScreenViewModel: SyncSettingsScreenViewModel
     let deviceSettingsScreenViewModel: DeviceSettingsScreenViewModel
-    /// nil on platforms without SwiftData (the Settings row then shows a
-    /// "not available" state).
-    let fitImportViewModel: FitImportViewModel?
+    let fitImportViewModel: FitImportViewModel
     #if DEBUG
     let debugSettingsScreenViewModel: DebugSettingsScreenViewModel
     #endif
@@ -33,7 +31,7 @@ public struct ContentView: View {
         dashboardScreenViewModel: DashboardScreenViewModel,
         syncSettingsScreenViewModel: SyncSettingsScreenViewModel,
         deviceSettingsScreenViewModel: DeviceSettingsScreenViewModel,
-        fitImportViewModel: FitImportViewModel?,
+        fitImportViewModel: FitImportViewModel,
         debugSettingsScreenViewModel: DebugSettingsScreenViewModel,
         activityDetailScreenViewModel: ActivityDetailScreenViewModel,
         sleepDetailScreenViewModel: SleepDetailScreenViewModel,
@@ -69,7 +67,7 @@ public struct ContentView: View {
         dashboardScreenViewModel: DashboardScreenViewModel,
         syncSettingsScreenViewModel: SyncSettingsScreenViewModel,
         deviceSettingsScreenViewModel: DeviceSettingsScreenViewModel,
-        fitImportViewModel: FitImportViewModel?,
+        fitImportViewModel: FitImportViewModel,
         activityDetailScreenViewModel: ActivityDetailScreenViewModel,
         sleepDetailScreenViewModel: SleepDetailScreenViewModel,
         stressDetailScreenViewModel: StressDetailScreenViewModel,

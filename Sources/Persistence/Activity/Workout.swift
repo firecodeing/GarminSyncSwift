@@ -1,9 +1,9 @@
-#if canImport(SwiftData)
 import Foundation
-import SwiftData
+import SQLiteData
 
-@Model
-public final class Workout {
+@Table("workouts")
+public struct Workout: Equatable, Identifiable, Sendable {
+    public let id: UUID
     public var title: String
     public var sport: String?
     public var startDate: Date
@@ -13,8 +13,7 @@ public final class Workout {
     public var averageHeartRate: Int?
     public var maxHeartRate: Int?
     public var calories: Int?
-    @Relationship
-    public var device: Device?
+    public var deviceID: Device.ID?
 
     public init(
         title: String,
@@ -26,8 +25,9 @@ public final class Workout {
         averageHeartRate: Int? = nil,
         maxHeartRate: Int? = nil,
         calories: Int? = nil,
-        device: Device? = nil
+        deviceID: Device.ID? = nil
     ) {
+        id = UUID()
         self.title = title
         self.startDate = startDate
         self.sport = sport
@@ -37,7 +37,6 @@ public final class Workout {
         self.averageHeartRate = averageHeartRate
         self.maxHeartRate = maxHeartRate
         self.calories = calories
-        self.device = device
+        self.deviceID = deviceID
     }
 }
-#endif

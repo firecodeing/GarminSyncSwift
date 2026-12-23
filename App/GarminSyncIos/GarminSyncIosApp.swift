@@ -13,7 +13,7 @@ struct GarminSyncIosApp: App {
     private let deviceSettingsScreenViewModel: DeviceSettingsScreenViewModel
     #if DEBUG
     private let debugSettingsScreenViewModel: DebugSettingsScreenViewModel
-    private var persistenceService: SyncPersistenceService?
+    private let persistenceService: SyncPersistenceService
     #endif
     private let activityDetailScreenViewModel: ActivityDetailScreenViewModel
     private let sleepDetailScreenViewModel: SleepDetailScreenViewModel
@@ -24,9 +24,7 @@ struct GarminSyncIosApp: App {
     private let liveScreenViewModel: LiveScreenViewModel
     private let insightsScreenViewModel: InsightsScreenViewModel
     private let registrationViewModel: DeviceRegistrationViewModel
-    /// nil on platforms without SwiftData; the Settings row then shows a
-    /// "not available" state.
-    private let fitImportViewModel: FitImportViewModel?
+    private let fitImportViewModel: FitImportViewModel
     private let backgroundSyncManager: BackgroundSyncManager
     private let alertPresenter: TransientAlertRepository
 
@@ -56,11 +54,9 @@ struct GarminSyncIosApp: App {
 
         let healthStatsRepository: any HealthStatsRepository
         let myDayStatsRepository: any MyDayStatsRepository
-        var fitImportService: FitFileImportService?
-        #if canImport(SwiftData)
         let healthKitService = HealthKitExportService()
         let service = SyncPersistenceService(healthKitRepository: healthKitService)
-        fitImportService = FitFileImportService(
+        let fitImportService = FitFileImportService(
             persistence: service,
             registrationStore: registrationStore,
             deviceRepository: bleRepository,
@@ -73,14 +69,6 @@ struct GarminSyncIosApp: App {
         fileSyncService.healthKitRepository = healthKitService
         healthStatsRepository = service
         myDayStatsRepository = service
-        #else
-        #if DEBUG
-        persistenceService = nil
-        #endif
-        fitImportService = nil
-        healthStatsRepository = NullHealthStatsRepository()
-        myDayStatsRepository = NullMyDayStatsRepository()
-        #endif
 
         let startScanningUseCase = StartScanningUseCase(repository: bleRepository)
         let stopScanningUseCase = StopScanningUseCase(repository: bleRepository)
@@ -137,9 +125,10 @@ struct GarminSyncIosApp: App {
             disconnectUseCase: disconnectUseCase,
             forgetDeviceUseCase: forgetDeviceUseCase
         )
-        fitImportViewModel = fitImportService.map {
-            FitImportViewModel(service: $0, reloadStats: { dashboardViewModel.loadHealthStats() })
-        }
+        fitImportViewModel = FitImportViewModel(
+            service: fitImportService,
+            reloadStats: { dashboardViewModel.loadHealthStats() }
+        )
         #if DEBUG
         debugSettingsScreenViewModel = DebugSettingsScreenViewModel(
             persistenceService: persistenceService,
@@ -227,54 +216,5 @@ struct GarminSyncIosApp: App {
             )
             #endif
         }
-    }
-}
-
-/// Null repository used when SwiftData is unavailable, so the My Day
-/// dashboard shows its placeholders instead of fabricated data. Mirrors
-/// the NullHealthStatsRepository fallback pattern. Not Main-actor-isolated:
-/// the protocol is de-isolated and the struct is Sendable by inference.
-private struct NullMyDayStatsRepository: MyDayStatsRepository {
-    func lastSyncDate(deviceId: String) async -> Date? {
-        nil
-    }
-
-    func latestSleepSession(deviceId: String) async -> MyDayStatsSnapshot.SleepSession? {
-        nil
-    }
-
-    func latestSleepAssessment(deviceId: String) async -> MyDayStatsSnapshot.SleepAssessment? {
-        nil
-    }
-
-    func sleepStageEvents(
-        deviceId: String,
-        session: MyDayStatsSnapshot.SleepSession
-    ) async -> [MyDayStatsSnapshot.SleepStageEvent] {
-        []
-    }
-
-    func recentSleepSessions(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.SleepSession] {
-        []
-    }
-
-    func bodyBatterySamples(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.BodyBatteryPoint] {
-        []
-    }
-
-    func stressSamples(deviceId: String, from: Date, to: Date) async -> [MyDayStatsSnapshot.StressPoint] {
-        []
-    }
-
-    func activityMarkers(deviceId: String, from: Date, to: Date) async -> [MyDayStatsSnapshot.ActivityMarker] {
-        []
-    }
-
-    func latestHrvSummary(deviceId: String) async -> MyDayStatsSnapshot.HrvSummary? {
-        nil
-    }
-
-    func hrvSamples(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.HrvPoint] {
-        []
     }
 }

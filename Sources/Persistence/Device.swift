@@ -1,10 +1,9 @@
-#if canImport(SwiftData)
 import Foundation
-import SwiftData
+import SQLiteData
 
-@Model
-public final class Device {
-    @Attribute(.unique)
+@Table("devices")
+public struct Device: Equatable, Identifiable, Sendable {
+    public let id: UUID
     public var deviceId: String
     public var name: String
     public var productName: String?
@@ -20,6 +19,7 @@ public final class Device {
         lastSyncDate: Date? = nil,
         batteryLevel: Int? = nil
     ) {
+        id = UUID()
         self.deviceId = deviceId
         self.name = name
         self.productName = productName
@@ -28,4 +28,3 @@ public final class Device {
         self.batteryLevel = batteryLevel
     }
 }
-#endif

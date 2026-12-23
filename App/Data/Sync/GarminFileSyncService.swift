@@ -186,12 +186,10 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
     private let healthKitStorage = StorageBox<(any HealthKitRepository)?>(nil)
     private let fileExportStorage = StorageBox<(any GarminFileExportRepository)?>(nil)
 
-    #if canImport(SwiftData)
     public var syncPersistenceService: (any GarminSyncPersistenceRepository)? {
         get { persistenceStorage.value }
         set { persistenceStorage.value = newValue }
     }
-    #endif
 
     public var healthKitRepository: (any HealthKitRepository)? {
         get { healthKitStorage.value }
@@ -923,7 +921,7 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
     // MARK: - Import phase (queue-confined chain, background per-file work)
 
     /// Phase 2 of the sync flow: every file was downloaded, so import them in
-    /// order — parse → persist (SwiftData) or export-directory write (non-FIT,
+    /// order — parse → persist (local store) or export-directory write (non-FIT,
     /// A5) → mark synced (B2) → HealthKit export best-effort. Runs after the
     /// download queue drained. The watch may stream further file-list pages
     /// while the batch imports: instead of stranding those files, the import
@@ -1077,7 +1075,6 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
                 return .synced(fileType: fileType, persistedLocally: false)
             }
             var persistedLocally = false
-            #if canImport(SwiftData)
             if let persistenceService {
                 do {
                     try await persistenceService.persist(
@@ -1094,7 +1091,6 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
                     return .persistFailed(fileType: fileType)
                 }
             }
-            #endif
             // B2: mark synced right after the successful download+import,
             // regardless of the HealthKit outcome (applied queue-side).
             // HealthKit export is best-effort (an iOS-only addition): the item

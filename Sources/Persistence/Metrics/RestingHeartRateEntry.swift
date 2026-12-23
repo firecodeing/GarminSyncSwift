@@ -1,25 +1,24 @@
-#if canImport(SwiftData)
 import Foundation
-import SwiftData
+import SQLiteData
 
-@Model
-public final class RestingHeartRateEntry {
+@Table("resting_heart_rate_entries")
+public struct RestingHeartRateEntry: Equatable, Identifiable, Sendable {
+    public let id: UUID
     public var date: Date
     public var restingHeartRate: Int?
     public var currentDayRestingHeartRate: Int?
-    @Relationship
-    public var device: Device?
+    public var deviceID: Device.ID?
 
     public init(
         date: Date,
         restingHeartRate: Int? = nil,
         currentDayRestingHeartRate: Int? = nil,
-        device: Device? = nil
+        deviceID: Device.ID? = nil
     ) {
+        id = UUID()
         self.date = date
         self.restingHeartRate = restingHeartRate
         self.currentDayRestingHeartRate = currentDayRestingHeartRate
-        self.device = device
+        self.deviceID = deviceID
     }
 }
-#endif

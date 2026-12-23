@@ -103,7 +103,7 @@ public actor FitFileImportService: FitFileImportRepository {
         return .chooseDevice
     }
 
-    /// Every device row stored in SwiftData, for the device picker.
+    /// Every device row stored in the local database, for the device picker.
     public func knownDevices() async -> [DeviceInfo] {
         await persistence.knownDevices()
     }

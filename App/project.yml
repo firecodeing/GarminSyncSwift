@@ -10,6 +10,9 @@ options:
 packages:
   GarminSync:
     path: ..
+  sqlite-data:
+    url: https://github.com/pointfreeco/sqlite-data
+    version: "1.13.0"
 
 targets:
   Domain:
@@ -44,6 +47,8 @@ targets:
         product: Persistence
       - package: GarminSync
         product: HealthKitExport
+      - package: sqlite-data
+        product: SQLiteData
     settings:
       base:
         SWIFT_VERSION: 6.0
@@ -115,6 +120,8 @@ targets:
         product: BLEKit
       - package: GarminSync
         product: Persistence
+      - package: sqlite-data
+        product: SQLiteData
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

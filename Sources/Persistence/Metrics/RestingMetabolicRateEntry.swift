@@ -1,18 +1,17 @@
-#if canImport(SwiftData)
 import Foundation
-import SwiftData
+import SQLiteData
 
-@Model
-public final class RestingMetabolicRateEntry {
+@Table("resting_metabolic_rate_entries")
+public struct RestingMetabolicRateEntry: Equatable, Identifiable, Sendable {
+    public let id: UUID
     public var date: Date
     public var restingMetabolicRate: Int?
-    @Relationship
-    public var device: Device?
+    public var deviceID: Device.ID?
 
-    public init(date: Date, restingMetabolicRate: Int? = nil, device: Device? = nil) {
+    public init(date: Date, restingMetabolicRate: Int? = nil, deviceID: Device.ID? = nil) {
+        id = UUID()
         self.date = date
         self.restingMetabolicRate = restingMetabolicRate
-        self.device = device
+        self.deviceID = deviceID
     }
 }
-#endif

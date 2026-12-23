@@ -1,18 +1,17 @@
-#if canImport(SwiftData)
 import Foundation
-import SwiftData
+import SQLiteData
 
-@Model
-public final class RespirationRateSample {
+@Table("respiration_rate_samples")
+public struct RespirationRateSample: Equatable, Identifiable, Sendable {
+    public let id: UUID
     public var timestamp: Date
     public var rate: Double?
-    @Relationship
-    public var device: Device?
+    public var deviceID: Device.ID?
 
-    public init(timestamp: Date, rate: Double? = nil, device: Device? = nil) {
+    public init(timestamp: Date, rate: Double? = nil, deviceID: Device.ID? = nil) {
+        id = UUID()
         self.timestamp = timestamp
         self.rate = rate
-        self.device = device
+        self.deviceID = deviceID
     }
 }
-#endif

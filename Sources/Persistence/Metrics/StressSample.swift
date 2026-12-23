@@ -1,18 +1,17 @@
-#if canImport(SwiftData)
 import Foundation
-import SwiftData
+import SQLiteData
 
-@Model
-public final class StressSample {
+@Table("stress_samples")
+public struct StressSample: Equatable, Identifiable, Sendable {
+    public let id: UUID
     public var timestamp: Date
     public var value: Int?
-    @Relationship
-    public var device: Device?
+    public var deviceID: Device.ID?
 
-    public init(timestamp: Date, value: Int? = nil, device: Device? = nil) {
+    public init(timestamp: Date, value: Int? = nil, deviceID: Device.ID? = nil) {
+        id = UUID()
         self.timestamp = timestamp
         self.value = value
-        self.device = device
+        self.deviceID = deviceID
     }
 }
-#endif

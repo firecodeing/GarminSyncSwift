@@ -1,16 +1,15 @@
-#if canImport(SwiftData)
 import Foundation
-import SwiftData
+import SQLiteData
 
-@Model
-public final class BloodPressureEntry {
+@Table("blood_pressure_entries")
+public struct BloodPressureEntry: Equatable, Identifiable, Sendable {
+    public let id: UUID
     public var date: Date
     public var systolic: Int?
     public var diastolic: Int?
     public var meanArterialPressure: Int?
     public var heartRate: Int?
-    @Relationship
-    public var device: Device?
+    public var deviceID: Device.ID?
 
     public init(
         date: Date,
@@ -18,14 +17,14 @@ public final class BloodPressureEntry {
         diastolic: Int? = nil,
         meanArterialPressure: Int? = nil,
         heartRate: Int? = nil,
-        device: Device? = nil
+        deviceID: Device.ID? = nil
     ) {
+        id = UUID()
         self.date = date
         self.systolic = systolic
         self.diastolic = diastolic
         self.meanArterialPressure = meanArterialPressure
         self.heartRate = heartRate
-        self.device = device
+        self.deviceID = deviceID
     }
 }
-#endif

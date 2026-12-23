@@ -1,15 +1,13 @@
 import Domain
 import Foundation
 
-#if canImport(SwiftData)
 import Persistence
-import SwiftData
+import SQLiteData
 
 extension SyncPersistenceService {
     public func sleepSessionTotals(deviceId: String, since: Date) async -> [SleepSessionTotal] {
-        guard let sessions = try? modelContext.fetch(FetchDescriptor<SleepSession>()) else { return [] }
-        return sessions
-            .filter { $0.device?.deviceId == deviceId && $0.startDate >= since }
+        fetchRows(SleepSession.self, deviceId: deviceId, deviceIDKeyPath: \.deviceID)
+            .filter { $0.startDate >= since }
             .sorted { $0.startDate < $1.startDate }
             .map { session in
                 SleepSessionTotal(
@@ -25,9 +23,8 @@ extension SyncPersistenceService {
     }
 
     public func hrvPoints(deviceId: String, since: Date) async -> [HrvPoint] {
-        guard let samples = try? modelContext.fetch(FetchDescriptor<HrvSample>()) else { return [] }
-        return samples
-            .filter { $0.device?.deviceId == deviceId && $0.timestamp >= since && $0.value != nil }
+        fetchRows(HrvSample.self, deviceId: deviceId, deviceIDKeyPath: \.deviceID)
+            .filter { $0.timestamp >= since && $0.value != nil }
             .sorted { $0.timestamp < $1.timestamp }
             .compactMap { sample in
                 guard let value = sample.value else { return nil }
@@ -35,4 +32,3 @@ extension SyncPersistenceService {
             }
     }
 }
-#endif

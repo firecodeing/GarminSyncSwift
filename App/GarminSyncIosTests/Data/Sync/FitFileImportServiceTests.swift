@@ -1,10 +1,9 @@
-@testable import Domain
-#if canImport(SwiftData)
 import Foundation
 import Persistence
-import SwiftData
+import SQLiteData
 import Testing
 @testable import Data
+@testable import Domain
 @testable import GarminCore
 
 struct FitFileImportServiceTests {
@@ -28,10 +27,8 @@ struct FitFileImportServiceTests {
         connectedDevice: GarminDevice? = nil,
         withHealthKit: Bool = true,
         maxFileSizeBytes: Int = FitFileImportService.maxFileSizeBytes
-    ) -> Fixture {
-        let persistence = SyncPersistenceService(
-            configuration: ModelConfiguration(isStoredInMemoryOnly: true)
-        )
+    ) throws -> Fixture {
+        let persistence = try SyncPersistenceService(database: PersistenceDatabase.makeQueue())
         let registration = DeviceRegistrationRepositoryMock()
         registration.underlyingIsDeviceRegistered = isRegistered
         registration.lastConnectedDeviceId = lastConnectedDeviceId
@@ -68,7 +65,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func loadPickedFileRejectsOversizedFile() async throws {
-        let fixture = makeFixture(maxFileSizeBytes: 10)
+        let fixture = try makeFixture(maxFileSizeBytes: 10)
         let url = try writeTempFile(activityFitData(), named: "oversized")
         defer { try? FileManager.default.removeItem(at: url) }
 
@@ -85,7 +82,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func loadPickedFileDetectsActivityType() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let url = try writeTempFile(activityFitData(), named: "activity")
         defer { try? FileManager.default.removeItem(at: url) }
 
@@ -103,7 +100,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func loadPickedFileRejectsNonFitBytes() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let url = try writeTempFile(Foundation.Data([0, 1, 2, 3, 4, 5]), named: "garbage")
         defer { try? FileManager.default.removeItem(at: url) }
 
@@ -118,7 +115,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func loadPickedFileWithoutTypeYieldsManualSelection() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let url = try writeTempFile(
             Foundation.Data(base64Encoded: Self.noTypeFitBase64)!,
             named: "no-type"
@@ -135,8 +132,8 @@ struct FitFileImportServiceTests {
     }
 
     @Test
-    func loadPickedFileReportsUnreadableFile() async {
-        let fixture = makeFixture()
+    func loadPickedFileReportsUnreadableFile() async throws {
+        let fixture = try makeFixture()
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("fit-import-tests-does-not-exist.fit")
 
@@ -153,7 +150,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func parseResolvesTypedParserResult() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
 
         let result = await fixture.service.parse(
             [UInt8](activityFitData()),
@@ -172,7 +169,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func parseRejectsTypeWithoutTypedParser() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
 
         let result = await fixture.service.parse(
             [UInt8](activityFitData()),
@@ -187,8 +184,8 @@ struct FitFileImportServiceTests {
     }
 
     @Test
-    func parseReportsParserThrow() async {
-        let fixture = makeFixture()
+    func parseReportsParserThrow() async throws {
+        let fixture = try makeFixture()
 
         let result = await fixture.service.parse([0, 1, 2, 3], fileType: .activity)
 
@@ -257,9 +254,9 @@ struct FitFileImportServiceTests {
     // MARK: - Device resolution (D3, AC5, AC11)
 
     @Test
-    func resolveDevicePrefersConnectedDevice() async {
+    func resolveDevicePrefersConnectedDevice() async throws {
         let id = UUID()
-        let fixture = makeFixture(connectedDevice: GarminDevice(id: id, name: "Connected Watch"))
+        let fixture = try makeFixture(connectedDevice: GarminDevice(id: id, name: "Connected Watch"))
 
         let resolution = await fixture.service.resolveDevice()
 
@@ -267,9 +264,9 @@ struct FitFileImportServiceTests {
     }
 
     @Test
-    func resolveDeviceUsesRegisteredDevice() async {
+    func resolveDeviceUsesRegisteredDevice() async throws {
         let id = UUID()
-        let fixture = makeFixture(isRegistered: true, lastConnectedDeviceId: id)
+        let fixture = try makeFixture(isRegistered: true, lastConnectedDeviceId: id)
 
         let resolution = await fixture.service.resolveDevice()
 
@@ -281,8 +278,8 @@ struct FitFileImportServiceTests {
     }
 
     @Test
-    func resolveDeviceAsksWhenNothingRegisteredOrConnected() async {
-        let fixture = makeFixture()
+    func resolveDeviceAsksWhenNothingRegisteredOrConnected() async throws {
+        let fixture = try makeFixture()
 
         let resolution = await fixture.service.resolveDevice()
 
@@ -293,7 +290,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func persistLinksRowsToChosenDevice() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let device = DeviceInfo(deviceId: "device-1", name: "Test Watch")
 
         let result = await fixture.service.persist(monitoringResult(), to: device)
@@ -302,15 +299,20 @@ struct FitFileImportServiceTests {
             Issue.record("expected a successful persist")
             return
         }
-        let sampleDeviceIds = try await fixture.persistence.withModelContext { context in
-            try context.fetch(FetchDescriptor<ActivitySample>()).map { $0.device?.deviceId }
+        let sampleDeviceIds = try await fixture.persistence.withDatabase { db in
+            let deviceIds = Dictionary(
+                uniqueKeysWithValues: (try Device.all.fetchAll(db)).map { ($0.id, $0.deviceId) }
+            )
+            return try ActivitySample.all.fetchAll(db).map { sample in
+                sample.deviceID.flatMap { deviceIds[$0] }
+            }
         }
         #expect(sampleDeviceIds == ["device-1"])
     }
 
     @Test
     func persistStandaloneLeavesRowsUnlinked() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
 
         let result = await fixture.service.persistStandalone(monitoringResult())
 
@@ -318,23 +320,23 @@ struct FitFileImportServiceTests {
             Issue.record("expected a successful standalone persist")
             return
         }
-        let counts = try await fixture.persistence.withModelContext { context -> (Int, Int) in
+        let counts = try await fixture.persistence.withDatabase { db -> (Int, Int) in
             (
-                try context.fetch(FetchDescriptor<ActivitySample>()).count,
-                try context.fetch(FetchDescriptor<Device>()).count
+                try ActivitySample.all.fetchAll(db).count,
+                try Device.all.fetchAll(db).count
             )
         }
         #expect(counts.0 == 1)
         #expect(counts.1 == 0)
-        let sampleDevices = try await fixture.persistence.withModelContext { context in
-            try context.fetch(FetchDescriptor<ActivitySample>()).map { $0.device == nil }
+        let sampleDevices = try await fixture.persistence.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).map { $0.deviceID == nil }
         }
         #expect(sampleDevices == [true])
     }
 
     @Test
     func knownDevicesReturnsStoredDevices() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         try await fixture.persistence.persist(
             monitoringResult(),
             deviceId: "device-2",
@@ -358,7 +360,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func healthKitExportRunsWhenEnabled() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let healthKit = try #require(fixture.healthKit)
 
         await fixture.service.exportToHealthKit(monitoringResult(), enabled: true)
@@ -373,7 +375,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func healthKitExportSkippedWhenDisabled() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let healthKit = try #require(fixture.healthKit)
 
         await fixture.service.exportToHealthKit(monitoringResult(), enabled: false)
@@ -388,7 +390,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func healthKitExportFailureIsLogOnly() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let healthKit = try #require(fixture.healthKit)
         healthKit
             .exportActivitySampleTimestampDateHeartRateIntCaloriesDoubleStepsIntDistanceDoubleActiveTimeDoubleVoidThrowableError
@@ -409,7 +411,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func importFileParsesPersistsToDeviceAndExports() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let healthKit = try #require(fixture.healthKit)
         let device = DeviceInfo(deviceId: "device-1", name: "Test Watch")
 
@@ -424,8 +426,13 @@ struct FitFileImportServiceTests {
             Issue.record("expected a successful import")
             return
         }
-        let sampleDeviceIds = try await fixture.persistence.withModelContext { context in
-            try context.fetch(FetchDescriptor<ActivitySample>()).map { $0.device?.deviceId }
+        let sampleDeviceIds = try await fixture.persistence.withDatabase { db in
+            let deviceIds = Dictionary(
+                uniqueKeysWithValues: (try Device.all.fetchAll(db)).map { ($0.id, $0.deviceId) }
+            )
+            return try ActivitySample.all.fetchAll(db).map { sample in
+                sample.deviceID.flatMap { deviceIds[$0] }
+            }
         }
         #expect(sampleDeviceIds == ["device-1"])
         #expect(healthKit.requestAuthorizationVoidCallsCount == 1)
@@ -438,7 +445,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func importFileWithoutDevicePersistsStandalone() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
 
         let result = await fixture.service.importFile(
             data: [UInt8](Foundation.Data(base64Encoded: Self.monitoringFitBase64)!),
@@ -451,10 +458,10 @@ struct FitFileImportServiceTests {
             Issue.record("expected a successful standalone import")
             return
         }
-        let counts = try await fixture.persistence.withModelContext { context -> (Int, Int) in
+        let counts = try await fixture.persistence.withDatabase { db -> (Int, Int) in
             (
-                try context.fetch(FetchDescriptor<ActivitySample>()).count,
-                try context.fetch(FetchDescriptor<Device>()).count
+                try ActivitySample.all.fetchAll(db).count,
+                try Device.all.fetchAll(db).count
             )
         }
         #expect(counts.0 == 1)
@@ -463,7 +470,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func importFileRejectsTypeWithoutTypedParser() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
 
         let result = await fixture.service.importFile(
             data: [UInt8](activityFitData()),
@@ -477,15 +484,15 @@ struct FitFileImportServiceTests {
             return
         }
         #expect(error == .unsupportedType)
-        let sampleCount = try await fixture.persistence.withModelContext { context in
-            try context.fetch(FetchDescriptor<ActivitySample>()).count
+        let sampleCount = try await fixture.persistence.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).count
         }
         #expect(sampleCount == 0)
     }
 
     @Test
     func importFileReportsParseFailure() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
 
         let result = await fixture.service.importFile(
             data: [0, 1, 2, 3],
@@ -503,7 +510,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func importFileSkipsHealthKitExportWhenDisabled() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let healthKit = try #require(fixture.healthKit)
 
         let result = await fixture.service.importFile(
@@ -557,4 +564,3 @@ struct FitFileImportServiceTests {
         ))
     }
 }
-#endif

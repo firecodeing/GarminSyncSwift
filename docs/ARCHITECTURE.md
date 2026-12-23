@@ -17,7 +17,7 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 | FIT encoding (planned) | FIT file encoding via the official Garmin FIT Swift SDK (parsing is implemented in `GarminCore`) | `service/devices/garmin/fit/` |
 | `GarminDevice` (planned) | Session, auth negotiation, file sync engine (communicator v2 core already in `GarminCore`) | `GarminSupport.java`, `FileTransferHandler` |
 | `BLEKit` | CoreBluetooth central + ML transport (scan, connect, state restoration, reconnect backoff) | `service/btle/` |
-| `Persistence` | SwiftData models (device, activity samples and records, workouts and laps, sleep sessions and assessments, vitals such as stress, HRV, weight and blood pressure, PAI) | GreenDAO schema, `devices/garmin/*SampleProvider` |
+| `Persistence` | SQLiteData `@Table` models (device, activity samples and records, workouts and laps, sleep sessions and assessments, vitals such as stress, HRV, weight and blood pressure, PAI) | GreenDAO schema, `devices/garmin/*SampleProvider` |
 | `HealthKitExport` | HealthKit export of synced data to Apple Health (workouts, heart rate, steps, energy, distance, HRV, weight, body composition, sleep); iOS 18+, depends on `GarminCore` and `Persistence` | None — iOS HealthKit only |
 | `Domain` (app framework) | Innermost app layer: entities, use cases, repository protocols. Pure business logic, no dependencies | Android app module |
 | `Data` (app framework) | Repository and service implementations; depends on `Domain` plus the infrastructure packages | Android app module |
@@ -44,7 +44,7 @@ Detailed architecture topics are split into focused documents:
 | [Protocol Layers](architecture/protocol-layers.md) | BLE transport, COBS framing, GFDI messages, encryption, auth negotiation, GDI protobuf, communicator v2, file transfer, file sync service |
 | [BLE Transport](architecture/ble-transport.md) | CoreBluetooth wrapper (`BLEKit`), central management, peripheral connections, reconnection |
 | [FIT Parsing](architecture/fit-parsing.md) | FIT file decoding via the Garmin FIT Swift SDK, typed parsers for activity, monitoring, sleep, HRV and vitals files |
-| [Persistence](architecture/persistence.md) | SwiftData models and local storage |
+| [Persistence](architecture/persistence.md) | SQLiteData models and local storage |
 | [Localization](architecture/localization.md) | String translatability requirements and String Catalog usage |
 | [Testing](architecture/testing.md) | Test strategy, frameworks, and coverage |
 | [Design System](architecture/design-system.md) | Field Instrument palette roles, typography principles, and the unboxed-content principle |
@@ -87,7 +87,7 @@ work:
 |---|---|
 | Presentation (views and view models) | Main actor — the UI thread |
 | Bluetooth and the watch packet pipeline | A dedicated serial delegate queue (CoreBluetooth requires serial delegate callbacks); packets are processed one at a time, in arrival order |
-| Persistence (SwiftData) | A dedicated persistence actor with async APIs |
+| Persistence (SQLiteData) | A dedicated persistence actor with async APIs |
 | Heavy computation (parsing, insights, charts) | Background executors, off the main actor |
 
 State reaches the UI through async streams that view models consume in

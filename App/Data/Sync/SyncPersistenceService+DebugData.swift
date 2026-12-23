@@ -1,10 +1,9 @@
 import Domain
 import Foundation
 
-#if canImport(SwiftData)
 #if DEBUG
 import Persistence
-import SwiftData
+import SQLiteData
 
 extension SyncPersistenceService: DebugDataStore {
     /// UUID string of the registered device, or nil when no device is
@@ -33,17 +32,18 @@ extension SyncPersistenceService: DebugDataStore {
     /// nightly resting heart rate is computable.
     public func insertExampleData(deviceId: String, deviceName: String, now: Date) async {
         let calendar = Calendar.current
-        guard let device = findOrCreateExampleDevice(deviceId: deviceId, deviceName: deviceName, now: now) else {
-            return
+        try? write { db in
+            let device = try Self.findOrCreateExampleDevice(
+                in: db, deviceId: deviceId, deviceName: deviceName, now: now
+            )
+            var random = DebugRandom(seed: 0x5EED)
+            try seedActivitySamples(calendar: calendar, in: db, device: device, now: now, random: &random)
+            try seedSleep(calendar: calendar, in: db, device: device, now: now, random: &random)
+            try seedOvernightHeartRates(calendar: calendar, in: db, device: device, now: now, random: &random)
+            try seedBodyBattery(calendar: calendar, in: db, device: device, now: now, random: &random)
+            try seedStress(calendar: calendar, in: db, device: device, now: now, random: &random)
+            try seedHrv(calendar: calendar, in: db, device: device, now: now, random: &random)
         }
-        var random = DebugRandom(seed: 0x5EED)
-        seedActivitySamples(calendar: calendar, device: device, now: now, random: &random)
-        seedSleep(calendar: calendar, device: device, now: now, random: &random)
-        seedOvernightHeartRates(calendar: calendar, device: device, now: now, random: &random)
-        seedBodyBattery(calendar: calendar, device: device, now: now, random: &random)
-        seedStress(calendar: calendar, device: device, now: now, random: &random)
-        seedHrv(calendar: calendar, device: device, now: now, random: &random)
-        try? modelContext.save()
     }
 
     /// Deletes every row of every registered model, then saves. Also clears
@@ -51,54 +51,63 @@ extension SyncPersistenceService: DebugDataStore {
     /// Destructive: only reachable from the debug menu behind a confirmation
     /// dialog.
     public func clearAllData() async throws {
-        try deleteAllRows(ActivitySample.self)
-        try deleteAllRows(Workout.self)
-        try deleteAllRows(WorkoutLap.self)
-        try deleteAllRows(ActivityRecord.self)
-        try deleteAllRows(SleepSession.self)
-        try deleteAllRows(SleepStageEvent.self)
-        try deleteAllRows(PaiScore.self)
-        try deleteAllRows(StressSample.self)
-        try deleteAllRows(BodyBatterySample.self)
-        try deleteAllRows(Spo2Sample.self)
-        try deleteAllRows(RespirationRateSample.self)
-        try deleteAllRows(HrvSample.self)
-        try deleteAllRows(RestingHeartRateEntry.self)
-        try deleteAllRows(RestingMetabolicRateEntry.self)
-        try deleteAllRows(SleepAssessmentEntry.self)
-        try deleteAllRows(NapEntry.self)
-        try deleteAllRows(SleepDisruptionEntry.self)
-        try deleteAllRows(HrvSummaryEntry.self)
-        try deleteAllRows(WeightEntry.self)
-        try deleteAllRows(BloodPressureEntry.self)
-        try deleteAllRows(Device.self)
-        try modelContext.save()
+        try write { db in
+            try deleteAllRows(ActivitySample.self, in: db)
+            try deleteAllRows(Workout.self, in: db)
+            try deleteAllRows(WorkoutLap.self, in: db)
+            try deleteAllRows(ActivityRecord.self, in: db)
+            try deleteAllRows(SleepSession.self, in: db)
+            try deleteAllRows(SleepStageEvent.self, in: db)
+            try deleteAllRows(PaiScore.self, in: db)
+            try deleteAllRows(StressSample.self, in: db)
+            try deleteAllRows(BodyBatterySample.self, in: db)
+            try deleteAllRows(Spo2Sample.self, in: db)
+            try deleteAllRows(RespirationRateSample.self, in: db)
+            try deleteAllRows(HrvSample.self, in: db)
+            try deleteAllRows(RestingHeartRateEntry.self, in: db)
+            try deleteAllRows(RestingMetabolicRateEntry.self, in: db)
+            try deleteAllRows(SleepAssessmentEntry.self, in: db)
+            try deleteAllRows(NapEntry.self, in: db)
+            try deleteAllRows(SleepDisruptionEntry.self, in: db)
+            try deleteAllRows(HrvSummaryEntry.self, in: db)
+            try deleteAllRows(WeightEntry.self, in: db)
+            try deleteAllRows(BloodPressureEntry.self, in: db)
+            try deleteAllRows(Device.self, in: db)
+        }
 
         await DeviceRegistrationStore().forgetDevice()
     }
 
-    private func deleteAllRows<M: PersistentModel>(_ type: M.Type) throws {
-        let rows = try modelContext.fetch(FetchDescriptor<M>())
-        for row in rows {
-            modelContext.delete(row)
-        }
+    private func deleteAllRows<M: Table>(_ type: M.Type, in db: Database) throws {
+        try type.delete().execute(db)
     }
 
-    private func findOrCreateExampleDevice(deviceId: String, deviceName: String, now: Date) -> Device? {
-        let descriptor = FetchDescriptor<Device>()
-        guard let device = try? modelContext.fetch(descriptor).first(where: { $0.deviceId == deviceId }) else {
-            let newDevice = Device(
-                deviceId: deviceId,
-                name: deviceName,
-                lastSyncDate: now,
-                batteryLevel: 82
-            )
-            modelContext.insert(newDevice)
-            return newDevice
+    /// Inserts one row into the confined database.
+    private static func insertRow<M: Table>(_ row: M, in db: Database) throws where M.QueryOutput == M {
+        try M.insert { row }.execute(db)
+    }
+
+    private static func findOrCreateExampleDevice(
+        in db: Database,
+        deviceId: String,
+        deviceName: String,
+        now: Date
+    ) throws -> Device {
+        if let device = try Device.all.fetchAll(db).first(where: { $0.deviceId == deviceId }) {
+            var device = device
+            device.lastSyncDate = now
+            device.batteryLevel = 82
+            try Device.update(device).execute(db)
+            return device
         }
-        device.lastSyncDate = now
-        device.batteryLevel = 82
-        return device
+        let newDevice = Device(
+            deviceId: deviceId,
+            name: deviceName,
+            lastSyncDate: now,
+            batteryLevel: 82
+        )
+        try Device.insert { newDevice }.execute(db)
+        return newDevice
     }
 
     /// Activity samples for every day of the fetch window at four times of
@@ -106,7 +115,13 @@ extension SyncPersistenceService: DebugDataStore {
     /// of a day carries the day's totals. Days follow a weekly pattern of
     /// hard, moderate, and rest days with steady step counts and varied
     /// vigorous minutes.
-    private func seedActivitySamples(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
+    private func seedActivitySamples(
+        calendar: Calendar,
+        in db: Database,
+        device: Device,
+        now: Date,
+        random: inout DebugRandom
+    ) throws {
         let timesOfDay = [(8, 0.15), (13, 0.45), (18, 0.75), (22, 1.0)]
         for dayOffset in stride(from: debugSeedDaysBack, through: 0, by: -1) {
             guard let day = calendar.date(byAdding: .day, value: -dayOffset, to: now) else { continue }
@@ -137,7 +152,7 @@ extension SyncPersistenceService: DebugDataStore {
                     let timestamp = calendar.date(
                         bySettingHour: hour, minute: 0, second: 0, of: dayStart
                     ) else { continue }
-                modelContext.insert(ActivitySample(
+                try Self.insertRow(ActivitySample(
                     timestamp: timestamp,
                     heartRate: 55 + random.next(96),
                     calories: caloriesTotal * share,
@@ -147,8 +162,8 @@ extension SyncPersistenceService: DebugDataStore {
                     ascent: ascentTotal * share,
                     moderateActivityMinutes: Int(Double(moderateTotal) * share),
                     vigorousActivityMinutes: Int(Double(vigorousTotal) * share),
-                    device: device
-                ))
+                    deviceID: device.id
+                ), in: db)
             }
         }
     }
@@ -159,7 +174,13 @@ extension SyncPersistenceService: DebugDataStore {
     /// third of the night and REM in the second half, with two brief
     /// awakenings. The nights of the comparison window have reduced deep
     /// sleep, and bedtimes vary from night to night.
-    private func seedSleep(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
+    private func seedSleep(
+        calendar: Calendar,
+        in db: Database,
+        device: Device,
+        now: Date,
+        random: inout DebugRandom
+    ) throws {
         let baselineTemplate: [(stage: String, weight: Double)] = [
             ("light", 0.04), ("deep", 0.13), ("light", 0.07), ("deep", 0.13),
             ("light", 0.09), ("awake", 0.01), ("light", 0.13), ("rem", 0.10),
@@ -197,14 +218,17 @@ extension SyncPersistenceService: DebugDataStore {
             var awakeDuration = 0.0
             for (index, segment) in template.enumerated() {
                 let isLast = index == template.count - 1
-                let end = isLast ? wake : cursor.addingTimeInterval(nightSeconds * weights[index] / weightSum)
+                let rawEnd = isLast ? wake : cursor.addingTimeInterval(nightSeconds * weights[index] / weightSum)
+                // Whole-second boundaries round-trip exactly through the
+                // millisecond-precision date storage.
+                let end = Date(timeIntervalSince1970: rawEnd.timeIntervalSince1970.rounded())
                 let duration = end.timeIntervalSince(cursor)
-                modelContext.insert(SleepStageEvent(
+                try Self.insertRow(SleepStageEvent(
                     startDate: cursor,
                     endDate: end,
                     stage: segment.stage,
-                    device: device
-                ))
+                    deviceID: device.id
+                ), in: db)
                 switch segment.stage {
                 case "deep": deepDuration += duration
                 case "light": lightDuration += duration
@@ -214,7 +238,7 @@ extension SyncPersistenceService: DebugDataStore {
                 }
                 cursor = end
             }
-            modelContext.insert(SleepSession(
+            try Self.insertRow(SleepSession(
                 startDate: inBed,
                 endDate: wake,
                 deepDuration: deepDuration,
@@ -222,9 +246,9 @@ extension SyncPersistenceService: DebugDataStore {
                 remDuration: remDuration,
                 awakeDuration: awakeDuration,
                 overallScore: 68 + random.next(25),
-                device: device
-            ))
-            modelContext.insert(SleepAssessmentEntry(
+                deviceID: device.id
+            ), in: db)
+            try Self.insertRow(SleepAssessmentEntry(
                 date: wake,
                 overallScore: 60 + random.next(36),
                 deepScore: 60 + random.next(36),
@@ -234,8 +258,8 @@ extension SyncPersistenceService: DebugDataStore {
                 durationScore: 60 + random.next(36),
                 qualityScore: 60 + random.next(36),
                 recoveryScore: 60 + random.next(36),
-                device: device
-            ))
+                deviceID: device.id
+            ), in: db)
         }
     }
 
@@ -244,7 +268,13 @@ extension SyncPersistenceService: DebugDataStore {
     /// 22:00–06:00 nocturnal window and the nightly resting heart rate is
     /// computable. The rows carry only a heart rate; the cumulative daily
     /// counters stay on the daytime activity samples.
-    private func seedOvernightHeartRates(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
+    private func seedOvernightHeartRates(
+        calendar: Calendar,
+        in db: Database,
+        device: Device,
+        now: Date,
+        random: inout DebugRandom
+    ) throws {
         for nightOffset in stride(from: debugSeedDaysBack - 1, through: 0, by: -1) {
             guard
                 let evening = calendar.date(byAdding: .day, value: -(nightOffset + 1), to: now),
@@ -258,11 +288,11 @@ extension SyncPersistenceService: DebugDataStore {
                         bySettingHour: hour, minute: 0, second: 0, of: dayStart
                     ) else { continue }
                 if timestamp > now { continue }
-                modelContext.insert(ActivitySample(
+                try Self.insertRow(ActivitySample(
                     timestamp: timestamp,
                     heartRate: 45 + random.next(16),
-                    device: device
-                ))
+                    deviceID: device.id
+                ), in: db)
             }
         }
     }
@@ -271,7 +301,13 @@ extension SyncPersistenceService: DebugDataStore {
     /// window; the level recharges overnight up to full and drains during the
     /// day, with larger drops after the evening sample. Today is seeded up to
     /// `now`.
-    private func seedBodyBattery(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
+    private func seedBodyBattery(
+        calendar: Calendar,
+        in db: Database,
+        device: Device,
+        now: Date,
+        random: inout DebugRandom
+    ) throws {
         for dayOffset in stride(from: debugSeedDaysBack, through: 0, by: -1) {
             guard let day = calendar.date(byAdding: .day, value: -dayOffset, to: now) else { continue }
             let dayStart = calendar.startOfDay(for: day)
@@ -289,7 +325,7 @@ extension SyncPersistenceService: DebugDataStore {
                 } else {
                     level = max(5, level - (1 + random.next(2)))
                 }
-                modelContext.insert(BodyBatterySample(timestamp: timestamp, level: level, device: device))
+                try Self.insertRow(BodyBatterySample(timestamp: timestamp, level: level, deviceID: device.id), in: db)
             }
         }
     }
@@ -297,7 +333,13 @@ extension SyncPersistenceService: DebugDataStore {
     /// Stress every 30 minutes during the day with morning and evening peaks,
     /// plus a few low overnight values, for every day of the fetch window.
     /// Today is seeded up to `now`.
-    private func seedStress(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
+    private func seedStress(
+        calendar: Calendar,
+        in db: Database,
+        device: Device,
+        now: Date,
+        random: inout DebugRandom
+    ) throws {
         for dayOffset in stride(from: debugSeedDaysBack, through: 0, by: -1) {
             guard let day = calendar.date(byAdding: .day, value: -dayOffset, to: now) else { continue }
             let dayStart = calendar.startOfDay(for: day)
@@ -306,11 +348,11 @@ extension SyncPersistenceService: DebugDataStore {
                     continue
                 }
                 if dayOffset == 0 && timestamp > now { continue }
-                modelContext.insert(StressSample(
+                try Self.insertRow(StressSample(
                     timestamp: timestamp,
                     value: 5 + random.next(16),
-                    device: device
-                ))
+                    deviceID: device.id
+                ), in: db)
             }
             for slot in 14..<48 {
                 guard let timestamp = calendar.date(byAdding: .minute, value: slot * 30, to: dayStart) else {
@@ -322,11 +364,11 @@ extension SyncPersistenceService: DebugDataStore {
                 if (8..<10).contains(hour) || (17..<20).contains(hour) {
                     value += 10 + random.next(7)
                 }
-                modelContext.insert(StressSample(
+                try Self.insertRow(StressSample(
                     timestamp: timestamp,
                     value: min(80, value),
-                    device: device
-                ))
+                    deviceID: device.id
+                ), in: db)
             }
         }
     }
@@ -335,7 +377,13 @@ extension SyncPersistenceService: DebugDataStore {
     /// of the fetch window, plus one summary entry per day with an ordered
     /// baseline range. Nights of the comparison window that follow a hard
     /// training day by one or two days get a suppressed HRV value.
-    private func seedHrv(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
+    private func seedHrv(
+        calendar: Calendar,
+        in db: Database,
+        device: Device,
+        now: Date,
+        random: inout DebugRandom
+    ) throws {
         for nightOffset in stride(from: debugSeedDaysBack - 1, through: 0, by: -1) {
             guard
                 let evening = calendar.date(byAdding: .day, value: -(nightOffset + 1), to: now),
@@ -353,22 +401,22 @@ extension SyncPersistenceService: DebugDataStore {
                 let value = suppressed
                     ? 25.0 + Double(random.next(11))
                     : 45.0 + Double(random.next(16))
-                modelContext.insert(HrvSample(timestamp: timestamp, value: value, device: device))
+                try Self.insertRow(HrvSample(timestamp: timestamp, value: value, deviceID: device.id), in: db)
             }
         }
         for dayOffset in stride(from: debugSeedDaysBack, through: 0, by: -1) {
             guard let day = calendar.date(byAdding: .day, value: -dayOffset, to: now) else { continue }
             let dayStart = calendar.startOfDay(for: day)
             let weeklyAverage = 45.0 + Double(random.next(16))
-            modelContext.insert(HrvSummaryEntry(
+            try Self.insertRow(HrvSummaryEntry(
                 date: dayStart,
                 weeklyAverage: weeklyAverage,
                 lastNightAverage: 40.0 + Double(random.next(31)),
                 baselineLowUpper: weeklyAverage - 10,
                 baselineBalancedLower: weeklyAverage - 5,
                 baselineBalancedUpper: weeklyAverage + 10,
-                device: device
-            ))
+                deviceID: device.id
+            ), in: db)
         }
     }
 }
@@ -430,5 +478,4 @@ private struct DebugRandom {
         return Double(state >> 33) / Double(UInt64.max >> 33)
     }
 }
-#endif
 #endif

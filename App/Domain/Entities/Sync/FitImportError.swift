@@ -14,7 +14,7 @@ public enum FitImportError: Error, Equatable, Sendable {
     case parseFailed
     /// The security-scoped resource of the picked file could not be read.
     case securityScopedAccessFailed
-    /// The SwiftData save failed.
+    /// The local store save failed.
     case saveFailed
     /// The document picker delivered an error instead of a URL.
     case filePickerFailed

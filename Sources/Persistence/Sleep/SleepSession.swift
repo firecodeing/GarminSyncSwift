@@ -1,9 +1,9 @@
-#if canImport(SwiftData)
 import Foundation
-import SwiftData
+import SQLiteData
 
-@Model
-public final class SleepSession {
+@Table("sleep_sessions")
+public struct SleepSession: Equatable, Identifiable, Sendable {
+    public let id: UUID
     public var startDate: Date
     public var endDate: Date?
     public var deepDuration: TimeInterval
@@ -11,8 +11,7 @@ public final class SleepSession {
     public var remDuration: TimeInterval
     public var awakeDuration: TimeInterval
     public var overallScore: Int?
-    @Relationship
-    public var device: Device?
+    public var deviceID: Device.ID?
 
     public init(
         startDate: Date,
@@ -22,8 +21,9 @@ public final class SleepSession {
         remDuration: TimeInterval = 0,
         awakeDuration: TimeInterval = 0,
         overallScore: Int? = nil,
-        device: Device? = nil
+        deviceID: Device.ID? = nil
     ) {
+        id = UUID()
         self.startDate = startDate
         self.endDate = endDate
         self.deepDuration = deepDuration
@@ -31,7 +31,6 @@ public final class SleepSession {
         self.remDuration = remDuration
         self.awakeDuration = awakeDuration
         self.overallScore = overallScore
-        self.device = device
+        self.deviceID = deviceID
     }
 }
-#endif

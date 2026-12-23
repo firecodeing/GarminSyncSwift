@@ -1,9 +1,8 @@
 import Domain
 import Foundation
 
-#if canImport(SwiftData)
 import Persistence
-import SwiftData
+import SQLiteData
 
 /// Actor-isolated health-stats queries; the remaining `HealthStatsRepository`
 /// requirements (`sleepSessionTotals`, `hrvPoints`) are provided by the
@@ -53,8 +52,6 @@ extension SyncPersistenceService: HealthStatsRepository {
     /// All persisted samples for the device, or an empty list when the
     /// fetch fails so the UI can show its placeholder rows.
     private func fetchSamples(deviceId: String) -> [ActivitySample] {
-        guard let samples = try? modelContext.fetch(FetchDescriptor<ActivitySample>()) else { return [] }
-        return samples.filter { $0.device?.deviceId == deviceId }
+        fetchRows(ActivitySample.self, deviceId: deviceId, deviceIDKeyPath: \.deviceID)
     }
 }
-#endif

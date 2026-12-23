@@ -32,7 +32,7 @@ public protocol FitFileImportRepository: AnyObject, Sendable {
     /// import operation may parse the bytes again.
     func validateImport(data: [UInt8], fileType: GarminSyncFileType) async -> Result<Void, FitImportError>
 
-    /// Every device row stored in SwiftData, for the device picker.
+    /// Every device row stored in the local database, for the device picker.
     func knownDevices() async -> [DeviceInfo]
 
     /// Coarse import operation: parses the bytes with the resolved Domain

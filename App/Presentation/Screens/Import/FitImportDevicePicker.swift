@@ -2,7 +2,7 @@ import Domain
 import SwiftUI
 
 /// Device picker sheet, shown when no device is registered or connected at
-/// import time (D3). It lists every `Device` row stored in SwiftData plus an
+/// import time (D3). It lists every `Device` row stored in the local database plus an
 /// explicit "No device" option; only that explicit choice persists standalone
 /// (device = nil).
 struct FitImportDevicePicker: View {

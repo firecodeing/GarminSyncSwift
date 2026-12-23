@@ -1,35 +1,34 @@
-@testable import Domain
-#if canImport(SwiftData)
 import Foundation
 import Persistence
-import SwiftData
+import SQLiteData
 import Testing
 @testable import Data
+@testable import Domain
 @testable import GarminCore
 
 /// The persistence owner is an actor: the tests assert on persisted rows
-/// through `withModelContext`, which runs the fetch on the actor and returns
-/// only `Sendable` projections — the `ModelContext` never leaves it.
+/// through `withDatabase`, which runs the fetch on the actor and returns
+/// only `Sendable` projections — the database queue never leaves it.
 struct SyncPersistenceServiceTests {
     private let deviceId = "device-1"
     private let deviceName = "Test Watch"
 
-    private func makeService() -> SyncPersistenceService {
-        SyncPersistenceService(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+    private func makeService() throws -> SyncPersistenceService {
+        try SyncPersistenceService(database: PersistenceDatabase.makeQueue())
     }
 
     @Test
     func persistsActivityResult() async throws {
-        let service = makeService()
+        let service = try makeService()
         try await service.persist(activityResult(), deviceId: deviceId, deviceName: deviceName)
 
-        let deviceIds = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<Device>()).map(\.deviceId)
+        let deviceIds = try await service.withDatabase { db in
+            try Device.all.fetchAll(db).map(\.deviceId)
         }
         #expect(deviceIds == [deviceId])
 
-        let workouts = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<Workout>()).map {
+        let workouts = try await service.withDatabase { db in
+            try Workout.all.fetchAll(db).map {
                 (
                     title: $0.title,
                     distance: $0.distance,
@@ -49,14 +48,27 @@ struct SyncPersistenceServiceTests {
         #expect(workout.maxHeartRate == 170)
         #expect(workout.calories == 400)
 
-        let laps = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<WorkoutLap>()).map { $0.workout?.title }
+        let laps = try await service.withDatabase { db in
+            let workoutTitles = Dictionary(
+                uniqueKeysWithValues: (try Workout.all.fetchAll(db)).map { ($0.id, $0.title) }
+            )
+            return try WorkoutLap.all.fetchAll(db).map { lap in
+                lap.workoutID.flatMap { workoutTitles[$0] }
+            }
         }
         #expect(laps == ["Workout"])
 
-        let records = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<ActivityRecord>()).map {
-                (heartRate: $0.heartRate, cadence: $0.cadence, distance: $0.distance, workout: $0.workout?.title)
+        let records = try await service.withDatabase { db in
+            let workoutTitles = Dictionary(
+                uniqueKeysWithValues: (try Workout.all.fetchAll(db)).map { ($0.id, $0.title) }
+            )
+            return try ActivityRecord.all.fetchAll(db).map {
+                (
+                    heartRate: $0.heartRate,
+                    cadence: $0.cadence,
+                    distance: $0.distance,
+                    workout: $0.workoutID.flatMap { workoutTitles[$0] }
+                )
             }
         }
         #expect(records.count == 2)
@@ -68,11 +80,11 @@ struct SyncPersistenceServiceTests {
 
     @Test
     func persistsMonitoringResult() async throws {
-        let service = makeService()
+        let service = try makeService()
         try await service.persist(monitoringResult(), deviceId: deviceId, deviceName: deviceName)
 
-        let samples = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<ActivitySample>()).map {
+        let samples = try await service.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).map {
                 (heartRate: $0.heartRate, activeCalories: $0.activeCalories, steps: $0.steps)
             }
         }
@@ -81,49 +93,49 @@ struct SyncPersistenceServiceTests {
         #expect(samples.first?.activeCalories == 75)
         #expect(samples.first?.steps == 100)
 
-        let restingHeartRates = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<RestingHeartRateEntry>()).map(\.restingHeartRate)
+        let restingHeartRates = try await service.withDatabase { db in
+            try RestingHeartRateEntry.all.fetchAll(db).map(\.restingHeartRate)
         }
         #expect(restingHeartRates == [60])
 
-        let metabolicRates = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<RestingMetabolicRateEntry>()).map(\.restingMetabolicRate)
+        let metabolicRates = try await service.withDatabase { db in
+            try RestingMetabolicRateEntry.all.fetchAll(db).map(\.restingMetabolicRate)
         }
         #expect(metabolicRates == [1_500])
 
-        let stresses = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<StressSample>()).map(\.value)
+        let stresses = try await service.withDatabase { db in
+            try StressSample.all.fetchAll(db).map(\.value)
         }
         #expect(stresses == [40])
 
-        let bodyBatterySamples = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<BodyBatterySample>()).map(\.level)
+        let bodyBatterySamples = try await service.withDatabase { db in
+            try BodyBatterySample.all.fetchAll(db).map(\.level)
         }
         #expect(bodyBatterySamples == [80])
 
-        let spo2Samples = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<Spo2Sample>()).map(\.reading)
+        let spo2Samples = try await service.withDatabase { db in
+            try Spo2Sample.all.fetchAll(db).map(\.reading)
         }
         #expect(spo2Samples == [97])
 
-        let respirationRates = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<RespirationRateSample>()).map(\.rate)
+        let respirationRates = try await service.withDatabase { db in
+            try RespirationRateSample.all.fetchAll(db).map(\.rate)
         }
         #expect(respirationRates == [14.5])
 
-        let hrvSamples = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<HrvSample>()).map(\.value)
+        let hrvSamples = try await service.withDatabase { db in
+            try HrvSample.all.fetchAll(db).map(\.value)
         }
         #expect(hrvSamples == [55.5])
     }
 
     @Test
     func persistsSleepResult() async throws {
-        let service = makeService()
+        let service = try makeService()
         try await service.persist(sleepResult(), deviceId: deviceId, deviceName: deviceName)
 
-        let sessions = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<SleepSession>()).map {
+        let sessions = try await service.withDatabase { db in
+            try SleepSession.all.fetchAll(db).map {
                 (
                     deepDuration: $0.deepDuration,
                     lightDuration: $0.lightDuration,
@@ -139,57 +151,57 @@ struct SyncPersistenceServiceTests {
         #expect(session.remDuration == 0)
         #expect(session.overallScore == 80)
 
-        let assessments = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<SleepAssessmentEntry>()).map(\.overallScore)
+        let assessments = try await service.withDatabase { db in
+            try SleepAssessmentEntry.all.fetchAll(db).map(\.overallScore)
         }
         #expect(assessments == [80])
 
-        let napCount = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<NapEntry>()).count
+        let napCount = try await service.withDatabase { db in
+            try NapEntry.all.fetchAll(db).count
         }
         #expect(napCount == 1)
 
-        let disruptions = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<SleepDisruptionEntry>()).map(\.overnight)
+        let disruptions = try await service.withDatabase { db in
+            try SleepDisruptionEntry.all.fetchAll(db).map(\.overnight)
         }
         #expect(disruptions == [true])
     }
 
     @Test
     func persistsHrvResult() async throws {
-        let service = makeService()
+        let service = try makeService()
         try await service.persist(hrvResult(), deviceId: deviceId, deviceName: deviceName)
 
-        let summaries = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<HrvSummaryEntry>()).map(\.weeklyAverage)
+        let summaries = try await service.withDatabase { db in
+            try HrvSummaryEntry.all.fetchAll(db).map(\.weeklyAverage)
         }
         #expect(summaries == [50])
 
-        let hrvSamples = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<HrvSample>()).map(\.value)
+        let hrvSamples = try await service.withDatabase { db in
+            try HrvSample.all.fetchAll(db).map(\.value)
         }
         #expect(hrvSamples == [55.5])
     }
 
     @Test
     func persistsVitalsResult() async throws {
-        let service = makeService()
+        let service = try makeService()
         try await service.persist(vitalsResult(), deviceId: deviceId, deviceName: deviceName)
 
-        let weights = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<WeightEntry>()).map(\.weight)
+        let weights = try await service.withDatabase { db in
+            try WeightEntry.all.fetchAll(db).map(\.weight)
         }
         #expect(weights == [75.5])
 
-        let bloodPressures = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<BloodPressureEntry>()).map(\.systolic)
+        let bloodPressures = try await service.withDatabase { db in
+            try BloodPressureEntry.all.fetchAll(db).map(\.systolic)
         }
         #expect(bloodPressures == [120])
     }
 
     @Test
     func repersistDoesNotDuplicateRows() async throws {
-        let service = makeService()
+        let service = try makeService()
         let results: [FitParseResult] = [
             activityResult(), monitoringResult(), sleepResult(), hrvResult(), vitalsResult(),
         ]
@@ -198,27 +210,27 @@ struct SyncPersistenceServiceTests {
             try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
         }
 
-        let counts = try await service.withModelContext { context -> [String: Int] in
+        let counts = try await service.withDatabase { db -> [String: Int] in
             var result: [String: Int] = [:]
-            result["Device"] = try context.fetch(FetchDescriptor<Device>()).count
-            result["Workout"] = try context.fetch(FetchDescriptor<Workout>()).count
-            result["WorkoutLap"] = try context.fetch(FetchDescriptor<WorkoutLap>()).count
-            result["ActivityRecord"] = try context.fetch(FetchDescriptor<ActivityRecord>()).count
-            result["ActivitySample"] = try context.fetch(FetchDescriptor<ActivitySample>()).count
-            result["RestingHeartRateEntry"] = try context.fetch(FetchDescriptor<RestingHeartRateEntry>()).count
-            result["RestingMetabolicRateEntry"] = try context.fetch(FetchDescriptor<RestingMetabolicRateEntry>()).count
-            result["StressSample"] = try context.fetch(FetchDescriptor<StressSample>()).count
-            result["BodyBatterySample"] = try context.fetch(FetchDescriptor<BodyBatterySample>()).count
-            result["Spo2Sample"] = try context.fetch(FetchDescriptor<Spo2Sample>()).count
-            result["RespirationRateSample"] = try context.fetch(FetchDescriptor<RespirationRateSample>()).count
-            result["HrvSample"] = try context.fetch(FetchDescriptor<HrvSample>()).count
-            result["SleepSession"] = try context.fetch(FetchDescriptor<SleepSession>()).count
-            result["SleepAssessmentEntry"] = try context.fetch(FetchDescriptor<SleepAssessmentEntry>()).count
-            result["NapEntry"] = try context.fetch(FetchDescriptor<NapEntry>()).count
-            result["SleepDisruptionEntry"] = try context.fetch(FetchDescriptor<SleepDisruptionEntry>()).count
-            result["HrvSummaryEntry"] = try context.fetch(FetchDescriptor<HrvSummaryEntry>()).count
-            result["WeightEntry"] = try context.fetch(FetchDescriptor<WeightEntry>()).count
-            result["BloodPressureEntry"] = try context.fetch(FetchDescriptor<BloodPressureEntry>()).count
+            result["Device"] = try Device.all.fetchAll(db).count
+            result["Workout"] = try Workout.all.fetchAll(db).count
+            result["WorkoutLap"] = try WorkoutLap.all.fetchAll(db).count
+            result["ActivityRecord"] = try ActivityRecord.all.fetchAll(db).count
+            result["ActivitySample"] = try ActivitySample.all.fetchAll(db).count
+            result["RestingHeartRateEntry"] = try RestingHeartRateEntry.all.fetchAll(db).count
+            result["RestingMetabolicRateEntry"] = try RestingMetabolicRateEntry.all.fetchAll(db).count
+            result["StressSample"] = try StressSample.all.fetchAll(db).count
+            result["BodyBatterySample"] = try BodyBatterySample.all.fetchAll(db).count
+            result["Spo2Sample"] = try Spo2Sample.all.fetchAll(db).count
+            result["RespirationRateSample"] = try RespirationRateSample.all.fetchAll(db).count
+            result["HrvSample"] = try HrvSample.all.fetchAll(db).count
+            result["SleepSession"] = try SleepSession.all.fetchAll(db).count
+            result["SleepAssessmentEntry"] = try SleepAssessmentEntry.all.fetchAll(db).count
+            result["NapEntry"] = try NapEntry.all.fetchAll(db).count
+            result["SleepDisruptionEntry"] = try SleepDisruptionEntry.all.fetchAll(db).count
+            result["HrvSummaryEntry"] = try HrvSummaryEntry.all.fetchAll(db).count
+            result["WeightEntry"] = try WeightEntry.all.fetchAll(db).count
+            result["BloodPressureEntry"] = try BloodPressureEntry.all.fetchAll(db).count
             return result
         }
         #expect(counts["Device"] == 1)
@@ -244,15 +256,15 @@ struct SyncPersistenceServiceTests {
 
     @Test
     func sameTimestampOnDifferentDevicesIsNotDeduplicated() async throws {
-        let service = makeService()
+        let service = try makeService()
         try await service.persist(vitalsResult(), deviceId: "device-1", deviceName: "Watch One")
         try await service.persist(vitalsResult(), deviceId: "device-2", deviceName: "Watch Two")
 
-        let counts = try await service.withModelContext { context -> [String: Int] in
+        let counts = try await service.withDatabase { db -> [String: Int] in
             var result: [String: Int] = [:]
-            result["Device"] = try context.fetch(FetchDescriptor<Device>()).count
-            result["WeightEntry"] = try context.fetch(FetchDescriptor<WeightEntry>()).count
-            result["BloodPressureEntry"] = try context.fetch(FetchDescriptor<BloodPressureEntry>()).count
+            result["Device"] = try Device.all.fetchAll(db).count
+            result["WeightEntry"] = try WeightEntry.all.fetchAll(db).count
+            result["BloodPressureEntry"] = try BloodPressureEntry.all.fetchAll(db).count
             return result
         }
         #expect(counts["Device"] == 2)
@@ -262,7 +274,7 @@ struct SyncPersistenceServiceTests {
 
     @Test
     func knownDevicesReturnsSendableDTOsSortedByName() async throws {
-        let service = makeService()
+        let service = try makeService()
         try await service.persist(monitoringResult(), deviceId: "device-2", deviceName: "Zeta Watch")
         try await service.persist(monitoringResult(), deviceId: "device-1", deviceName: "Alpha Watch")
 
@@ -276,15 +288,15 @@ struct SyncPersistenceServiceTests {
 
     @Test
     func standaloneRepersistDoesNotDuplicateRows() async throws {
-        let service = makeService()
+        let service = try makeService()
         try await service.persistStandalone(vitalsResult())
         try await service.persistStandalone(vitalsResult())
 
-        let counts = try await service.withModelContext { context -> (Int, Int, Int) in
+        let counts = try await service.withDatabase { db -> (Int, Int, Int) in
             (
-                try context.fetch(FetchDescriptor<WeightEntry>()).count,
-                try context.fetch(FetchDescriptor<BloodPressureEntry>()).count,
-                try context.fetch(FetchDescriptor<Device>()).count
+                try WeightEntry.all.fetchAll(db).count,
+                try BloodPressureEntry.all.fetchAll(db).count,
+                try Device.all.fetchAll(db).count
             )
         }
         #expect(counts.0 == 1)
@@ -296,12 +308,12 @@ struct SyncPersistenceServiceTests {
     func standaloneRowsAreNotDeduplicatedAgainstDeviceRows() async throws {
         // The standalone nil-device dedup domain is separate from the
         // per-device keys: the same file imports once per domain.
-        let service = makeService()
+        let service = try makeService()
         try await service.persist(vitalsResult(), deviceId: "device-1", deviceName: "Watch")
         try await service.persistStandalone(vitalsResult())
 
-        let weights = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<WeightEntry>()).map { $0.device == nil }
+        let weights = try await service.withDatabase { db in
+            try WeightEntry.all.fetchAll(db).map { $0.deviceID == nil }
         }
         #expect(weights.count == 2)
         #expect(weights.contains(true))
@@ -469,4 +481,3 @@ struct SyncPersistenceServiceTests {
         ))
     }
 }
-#endif

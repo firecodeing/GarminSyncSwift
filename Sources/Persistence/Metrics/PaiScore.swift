@@ -1,19 +1,17 @@
-#if canImport(SwiftData)
 import Foundation
-import SwiftData
+import SQLiteData
 
-@Model
-public final class PaiScore {
-    @Attribute(.unique)
+@Table("pai_scores")
+public struct PaiScore: Equatable, Identifiable, Sendable {
+    public let id: UUID
     public var date: Date
     public var value: Double
-    @Relationship
-    public var device: Device?
+    public var deviceID: Device.ID?
 
-    public init(date: Date, value: Double, device: Device? = nil) {
+    public init(date: Date, value: Double, deviceID: Device.ID? = nil) {
+        id = UUID()
         self.date = date
         self.value = value
-        self.device = device
+        self.deviceID = deviceID
     }
 }
-#endif

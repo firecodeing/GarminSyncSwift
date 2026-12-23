@@ -1,28 +1,27 @@
-@testable import Domain
-#if canImport(SwiftData)
 import Foundation
 import Persistence
-import SwiftData
+import SQLiteData
 import Testing
 @testable import Data
+@testable import Domain
 @testable import GarminCore
 
 /// The persistence owner is an actor: the tests seed rows through
-/// `withModelContext`, which runs the inserts and the save on the actor and
-/// returns only `Sendable` values — the `ModelContext` never leaves it.
+/// `withDatabase`, which runs the inserts in a transaction on the actor and
+/// returns only `Sendable` values — the database queue never leaves it.
 struct HealthStatsRepositoryTests {
-    private func makeService() -> SyncPersistenceService {
-        SyncPersistenceService(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+    private func makeService() throws -> SyncPersistenceService {
+        try SyncPersistenceService(database: PersistenceDatabase.makeQueue())
     }
 
-    private func insertDevice(_ context: ModelContext, deviceId: String) -> Device {
+    private func insertDevice(_ db: Database, deviceId: String) throws -> Device {
         let device = Device(deviceId: deviceId, name: "Watch \(deviceId)")
-        context.insert(device)
+        try Device.insert { device }.execute(db)
         return device
     }
 
     private func insertSample(
-        _ context: ModelContext,
+        _ db: Database,
         device: Device,
         timestamp: Date,
         heartRate: Int? = nil,
@@ -33,23 +32,26 @@ struct HealthStatsRepositoryTests {
         vigorousMinutes: Int? = nil,
         distance: Double? = nil,
         ascent: Double? = nil
-    ) {
-        context.insert(ActivitySample(
-            timestamp: timestamp,
-            heartRate: heartRate,
-            calories: calories,
-            activeCalories: activeCalories,
-            steps: steps,
-            distance: distance,
-            ascent: ascent,
-            moderateActivityMinutes: moderateMinutes,
-            vigorousActivityMinutes: vigorousMinutes,
-            device: device
-        ))
+    ) throws {
+        try ActivitySample.insert {
+            ActivitySample(
+                timestamp: timestamp,
+                heartRate: heartRate,
+                calories: calories,
+                activeCalories: activeCalories,
+                steps: steps,
+                distance: distance,
+                ascent: ascent,
+                moderateActivityMinutes: moderateMinutes,
+                vigorousActivityMinutes: vigorousMinutes,
+                deviceID: device.id
+            )
+        }
+        .execute(db)
     }
 
     private func insertSleepSession(
-        _ context: ModelContext,
+        _ db: Database,
         device: Device,
         startDate: Date,
         deepDuration: TimeInterval = 0,
@@ -57,43 +59,46 @@ struct HealthStatsRepositoryTests {
         remDuration: TimeInterval = 0,
         awakeDuration: TimeInterval = 0,
         overallScore: Int? = nil
-    ) {
-        context.insert(SleepSession(
-            startDate: startDate,
-            deepDuration: deepDuration,
-            lightDuration: lightDuration,
-            remDuration: remDuration,
-            awakeDuration: awakeDuration,
-            overallScore: overallScore,
-            device: device
-        ))
+    ) throws {
+        try SleepSession.insert {
+            SleepSession(
+                startDate: startDate,
+                deepDuration: deepDuration,
+                lightDuration: lightDuration,
+                remDuration: remDuration,
+                awakeDuration: awakeDuration,
+                overallScore: overallScore,
+                deviceID: device.id
+            )
+        }
+        .execute(db)
     }
 
     private func insertHrvSample(
-        _ context: ModelContext,
+        _ db: Database,
         device: Device,
         timestamp: Date,
         value: Double?
-    ) {
-        context.insert(HrvSample(timestamp: timestamp, value: value, device: device))
+    ) throws {
+        try HrvSample.insert { HrvSample(timestamp: timestamp, value: value, deviceID: device.id) }
+            .execute(db)
     }
 
     @Test
     func sleepSessionTotalsConvertDurationsToMinutesAndSortAscending() async throws {
-        let service = makeService()
+        let service = try makeService()
         let base = Date(timeIntervalSince1970: 1_000_000)
-        try await service.withModelContext { context in
-            let device = insertDevice(context, deviceId: "device-1")
-            insertSleepSession(
-                context, device: device, startDate: base.addingTimeInterval(7_200),
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSleepSession(
+                db, device: device, startDate: base.addingTimeInterval(7_200),
                 deepDuration: 3_600, lightDuration: 1_800, remDuration: 600, awakeDuration: 300,
                 overallScore: 80
             )
-            insertSleepSession(
-                context, device: device, startDate: base.addingTimeInterval(3_600),
+            try insertSleepSession(
+                db, device: device, startDate: base.addingTimeInterval(3_600),
                 deepDuration: 7_200, lightDuration: 3_600, remDuration: 1_200
             )
-            try context.save()
         }
 
         let totals = await service.sleepSessionTotals(deviceId: "device-1", since: base)
@@ -117,13 +122,12 @@ struct HealthStatsRepositoryTests {
 
     @Test
     func sleepSessionTotalsRespectSinceWindow() async throws {
-        let service = makeService()
+        let service = try makeService()
         let base = Date(timeIntervalSince1970: 1_000_000)
-        try await service.withModelContext { context in
-            let device = insertDevice(context, deviceId: "device-1")
-            insertSleepSession(context, device: device, startDate: base.addingTimeInterval(-60), deepDuration: 600)
-            insertSleepSession(context, device: device, startDate: base, deepDuration: 1_200)
-            try context.save()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSleepSession(db, device: device, startDate: base.addingTimeInterval(-60), deepDuration: 600)
+            try insertSleepSession(db, device: device, startDate: base, deepDuration: 1_200)
         }
 
         let totals = await service.sleepSessionTotals(deviceId: "device-1", since: base)
@@ -133,14 +137,13 @@ struct HealthStatsRepositoryTests {
 
     @Test
     func hrvPointsAreAscendingAndSkipNilValues() async throws {
-        let service = makeService()
+        let service = try makeService()
         let base = Date(timeIntervalSince1970: 1_000_000)
-        try await service.withModelContext { context in
-            let device = insertDevice(context, deviceId: "device-1")
-            insertHrvSample(context, device: device, timestamp: base.addingTimeInterval(120), value: 55)
-            insertHrvSample(context, device: device, timestamp: base.addingTimeInterval(60), value: 48)
-            insertHrvSample(context, device: device, timestamp: base.addingTimeInterval(180), value: nil)
-            try context.save()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertHrvSample(db, device: device, timestamp: base.addingTimeInterval(120), value: 55)
+            try insertHrvSample(db, device: device, timestamp: base.addingTimeInterval(60), value: 48)
+            try insertHrvSample(db, device: device, timestamp: base.addingTimeInterval(180), value: nil)
         }
 
         let points = await service.hrvPoints(deviceId: "device-1", since: base)
@@ -153,13 +156,12 @@ struct HealthStatsRepositoryTests {
 
     @Test
     func hrvPointsRespectSinceWindow() async throws {
-        let service = makeService()
+        let service = try makeService()
         let base = Date(timeIntervalSince1970: 1_000_000)
-        try await service.withModelContext { context in
-            let device = insertDevice(context, deviceId: "device-1")
-            insertHrvSample(context, device: device, timestamp: base.addingTimeInterval(-60), value: 40)
-            insertHrvSample(context, device: device, timestamp: base, value: 50)
-            try context.save()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertHrvSample(db, device: device, timestamp: base.addingTimeInterval(-60), value: 40)
+            try insertHrvSample(db, device: device, timestamp: base, value: 50)
         }
 
         let points = await service.hrvPoints(deviceId: "device-1", since: base)
@@ -169,14 +171,13 @@ struct HealthStatsRepositoryTests {
 
     @Test
     func latestHeartRateSkipsSamplesWithoutValue() async throws {
-        let service = makeService()
+        let service = try makeService()
         let older = Date(timeIntervalSince1970: 1_000_000)
         let newer = older.addingTimeInterval(60)
-        try await service.withModelContext { context in
-            let device = insertDevice(context, deviceId: "device-1")
-            insertSample(context, device: device, timestamp: older, heartRate: 100)
-            insertSample(context, device: device, timestamp: newer)
-            try context.save()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(db, device: device, timestamp: older, heartRate: 100)
+            try insertSample(db, device: device, timestamp: newer)
         }
 
         let point = await service.latestHeartRate(deviceId: "device-1")
@@ -186,14 +187,13 @@ struct HealthStatsRepositoryTests {
 
     @Test
     func latestHeartRateReturnsNewestSample() async throws {
-        let service = makeService()
+        let service = try makeService()
         let older = Date(timeIntervalSince1970: 1_000_000)
         let newer = older.addingTimeInterval(60)
-        try await service.withModelContext { context in
-            let device = insertDevice(context, deviceId: "device-1")
-            insertSample(context, device: device, timestamp: older, heartRate: 100)
-            insertSample(context, device: device, timestamp: newer, heartRate: 140)
-            try context.save()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(db, device: device, timestamp: older, heartRate: 100)
+            try insertSample(db, device: device, timestamp: newer, heartRate: 140)
         }
 
         let point = await service.latestHeartRate(deviceId: "device-1")
@@ -203,14 +203,13 @@ struct HealthStatsRepositoryTests {
 
     @Test
     func heartRateHistoryIsAscendingAndSkipsNilValues() async throws {
-        let service = makeService()
+        let service = try makeService()
         let base = Date(timeIntervalSince1970: 1_000_000)
-        try await service.withModelContext { context in
-            let device = insertDevice(context, deviceId: "device-1")
-            insertSample(context, device: device, timestamp: base.addingTimeInterval(120), heartRate: 130)
-            insertSample(context, device: device, timestamp: base.addingTimeInterval(60), heartRate: 120)
-            insertSample(context, device: device, timestamp: base.addingTimeInterval(180))
-            try context.save()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(120), heartRate: 130)
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(60), heartRate: 120)
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(180))
         }
 
         let history = await service.heartRateHistory(deviceId: "device-1", since: base)
@@ -223,13 +222,12 @@ struct HealthStatsRepositoryTests {
 
     @Test
     func heartRateHistoryRespectsSinceWindow() async throws {
-        let service = makeService()
+        let service = try makeService()
         let base = Date(timeIntervalSince1970: 1_000_000)
-        try await service.withModelContext { context in
-            let device = insertDevice(context, deviceId: "device-1")
-            insertSample(context, device: device, timestamp: base.addingTimeInterval(-60), heartRate: 110)
-            insertSample(context, device: device, timestamp: base, heartRate: 120)
-            try context.save()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(-60), heartRate: 110)
+            try insertSample(db, device: device, timestamp: base, heartRate: 120)
         }
 
         let history = await service.heartRateHistory(deviceId: "device-1", since: base)
@@ -239,28 +237,27 @@ struct HealthStatsRepositoryTests {
 
     @Test
     func dailyTotalsTakeDayMaximumCumulativeValue() async throws {
-        let service = makeService()
+        let service = try makeService()
         let calendar = Calendar.current
         let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))
         let nextDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day
-        try await service.withModelContext { context in
-            let device = insertDevice(context, deviceId: "device-1")
-            insertSample(
-                context, device: device, timestamp: day.addingTimeInterval(3_600),
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(
+                db, device: device, timestamp: day.addingTimeInterval(3_600),
                 steps: 100, calories: 10, activeCalories: 5, moderateMinutes: 10,
                 vigorousMinutes: 2, distance: 500, ascent: 20
             )
-            insertSample(
-                context, device: device, timestamp: day.addingTimeInterval(7_200),
+            try insertSample(
+                db, device: device, timestamp: day.addingTimeInterval(7_200),
                 steps: 250, calories: 30, activeCalories: 12, moderateMinutes: 25,
                 vigorousMinutes: 5, distance: 900, ascent: 45
             )
-            insertSample(
-                context, device: device, timestamp: nextDay.addingTimeInterval(3_600),
+            try insertSample(
+                db, device: device, timestamp: nextDay.addingTimeInterval(3_600),
                 steps: 50, calories: 5, activeCalories: 3, moderateMinutes: 4,
                 vigorousMinutes: 1, distance: 200, ascent: 10
             )
-            try context.save()
         }
 
         let totals = await service.dailyActivityTotals(deviceId: "device-1", since: day)
@@ -278,21 +275,20 @@ struct HealthStatsRepositoryTests {
 
     @Test
     func queriesAreIsolatedPerDevice() async throws {
-        let service = makeService()
+        let service = try makeService()
         let timestamp = Date(timeIntervalSince1970: 1_000_000)
-        try await service.withModelContext { context in
-            let deviceOne = insertDevice(context, deviceId: "device-1")
-            let deviceTwo = insertDevice(context, deviceId: "device-2")
-            insertSample(
-                context, device: deviceOne, timestamp: timestamp,
+        try await service.withDatabase { db in
+            let deviceOne = try insertDevice(db, deviceId: "device-1")
+            let deviceTwo = try insertDevice(db, deviceId: "device-2")
+            try insertSample(
+                db, device: deviceOne, timestamp: timestamp,
                 heartRate: 100, steps: 10, activeCalories: 4, distance: 100
             )
-            insertSample(context, device: deviceTwo, timestamp: timestamp, heartRate: 200, steps: 20)
-            insertSleepSession(context, device: deviceOne, startDate: timestamp, deepDuration: 600)
-            insertSleepSession(context, device: deviceTwo, startDate: timestamp, deepDuration: 1_200)
-            insertHrvSample(context, device: deviceOne, timestamp: timestamp, value: 45)
-            insertHrvSample(context, device: deviceTwo, timestamp: timestamp, value: 60)
-            try context.save()
+            try insertSample(db, device: deviceTwo, timestamp: timestamp, heartRate: 200, steps: 20)
+            try insertSleepSession(db, device: deviceOne, startDate: timestamp, deepDuration: 600)
+            try insertSleepSession(db, device: deviceTwo, startDate: timestamp, deepDuration: 1_200)
+            try insertHrvSample(db, device: deviceOne, timestamp: timestamp, value: 45)
+            try insertHrvSample(db, device: deviceTwo, timestamp: timestamp, value: 60)
         }
 
         let point = await service.latestHeartRate(deviceId: "device-1")
@@ -315,8 +311,8 @@ struct HealthStatsRepositoryTests {
     }
 
     @Test
-    func unknownDeviceReturnsEmptyResults() async {
-        let service = makeService()
+    func unknownDeviceReturnsEmptyResults() async throws {
+        let service = try makeService()
 
         let point = await service.latestHeartRate(deviceId: "unknown")
         let history = await service.heartRateHistory(deviceId: "unknown", since: Date())
@@ -331,4 +327,3 @@ struct HealthStatsRepositoryTests {
         #expect(hrv.isEmpty)
     }
 }
-#endif

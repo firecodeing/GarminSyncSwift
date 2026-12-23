@@ -1,18 +1,17 @@
-#if canImport(SwiftData)
 import Foundation
-import SwiftData
+import SQLiteData
 
-@Model
-public final class HrvSample {
+@Table("hrv_samples")
+public struct HrvSample: Equatable, Identifiable, Sendable {
+    public let id: UUID
     public var timestamp: Date
     public var value: Double?
-    @Relationship
-    public var device: Device?
+    public var deviceID: Device.ID?
 
-    public init(timestamp: Date, value: Double? = nil, device: Device? = nil) {
+    public init(timestamp: Date, value: Double? = nil, deviceID: Device.ID? = nil) {
+        id = UUID()
         self.timestamp = timestamp
         self.value = value
-        self.device = device
+        self.deviceID = deviceID
     }
 }
-#endif

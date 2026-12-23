@@ -1,18 +1,17 @@
-#if canImport(SwiftData)
 import Foundation
-import SwiftData
+import SQLiteData
 
-@Model
-public final class NapEntry {
+@Table("nap_entries")
+public struct NapEntry: Equatable, Identifiable, Sendable {
+    public let id: UUID
     public var startDate: Date
     public var endDate: Date?
-    @Relationship
-    public var device: Device?
+    public var deviceID: Device.ID?
 
-    public init(startDate: Date, endDate: Date? = nil, device: Device? = nil) {
+    public init(startDate: Date, endDate: Date? = nil, deviceID: Device.ID? = nil) {
+        id = UUID()
         self.startDate = startDate
         self.endDate = endDate
-        self.device = device
+        self.deviceID = deviceID
     }
 }
-#endif

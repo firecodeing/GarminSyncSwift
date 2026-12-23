@@ -1,46 +1,47 @@
-#if canImport(SwiftData)
 #if DEBUG
 import Foundation
 import Persistence
-import SwiftData
+import SQLiteData
 import Testing
 @testable import Data
 @testable import Domain
 
 /// The persistence owner is an actor: row assertions run through
-/// `withModelContext`, which fetches on the actor and returns only
-/// `Sendable` projections — the `ModelContext` never leaves it.
+/// `withDatabase`, which fetches on the actor and returns only
+/// `Sendable` projections — the database queue never leaves it.
 @Suite(.serialized)
 struct DebugDataTests {
     private let deviceId = "debug-device-1"
     private let deviceName = "Debug Watch"
     private let fixedNow = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func makeService() -> SyncPersistenceService {
-        SyncPersistenceService(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+    private func makeService() throws -> SyncPersistenceService {
+        try SyncPersistenceService(database: PersistenceDatabase.makeQueue())
     }
 
     private func seed(_ service: SyncPersistenceService) async {
         await service.insertExampleData(deviceId: deviceId, deviceName: deviceName, now: fixedNow)
     }
 
-    private func rowCount<M: PersistentModel>(_ type: M.Type, in service: SyncPersistenceService) async throws -> Int {
-        try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<M>()).count
+    private func rowCount<M: Table>(_ type: M.Type, in service: SyncPersistenceService) async throws -> Int
+        where M.QueryOutput == M
+    {
+        try await service.withDatabase { db in
+            try type.all.fetchAll(db).count
         }
     }
 
     /// Fetches every row of `type` from both services as sorted strings and
     /// reports whether the two projections are identical.
-    private func seededRows<M: PersistentModel>(
+    private func seededRows<M: Table & Sendable>(
         _ type: M.Type,
         first: SyncPersistenceService,
         second: SyncPersistenceService,
-        map: (M) -> String
-    ) async throws -> Bool {
+        map: @Sendable (M) -> String
+    ) async throws -> Bool where M.QueryOutput == M {
         func fetch(_ service: SyncPersistenceService) async throws -> [String] {
-            try await service.withModelContext { context in
-                try context.fetch(FetchDescriptor<M>()).map(map).sorted()
+            try await service.withDatabase { db in
+                try type.all.fetchAll(db).map(map).sorted()
             }
         }
         let firstRows = try await fetch(first)
@@ -55,7 +56,7 @@ struct DebugDataTests {
 
     @Test
     func seedingCreatesRowsInEverySeededModel() async throws {
-        let service = makeService()
+        let service = try makeService()
         await seed(service)
 
         #expect(try await rowCount(Device.self, in: service) == 1)
@@ -74,7 +75,7 @@ struct DebugDataTests {
     /// daily counters.
     @Test
     func seededActivityCoversInsightWindowWithCumulativeCounters() async throws {
-        let service = makeService()
+        let service = try makeService()
         await seed(service)
 
         let calendar = Calendar.current
@@ -92,17 +93,17 @@ struct DebugDataTests {
 
     @Test
     func seededSleepEventsStayWithinSessionBounds() async throws {
-        let service = makeService()
+        let service = try makeService()
         await seed(service)
 
-        let data = try await service.withModelContext { context -> (
+        let data = try await service.withDatabase { db -> (
             sessions: [(start: Date, end: Date?, deep: Double, light: Double, rem: Double, awake: Double)],
             events: [(stage: String, start: Date, end: Date)]
         ) in
-            let sessions = try context.fetch(FetchDescriptor<SleepSession>()).map {
+            let sessions = try SleepSession.all.fetchAll(db).map {
                 ($0.startDate, $0.endDate, $0.deepDuration, $0.lightDuration, $0.remDuration, $0.awakeDuration)
             }
-            let events = try context.fetch(FetchDescriptor<SleepStageEvent>()).map {
+            let events = try SleepStageEvent.all.fetchAll(db).map {
                 ($0.stage, $0.startDate, $0.endDate)
             }
             return (sessions, events)
@@ -162,11 +163,11 @@ struct DebugDataTests {
     /// computable.
     @Test
     func seededNightsHaveNocturnalHeartRateSamples() async throws {
-        let service = makeService()
+        let service = try makeService()
         await seed(service)
 
-        let samples = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<ActivitySample>()).compactMap { sample -> (Date, Int)? in
+        let samples = try await service.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).compactMap { sample -> (Date, Int)? in
                 guard let heartRate = sample.heartRate else { return nil }
                 return (sample.timestamp, heartRate)
             }
@@ -188,7 +189,7 @@ struct DebugDataTests {
     /// one insight per section, and non-empty chart series.
     @Test
     func seededExampleDataProducesInsights() async throws {
-        let service = makeService()
+        let service = try makeService()
         await seed(service)
 
         let snapshot = await HealthInsights(repository: service).execute(deviceId: deviceId, now: fixedNow)
@@ -218,8 +219,8 @@ struct DebugDataTests {
     /// Identical seeds produce identical rows in every seeded model.
     @Test
     func seededExampleDataIsDeterministic() async throws {
-        let first = makeService()
-        let second = makeService()
+        let first = try makeService()
+        let second = try makeService()
         await seed(first)
         await seed(second)
 
@@ -277,15 +278,15 @@ struct DebugDataTests {
 
     @Test
     func seededBodyBatteryRisesOvernight() async throws {
-        let service = makeService()
+        let service = try makeService()
         await seed(service)
 
         let calendar = Calendar.current
         let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: fixedNow))
         let dayStart = calendar.startOfDay(for: yesterday)
         let morningEnd = dayStart.addingTimeInterval(7 * 3_600)
-        let samples = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<BodyBatterySample>()).map { ($0.timestamp, $0.level) }
+        let samples = try await service.withDatabase { db in
+            try BodyBatterySample.all.fetchAll(db).map { ($0.timestamp, $0.level) }
         }
         let nightSamples = samples
             .filter { $0.0 >= dayStart && $0.0 < morningEnd }
@@ -298,32 +299,32 @@ struct DebugDataTests {
 
     @Test
     func insertExampleDataForRegisteredDeviceReturnsFalseWithoutRegistration() async throws {
-        let service = makeService()
+        let service = try makeService()
         DeviceRegistrationStore().lastConnectedDeviceId = nil
 
         #expect(await service.insertExampleDataForRegisteredDevice(now: fixedNow) == false)
-        #expect(try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<Device>()).isEmpty
+        #expect(try await service.withDatabase { db in
+            try Device.all.fetchAll(db).isEmpty
         })
     }
 
     @Test
     func insertExampleDataForRegisteredDeviceSeedsRegisteredDevice() async throws {
-        let service = makeService()
+        let service = try makeService()
         let registeredId = UUID()
         DeviceRegistrationStore().lastConnectedDeviceId = registeredId
         defer { DeviceRegistrationStore().lastConnectedDeviceId = nil }
 
         #expect(await service.insertExampleDataForRegisteredDevice(now: fixedNow) == true)
-        let deviceIds = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<Device>()).map(\.deviceId)
+        let deviceIds = try await service.withDatabase { db in
+            try Device.all.fetchAll(db).map(\.deviceId)
         }
         #expect(deviceIds == [registeredId.uuidString])
     }
 
     @Test
     func clearAllDataRemovesEveryRow() async throws {
-        let service = makeService()
+        let service = try makeService()
         await seed(service)
 
         try await service.clearAllData()
@@ -353,7 +354,7 @@ struct DebugDataTests {
 
     @Test
     func clearAllDataClearsUserDefaultsState() async throws {
-        let service = makeService()
+        let service = try makeService()
         let defaults = UserDefaults.standard
         let store = DeviceRegistrationStore()
         store.lastConnectedDeviceId = UUID()
@@ -371,5 +372,4 @@ struct DebugDataTests {
         #expect(!DeviceRegistrationStore().isDeviceRegistered)
     }
 }
-#endif
 #endif

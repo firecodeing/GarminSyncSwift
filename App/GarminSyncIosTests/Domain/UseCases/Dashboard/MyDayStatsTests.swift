@@ -1,12 +1,10 @@
 import Foundation
+import Persistence
+import SQLiteData
 import Testing
 @testable import Data
 @testable import Domain
-#if canImport(SwiftData)
-import Persistence
-import SwiftData
 @testable import GarminCore
-#endif
 
 struct MyDayStatsTests {
     // MARK: - Domain: MyDayStats use case
@@ -233,15 +231,17 @@ struct MyDayStatsTests {
     // each FIT stage event as a SleepStageEvent while keeping the SleepSession
     // duration aggregation unchanged.
 
-    #if canImport(SwiftData)
     @Test
     func persistSleepStoresEachStageEvent() async throws {
-        let service = SyncPersistenceService(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        let service = try SyncPersistenceService(database: PersistenceDatabase.makeQueue())
         try await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
 
-        let events = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<SleepStageEvent>()).map {
-                (stage: $0.stage, deviceId: $0.device?.deviceId)
+        let events = try await service.withDatabase { db in
+            let deviceIds = Dictionary(
+                uniqueKeysWithValues: (try Device.all.fetchAll(db)).map { ($0.id, $0.deviceId) }
+            )
+            return try SleepStageEvent.all.fetchAll(db).map {
+                (stage: $0.stage, deviceId: $0.deviceID.flatMap { deviceIds[$0] })
             }
         }
         #expect(events.count == 2)
@@ -249,8 +249,8 @@ struct MyDayStatsTests {
         #expect(events.allSatisfy { $0.deviceId == "device-1" })
 
         // The SleepSession duration aggregation is unchanged.
-        let sessions = try await service.withModelContext { context in
-            try context.fetch(FetchDescriptor<SleepSession>()).map {
+        let sessions = try await service.withDatabase { db in
+            try SleepSession.all.fetchAll(db).map {
                 (
                     deepDuration: $0.deepDuration,
                     lightDuration: $0.lightDuration,
@@ -269,14 +269,14 @@ struct MyDayStatsTests {
 
     @Test
     func repersistDoesNotDuplicateStageEvents() async throws {
-        let service = SyncPersistenceService(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        let service = try SyncPersistenceService(database: PersistenceDatabase.makeQueue())
         try await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
         try await service.persist(sleepResult(), deviceId: "device-1", deviceName: "Test Watch")
 
-        let counts = try await service.withModelContext { context -> [String: Int] in
+        let counts = try await service.withDatabase { db -> [String: Int] in
             var result: [String: Int] = [:]
-            result["SleepStageEvent"] = try context.fetch(FetchDescriptor<SleepStageEvent>()).count
-            result["SleepSession"] = try context.fetch(FetchDescriptor<SleepSession>()).count
+            result["SleepStageEvent"] = try SleepStageEvent.all.fetchAll(db).count
+            result["SleepSession"] = try SleepSession.all.fetchAll(db).count
             return result
         }
         #expect(counts["SleepStageEvent"] == 2)
@@ -317,5 +317,4 @@ struct MyDayStatsTests {
             disruptions: []
         ))
     }
-    #endif
 }

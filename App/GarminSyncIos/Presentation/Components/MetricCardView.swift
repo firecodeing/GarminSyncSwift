@@ -3,6 +3,9 @@ import SwiftUI
 /// Apple Health-style metric card: a tinted SF Symbol badge on a colored
 /// rounded square, a caption title, and a large value with an optional
 /// subtitle, on a rounded system background card.
+///
+/// Deprecated for Field Instrument screens — use `MetricRow` instead.
+/// Still used by LiveScreen pending its redesign.
 public struct MetricCardView: View {
     let title: String
     let value: String

@@ -1,8 +1,9 @@
 import Foundation
 import GarminProtobuf
 import Testing
+@testable import Data
+@testable import Domain
 @testable import GarminCore
-@testable import GarminSyncIos
 
 private enum TestError: Error {
     case testError
@@ -105,7 +106,7 @@ struct GarminFileSyncServiceTests {
         await sendPacket(fixture, try itemListPacket(items: [itemWithUidAndType(uidMost: 101, typeName: "fit_type_4")]))
 
         #expect(await waitUntil { collector.values.last?.count == 1 })
-        #expect(collector.values.last?.first?.name == "Activity")
+        #expect(collector.values.last?.first?.type == .activity)
     }
 
     @Test
@@ -129,11 +130,11 @@ struct GarminFileSyncServiceTests {
         // Only the three pullable items are listed (activity, weight, and
         // the weight entry resolved through the response name map);
         // non-pullable items such as workouts, settings, and unknown types
-        // are hidden, and every listed file has a resolvable name.
+        // are hidden, and every listed file has a resolvable type.
         let files = await currentValue(of: fixture.service.discoveredFiles) ?? []
-        let names = files.map(\.name)
-        #expect(names.count == 3)
-        #expect(!names.contains("Unknown item"))
+        let types = files.map(\.type)
+        #expect(types.count == 3)
+        #expect(!types.contains(.unknown))
     }
 
     @Test
@@ -467,10 +468,10 @@ struct GarminFileSyncServiceTests {
 
         // FLAG-9: the persist section failed — the transient alert is
         // emitted and the item is NOT marked synced, so it is pulled again
-        // on the next sync.
+        // on the next sync. The alert is pure data; Presentation maps it to
+        // the localized "Sync Error" / "Could not save %@" texts (A4).
         #expect(await waitUntil { alerts.count == 1 })
-        #expect(alerts.values.first?.title == "Sync Error")
-        #expect(alerts.values.first?.message.contains("Monitor") == true)
+        #expect(alerts.values.first == .persistFailed(fileType: .monitor))
         #expect(await onBLEQueue(fixture.repository) { modifyFlagsRequests(fixture.transport).isEmpty })
         // The session still completes at drain; the failed item is never
         // marked synced or counted as processed.
@@ -540,10 +541,11 @@ struct GarminFileSyncServiceTests {
         let xmlData: [UInt8] = [0x3C, 0x3F, 0x78, 0x6D, 0x6C]
         await fixture.service.completeTransferForTest(handle: handle, item: item, data: xmlData, success: true)
 
-        // The export-write failure is log-only: no mark-synced, no
-        // completion event.
+        // The export-write failure leaves the item unsynced — no mark-synced
+        // request reaches the watch — and, per the drain contract (B1), the
+        // session still completes at drain.
+        #expect(await waitUntil { collector.values.contains { containsCompletionEvent($0) } })
         #expect(await onBLEQueue(fixture.repository) { modifyFlagsRequests(fixture.transport).isEmpty })
-        #expect(!collector.values.contains { containsCompletionEvent($0) })
     }
 
     // MARK: - Sync flow (B1, FLAG-7, M4)
@@ -1417,7 +1419,7 @@ struct GarminFileSyncServiceTests {
         for chunk in writtenProtobufChunks(transport)
             where chunk.dataOffset == 0 && chunk.totalLength == UInt32(chunk.bytes.count)
         {
-            guard let smart = try? GDI_Proto_Smart_Smart(serializedData: Data(chunk.bytes)) else { continue }
+            guard let smart = try? GDI_Proto_Smart_Smart(serializedData: Foundation.Data(chunk.bytes)) else { continue }
             messages.append(smart)
         }
         return messages

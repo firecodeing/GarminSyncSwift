@@ -1,5 +1,5 @@
 import Testing
-@testable import GarminSyncIos
+@testable import Domain
 
 struct PresentTransientAlertUseCaseTests {
     @Test
@@ -14,15 +14,12 @@ struct PresentTransientAlertUseCaseTests {
         _ = startCollecting(repository.alerts, into: collector)
         #expect(await source.waitForSubscription())
 
-        useCase.execute(title: "Sync Error", message: "Could not save Monitor")
+        useCase.execute(.persistFailed(fileType: .monitor))
 
         // FLAG-9 / AC-17: the persist-section failure surfaces as a
         // transient, non-latching alert.
         #expect(await waitUntil { collector.count == 1 })
-        #expect(
-            collector.values
-                == [TransientAlert(title: "Sync Error", message: "Could not save Monitor")]
-        )
+        #expect(collector.values == [.persistFailed(fileType: .monitor)])
         #expect(repository.presentAlertTransientAlertVoidCallsCount == 1)
     }
 }

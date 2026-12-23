@@ -1,16 +1,20 @@
+@testable import Domain
 #if canImport(SwiftData)
 import Foundation
 import Persistence
 import SwiftData
 import Testing
+@testable import Data
 @testable import GarminCore
-@testable import GarminSyncIos
 
 struct FitFileImportServiceTests {
     /// Minimal FIT files (a `file_id` message only), produced with the FIT
     /// SDK encoder: one declares the activity type, one declares no type.
     private static let activityFitBase64 = "DiDnUgsAAAAuRklUjdlAAAAAAAEAAQAABFQv"
     private static let noTypeFitBase64 = "DiDnUgcAAAAuRklUjYxAAAAAAAAAQcQ="
+    /// A monitoring file (file_id + one monitoring message), parsed with
+    /// the `.monitorDaily` type by the coarse import-operation tests.
+    private static let monitoringFitBase64 = "DiDnUhkAAAAuRklUDQxAAAAAAAEAAQAAD0AAADcAAf0EhgAARsMjuN8="
 
     private struct Fixture {
         let service: FitFileImportService
@@ -44,15 +48,15 @@ struct FitFileImportServiceTests {
         return Fixture(service: service, persistence: persistence, healthKit: healthKit)
     }
 
-    private func writeTempFile(_ data: Data, named name: String) throws -> URL {
+    private func writeTempFile(_ data: Foundation.Data, named name: String) throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("fit-import-tests-\(name).fit")
         try data.write(to: url)
         return url
     }
 
-    private func activityFitData() -> Data {
-        Data(base64Encoded: Self.activityFitBase64)!
+    private func activityFitData() -> Foundation.Data {
+        Foundation.Data(base64Encoded: Self.activityFitBase64)!
     }
 
     // MARK: - Size limit (AC12)
@@ -91,14 +95,16 @@ struct FitFileImportServiceTests {
             Issue.record("expected a successful load")
             return
         }
-        #expect(loaded.detectedType == .activity)
+        // The detector runs inside Data; its GarminCore result is mapped to
+        // the Domain enum before it crosses the protocol boundary (A6).
+        #expect(loaded.detectedType == GarminSyncFileType.activity)
         #expect(!loaded.data.isEmpty)
     }
 
     @Test
     func loadPickedFileRejectsNonFitBytes() async throws {
         let fixture = makeFixture()
-        let url = try writeTempFile(Data([0, 1, 2, 3, 4, 5]), named: "garbage")
+        let url = try writeTempFile(Foundation.Data([0, 1, 2, 3, 4, 5]), named: "garbage")
         defer { try? FileManager.default.removeItem(at: url) }
 
         let result = await fixture.service.loadPickedFile(url: url)
@@ -114,7 +120,7 @@ struct FitFileImportServiceTests {
     func loadPickedFileWithoutTypeYieldsManualSelection() async throws {
         let fixture = makeFixture()
         let url = try writeTempFile(
-            Data(base64Encoded: Self.noTypeFitBase64)!,
+            Foundation.Data(base64Encoded: Self.noTypeFitBase64)!,
             named: "no-type"
         )
         defer { try? FileManager.default.removeItem(at: url) }
@@ -341,6 +347,126 @@ struct FitFileImportServiceTests {
             healthKit
                 .exportActivitySampleTimestampDateHeartRateIntCaloriesDoubleStepsIntDistanceDoubleActiveTimeDoubleVoidCallsCount
                 == 1
+        )
+    }
+
+    // MARK: - Coarse import operation (A6 protocol surface)
+
+    @Test
+    func importFileParsesPersistsToDeviceAndExports() async throws {
+        let fixture = makeFixture()
+        let healthKit = try #require(fixture.healthKit)
+        let device = DeviceInfo(deviceId: "device-1", name: "Test Watch")
+
+        let result = await fixture.service.importFile(
+            data: [UInt8](Foundation.Data(base64Encoded: Self.monitoringFitBase64)!),
+            fileType: .monitorDaily,
+            to: device,
+            healthKitEnabled: true
+        )
+
+        guard case .success = result else {
+            Issue.record("expected a successful import")
+            return
+        }
+        let sampleDeviceIds = try await fixture.persistence.withModelContext { context in
+            try context.fetch(FetchDescriptor<ActivitySample>()).map { $0.device?.deviceId }
+        }
+        #expect(sampleDeviceIds == ["device-1"])
+        #expect(healthKit.requestAuthorizationVoidCallsCount == 1)
+        #expect(
+            healthKit
+                .exportActivitySampleTimestampDateHeartRateIntCaloriesDoubleStepsIntDistanceDoubleActiveTimeDoubleVoidCallsCount
+                == 1
+        )
+    }
+
+    @Test
+    func importFileWithoutDevicePersistsStandalone() async throws {
+        let fixture = makeFixture()
+
+        let result = await fixture.service.importFile(
+            data: [UInt8](Foundation.Data(base64Encoded: Self.monitoringFitBase64)!),
+            fileType: .monitorDaily,
+            to: nil,
+            healthKitEnabled: false
+        )
+
+        guard case .success = result else {
+            Issue.record("expected a successful standalone import")
+            return
+        }
+        let counts = try await fixture.persistence.withModelContext { context -> (Int, Int) in
+            (
+                try context.fetch(FetchDescriptor<ActivitySample>()).count,
+                try context.fetch(FetchDescriptor<Device>()).count
+            )
+        }
+        #expect(counts.0 == 1)
+        #expect(counts.1 == 0)
+    }
+
+    @Test
+    func importFileRejectsTypeWithoutTypedParser() async throws {
+        let fixture = makeFixture()
+
+        let result = await fixture.service.importFile(
+            data: [UInt8](activityFitData()),
+            fileType: .ecg,
+            to: DeviceInfo(deviceId: "device-1", name: "Test Watch"),
+            healthKitEnabled: false
+        )
+
+        guard case .failure(let error) = result else {
+            Issue.record("expected an unsupported-type failure")
+            return
+        }
+        #expect(error == .unsupportedType)
+        let sampleCount = try await fixture.persistence.withModelContext { context in
+            try context.fetch(FetchDescriptor<ActivitySample>()).count
+        }
+        #expect(sampleCount == 0)
+    }
+
+    @Test
+    func importFileReportsParseFailure() async throws {
+        let fixture = makeFixture()
+
+        let result = await fixture.service.importFile(
+            data: [0, 1, 2, 3],
+            fileType: .activity,
+            to: DeviceInfo(deviceId: "device-1", name: "Test Watch"),
+            healthKitEnabled: false
+        )
+
+        guard case .failure(let error) = result else {
+            Issue.record("expected a parse failure")
+            return
+        }
+        #expect(error == .parseFailed)
+    }
+
+    @Test
+    func importFileSkipsHealthKitExportWhenDisabled() async throws {
+        let fixture = makeFixture()
+        let healthKit = try #require(fixture.healthKit)
+
+        let result = await fixture.service.importFile(
+            data: [UInt8](Foundation.Data(base64Encoded: Self.monitoringFitBase64)!),
+            fileType: .monitorDaily,
+            to: DeviceInfo(deviceId: "device-1", name: "Test Watch"),
+            healthKitEnabled: false
+        )
+
+        guard case .success = result else {
+            Issue.record("expected a successful import")
+            return
+        }
+        #expect(healthKit.requestAuthorizationVoidCallsCount == 0)
+        #expect(
+            healthKit
+                .exportActivitySampleTimestampDateHeartRateIntCaloriesDoubleStepsIntDistanceDoubleActiveTimeDoubleVoidCallsCount
+                == 0
         )
     }
 

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 @MainActor
 struct SyncSettingsScreenViewModelTests {
@@ -31,7 +32,7 @@ struct SyncSettingsScreenViewModelTests {
     @Test
     func discoveredFilesUpdatesFromStateUseCase() async {
         let fixture = await makeViewModel()
-        let files = [GarminSyncFile(name: "Monitoring")]
+        let files = [GarminSyncFile(type: .monitor)]
 
         fixture.discoveredFiles.yield(files)
 

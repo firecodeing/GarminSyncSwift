@@ -1,6 +1,7 @@
 import Foundation
 import Testing
-@testable import GarminSyncIos
+@testable import Data
+@testable import Domain
 
 struct FileExportDirectoryStoreTests {
     @Test
@@ -20,7 +21,7 @@ struct FileExportDirectoryStoreTests {
         let relative = ExportFileNaming.buildExportPath(descriptor)
         let output = root.appendingPathComponent(relative)
         #expect(FileManager.default.fileExists(atPath: output.path))
-        #expect(try Data(contentsOf: output) == Data([1, 2, 3]))
+        #expect(try Foundation.Data(contentsOf: output) == Foundation.Data([1, 2, 3]))
     }
 
     @Test
@@ -41,7 +42,7 @@ struct FileExportDirectoryStoreTests {
         // Android overwrites: the metadata of non-FIT files is not always
         // available, potentially producing the same name for a newer file.
         let relative = ExportFileNaming.buildExportPath(descriptor)
-        #expect(try Data(contentsOf: root.appendingPathComponent(relative)) == Data([4, 5]))
+        #expect(try Foundation.Data(contentsOf: root.appendingPathComponent(relative)) == Foundation.Data([4, 5]))
     }
 
     @Test

@@ -1,7 +1,7 @@
 sources:
   - Sources/GarminCore
-  - App/GarminSyncIos/Domain
-  - App/GarminSyncIos/Data
+  - App/Domain
+  - App/Data
 templates:
   - Templates
 output: App/GarminSyncIosTests/Generated
@@ -11,4 +11,5 @@ args:
     - Combine
     - BackgroundTasks
   autoMockableTestableImports:
-    - GarminSyncIos
+    - Domain
+    - Data

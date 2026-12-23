@@ -1,6 +1,7 @@
 import Foundation
 import Testing
-@testable import GarminSyncIos
+@testable import Data
+@testable import Domain
 #if canImport(SwiftData)
 import Persistence
 import SwiftData

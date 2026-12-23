@@ -2,7 +2,8 @@ import BackgroundTasks
 import BLEKit
 import Foundation
 import Testing
-@testable import GarminSyncIos
+@testable import Data
+@testable import Domain
 
 struct BackgroundSyncManagerTests {
     @Test

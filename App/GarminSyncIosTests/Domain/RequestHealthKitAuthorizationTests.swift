@@ -1,5 +1,5 @@
 import Testing
-@testable import GarminSyncIos
+@testable import Domain
 
 private enum TestError: Error {
     case testError

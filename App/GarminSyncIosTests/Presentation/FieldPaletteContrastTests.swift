@@ -1,7 +1,7 @@
 import SwiftUI
 import Testing
 import UIKit
-@testable import GarminSyncIos
+@testable import Presentation
 
 /// WCAG 2.x contrast audit locking the Field Instrument palette values.
 ///

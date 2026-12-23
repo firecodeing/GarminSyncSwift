@@ -1,19 +1,19 @@
 import Testing
-@testable import GarminSyncIos
+@testable import Domain
 
 struct GarminSyncFileTests {
     @Test
-    func initStoresName() {
-        let file = GarminSyncFile(name: "Monitoring")
+    func initStoresType() {
+        let file = GarminSyncFile(type: .monitor)
 
-        #expect(file.name == "Monitoring")
+        #expect(file.type == .monitor)
     }
 
     @Test
     func equalityAndHashing() {
-        let first = GarminSyncFile(name: "Monitoring")
-        let same = GarminSyncFile(name: "Monitoring")
-        let different = GarminSyncFile(name: "DeviceXml")
+        let first = GarminSyncFile(type: .activity)
+        let same = GarminSyncFile(type: .activity)
+        let different = GarminSyncFile(type: .deviceXml)
 
         #expect(first == same)
         #expect(first != different)

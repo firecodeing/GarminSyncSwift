@@ -1,6 +1,6 @@
 import Testing
 import UIKit
-@testable import GarminSyncIos
+@testable import Presentation
 
 /// Verifies the IBM Plex fonts referenced by `FieldType` are bundled in the
 /// app via `UIAppFonts` and resolve under their PostScript names.

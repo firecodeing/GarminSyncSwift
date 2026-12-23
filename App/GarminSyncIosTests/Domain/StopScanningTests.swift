@@ -1,5 +1,5 @@
 import Testing
-@testable import GarminSyncIos
+@testable import Domain
 
 struct StopScanningTests {
     @Test

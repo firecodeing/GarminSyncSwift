@@ -1,10 +1,11 @@
+@testable import Domain
 #if canImport(SwiftData)
 import Foundation
 import Persistence
 import SwiftData
 import Testing
+@testable import Data
 @testable import GarminCore
-@testable import GarminSyncIos
 
 /// The persistence owner is an actor: the tests seed rows through
 /// `withModelContext`, which runs the inserts and the save on the actor and

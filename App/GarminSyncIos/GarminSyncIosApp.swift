@@ -1,5 +1,7 @@
+import Data
+import Domain
 import Foundation
-import GarminCore
+import Presentation
 import SwiftUI
 
 @MainActor
@@ -29,11 +31,6 @@ struct GarminSyncIosApp: App {
     private let alertPresenter: TransientAlertRepository
 
     init() {
-        #if DEBUG
-        DebugLogRecorder.shared.isEnabled = UserDefaults.standard.bool(
-            forKey: DebugLogRecorder.enabledDefaultsKey
-        )
-        #endif
         let bleRepository = BLEGarminRepository()
         let registrationStore = DeviceRegistrationStore()
         let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)

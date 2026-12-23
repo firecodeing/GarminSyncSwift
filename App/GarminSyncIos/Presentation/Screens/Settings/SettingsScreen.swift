@@ -6,7 +6,6 @@ struct SettingsScreen: View {
     @ObservedObject var deviceSettingsViewModel: DeviceSettingsScreenViewModel
     @ObservedObject var syncSettingsViewModel: SyncSettingsScreenViewModel
     @ObservedObject var scanViewModel: ScanScreenViewModel
-    let accentColor: Binding<AppAccentColor>
     #if DEBUG
     @ObservedObject var debugSettingsViewModel: DebugSettingsScreenViewModel
     #endif
@@ -28,19 +27,6 @@ struct SettingsScreen: View {
                 }
                 settingsLink(title: "About", systemImage: "info.circle.fill") {
                     AboutSettingsScreen()
-                }
-            }
-            Section("Appearance") {
-                Picker("Accent Color", selection: accentColor) {
-                    ForEach(AppAccentColor.allCases, id: \.self) { accent in
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(accent.color)
-                                .frame(width: 16, height: 16)
-                            Text(accent.displayName)
-                        }
-                        .tag(accent)
-                    }
                 }
             }
             #if DEBUG

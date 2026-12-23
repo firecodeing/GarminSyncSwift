@@ -29,7 +29,8 @@ struct MetricsGrid: View {
             columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: columns),
             spacing: 0
         ) {
-            ForEach(cells.enumerated(), id: \.element) { index, cell in
+            ForEach(cells.indices, id: \.self) { index in
+                let cell = cells[index]
                 let column = index % columns
                 GridCell(
                     cell: cell,

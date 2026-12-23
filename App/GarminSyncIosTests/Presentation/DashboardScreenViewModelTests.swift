@@ -9,6 +9,7 @@ struct DashboardScreenViewModelTests {
         let syncPipeline: SyncPipelineUseCaseProtocolMock
         let healthStatsUseCase: DashboardHealthStatsUseCaseProtocolMock
         let myDayStatsUseCase: MyDayStatsUseCaseProtocolMock
+        let insightsUseCase: HealthInsightsUseCaseProtocolMock
         let connectionState: TestStreamSource<GarminConnectionState>
         let connectedDevice: TestStreamSource<GarminDevice?>
         let error: TestStreamSource<GarminSyncError?>
@@ -292,6 +293,63 @@ struct DashboardScreenViewModelTests {
     }
 
     @Test
+    func readinessLoadsFromInsightsPipeline() async {
+        let fixture = await makeViewModel()
+        let score = ReadinessScore(
+            score: 86,
+            hrvSubScore: 90,
+            rhrSubScore: 70,
+            sleepSubScore: 80,
+            loadSubScore: 100,
+            recoverySubScore: 100
+        )
+        fixture.insightsUseCase.executeDeviceIdStringNowDateInsightsSnapshotReturnValue =
+            makeInsightsSnapshot(readiness: score)
+
+        fixture.dataDeviceId.yield(UUID().uuidString)
+
+        #expect(await waitUntil { fixture.sut.readiness == score })
+        #expect(
+            fixture.insightsUseCase.executeDeviceIdStringNowDateInsightsSnapshotCallsCount == 1
+        )
+    }
+
+    @Test
+    func readinessStaysNilWhenBaselineIsIncomplete() async {
+        let fixture = await makeViewModel()
+
+        fixture.dataDeviceId.yield(UUID().uuidString)
+
+        #expect(
+            await waitUntil {
+                fixture.insightsUseCase.executeDeviceIdStringNowDateInsightsSnapshotCallsCount == 1
+            }
+        )
+        #expect(fixture.sut.readiness == nil)
+    }
+
+    @Test
+    func readinessClearedWhenDataDeviceIdBecomesNil() async {
+        let fixture = await makeViewModel()
+        let score = ReadinessScore(
+            score: 86,
+            hrvSubScore: 90,
+            rhrSubScore: 70,
+            sleepSubScore: 80,
+            loadSubScore: 100,
+            recoverySubScore: 100
+        )
+        fixture.insightsUseCase.executeDeviceIdStringNowDateInsightsSnapshotReturnValue =
+            makeInsightsSnapshot(readiness: score)
+        fixture.dataDeviceId.yield(UUID().uuidString)
+        #expect(await waitUntil { fixture.sut.readiness == score })
+
+        fixture.dataDeviceId.yield(nil)
+
+        #expect(await waitUntil { fixture.sut.readiness == nil })
+    }
+
+    @Test
     func latestActivityTotalReturnsLatestDayWithSyncedData() async {
         let fixture = await makeViewModel()
         let older = DailyActivityTotal(date: Date(), steps: nil, calories: nil)
@@ -325,6 +383,29 @@ struct DashboardScreenViewModelTests {
         #expect(fixture.sut.stageSummary(for: session) == "deep 1h00m · light 4h05m · rem 1h38m")
     }
 
+    private func makeInsightsSnapshot(readiness: ReadinessScore?) -> InsightsSnapshot {
+        InsightsSnapshot(
+            readiness: readiness,
+            baselineDays: 20,
+            baselineTargetDays: 14,
+            baselineComplete: readiness != nil,
+            deepSleepDebt: nil,
+            sleepPerformance: nil,
+            remTrend: nil,
+            sleepRegularity: nil,
+            trainingLoad: nil,
+            intensityDistribution: nil,
+            recoveryGap: nil,
+            consistency: nil,
+            weeklyStructure: nil,
+            deepSleepNights: [],
+            remNights: [],
+            workloadDays: [],
+            intensityDays: [],
+            nocturnalHrv: []
+        )
+    }
+
     private func makeViewModel() async -> Fixture {
         let connectionState = TestStreamSource<GarminConnectionState>()
         let connectedDevice = TestStreamSource<GarminDevice?>()
@@ -356,11 +437,14 @@ struct DashboardScreenViewModelTests {
             )
         let myDayStatsUseCase = MyDayStatsUseCaseProtocolMock()
         myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = MyDayStatsSnapshot()
+        let insightsUseCase = HealthInsightsUseCaseProtocolMock()
+        insightsUseCase.executeDeviceIdStringNowDateInsightsSnapshotReturnValue = makeInsightsSnapshot(readiness: nil)
         let sut = DashboardScreenViewModel(
             stateUseCase: stateUseCase,
             syncPipeline: syncPipeline,
             healthStatsUseCase: healthStatsUseCase,
-            myDayStatsUseCase: myDayStatsUseCase
+            myDayStatsUseCase: myDayStatsUseCase,
+            insightsUseCase: insightsUseCase
         )
         // The view model subscribes to the state streams in its init tasks;
         // await the handshakes so no driven value is lost.
@@ -375,6 +459,7 @@ struct DashboardScreenViewModelTests {
             syncPipeline: syncPipeline,
             healthStatsUseCase: healthStatsUseCase,
             myDayStatsUseCase: myDayStatsUseCase,
+            insightsUseCase: insightsUseCase,
             connectionState: connectionState,
             connectedDevice: connectedDevice,
             error: error,

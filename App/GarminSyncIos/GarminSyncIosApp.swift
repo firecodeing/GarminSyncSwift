@@ -115,7 +115,8 @@ struct GarminSyncIosApp: App {
             stateUseCase: dashboardStateUseCase,
             syncPipeline: syncPipeline,
             healthStatsUseCase: dashboardHealthStats,
-            myDayStatsUseCase: myDayStats
+            myDayStatsUseCase: myDayStats,
+            insightsUseCase: healthInsights
         )
         dashboardScreenViewModel = dashboardViewModel
         syncSettingsScreenViewModel = SyncSettingsScreenViewModel(

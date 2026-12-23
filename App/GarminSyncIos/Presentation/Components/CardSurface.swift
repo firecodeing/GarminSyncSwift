@@ -8,8 +8,8 @@ import SwiftUI
 /// stroke are kept exactly as before.
 ///
 /// Deprecated for Field Instrument screens — use bare content on
-/// `FieldPageBackground` instead. Still used by ScanScreen and
-/// MetricCardView (LiveScreen) pending their redesign.
+/// `FieldPageBackground` instead. Still used by MetricCardView (LiveScreen)
+/// and ConnectionWarningBanner pending their redesign.
 struct CardSurface<Content: View>: View {
     private let cornerRadius: CGFloat
     private let content: Content

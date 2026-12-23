@@ -193,6 +193,77 @@ struct ScanScreenViewModelTests {
         #expect(fixture.reconnectUseCase.executeVoidCallsCount == 0)
     }
 
+    @Test
+    func scanStateIsBluetoothOffWhenBluetoothIsNotPoweredOn() async {
+        let fixture = await makeViewModel()
+
+        fixture.bluetoothState.yield(.poweredOff)
+
+        #expect(await waitUntil { fixture.sut.scanState == .bluetoothOff })
+    }
+
+    @Test
+    func scanStateIsBluetoothOffWhileBluetoothStateIsUnknown() async {
+        let fixture = await makeViewModel()
+
+        #expect(fixture.sut.scanState == .bluetoothOff)
+    }
+
+    @Test
+    func scanStateIsWelcomeWhenIdleWithNoDevices() async {
+        let fixture = await makeViewModel()
+
+        fixture.bluetoothState.yield(.poweredOn)
+
+        #expect(await waitUntil { fixture.sut.scanState == .welcome })
+    }
+
+    @Test
+    func scanStateIsScanningWhenScanRunsWithoutDevices() async {
+        let fixture = await makeViewModel()
+
+        fixture.bluetoothState.yield(.poweredOn)
+        fixture.isScanning.yield(true)
+
+        #expect(await waitUntil { fixture.sut.scanState == .scanning })
+    }
+
+    @Test
+    func scanStateIsDeviceListWhenDevicesAreDiscovered() async {
+        let fixture = await makeViewModel()
+        let devices = [GarminDevice(id: UUID(), name: "Test Device", rssi: -50)]
+
+        fixture.bluetoothState.yield(.poweredOn)
+        fixture.isScanning.yield(true)
+        fixture.discoveredDevices.yield(devices)
+
+        #expect(await waitUntil { fixture.sut.scanState == .deviceList })
+    }
+
+    @Test
+    func scanStateDeviceListWinsOverScanning() async {
+        let fixture = await makeViewModel()
+
+        fixture.bluetoothState.yield(.poweredOn)
+        fixture.isScanning.yield(true)
+        #expect(await waitUntil { fixture.sut.scanState == .scanning })
+        fixture.discoveredDevices.yield([GarminDevice(id: UUID(), name: "Test Device", rssi: -50)])
+
+        #expect(await waitUntil { fixture.sut.scanState == .deviceList })
+    }
+
+    @Test
+    func scanStateBluetoothOffWinsOverDeviceList() async {
+        let fixture = await makeViewModel()
+
+        fixture.bluetoothState.yield(.poweredOn)
+        fixture.discoveredDevices.yield([GarminDevice(id: UUID(), name: "Test Device", rssi: -50)])
+        #expect(await waitUntil { fixture.sut.scanState == .deviceList })
+        fixture.bluetoothState.yield(.poweredOff)
+
+        #expect(await waitUntil { fixture.sut.scanState == .bluetoothOff })
+    }
+
     private func makeViewModel() async -> Fixture {
         let bluetoothState = TestStreamSource<BluetoothState>()
         let isScanning = TestStreamSource<Bool>()

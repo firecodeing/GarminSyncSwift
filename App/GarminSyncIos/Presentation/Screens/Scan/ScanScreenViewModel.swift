@@ -1,4 +1,20 @@
 import Foundation
+import UIKit
+
+/// The four distinct states of the scan screen, derived from the
+/// Bluetooth, scanning, and discovery state. The view switches on this
+/// single value so each state renders independently of the others.
+enum ScanState: Equatable {
+    /// Bluetooth is not powered on: the user must enable it first.
+    case bluetoothOff
+    /// Bluetooth is on, idle, and no device is known yet: the welcome
+    /// screen with the pairing steps.
+    case welcome
+    /// A scan is running and no device has been discovered yet.
+    case scanning
+    /// At least one device has been discovered: the selection list.
+    case deviceList
+}
 
 @MainActor
 final class ScanScreenViewModel: ObservableObject {
@@ -85,6 +101,16 @@ final class ScanScreenViewModel: ObservableObject {
         isScreenActive = true
     }
 
+    /// The current scan state, derived from Bluetooth, scanning, and
+    /// discovery state. Bluetooth-off wins over every other state; a
+    /// non-empty device list wins over scanning and idle.
+    var scanState: ScanState {
+        guard bluetoothState == .poweredOn else { return .bluetoothOff }
+        if !discoveredDevices.isEmpty { return .deviceList }
+        if isScanning { return .scanning }
+        return .welcome
+    }
+
     /// Called when the scan screen disappears: stops scanning and
     /// reconnects to the last known device when a scan was running without
     /// a connection.
@@ -127,5 +153,13 @@ final class ScanScreenViewModel: ObservableObject {
 
     func dismissError() {
         errorMessage = nil
+    }
+
+    /// Opens the Settings app to this app's page. iOS does not expose a
+    /// deep link to the Bluetooth pane, so the user turns Bluetooth on
+    /// from Settings.
+    func openSettings() {
+        guard let settingsURL = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(settingsURL)
     }
 }

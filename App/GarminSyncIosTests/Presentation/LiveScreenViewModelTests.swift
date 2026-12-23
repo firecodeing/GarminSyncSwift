@@ -97,6 +97,20 @@ struct LiveScreenViewModelTests {
     }
 
     @Test
+    func rowsUseFieldPaletteAccentTints() async {
+        let (sut, _, _, _, _) = await makeViewModel()
+
+        let rows = sut.metricRows
+        #expect(rows[0].tint == FieldPalette.red) // Heart Rate
+        #expect(rows[1].tint == FieldPalette.green) // Steps
+        #expect(rows[2].tint == FieldPalette.orange) // Total Calories
+        #expect(rows[3].tint == FieldPalette.orange) // Active Calories
+        #expect(rows[4].tint == FieldPalette.orange) // Passive Calories
+        #expect(rows[5].tint == FieldPalette.indigo) // Floors
+        #expect(rows[6].tint == FieldPalette.green) // Body Battery
+    }
+
+    @Test
     func isActiveUpdatesFromRepository() async {
         let (sut, _, _, isActiveSource, _) = await makeViewModel()
 

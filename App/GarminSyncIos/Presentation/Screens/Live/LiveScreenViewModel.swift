@@ -44,7 +44,7 @@ final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Heart Rate"),
                     value: heartRateText,
                     systemImage: "heart.fill",
-                    tint: .red
+                    tint: FieldPalette.red
                 )
             ),
             (
@@ -53,7 +53,7 @@ final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Steps"),
                     value: stepsText,
                     systemImage: "figure.walk",
-                    tint: .green
+                    tint: FieldPalette.green
                 )
             ),
             (
@@ -62,7 +62,7 @@ final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Total Calories"),
                     value: caloriesText,
                     systemImage: "flame.fill",
-                    tint: .orange
+                    tint: FieldPalette.orange
                 )
             ),
             (
@@ -71,7 +71,7 @@ final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Active Calories"),
                     value: activeCaloriesText,
                     systemImage: "flame",
-                    tint: .orange
+                    tint: FieldPalette.orange
                 )
             ),
             (
@@ -80,7 +80,7 @@ final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Passive Calories"),
                     value: passiveCaloriesText,
                     systemImage: "flame.circle.fill",
-                    tint: .orange
+                    tint: FieldPalette.orange
                 )
             ),
             (
@@ -89,7 +89,7 @@ final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Floors"),
                     value: floorsText,
                     systemImage: "figure.stairs",
-                    tint: .purple
+                    tint: FieldPalette.indigo
                 )
             ),
             (
@@ -98,7 +98,7 @@ final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Body Battery"),
                     value: bodyBatteryText,
                     systemImage: "battery.75",
-                    tint: .green
+                    tint: FieldPalette.green
                 )
             ),
         ]

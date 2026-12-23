@@ -1,140 +1,124 @@
 import Foundation
 import SwiftUI
 
-/// Activity detail page: the D11 separate cards for the metrics removed from
-/// the Summary Activity card — a Move/Exercise rings card reusing
-/// ActivityRingsView and metric rows for floors climbed, distance and total
-/// calories for the latest day, each showing a "No synced data yet"
-/// placeholder when its data is missing — followed by one D/W/M/Y range
-/// switcher and the restyled bar charts for steps, calories, active calories
-/// and intensive minutes, each loaded per range by the screen view model.
-/// The header carries the last sync date as its subtitle (D9).
+/// Activity detail page for the Field Instrument redesign: a steps hero
+/// metric for the latest day, an unboxed ActivityRingsView, metric rows for
+/// floors climbed, distance and total calories, and bare bar charts for
+/// steps, calories, active calories and intensive minutes — one D/W/M/Y
+/// range switcher drives every chart. The header carries the last sync date
+/// as its subtitle. Missing data shows bare placeholder text, never a card.
 struct ActivityDetailScreen: View {
     @ObservedObject var viewModel: ActivityDetailScreenViewModel
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
                 header
                 ChartRangeSwitcher(selection: $viewModel.selectedRange)
-                ringsCard
-                latestMetricsCard
-                chartCard(title: "Steps · \(viewModel.selectedRange.title)") {
-                    InspectableBarChart(
-                        title: "Steps",
-                        unit: "steps",
-                        tint: Color(.systemBlue),
-                        points: viewModel.barPoints(for: .steps)
-                    )
-                }
-                chartCard(title: "Calories · \(viewModel.selectedRange.title)") {
-                    InspectableBarChart(
-                        title: "Calories",
-                        unit: "kcal",
-                        tint: Color(.systemOrange),
-                        points: viewModel.barPoints(for: .calories)
-                    )
-                }
-                chartCard(title: "Active Calories · \(viewModel.selectedRange.title)") {
-                    InspectableBarChart(
-                        title: "Active Calories",
-                        unit: "kcal",
-                        tint: Color(.systemPink),
-                        points: viewModel.barPoints(for: .activeCalories)
-                    )
-                }
-                chartCard(title: "Intensive Minutes · \(viewModel.selectedRange.title)") {
-                    InspectableBarChart(
-                        title: "Intensive Minutes",
-                        unit: "min",
-                        tint: Color(.systemGreen),
-                        points: viewModel.barPoints(for: .intensiveMinutes)
-                    )
-                }
+                stepsHero
+                ActivityRingsView(rings: viewModel.activityRings)
+                latestMetrics
+                chartSection(
+                    title: String(localized: "Steps"),
+                    unit: String(localized: "steps"),
+                    tint: FieldPalette.garminBlue,
+                    points: viewModel.barPoints(for: .steps)
+                )
+                chartSection(
+                    title: String(localized: "Calories"),
+                    unit: String(localized: "kcal"),
+                    tint: FieldPalette.orange,
+                    points: viewModel.barPoints(for: .calories)
+                )
+                chartSection(
+                    title: String(localized: "Active Calories"),
+                    unit: String(localized: "kcal"),
+                    tint: FieldPalette.red,
+                    points: viewModel.barPoints(for: .activeCalories)
+                )
+                chartSection(
+                    title: String(localized: "Intensive Minutes"),
+                    unit: String(localized: "min"),
+                    tint: FieldPalette.green,
+                    points: viewModel.barPoints(for: .intensiveMinutes)
+                )
             }
-            .padding()
+            .padding(FieldLayout.screenInset)
         }
-        .background(Color(.systemGroupedBackground))
+        .fieldPageBackground()
         .task(id: viewModel.selectedRange) {
             await viewModel.load()
         }
     }
 
-    /// Custom large-title header with the sync-date subtitle (D9).
+    /// Custom large-title header with the sync-date subtitle.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: FieldLayout.spacing4) {
             Text("Activity")
-                .font(.largeTitle.bold())
+                .font(FieldType.display)
+                .foregroundStyle(FieldPalette.labelPrimary)
             if let lastSyncDate = viewModel.lastSyncDate {
                 Text("Synced \(DateFormatters.shortDateTime(lastSyncDate))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(FieldType.caption)
+                    .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
     }
 
-    /// D11 rings card: the Move/Exercise rings removed from the Summary
-    /// card, reusing the existing ActivityRingsView component.
-    private var ringsCard: some View {
-        CardSurface {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Move / Exercise")
-                    .font(.headline)
-                ActivityRingsView(rings: viewModel.activityRings)
-            }
-        }
-    }
-
-    /// D11 metric card: floors climbed, distance and total calories for the
-    /// latest day, each row showing a "No synced data yet" placeholder when
-    /// its value is missing.
-    private var latestMetricsCard: some View {
-        let total = viewModel.latestActivityTotal
-        return CardSurface {
-            VStack(alignment: .leading, spacing: 10) {
-                metricRow(
-                    label: "Floors climbed",
-                    valueText: total?.ascent.map { NumberFormatters.decimal1($0) }
-                )
-                metricRow(
-                    label: "Distance",
-                    valueText: total?.distance.map { NumberFormatters.distance($0) }
-                )
-                metricRow(
-                    label: "Total Calories",
-                    valueText: total?.calories.map { NumberFormatters.decimal1($0) }
-                )
-            }
-        }
-    }
-
+    /// Steps hero metric for the latest day with any synced activity data.
     @ViewBuilder
-    private func metricRow(label: String, valueText: String?) -> some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .font(.caption)
-            Spacer()
-            if let valueText {
-                Text(valueText)
-                    .font(.title3.bold())
-            } else {
-                Text("No synced data yet")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+    private var stepsHero: some View {
+        if let total = viewModel.latestActivityTotal {
+            HeroMetric(
+                label: String(localized: "Steps"),
+                value: total.steps.map { NumberFormatters.integer($0) } ?? "—",
+                caption: DateFormatters.weekdayLabel(total.date)
+            )
+        }
+    }
+
+    /// Floors climbed, distance and total calories for the latest day as
+    /// metric rows; a bare placeholder when no day has synced data.
+    @ViewBuilder
+    private var latestMetrics: some View {
+        let total = viewModel.latestActivityTotal
+        if total == nil {
+            Text("No synced data yet")
+                .font(FieldType.body)
+                .foregroundStyle(FieldPalette.labelSecondary)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                MetricRow(
+                    title: String(localized: "Floors climbed"),
+                    value: total?.ascent.map { NumberFormatters.decimal1($0) } ?? "—",
+                    showsDivider: true
+                )
+                MetricRow(
+                    title: String(localized: "Distance"),
+                    value: total?.distance.map { NumberFormatters.distance($0) } ?? "—",
+                    showsDivider: true
+                )
+                MetricRow(
+                    title: String(localized: "Total Calories"),
+                    value: total?.calories.map { NumberFormatters.decimal1($0) } ?? "—"
+                )
             }
         }
     }
 
-    private func chartCard<Content: View>(
+    /// One bare chart section: a section header over the chart, with no
+    /// card surface around either.
+    private func chartSection(
         title: String,
-        @ViewBuilder content: () -> Content
+        unit: String,
+        tint: Color,
+        points: [InspectableBarChart.BarPoint]
     ) -> some View {
-        CardSurface {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title)
-                    .font(.headline)
-                content()
-            }
+        VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
+            Text(title)
+                .font(FieldType.title)
+                .foregroundStyle(FieldPalette.labelPrimary)
+            InspectableBarChart(title: title, unit: unit, tint: tint, points: points)
         }
     }
 }

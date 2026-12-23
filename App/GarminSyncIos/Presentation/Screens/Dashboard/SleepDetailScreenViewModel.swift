@@ -138,13 +138,13 @@ final class SleepDetailScreenViewModel: ObservableObject {
     func stageTitle(for stage: String) -> String {
         switch stage {
         case "awake":
-            return "Awake"
+            return String(localized: "Awake")
         case "rem":
-            return "REM"
+            return String(localized: "REM")
         case "light":
-            return "Core"
+            return String(localized: "Core")
         case "deep":
-            return "Deep"
+            return String(localized: "Deep")
         default:
             return stage
         }
@@ -213,10 +213,10 @@ final class SleepDetailScreenViewModel: ObservableObject {
             ? DateFormatters.barCaptionMonth(bar.id)
             : DateFormatters.barCaptionDay(bar.id)
         let parts = [
-            "deep \(DurationFormatters.detailed(bar.deep))",
-            "light \(DurationFormatters.detailed(bar.light))",
-            "rem \(DurationFormatters.detailed(bar.rem))",
-            "awake \(DurationFormatters.detailed(bar.awake))",
+            "\(String(localized: "deep")) \(DurationFormatters.detailed(bar.deep))",
+            "\(String(localized: "light")) \(DurationFormatters.detailed(bar.light))",
+            "\(String(localized: "rem")) \(DurationFormatters.detailed(bar.rem))",
+            "\(String(localized: "awake")) \(DurationFormatters.detailed(bar.awake))",
         ]
         return "\(dateText) · \(parts.joined(separator: " · "))"
     }

@@ -2,12 +2,14 @@ import Charts
 import SwiftUI
 
 /// Metric-agnostic bar chart with the Apple Health-style treatment: visible
-/// axes with value labels, horizontal gridlines behind the bars, a 200pt
-/// height, an average/min/max annotation strip, per-point tint and label
-/// overrides (monthly buckets, hourly stress bars), optional activity
+/// axes with value labels, horizontal gridlines behind the bars, a fixed
+/// chart height, an average/min/max annotation strip, per-point tint and
+/// label overrides (monthly buckets, hourly stress bars), optional activity
 /// markers as dots along the bottom axis, and tap/drag scrub inspection with
 /// selected-bar dimming. Missing data shows a "No synced data for this
-/// period" placeholder — values are never fabricated.
+/// period" placeholder — values are never fabricated. Axis, gridline and
+/// marker colors come from the Field Instrument palette so the chart sits
+/// directly on the page background without a card surface.
 struct InspectableBarChart: View {
     /// One bar: the bucket date, its value, and optional per-point overrides.
     struct BarPoint: Identifiable {
@@ -52,15 +54,16 @@ struct InspectableBarChart: View {
     var body: some View {
         if points.isEmpty {
             Text("No synced data for this period")
-                .foregroundStyle(.secondary)
+                .font(FieldType.body)
+                .foregroundStyle(FieldPalette.labelSecondary)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
                 ChartSummaryStrip(values: points.map(\.value), unit: unit)
                 chartView
                 if let selected = selectedPoint {
                     Text(label(for: selected))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(FieldType.caption)
+                        .foregroundStyle(FieldPalette.labelSecondary)
                 }
             }
         }
@@ -77,21 +80,33 @@ struct InspectableBarChart: View {
         .chartXAxis {
             AxisMarks { _ in
                 AxisValueLabel(format: xLabelFormat)
+                    .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
         .chartYAxis {
             AxisMarks { _ in
                 AxisGridLine()
+                    .foregroundStyle(FieldPalette.labelSecondary.opacity(0.3))
                 AxisValueLabel()
+                    .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
         .chartOverlay { proxy in
             scrubOverlay(proxy: proxy)
         }
-        .frame(height: 200)
-        // Transparent background so the glass card surface shows through.
+        .frame(height: FieldLayout.chartHeight)
+        // Transparent background so the page background shows through.
         .chartBackground { _ in Rectangle().fill(.clear) }
-        .accessibilityLabel("\(title) bar chart: \(accessibilitySummary)")
+        .accessibilityLabel(
+            String(
+                format: NSLocalizedString(
+                    "%@ bar chart: %@",
+                    comment: "Bar chart accessibility label"
+                ),
+                title,
+                accessibilitySummary
+            )
+        )
     }
 
     /// Tap/drag scrub overlay with the activity markers as dots along the
@@ -109,7 +124,7 @@ struct InspectableBarChart: View {
                     ForEach(markers, id: \.self) { marker in
                         if let x = proxy.position(forX: marker) {
                             Circle()
-                                .fill(Color.accentColor)
+                                .fill(FieldPalette.garminBlue)
                                 .frame(width: 4, height: 4)
                                 .offset(x: plotFrame.origin.x + x - geometry.size.width / 2)
                         }
@@ -157,11 +172,27 @@ struct InspectableBarChart: View {
     /// Exact bucket and value of the selected bar, e.g. "Wednesday — 8,432 steps".
     private func label(for point: BarPoint) -> String {
         if let override = point.label {
-            return "\(override) — \(formatValue(point.value)) \(unit)"
+            return String(
+                format: NSLocalizedString(
+                    "%@ — %@ %@",
+                    comment: "Selected chart point: label, value and unit"
+                ),
+                override,
+                formatValue(point.value),
+                unit
+            )
         }
         let formatter = DateFormatter()
         formatter.dateFormat = "EEEE"
-        return "\(formatter.string(from: point.day)) — \(formatValue(point.value)) \(unit)"
+        return String(
+            format: NSLocalizedString(
+                "%@ — %@ %@",
+                comment: "Selected chart point: weekday, value and unit"
+            ),
+            formatter.string(from: point.day),
+            formatValue(point.value),
+            unit
+        )
     }
 
     private func formatValue(_ value: Double) -> String {
@@ -192,7 +223,14 @@ struct InspectableBarChart: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "EEE"
         return points.map { point in
-            "\(formatter.string(from: point.day)): \(formatValue(point.value))"
+            String(
+                format: NSLocalizedString(
+                    "%@: %@",
+                    comment: "Chart point: day and value"
+                ),
+                formatter.string(from: point.day),
+                formatValue(point.value)
+            )
         }.joined(separator: ", ")
     }
 }

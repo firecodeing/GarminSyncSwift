@@ -250,22 +250,6 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func hourTicksReturnHourBoundariesWithinTheNight() async throws {
-        let (sut, _, _) = await makeViewModel()
-        let calendar = Calendar.current
-        let nightStart = try #require(
-            calendar.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 23, minute: 30))
-        )
-        let nightEnd = nightStart.addingTimeInterval(3 * 3_600)
-
-        let ticks = sut.hourTicks(nightStart: nightStart, nightEnd: nightEnd)
-
-        #expect(ticks.count == 3)
-        #expect(calendar.component(.hour, from: ticks[0]) == 0)
-        #expect(calendar.component(.hour, from: ticks[2]) == 2)
-    }
-
-    @Test
     func segmentCaptionShowsStageTitleAndTimeRange() async {
         let (sut, _, _) = await makeViewModel()
         let start = Date()

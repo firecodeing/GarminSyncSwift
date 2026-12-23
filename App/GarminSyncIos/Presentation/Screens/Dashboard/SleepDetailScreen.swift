@@ -2,17 +2,17 @@ import SwiftUI
 
 /// Apple Health-style sleep detail, restyled for the Field Instrument
 /// redesign: a D/W/M/Y range switcher. The DAY view shows a time-asleep hero
-/// metric and a connected sleep stages chart — gradient stage blocks at
-/// their stage level joined by a trace line, hour labels, pinned stage
-/// titles, pinch zoom and tap inspection with a caption showing the
-/// selected segment's stage and time range. The WEEK, MONTH and YEAR views
-/// show average time in bed / asleep in a metrics grid, one labeled stacked
-/// stage bar per day with tap annotations, and the stage averages as metric
-/// rows. The YEAR view aggregates the sessions into 12 monthly stacked
-/// bars. All content loads per range through the screen view model; empty
-/// ranges show bare placeholder text. The view keeps pure presentation —
-/// layout, colors and chart rendering — while the view model owns the
-/// hypnogram and aggregation derivation.
+/// metric and a connected sleep stages chart — bordered stage blocks at
+/// their stage level joined by connectors with concave fillets, an adaptive
+/// time grid, pinned stage labels, pinch zoom and tap inspection, with a
+/// caption showing the selected segment's stage and time range. The WEEK,
+/// MONTH and YEAR views show average time in bed / asleep in a metrics grid,
+/// one labeled stacked stage bar per day with tap annotations, and the stage
+/// averages as metric rows. The YEAR view aggregates the sessions into 12
+/// monthly stacked bars. All content loads per range through the screen view
+/// model; empty ranges show bare placeholder text. The view keeps pure
+/// presentation — layout, colors and chart rendering — while the view model
+/// owns the hypnogram and aggregation derivation.
 struct SleepDetailScreen: View {
     @ObservedObject var viewModel: SleepDetailScreenViewModel
 
@@ -60,11 +60,12 @@ struct SleepDetailScreen: View {
         }
     }
 
-    /// Sleep stages section: the connected stages chart with hour labels
-    /// and pinned stage titles, plus a caption with the tapped segment's
-    /// stage and time range. No card surface. The night window is clamped
-    /// so end is never before start: a persisted session with an inverted
-    /// date range would otherwise trap the chart's x-scale ClosedRange.
+    /// Sleep stages section: the connected stages chart with the adaptive
+    /// time grid and pinned stage labels, plus a caption with the tapped
+    /// segment's stage and time range. No card surface. The night window is
+    /// clamped so end is never before start: a persisted session with an
+    /// inverted date range would otherwise trap the chart's x-scale
+    /// ClosedRange.
     private func stagesSection(session: MyDayStatsSnapshot.SleepSession) -> some View {
         let nightStart = session.startDate
         let nightEnd = max(session.endDate ?? session.startDate.addingTimeInterval(8 * 60 * 60), nightStart)
@@ -73,10 +74,11 @@ struct SleepDetailScreen: View {
                 segments: viewModel.stageSegments(nightStart: nightStart, nightEnd: nightEnd),
                 nightStart: nightStart,
                 nightEnd: nightEnd,
-                hourTicks: viewModel.hourTicks(nightStart: nightStart, nightEnd: nightEnd),
-                stageAxis: viewModel.stageAxisEntries(),
                 selectedSegment: $viewModel.selectedSegment
             )
+            Text(String(localized: "Pinch to zoom, drag to scroll, double-tap to reset."))
+                .font(FieldType.caption)
+                .foregroundStyle(FieldPalette.labelSecondary)
             if let segment = viewModel.selectedSegment {
                 Text(viewModel.segmentCaption(segment))
                     .font(FieldType.caption)

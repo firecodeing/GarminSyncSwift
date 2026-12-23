@@ -20,15 +20,6 @@ struct StageSegment: Identifiable, Equatable {
     var id: Date { event.startDate }
 }
 
-/// One y-axis entry of the sleep stages chart.
-struct StageAxisEntry: Identifiable {
-    let stage: String
-    let level: Double
-    let title: String
-
-    var id: Double { level }
-}
-
 /// One stacked bar: a day (week/month) or calendar month (year) bucket
 /// with its summed stage durations.
 struct SleepBar: Identifiable {
@@ -120,14 +111,6 @@ final class SleepDetailScreenViewModel: ObservableObject {
         hypnogramStages.first { $0.stage == stage }?.level
     }
 
-    /// Y-axis entries of the sleep stages chart, top (awake) to bottom
-    /// (deep), pairing each stage's chart level with its display title.
-    func stageAxisEntries() -> [StageAxisEntry] {
-        hypnogramStages.map { entry in
-            StageAxisEntry(stage: entry.stage, level: entry.level, title: stageTitle(for: entry.stage))
-        }
-    }
-
     /// Connected hypnogram segments within the given window, ascending by
     /// start date: events with unknown stage strings are skipped, overlaps
     /// are clipped so segments never overlap, events outside the window are
@@ -149,25 +132,6 @@ final class SleepDetailScreenViewModel: ObservableObject {
             cursor = end
         }
         return segments
-    }
-
-    /// Hour boundaries within the night, for gridlines and labels.
-    func hourTicks(nightStart: Date, nightEnd: Date) -> [Date] {
-        let calendar = Calendar.current
-        var ticks: [Date] = []
-        let components = calendar.dateComponents([.year, .month, .day, .hour], from: nightStart)
-        let firstHour = calendar.date(from: components) ?? nightStart
-        if firstHour >= nightStart {
-            ticks.append(firstHour)
-        }
-        var tick = firstHour
-        while true {
-            guard let next = calendar.date(byAdding: .hour, value: 1, to: tick) else { break }
-            if next > nightEnd { break }
-            ticks.append(next)
-            tick = next
-        }
-        return ticks
     }
 
     /// Display title of a hypnogram stage ("awake", "rem", "light", "deep").

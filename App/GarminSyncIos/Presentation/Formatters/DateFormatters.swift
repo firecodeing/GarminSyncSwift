@@ -69,9 +69,13 @@ enum DateFormatters {
         string(from: date, format: "MMMM yyyy")
     }
 
-    /// Hour tick label of the hypnogram axis, e.g. "2 PM".
+    /// Hour tick label of the hypnogram axis, e.g. "2 PM" or "2:15 PM" —
+    /// minutes are included when non-zero (15-minute grid), with a regular
+    /// space instead of the formatter's narrow no-break space.
     static func hourTickLabel(_ date: Date) -> String {
-        string(from: date, format: "h a")
+        let hasMinutes = Calendar.current.component(.minute, from: date) != 0
+        let format = hasMinutes ? "h:mm a" : "h a"
+        return string(from: date, format: format).replacingOccurrences(of: "\u{202F}", with: " ")
     }
 
     private static func string(from date: Date, format: String) -> String {

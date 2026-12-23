@@ -20,12 +20,15 @@ struct SleepDetailScreenViewModelTests {
         let bars = sut.monthlyBars(sessions: sessions)
 
         #expect(bars.count == 2)
-        let marchBar = try #require(bars.first { $0.id == calendar.startOfDay(for: march) })
+        // Monthly bars use month-start ids (one bar per calendar month).
+        let marchMonth = try #require(calendar.date(from: DateComponents(year: 2026, month: 3)))
+        let aprilMonth = try #require(calendar.date(from: DateComponents(year: 2026, month: 4)))
+        let marchBar = try #require(bars.first { $0.id == marchMonth })
         #expect(marchBar.deep == 5_400)
         #expect(marchBar.light == 10_800)
         #expect(marchBar.rem == 8_100)
         #expect(marchBar.awake == 900)
-        let aprilBar = try #require(bars.first { $0.id == calendar.startOfDay(for: april) })
+        let aprilBar = try #require(bars.first { $0.id == aprilMonth })
         #expect(aprilBar.deep == 900)
         #expect(aprilBar.total == 900 + 1_800 + 1_350 + 150)
     }
@@ -101,7 +104,8 @@ struct SleepDetailScreenViewModelTests {
         let bars = sut.sleepBars(sessions: sessions)
 
         #expect(bars.count == 1)
-        #expect(bars[0].id == calendar.startOfDay(for: march))
+        let marchMonth = try #require(calendar.date(from: DateComponents(year: 2026, month: 3)))
+        #expect(bars[0].id == marchMonth)
     }
 
     @Test
@@ -126,8 +130,12 @@ struct SleepDetailScreenViewModelTests {
 
         #expect(blocks.count == 1)
         #expect(blocks[0].event.stage == "rem")
-        #expect(blocks[0].x == 2 * 3_600 / span * 800)
-        #expect(blocks[0].width == 1_800 / span * 800)
+        // Date arithmetic rounds at the sub-point level, so compare the
+        // geometry with a small accuracy epsilon instead of exact equality.
+        let expectedX = CGFloat(2 * 3_600 / span * 800)
+        let expectedWidth = CGFloat(1_800 / span * 800)
+        #expect(abs(blocks[0].x - expectedX) < 0.001)
+        #expect(abs(blocks[0].width - expectedWidth) < 0.001)
     }
 
     @Test

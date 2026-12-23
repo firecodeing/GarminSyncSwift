@@ -5,7 +5,10 @@ import Testing
 struct NumberFormattersTests {
     @Test
     func decimal1KeepsAtMostOneFractionDigit() {
-        #expect(NumberFormatters.decimal1(12.34) == "12.3")
+        // NumberFormatter follows the current locale, so derive the decimal
+        // separator to keep the assertion locale-independent.
+        let separator = NumberFormatter().decimalSeparator ?? "."
+        #expect(NumberFormatters.decimal1(12.34) == "12\(separator)3")
         #expect(NumberFormatters.decimal1(50) == "50")
     }
 
@@ -26,6 +29,7 @@ struct NumberFormattersTests {
 
     @Test
     func distanceFormatsKilometersAtOneKilometerAndAbove() {
-        #expect(NumberFormatters.distance(1_500) == "1.5 km")
+        let separator = NumberFormatter().decimalSeparator ?? "."
+        #expect(NumberFormatters.distance(1_500) == "1\(separator)5 km")
     }
 }

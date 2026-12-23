@@ -4,6 +4,12 @@
     "%" : {
 
     },
+    "%lld devices found" : {
+      "plural" : {
+        "one" : "%lld device found",
+        "other" : "%lld devices found"
+      }
+    },
     "%.2f" : {
       "comment" : "ACWR ratio"
     },

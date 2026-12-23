@@ -167,20 +167,29 @@ public final class FitImportViewModel: ObservableObject {
         }
     }
 
-    /// Resolves the target device (D3) before the coarse import runs, so
-    /// the parsed result never leaves the Data layer. When no device is
-    /// registered or connected, the user picks one (or "No device").
+    /// Validates the bytes first so a parse error surfaces before the
+    /// device picker appears, then resolves the target device (D3) before
+    /// the coarse import runs, so the parsed result never leaves the Data
+    /// layer. When no device is registered or connected, the user picks one
+    /// (or "No device").
     private func resolveAndImport(data: [UInt8], fileType: GarminSyncFileType) async {
         state = .parsing
-        switch await service.resolveDevice() {
-        case .device(let device):
-            await performImport(data: data, fileType: fileType, device: device)
-        case .chooseDevice:
-            knownDevices = await service.knownDevices()
-            pendingData = data
-            pendingFileType = fileType
-            state = .awaitingDeviceSelection
-            isDevicePickerPresented = true
+        switch await service.validateImport(data: data, fileType: fileType) {
+        case .failure(let error):
+            pendingData = nil
+            pendingFileType = nil
+            state = .failed(error)
+        case .success:
+            switch await service.resolveDevice() {
+            case .device(let device):
+                await performImport(data: data, fileType: fileType, device: device)
+            case .chooseDevice:
+                knownDevices = await service.knownDevices()
+                pendingData = data
+                pendingFileType = fileType
+                state = .awaitingDeviceSelection
+                isDevicePickerPresented = true
+            }
         }
     }
 

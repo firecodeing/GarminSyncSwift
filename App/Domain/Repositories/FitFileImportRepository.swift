@@ -25,6 +25,13 @@ public protocol FitFileImportRepository: AnyObject, Sendable {
     /// choose via the device picker.
     func resolveDevice() async -> ImportDeviceResolution
 
+    /// Validates that the bytes parse with the resolved file type, without
+    /// resolving a device, persisting, or exporting. Runs the same FIT
+    /// parsing as ``importFile(data:fileType:to:healthKitEnabled:)`` so a
+    /// parse error can surface before the device picker appears; the later
+    /// import operation may parse the bytes again.
+    func validateImport(data: [UInt8], fileType: GarminSyncFileType) async -> Result<Void, FitImportError>
+
     /// Every device row stored in SwiftData, for the device picker.
     func knownDevices() async -> [DeviceInfo]
 

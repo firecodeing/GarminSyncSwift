@@ -199,6 +199,61 @@ struct FitFileImportServiceTests {
         #expect(error == .parseFailed)
     }
 
+    // MARK: - Parse validation (surfaces before the device picker)
+
+    @Test
+    func validateImportAcceptsParsableBytes() async throws {
+        let fixture = makeFixture()
+
+        let result = await fixture.service.validateImport(
+            data: [UInt8](activityFitData()),
+            fileType: .activity
+        )
+
+        guard case .success = result else {
+            Issue.record("expected a successful validation")
+            return
+        }
+        // Validation parses only: nothing is persisted.
+        let sampleCount = try await fixture.persistence.withModelContext { context in
+            try context.fetch(FetchDescriptor<ActivitySample>()).count
+        }
+        #expect(sampleCount == 0)
+    }
+
+    @Test
+    func validateImportReportsParseFailure() async throws {
+        let fixture = makeFixture()
+
+        let result = await fixture.service.validateImport(data: [0, 1, 2, 3], fileType: .activity)
+
+        guard case .failure(let error) = result else {
+            Issue.record("expected a parse failure")
+            return
+        }
+        #expect(error == .parseFailed)
+        let sampleCount = try await fixture.persistence.withModelContext { context in
+            try context.fetch(FetchDescriptor<ActivitySample>()).count
+        }
+        #expect(sampleCount == 0)
+    }
+
+    @Test
+    func validateImportRejectsTypeWithoutTypedParser() async throws {
+        let fixture = makeFixture()
+
+        let result = await fixture.service.validateImport(
+            data: [UInt8](activityFitData()),
+            fileType: .ecg
+        )
+
+        guard case .failure(let error) = result else {
+            Issue.record("expected an unsupported-type failure")
+            return
+        }
+        #expect(error == .unsupportedType)
+    }
+
     // MARK: - Device resolution (D3, AC5, AC11)
 
     @Test

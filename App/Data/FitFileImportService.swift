@@ -108,6 +108,23 @@ public actor FitFileImportService: FitFileImportRepository {
         await persistence.knownDevices()
     }
 
+    /// Validates that the bytes parse with the resolved file type, without
+    /// resolving a device, persisting, or exporting. Runs the same FIT
+    /// parsing as `importFile` (same type mapping, same parser, same error
+    /// mapping) so a parse error surfaces before the device picker; the
+    /// later `importFile` call may parse the bytes again.
+    public func validateImport(data: [UInt8], fileType: GarminSyncFileType) async -> Result<Void, FitImportError> {
+        guard let coreType = GarminSyncFileTypeMapper.toCore(fileType) else {
+            return .failure(.unsupportedType)
+        }
+        switch await parse(data, fileType: coreType) {
+        case .failure(let error):
+            return .failure(error)
+        case .success:
+            return .success(())
+        }
+    }
+
     /// Coarse import operation: maps the Domain file type back to the
     /// protocol type, parses, persists (linked to `device`, or standalone
     /// when `device` is nil — the explicit "No device" choice), then runs

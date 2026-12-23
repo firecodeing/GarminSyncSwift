@@ -43,6 +43,15 @@ struct FitImportViewModelTests {
         let repository: FitFileImportRepositoryMock
         let reloadBox: ReloadStatsBox
 
+        var validateCallsCount: Int {
+            repository
+                .validateImportDataUInt8FileTypeGarminSyncFileTypeResultVoidFitImportErrorCallsCount
+        }
+
+        var resolveDeviceCallsCount: Int {
+            repository.resolveDeviceImportDeviceResolutionCallsCount
+        }
+
         var importCallsCount: Int {
             repository
                 .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoHealthKitEnabledBoolResultVoidFitImportErrorCallsCount
@@ -60,12 +69,15 @@ struct FitImportViewModelTests {
         loadResult: Result<PickedFitFile, FitImportError> = .success(
             PickedFitFile(data: FitImportViewModelTestData.pickedBytes, detectedType: .activity)
         ),
+        validateResult: Result<Void, FitImportError> = .success(()),
         resolution: ImportDeviceResolution = .chooseDevice,
         knownDevices: [DeviceInfo] = [],
         importResult: Result<Void, FitImportError> = .success(())
     ) -> Fixture {
         let repository = FitFileImportRepositoryMock()
         repository.loadPickedFileUrlURLResultPickedFitFileFitImportErrorReturnValue = loadResult
+        repository
+            .validateImportDataUInt8FileTypeGarminSyncFileTypeResultVoidFitImportErrorReturnValue = validateResult
         repository.resolveDeviceImportDeviceResolutionReturnValue = resolution
         repository.knownDevicesDeviceInfoReturnValue = knownDevices
         repository
@@ -144,6 +156,42 @@ struct FitImportViewModelTests {
 
         #expect(await waitUntil { fixture.sut.state == .failed(.fileTooLarge) })
         #expect(fixture.importCallsCount == 0)
+    }
+
+    // MARK: - Parse validation (parse error before the device picker)
+
+    @Test
+    func parseFailureSurfacesBeforeDevicePicker() async {
+        let fixture = makeFixture(validateResult: .failure(.parseFailed))
+
+        fixture.sut.filePickerDidFinish(with: .success([Self.fakeURL]))
+
+        #expect(await waitUntil { fixture.sut.state == .failed(.parseFailed) })
+        // The device resolution is never invoked: the parse error surfaces
+        // without the device picker appearing first.
+        #expect(fixture.validateCallsCount == 1)
+        #expect(fixture.resolveDeviceCallsCount == 0)
+        #expect(fixture.importCallsCount == 0)
+        #expect(fixture.sut.isDevicePickerPresented == false)
+    }
+
+    @Test
+    func typePickerSelectionValidatesBeforeDevicePicker() async {
+        let fixture = makeFixture(
+            loadResult: .success(PickedFitFile(data: FitImportViewModelTestData.pickedBytes, detectedType: nil)),
+            validateResult: .failure(.parseFailed)
+        )
+
+        fixture.sut.filePickerDidFinish(with: .success([Self.fakeURL]))
+        #expect(await waitUntil { fixture.sut.state == .awaitingTypeSelection })
+
+        fixture.sut.typePickerDidSelect(.activity)
+
+        #expect(await waitUntil { fixture.sut.state == .failed(.parseFailed) })
+        #expect(fixture.validateCallsCount == 1)
+        #expect(fixture.resolveDeviceCallsCount == 0)
+        #expect(fixture.importCallsCount == 0)
+        #expect(fixture.sut.isDevicePickerPresented == false)
     }
 
     // MARK: - Manual type picker (AC4)

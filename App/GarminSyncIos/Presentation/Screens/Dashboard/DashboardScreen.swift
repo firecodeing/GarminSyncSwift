@@ -17,7 +17,7 @@ struct DashboardScreen: View {
         ZStack(alignment: .top) {
             // Applied here (outermost) so the gradient extends under the
             // status bar and the transparent navigation bar.
-            SubtitleGradient()
+            FieldMeshGradient()
                 .ignoresSafeArea()
             summaryContent
         }

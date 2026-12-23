@@ -5,14 +5,14 @@ struct InsightsScreen: View {
     @ObservedObject var viewModel: InsightsScreenViewModel
     /// Retained because `ContentView` (Phases 1–2 scope) still passes an
     /// accent color; the Field Instrument screens render on the fixed brand
-    /// blue of `SubtitleGradient` instead.
+    /// palette of `FieldMeshGradient` instead.
     let accentColor: Color
 
     var body: some View {
         ZStack(alignment: .top) {
             // Applied here (outermost) so the wash extends under the
             // status bar and the transparent navigation bar.
-            SubtitleGradient()
+            FieldMeshGradient()
                 .ignoresSafeArea()
             Group {
                 if let snapshot = viewModel.snapshot, !snapshot.isEmpty {

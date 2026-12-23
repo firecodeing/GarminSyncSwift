@@ -284,8 +284,18 @@ struct SleepStagesChart: View {
     // MARK: - Connectors
 
     private var transitions: [SleepTransition] {
-        zip(segments, segments.dropFirst()).map { previous, next in
-            SleepTransition(date: next.start, from: previous, to: next)
+        Self.transitions(for: segments)
+    }
+
+    /// Connectors only at contiguous boundaries: a connector joins one
+    /// bar's center to the next one's, which only makes sense when the
+    /// previous segment ends exactly where the next starts. At a time gap
+    /// there is no shared edge to join, so no connector is drawn — the
+    /// same contiguity rule the fillets use.
+    static func transitions(for segments: [StageSegment]) -> [SleepTransition] {
+        zip(segments, segments.dropFirst()).compactMap { previous, next in
+            guard previous.end == next.start else { return nil }
+            return SleepTransition(date: next.start, from: previous, to: next)
         }
     }
 

@@ -204,6 +204,42 @@ struct SleepStagesChartTests {
         #expect(fillets.map(\.horizontal).sorted() == [-1, 1])
     }
 
+    // MARK: - Transition contiguity
+
+    @Test
+    func transitionsSkipGappedBoundaries() {
+        // A 600 s time gap between the two segments: no contiguous boundary.
+        let segments = [
+            makeSegment(stage: "rem", level: 2, start: nightStart, duration: 3_600),
+            makeSegment(
+                stage: "light",
+                level: 1,
+                start: nightStart.addingTimeInterval(4_200),
+                duration: 3_600
+            ),
+        ]
+
+        let transitions = SleepStagesChart.transitions(for: segments)
+
+        #expect(transitions.isEmpty)
+    }
+
+    @Test
+    func transitionsOnlyAtContiguousBoundaries() {
+        // The first pair touches; the second pair has a 600 s gap.
+        let segments = [
+            makeSegment(stage: "rem", level: 2, start: nightStart, duration: 1_800),
+            makeSegment(stage: "light", level: 1, start: nightStart.addingTimeInterval(1_800), duration: 1_800),
+            makeSegment(stage: "deep", level: 0, start: nightStart.addingTimeInterval(4_200), duration: 1_800),
+        ]
+
+        let transitions = SleepStagesChart.transitions(for: segments)
+
+        // Only the contiguous pair yields a connector, at the shared boundary.
+        #expect(transitions.count == 1)
+        #expect(transitions[0].date == nightStart.addingTimeInterval(1_800))
+    }
+
     // MARK: - Drag direction
 
     @Test

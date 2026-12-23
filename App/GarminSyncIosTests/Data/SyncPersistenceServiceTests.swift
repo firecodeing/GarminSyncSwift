@@ -259,6 +259,54 @@ struct SyncPersistenceServiceTests {
         #expect(counts["BloodPressureEntry"] == 2)
     }
 
+    @Test
+    func knownDevicesReturnsSendableDTOsSortedByName() async throws {
+        let service = makeService()
+        try await service.persist(monitoringResult(), deviceId: "device-2", deviceName: "Zeta Watch")
+        try await service.persist(monitoringResult(), deviceId: "device-1", deviceName: "Alpha Watch")
+
+        let devices = await service.knownDevices()
+
+        #expect(devices == [
+            DeviceInfo(deviceId: "device-1", name: "Alpha Watch"),
+            DeviceInfo(deviceId: "device-2", name: "Zeta Watch"),
+        ])
+    }
+
+    @Test
+    func standaloneRepersistDoesNotDuplicateRows() async throws {
+        let service = makeService()
+        try await service.persistStandalone(vitalsResult())
+        try await service.persistStandalone(vitalsResult())
+
+        let counts = try await service.withModelContext { context -> (Int, Int, Int) in
+            (
+                try context.fetch(FetchDescriptor<WeightEntry>()).count,
+                try context.fetch(FetchDescriptor<BloodPressureEntry>()).count,
+                try context.fetch(FetchDescriptor<Device>()).count
+            )
+        }
+        #expect(counts.0 == 1)
+        #expect(counts.1 == 1)
+        #expect(counts.2 == 0)
+    }
+
+    @Test
+    func standaloneRowsAreNotDeduplicatedAgainstDeviceRows() async throws {
+        // The standalone nil-device dedup domain is separate from the
+        // per-device keys: the same file imports once per domain.
+        let service = makeService()
+        try await service.persist(vitalsResult(), deviceId: "device-1", deviceName: "Watch")
+        try await service.persistStandalone(vitalsResult())
+
+        let weights = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<WeightEntry>()).map { $0.device == nil }
+        }
+        #expect(weights.count == 2)
+        #expect(weights.contains(true))
+        #expect(weights.contains(false))
+    }
+
     private func activityResult() -> FitParseResult {
         let start = Date(timeIntervalSince1970: 1_000_000)
         return .activity(FitActivityData(

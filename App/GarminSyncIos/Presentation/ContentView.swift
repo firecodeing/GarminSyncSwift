@@ -6,6 +6,9 @@ struct ContentView: View {
     let scanScreenViewModel: ScanScreenViewModel
     let syncSettingsScreenViewModel: SyncSettingsScreenViewModel
     let deviceSettingsScreenViewModel: DeviceSettingsScreenViewModel
+    /// nil on platforms without SwiftData (the Settings row then shows a
+    /// "not available" state).
+    let fitImportViewModel: FitImportViewModel?
     #if DEBUG
     let debugSettingsScreenViewModel: DebugSettingsScreenViewModel
     #endif
@@ -29,6 +32,7 @@ struct ContentView: View {
         dashboardScreenViewModel: DashboardScreenViewModel,
         syncSettingsScreenViewModel: SyncSettingsScreenViewModel,
         deviceSettingsScreenViewModel: DeviceSettingsScreenViewModel,
+        fitImportViewModel: FitImportViewModel?,
         debugSettingsScreenViewModel: DebugSettingsScreenViewModel,
         activityDetailScreenViewModel: ActivityDetailScreenViewModel,
         sleepDetailScreenViewModel: SleepDetailScreenViewModel,
@@ -45,6 +49,7 @@ struct ContentView: View {
         self.scanScreenViewModel = scanScreenViewModel
         self.syncSettingsScreenViewModel = syncSettingsScreenViewModel
         self.deviceSettingsScreenViewModel = deviceSettingsScreenViewModel
+        self.fitImportViewModel = fitImportViewModel
         self.debugSettingsScreenViewModel = debugSettingsScreenViewModel
         self.activityDetailScreenViewModel = activityDetailScreenViewModel
         self.sleepDetailScreenViewModel = sleepDetailScreenViewModel
@@ -63,6 +68,7 @@ struct ContentView: View {
         dashboardScreenViewModel: DashboardScreenViewModel,
         syncSettingsScreenViewModel: SyncSettingsScreenViewModel,
         deviceSettingsScreenViewModel: DeviceSettingsScreenViewModel,
+        fitImportViewModel: FitImportViewModel?,
         activityDetailScreenViewModel: ActivityDetailScreenViewModel,
         sleepDetailScreenViewModel: SleepDetailScreenViewModel,
         stressDetailScreenViewModel: StressDetailScreenViewModel,
@@ -78,6 +84,7 @@ struct ContentView: View {
         self.scanScreenViewModel = scanScreenViewModel
         self.syncSettingsScreenViewModel = syncSettingsScreenViewModel
         self.deviceSettingsScreenViewModel = deviceSettingsScreenViewModel
+        self.fitImportViewModel = fitImportViewModel
         self.activityDetailScreenViewModel = activityDetailScreenViewModel
         self.sleepDetailScreenViewModel = sleepDetailScreenViewModel
         self.stressDetailScreenViewModel = stressDetailScreenViewModel
@@ -130,13 +137,15 @@ struct ContentView: View {
                             deviceSettingsViewModel: deviceSettingsScreenViewModel,
                             syncSettingsViewModel: syncSettingsScreenViewModel,
                             scanViewModel: scanScreenViewModel,
+                            fitImportViewModel: fitImportViewModel,
                             debugSettingsViewModel: debugSettingsScreenViewModel
                         )
                         #else
                         SettingsScreen(
                             deviceSettingsViewModel: deviceSettingsScreenViewModel,
                             syncSettingsViewModel: syncSettingsScreenViewModel,
-                            scanViewModel: scanScreenViewModel
+                            scanViewModel: scanScreenViewModel,
+                            fitImportViewModel: fitImportViewModel
                         )
                         #endif
                     }

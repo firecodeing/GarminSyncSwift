@@ -10,6 +10,10 @@ protocol GarminDeviceRepository: AnyObject, Sendable {
     var isScanning: AsyncStream<Bool> { get }
     var discoveredDevices: AsyncStream<[GarminDevice]> { get }
     var connectedDevice: AsyncStream<GarminDevice?> { get }
+    /// The current connected device, read synchronously (mutex-protected in
+    /// the conforming repository). Used to link imported rows to the device
+    /// the user is connected to right now.
+    var currentConnectedDevice: GarminDevice? { get }
     var error: AsyncStream<GarminSyncError?> { get }
     var hasLastKnownDevice: AsyncStream<Bool> { get }
 

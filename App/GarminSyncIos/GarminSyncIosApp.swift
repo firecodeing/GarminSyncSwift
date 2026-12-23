@@ -22,6 +22,9 @@ struct GarminSyncIosApp: App {
     private let liveScreenViewModel: LiveScreenViewModel
     private let insightsScreenViewModel: InsightsScreenViewModel
     private let registrationViewModel: DeviceRegistrationViewModel
+    /// nil on platforms without SwiftData; the Settings row then shows a
+    /// "not available" state.
+    private let fitImportViewModel: FitImportViewModel?
     private let backgroundSyncManager: BackgroundSyncManager
     private let alertPresenter: TransientAlertRepository
 
@@ -32,6 +35,7 @@ struct GarminSyncIosApp: App {
         )
         #endif
         let bleRepository = BLEGarminRepository()
+        let registrationStore = DeviceRegistrationStore()
         let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)
         // The device-information identity is read on the Main actor (UIDevice
         // is Main-actor-isolated) and cached behind a mutex for the
@@ -55,9 +59,16 @@ struct GarminSyncIosApp: App {
 
         let healthStatsRepository: any HealthStatsRepository
         let myDayStatsRepository: any MyDayStatsRepository
+        var fitImportService: FitFileImportService?
         #if canImport(SwiftData)
         let healthKitService = HealthKitExportService()
         let service = SyncPersistenceService(healthKitRepository: healthKitService)
+        fitImportService = FitFileImportService(
+            persistence: service,
+            registrationStore: registrationStore,
+            deviceRepository: bleRepository,
+            healthKitRepository: healthKitService
+        )
         #if DEBUG
         persistenceService = service
         #endif
@@ -69,6 +80,7 @@ struct GarminSyncIosApp: App {
         #if DEBUG
         persistenceService = nil
         #endif
+        fitImportService = nil
         healthStatsRepository = NullHealthStatsRepository()
         myDayStatsRepository = NullMyDayStatsRepository()
         #endif
@@ -79,7 +91,6 @@ struct GarminSyncIosApp: App {
         let disconnectUseCase = DisconnectGarminDeviceUseCase(repository: bleRepository)
         let reconnectLastDeviceUseCase = ReconnectLastDeviceUseCase(repository: bleRepository)
 
-        let registrationStore = DeviceRegistrationStore()
         let scanStateUseCase = ScanStateUseCase(repository: bleRepository)
         let dashboardStateUseCase = DashboardStateUseCase(
             deviceRepository: bleRepository,
@@ -129,6 +140,9 @@ struct GarminSyncIosApp: App {
             disconnectUseCase: disconnectUseCase,
             forgetDeviceUseCase: forgetDeviceUseCase
         )
+        fitImportViewModel = fitImportService.map {
+            FitImportViewModel(service: $0, reloadStats: { dashboardViewModel.loadHealthStats() })
+        }
         #if DEBUG
         debugSettingsScreenViewModel = DebugSettingsScreenViewModel(
             persistenceService: persistenceService,
@@ -183,6 +197,7 @@ struct GarminSyncIosApp: App {
                 dashboardScreenViewModel: dashboardScreenViewModel,
                 syncSettingsScreenViewModel: syncSettingsScreenViewModel,
                 deviceSettingsScreenViewModel: deviceSettingsScreenViewModel,
+                fitImportViewModel: fitImportViewModel,
                 debugSettingsScreenViewModel: debugSettingsScreenViewModel,
                 activityDetailScreenViewModel: activityDetailScreenViewModel,
                 sleepDetailScreenViewModel: sleepDetailScreenViewModel,
@@ -201,6 +216,7 @@ struct GarminSyncIosApp: App {
                 dashboardScreenViewModel: dashboardScreenViewModel,
                 syncSettingsScreenViewModel: syncSettingsScreenViewModel,
                 deviceSettingsScreenViewModel: deviceSettingsScreenViewModel,
+                fitImportViewModel: fitImportViewModel,
                 activityDetailScreenViewModel: activityDetailScreenViewModel,
                 sleepDetailScreenViewModel: sleepDetailScreenViewModel,
                 stressDetailScreenViewModel: stressDetailScreenViewModel,

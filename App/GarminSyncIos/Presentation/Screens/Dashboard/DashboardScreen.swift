@@ -112,10 +112,11 @@ struct DashboardScreen: View {
         }
     }
 
-    /// Quick stats row: the four headline numbers of the day side by side.
+    /// Quick stats: the four headline numbers of the day in a two-column
+    /// grid so each value stays readable at every width.
     private var quickStats: some View {
         MetricsGrid(
-            columns: 4,
+            columns: 2,
             cells: [
                 .init(label: String(localized: "Steps"), value: viewModel.stepsValue),
                 .init(label: String(localized: "Active Cal"), value: viewModel.activeCaloriesValue),

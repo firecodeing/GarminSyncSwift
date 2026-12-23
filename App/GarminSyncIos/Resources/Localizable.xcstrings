@@ -4,6 +4,12 @@
     "%" : {
 
     },
+    "%lld devices found" : {
+      "plural" : {
+        "one" : "%lld device found",
+        "other" : "%lld devices found"
+      }
+    },
     "%.2f" : {
       "comment" : "ACWR ratio"
     },
@@ -171,9 +177,6 @@
     "%lld" : {
 
     },
-    "%lld devices found" : {
-
-    },
     "30-night baseline" : {
 
     },
@@ -310,6 +313,9 @@
     "Calories" : {
 
     },
+    "Cancel" : {
+
+    },
     "Challenge Result" : {
 
     },
@@ -323,6 +329,15 @@
 
     },
     "Chart range: day, week, month, or year" : {
+
+    },
+    "Choose FIT file…" : {
+
+    },
+    "Choose the file type to continue." : {
+
+    },
+    "Choose the source device to continue." : {
 
     },
     "Chronic workload · 28-day mean" : {
@@ -525,6 +540,9 @@
     "Error Shutdown Reports" : {
 
     },
+    "Export imported data to HealthKit" : {
+
+    },
     "Exporting %@ to HealthKit…" : {
 
     },
@@ -553,6 +571,9 @@
           }
         }
       }
+    },
+    "File Type" : {
+
     },
     "Floors" : {
 
@@ -605,6 +626,9 @@
     "Heart Rate" : {
 
     },
+    "Heart rate variability" : {
+
+    },
     "High" : {
 
     },
@@ -623,6 +647,27 @@
           }
         }
       }
+    },
+    "Import Complete" : {
+
+    },
+    "Import FIT File" : {
+
+    },
+    "Import FIT file" : {
+
+    },
+    "Import Failed" : {
+
+    },
+    "Import complete." : {
+
+    },
+    "Import failed." : {
+
+    },
+    "Importing…" : {
+
     },
     "Insights" : {
 
@@ -732,6 +777,9 @@
     "Monitor Daily" : {
 
     },
+    "Monitoring / Daily activity" : {
+
+    },
     "Muscle Map" : {
 
     },
@@ -745,6 +793,9 @@
         }
       }
     },
+    "Next day" : {
+
+    },
     "No Devices Found" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -755,6 +806,9 @@
           }
         }
       }
+    },
+    "No device" : {
+
     },
     "No rest day" : {
 
@@ -769,6 +823,9 @@
 
     },
     "Nocturnal HRV" : {
+
+    },
+    "Not available" : {
 
     },
     "OK" : {
@@ -805,10 +862,16 @@
     "Passive Calories" : {
 
     },
+    "Pick a FIT file from device storage to import it." : {
+
+    },
     "Pinch to zoom, horizontal drag to scroll, double-tap to reset." : {
 
     },
     "Power Guidance" : {
+
+    },
+    "Previous day" : {
 
     },
     "Processing %@ locally…" : {
@@ -1005,6 +1068,9 @@
     "Software" : {
 
     },
+    "Source Device" : {
+
+    },
     "Sports" : {
 
     },
@@ -1096,6 +1162,30 @@
       }
     },
     "Tap scan" : {
+
+    },
+    "The FIT file could not be parsed." : {
+
+    },
+    "The FIT file was imported." : {
+
+    },
+    "The file could not be selected." : {
+
+    },
+    "The imported data could not be saved." : {
+
+    },
+    "The selected file could not be accessed." : {
+
+    },
+    "The selected file is larger than the 100 MB import limit." : {
+
+    },
+    "The selected file is not a valid FIT file." : {
+
+    },
+    "This file type isn't supported for import. Supported kinds: activity, monitoring, sleep, heart rate variability, weight and blood pressure." : {
 
     },
     "Time" : {
@@ -1304,6 +1394,12 @@
 
     },
     "Weight" : {
+
+    },
+    "Weight & blood pressure" : {
+
+    },
+    "Workout / Activity" : {
 
     },
     "Workouts" : {

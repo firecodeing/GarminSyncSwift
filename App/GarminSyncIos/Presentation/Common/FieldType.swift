@@ -27,20 +27,23 @@ public enum FieldType {
     /// Letter spacing applied to the `label` style.
     public static let labelTracking: CGFloat = 0.2
 
-    /// Hero metrics: Plex Mono Medium 60. Fixed size — call sites apply
-    /// `.minimumScaleFactor()` so large numbers never clip.
+    /// Hero metrics: Plex Mono Medium 60, scales with Dynamic Type relative
+    /// to `.largeTitle`. Call sites apply `.minimumScaleFactor()` so large
+    /// numbers never clip.
     public static var hero: Font {
-        Font.custom(plexMonoMedium, size: 60)
+        Font.custom(plexMonoMedium, size: 60, relativeTo: .largeTitle)
     }
 
-    /// Screen titles: Plex Sans SemiBold 34.
+    /// Screen titles: Plex Sans SemiBold 34, scales with Dynamic Type
+    /// relative to `.largeTitle`.
     public static var display: Font {
-        Font.custom(plexSansSemiBold, size: 34)
+        Font.custom(plexSansSemiBold, size: 34, relativeTo: .largeTitle)
     }
 
-    /// Section headers: Plex Sans SemiBold 22.
+    /// Section headers: Plex Sans SemiBold 22, scales with Dynamic Type
+    /// relative to `.title2`.
     public static var title: Font {
-        Font.custom(plexSansSemiBold, size: 22)
+        Font.custom(plexSansSemiBold, size: 22, relativeTo: .title2)
     }
 
     /// Body text: Plex Sans Regular 17, scales with Dynamic Type.
@@ -59,8 +62,9 @@ public enum FieldType {
         Font.custom(plexSansRegular, size: 12, relativeTo: .caption)
     }
 
-    /// Row and grid values: Plex Mono Medium 20. Fixed size.
+    /// Row and grid values: Plex Mono Medium 20, scales with Dynamic Type
+    /// relative to `.headline`.
     public static var numeric: Font {
-        Font.custom(plexMonoMedium, size: 20)
+        Font.custom(plexMonoMedium, size: 20, relativeTo: .headline)
     }
 }

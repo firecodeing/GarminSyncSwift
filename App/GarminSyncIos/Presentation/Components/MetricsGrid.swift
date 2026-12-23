@@ -57,6 +57,8 @@ private struct GridCell: View {
                 .foregroundStyle(FieldPalette.labelSecondary)
             Text(cell.value)
                 .font(FieldType.numeric)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
                 .foregroundStyle(FieldPalette.labelPrimary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

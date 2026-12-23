@@ -42,9 +42,12 @@ struct FieldMeshGradient: View {
     }
 
     /// Palette from Field Instrument tokens; bottom row transparent for fade.
+    /// The light-mode opacities are higher than the dark-mode ones because
+    /// the light surface is near-white, where the same alpha reads as almost
+    /// invisible; dark mode keeps its original values.
     private var palette: [Color] {
-        let base = colorScheme == .dark ? 0.18 : 0.12
-        let soft = colorScheme == .dark ? 0.08 : 0.05
+        let base = colorScheme == .dark ? 0.18 : 0.22
+        let soft = colorScheme == .dark ? 0.08 : 0.12
         return [
             FieldPalette.garminBlue.opacity(base),
             FieldPalette.indigo.opacity(soft),

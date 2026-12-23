@@ -5,6 +5,7 @@ import SwiftUI
 struct DeviceSettingsScreen: View {
     @ObservedObject var viewModel: DeviceSettingsScreenViewModel
     @ObservedObject var scanViewModel: ScanScreenViewModel
+    @State private var isChangeDeviceSheetPresented = false
 
     var body: some View {
         Form {
@@ -21,27 +22,46 @@ struct DeviceSettingsScreen: View {
                     }
                     .prominentGlassButtonStyle()
                 } else {
-                    NavigationLink {
-                        ScanScreen(viewModel: scanViewModel)
+                    Button {
+                        viewModel.disconnect()
+                        isChangeDeviceSheetPresented = true
                     } label: {
                         Text("Change Device")
                             .frame(maxWidth: .infinity)
                     }
                     .prominentGlassButtonStyle()
-                    .onTapGesture {
-                        viewModel.disconnect()
+                }
+            }
+            if hasKnownDevice {
+                Section {
+                    if viewModel.connectedDevice != nil {
+                        Button("Disconnect", role: .destructive) {
+                            viewModel.disconnect()
+                        }
+                        .prominentGlassButtonStyle()
+                    } else {
+                        Button("Connect") {
+                            scanViewModel.reconnectToLastDevice()
+                        }
+                        .prominentGlassButtonStyle()
                     }
-                }
-                Button("Disconnect", role: .destructive) {
-                    viewModel.disconnect()
-                }
-                .prominentGlassButtonStyle()
-                Button("Forget Device", role: .destructive) {
-                    viewModel.forgetDevice()
+                    Button("Forget Device", role: .destructive) {
+                        viewModel.forgetDevice()
+                    }
                 }
             }
         }
         .navigationTitle("Device")
+        .sheet(isPresented: $isChangeDeviceSheetPresented) {
+            ScanScreen(viewModel: scanViewModel)
+        }
+    }
+
+    /// Whether any device is known: connected right now or remembered from
+    /// a previous connection. Gates the connection-action section so it
+    /// never renders empty.
+    private var hasKnownDevice: Bool {
+        viewModel.connectedDevice != nil || scanViewModel.hasLastKnownDevice
     }
 
     private var deviceCard: some View {

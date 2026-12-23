@@ -18,7 +18,7 @@ text, format it in the Presentation layer instead.
   passed to alerts).
 - **String Catalog** (`.xcstrings`) is the source of truth for
   translations. Strings are extracted automatically at build time when
-  `SWIFT_EMIT_LOC_STRINGS` is enabled (already set in `project.yml`).
+  `SWIFT_EMIT_LOC_STRINGS` is enabled (already set in `App/project.yml`).
 - **No string concatenation** for localized text. Use `String(format:)`
   with format specifiers instead of building strings by appending
   variables.
@@ -52,3 +52,8 @@ annotations. To add a new language:
 
 The String Catalog handles pluralization, gender, and other locale-specific
 rules automatically.
+
+Building may update `App/GarminSyncIos/Resources/Localizable.xcstrings`
+automatically (via `SWIFT_EMIT_LOC_STRINGS` extraction). These updates are
+expected and okay — you do not need to revert them. Keep new-string
+additions; unrelated extraction churn may be dropped.

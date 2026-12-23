@@ -76,12 +76,10 @@ actor FitFileImportService {
         // and the size limit; actor state stays on the actor.
         let maxSize = maxFileSizeBytes
         return await Task.detached { () -> Result<LoadedFile, FitImportError> in
-            let started = url.startAccessingSecurityScopedResource()
-            defer {
-                if started {
-                    url.stopAccessingSecurityScopedResource()
-                }
+            guard url.startAccessingSecurityScopedResource() else {
+                return .failure(.securityScopedAccessFailed)
             }
+            defer { url.stopAccessingSecurityScopedResource() }
             // Size check from the file resource values, before any parsing.
             let resourceSize = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
             if let resourceSize, resourceSize > maxSize {

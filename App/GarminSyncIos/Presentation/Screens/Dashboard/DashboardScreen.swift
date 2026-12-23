@@ -175,7 +175,7 @@ struct DashboardScreen: View {
             MetricRow(
                 title: String(localized: "HRV"),
                 value: viewModel.hrvRowValue,
-                systemImage: "pulse",
+                systemImage: "heart.circle.fill",
                 destination: HrvDetailScreen(viewModel: hrvDetailViewModel)
             )
         }

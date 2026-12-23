@@ -4,7 +4,21 @@
     "%" : {
 
     },
+    "%.2f" : {
+      "comment" : "ACWR ratio"
+    },
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
     "%@ bar chart: %@" : {
+      "comment" : "Bar chart accessibility label",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -14,8 +28,30 @@
         }
       }
     },
+    "%@ line chart from %@ to %@ with %d points. Tap or drag the chart to inspect a value." : {
+      "comment" : "Line chart accessibility summary",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ line chart from %2$@ to %3$@ with %4$d points. Tap or drag the chart to inspect a value."
+          }
+        }
+      }
+    },
+    "%@ · %d%% weight" : {
+      "comment" : "Component name and weight",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$d%% weight"
+          }
+        }
+      }
+    },
     "%@ — %@ %@" : {
-
+      "comment" : "Selected chart point: date, value and unit\nSelected chart point: label, value and unit\nSelected chart point: weekday, value and unit"
     },
     "%@, %@" : {
       "localizations" : {
@@ -23,6 +59,27 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, %@. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@. %3$@"
+          }
+        }
+      }
+    },
+    "%@: %@" : {
+      "comment" : "Chart point: day and value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@"
           }
         }
       }
@@ -42,7 +99,7 @@
       }
     },
     "%d bpm" : {
-
+      "comment" : "Heart rate in beats per minute"
     },
     "%d dBm" : {
       "localizations" : {
@@ -57,38 +114,29 @@
     "%d kcal" : {
 
     },
+    "%d min" : {
+      "comment" : "Deep sleep minutes\nIntensity minutes\nWorkload minutes"
+    },
     "%d min deficit" : {
-
+      "comment" : "Deep sleep deficit"
     },
     "%d min variation" : {
-
-    },
-    "%d min vigorous of %d min" : {
-
-    },
-    "%d night/day pairs" : {
-
-    },
-    "%d nights" : {
-
+      "comment" : "Sleep start variation"
     },
     "%d of %d days" : {
-
+      "comment" : "Baseline progress"
     },
     "%d of 100" : {
-
+      "comment" : "Component sub-score"
     },
-    "%d pts below baseline" : {
-
+    "%d pts" : {
+      "comment" : "Percentage points"
     },
     "%d suppressed nights" : {
-
-    },
-    "%d suppressed nights in the last 7 days; baseline %d ms" : {
-
+      "comment" : "Suppressed night count"
     },
     "%d training days" : {
-
+      "comment" : "Training day count"
     },
     "%d up / %d down" : {
       "localizations" : {
@@ -101,6 +149,7 @@
       }
     },
     "%d%%" : {
+      "comment" : "REM share percent",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -111,36 +160,42 @@
       }
     },
     "%d%% REM" : {
-
+      "comment" : "REM share"
     },
     "%d%% complete" : {
 
     },
     "%d%% vigorous" : {
+      "comment" : "Vigorous share"
+    },
+    "%lld" : {
 
     },
-    "%d%% vigorous of weekly minutes" : {
+    "%lld devices found" : {
 
     },
-    "%d%% weight" : {
-
-    },
-    "%lld bpm" : {
+    "30-night baseline" : {
 
     },
     "6+ training days" : {
 
     },
-    "7-night average %d min vs %d min baseline" : {
+    "7-night average" : {
+
+    },
+    "7-night average vs baseline" : {
+
+    },
+    "ACWR" : {
 
     },
     "ACWR %.2f" : {
-
-    },
-    "ACWR %.2f — %@" : {
-
+      "comment" : "ACWR value"
     },
     "ACWR is scientifically contested and is not an injury predictor." : {
+
+    },
+    "AVG" : {
 
     },
     "About" : {
@@ -153,13 +208,19 @@
         }
       }
     },
-    "Accent Color" : {
+    "Active" : {
+
+    },
+    "Active Cal" : {
 
     },
     "Active Calories" : {
 
     },
     "Activity" : {
+
+    },
+    "Acute workload · 7-day mean" : {
 
     },
     "Adjustments" : {
@@ -171,10 +232,31 @@
     "All metrics balanced" : {
 
     },
-    "Appearance" : {
+    "Area Courses" : {
 
     },
-    "Area Courses" : {
+    "Average Awake" : {
+
+    },
+    "Average Core" : {
+
+    },
+    "Average Deep" : {
+
+    },
+    "Average REM" : {
+
+    },
+    "Avg. Time Asleep" : {
+
+    },
+    "Avg. Time in Bed" : {
+
+    },
+    "Awake" : {
+
+    },
+    "Baseline" : {
 
     },
     "Bat Swing" : {
@@ -200,6 +282,7 @@
 
     },
     "Bluetooth Off" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -209,6 +292,9 @@
         }
       }
     },
+    "Bluetooth is off" : {
+
+    },
     "Body Battery" : {
 
     },
@@ -216,9 +302,12 @@
 
     },
     "CV %.2f / %.2f" : {
-
+      "comment" : "Steps and vigorous coefficients of variation"
     },
     "Calendar" : {
+
+    },
+    "Calories" : {
 
     },
     "Challenge Result" : {
@@ -228,6 +317,15 @@
 
     },
     "Changelog" : {
+
+    },
+    "Chart range" : {
+
+    },
+    "Chart range: day, week, month, or year" : {
+
+    },
+    "Chronic workload · 28-day mean" : {
 
     },
     "Chrono Round" : {
@@ -245,6 +343,9 @@
     "Collecting baseline" : {
 
     },
+    "Components" : {
+
+    },
     "Connect automatically" : {
       "localizations" : {
         "en" : {
@@ -254,6 +355,9 @@
           }
         }
       }
+    },
+    "Connect your watch" : {
+
     },
     "Connected" : {
       "localizations" : {
@@ -298,6 +402,9 @@
     "Consistency vs Intensity" : {
 
     },
+    "Core" : {
+
+    },
     "Could not encode request" : {
       "localizations" : {
         "en" : {
@@ -307,6 +414,9 @@
           }
         }
       }
+    },
+    "Could not save %@" : {
+
     },
     "Could not sync %@" : {
       "localizations" : {
@@ -321,25 +431,25 @@
     "Courses" : {
 
     },
+    "Daily Timeline" : {
+
+    },
     "Daily workload" : {
-
-    },
-    "Daily workload, last 28 days" : {
-
-    },
-    "Day" : {
 
     },
     "Debug" : {
 
     },
+    "Deep" : {
+
+    },
     "Deep Sleep Debt" : {
 
     },
-    "Deep sleep minutes" : {
+    "Deep sleep deficit" : {
 
     },
-    "Deep sleep minutes, last 30 nights" : {
+    "Deep sleep minutes" : {
 
     },
     "Device" : {
@@ -378,13 +488,29 @@
         }
       }
     },
+    "Distance" : {
+
+    },
     "Dive Plan" : {
 
     },
     "Download Course" : {
 
     },
+    "Downloading %@ (%d of %d)…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Downloading %1$@ (%2$d of %3$d)…"
+          }
+        }
+      }
+    },
     "Downloading files (%d total)…" : {
+
+    },
+    "Drop vs baseline" : {
 
     },
     "ECG" : {
@@ -425,10 +551,10 @@
     "Floors" : {
 
     },
-    "Forget Device" : {
+    "Floors climbed" : {
 
     },
-    "Garmin Blue" : {
+    "Forget Device" : {
 
     },
     "Gear" : {
@@ -446,7 +572,13 @@
     "Golf Scorecard" : {
 
     },
-    "Green" : {
+    "Good afternoon" : {
+
+    },
+    "Good evening" : {
+
+    },
+    "Good morning" : {
 
     },
     "HMD" : {
@@ -467,19 +599,10 @@
     "Heart Rate" : {
 
     },
-    "Heart Rate (bpm)" : {
-
-    },
-    "Heart Rate (last 24 h)" : {
-
-    },
-    "Heart rate line chart for the last 24 hours with %d samples" : {
-
-    },
-    "Heart rate line chart for the last 24 hours with %lld samples" : {
-
-    },
     "High" : {
+
+    },
+    "High 76-100" : {
 
     },
     "IQ Error Reports" : {
@@ -501,13 +624,20 @@
     "Intensity Distribution" : {
 
     },
+    "Intensive Minutes" : {
+
+    },
     "Intermediate" : {
 
     },
     "KPI" : {
 
     },
+    "Keep your Garmin watch nearby" : {
+
+    },
     "Keep your Garmin watch nearby." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -516,6 +646,9 @@
           }
         }
       }
+    },
+    "Last Night" : {
+
     },
     "Last Sync" : {
       "localizations" : {
@@ -527,7 +660,7 @@
         }
       }
     },
-    "Last night %d%% vs %d%% baseline" : {
+    "Levels" : {
 
     },
     "Live Metrics" : {
@@ -542,10 +675,34 @@
     "Low" : {
 
     },
+    "Low 26-50" : {
+
+    },
+    "Lower" : {
+
+    },
+    "MAX" : {
+
+    },
+    "MIN" : {
+
+    },
     "MLT Sport" : {
 
     },
+    "Make sure Bluetooth is on" : {
+
+    },
     "Map" : {
+
+    },
+    "Mark All as Not Synced" : {
+
+    },
+    "Medium" : {
+
+    },
+    "Medium 51-75" : {
 
     },
     "Metrics" : {
@@ -557,7 +714,7 @@
     "Moderate minutes" : {
 
     },
-    "Moderate minutes, last 7 days" : {
+    "Moderate total" : {
 
     },
     "Monitor" : {
@@ -583,6 +740,7 @@
       }
     },
     "No Devices Found" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -595,16 +753,16 @@
     "No rest day" : {
 
     },
+    "No synced data for this day" : {
+
+    },
+    "No synced data for this period" : {
+
+    },
     "No synced data yet" : {
 
     },
-    "Nocturnal HRV baseline %d ms" : {
-
-    },
-    "Nocturnal HRV line chart over the last 30 nights with %d nights" : {
-
-    },
-    "Nocturnal HRV, last 30 nights" : {
+    "Nocturnal HRV" : {
 
     },
     "OK" : {
@@ -626,7 +784,7 @@
     "Open Settings to reconnect your watch or sync your data." : {
 
     },
-    "Orange" : {
+    "Overall · %@" : {
 
     },
     "PRG" : {
@@ -635,10 +793,10 @@
     "Pace Bands" : {
 
     },
-    "Passive Calories" : {
+    "Pair your Garmin watch to sync workouts, health, and sleep data." : {
 
     },
-    "Pink" : {
+    "Passive Calories" : {
 
     },
     "Power Guidance" : {
@@ -647,7 +805,7 @@
     "Processing %@ locally…" : {
 
     },
-    "Purple" : {
+    "REM" : {
 
     },
     "REM Trend" : {
@@ -656,16 +814,13 @@
     "REM share" : {
 
     },
-    "REM share, last 30 nights" : {
-
-    },
     "Readiness" : {
 
     },
     "Ready" : {
 
     },
-    "Real-time metrics from your watch while the Live Metrics screen is open" : {
+    "Real-time" : {
 
     },
     "Received %d file(s)" : {
@@ -714,6 +869,12 @@
         }
       }
     },
+    "Rest" : {
+
+    },
+    "Rest 0-25" : {
+
+    },
     "Rest days clustered" : {
 
     },
@@ -729,7 +890,11 @@
     "SLP Disr" : {
 
     },
+    "Sampled %@" : {
+
+    },
     "Scan" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -739,10 +904,14 @@
         }
       }
     },
+    "Scan Again" : {
+
+    },
     "Scan for Devices" : {
 
     },
     "Scanning for Devices" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -751,6 +920,9 @@
           }
         }
       }
+    },
+    "Scanning for devices" : {
+
     },
     "Schedule" : {
 
@@ -761,10 +933,16 @@
     "Score" : {
 
     },
+    "Score %d" : {
+      "comment" : "Sleep score"
+    },
     "Segment List" : {
 
     },
     "Segments" : {
+
+    },
+    "Select your watch" : {
 
     },
     "Selected" : {
@@ -827,7 +1005,16 @@
         }
       }
     },
+    "Stop Scanning" : {
+
+    },
+    "Stress" : {
+
+    },
     "Summary" : {
+
+    },
+    "Suppressed nights · last 7 days" : {
 
     },
     "Sustainable" : {
@@ -843,6 +1030,9 @@
         }
       }
     },
+    "Sync Error" : {
+
+    },
     "Sync completed" : {
 
     },
@@ -856,10 +1046,11 @@
         }
       }
     },
-    "System Blue" : {
-
+    "Synced %@" : {
+      "comment" : "Last-sync date subtitle"
     },
     "Tap Scan to look for Garmin watches." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -869,7 +1060,13 @@
         }
       }
     },
+    "Tap scan" : {
+
+    },
     "Time" : {
+
+    },
+    "Time Asleep" : {
 
     },
     "Total Calories" : {
@@ -888,12 +1085,19 @@
 
     },
     "Training readiness %d of 100, %@" : {
+      "comment" : "Readiness ring accessibility label"
+    },
+    "Trend" : {
+
+    },
+    "Turn on Bluetooth to connect your Garmin watch" : {
 
     },
     "Turn on Bluetooth to reconnect your watch and sync new data." : {
 
     },
     "Turn on Bluetooth to scan for Garmin devices." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1018,6 +1222,12 @@
         }
       }
     },
+    "Unmeasurable %@" : {
+
+    },
+    "Upper" : {
+
+    },
     "User Behavior Log" : {
 
     },
@@ -1037,13 +1247,22 @@
     "Vigorous minutes" : {
 
     },
-    "Vigorous minutes, last 7 days" : {
+    "Vigorous share" : {
+
+    },
+    "Vigorous total" : {
 
     },
     "Waiting for data…" : {
 
     },
     "Watch Not Connected" : {
+
+    },
+    "Wear your watch" : {
+
+    },
+    "Weekly Average" : {
 
     },
     "Weekly Structure" : {
@@ -1055,7 +1274,55 @@
     "Workouts" : {
 
     },
+    "You had almost no restful moments on this day…" : {
+
+    },
+    "You had plenty of restful moments on this day." : {
+
+    },
+    "You had some restful moments on this day." : {
+
+    },
+    "awake" : {
+
+    },
+    "balanced" : {
+
+    },
+    "balanced (within baseline)" : {
+
+    },
     "bpm" : {
+
+    },
+    "deep" : {
+
+    },
+    "high" : {
+
+    },
+    "high (above baseline)" : {
+
+    },
+    "kcal" : {
+
+    },
+    "last night" : {
+
+    },
+    "level" : {
+
+    },
+    "light" : {
+
+    },
+    "low" : {
+
+    },
+    "low (below baseline)" : {
+
+    },
+    "medium" : {
 
     },
     "min" : {
@@ -1064,10 +1331,34 @@
     "ms" : {
 
     },
-    "r = %.2f" : {
+    "no baseline" : {
 
     },
-    "steps / vigorous" : {
+    "now" : {
+
+    },
+    "of weekly minutes" : {
+
+    },
+    "r = %.2f" : {
+      "comment" : "Sleep-performance correlation"
+    },
+    "rem" : {
+
+    },
+    "rest" : {
+
+    },
+    "steps" : {
+
+    },
+    "stress" : {
+
+    },
+    "unknown" : {
+
+    },
+    "—" : {
 
     }
   },

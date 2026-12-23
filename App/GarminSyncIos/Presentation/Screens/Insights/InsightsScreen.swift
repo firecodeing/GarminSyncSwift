@@ -3,10 +3,6 @@ import SwiftUI
 @MainActor
 struct InsightsScreen: View {
     @ObservedObject var viewModel: InsightsScreenViewModel
-    /// Retained because `ContentView` (Phases 1–2 scope) still passes an
-    /// accent color; the Field Instrument screens render on the fixed brand
-    /// palette of `FieldMeshGradient` instead.
-    let accentColor: Color
 
     var body: some View {
         ZStack(alignment: .top) {

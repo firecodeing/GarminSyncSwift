@@ -1,12 +1,15 @@
 import SwiftUI
 
 /// Capsule status pill for Field Instrument screens: a tinted background
-/// with the label in the tint's text-safe variant. The background opacity
-/// is lower in dark appearance because the dark palette tints are brighter.
+/// with the label in `FieldPalette.labelPrimary`. The label always uses the
+/// primary text color so the small label keeps WCAG AA 4.5:1 contrast
+/// against the tinted capsule in both appearances (locked by
+/// `FieldPaletteContrastTests`). The background opacity is lower in dark
+/// appearance because the dark palette tints are brighter.
 struct StatusPill: View {
-    /// Palette tints available for pills. Each tint pairs its background
-    /// color with the text-safe variant required for small text.
-    enum Tint {
+    /// Palette tints available for pills. Each tint provides the capsule
+    /// background color; the label color is always `FieldPalette.labelPrimary`.
+    enum Tint: CaseIterable {
         case garminBlue
         case red
         case orange
@@ -33,20 +36,6 @@ struct StatusPill: View {
                 return FieldPalette.teal
             }
         }
-
-        /// Text-safe color for the pill label: `garminBlueText` and
-        /// `orangeText` where the base tint is not safe for small text; the
-        /// remaining tints are text-safe in both appearances already.
-        var text: Color {
-            switch self {
-            case .garminBlue:
-                return FieldPalette.garminBlueText
-            case .orange:
-                return FieldPalette.orangeText
-            case .red, .green, .indigo, .amber, .teal:
-                return background
-            }
-        }
     }
 
     let label: String
@@ -63,15 +52,18 @@ struct StatusPill: View {
         Text(label)
             .font(FieldType.label)
             .tracking(FieldType.labelTracking)
-            .foregroundStyle(tint.text)
+            .foregroundStyle(FieldPalette.labelPrimary)
             .padding(.horizontal, FieldLayout.spacing12)
             .frame(minHeight: FieldLayout.pillHeight)
-            .background(tint.background.opacity(backgroundOpacity), in: Capsule())
+            .background(
+                tint.background.opacity(Self.backgroundOpacity(isDark: colorScheme == .dark)),
+                in: Capsule()
+            )
     }
 
     /// Lower opacity in dark appearance: the dark tints are brighter, so a
     /// fainter wash keeps the pill quiet against the dark surface.
-    private var backgroundOpacity: Double {
-        colorScheme == .dark ? 0.1 : 0.16
+    static func backgroundOpacity(isDark: Bool) -> Double {
+        isDark ? 0.1 : 0.16
     }
 }

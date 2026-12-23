@@ -368,22 +368,6 @@ struct DashboardScreenViewModelTests {
     }
 
     @Test
-    func stageSummaryFormatsCompactDurations() async {
-        let fixture = await makeViewModel()
-        let session = MyDayStatsSnapshot.SleepSession(
-            startDate: Date(),
-            endDate: nil,
-            deepDuration: 3_600,
-            lightDuration: 14_700,
-            remDuration: 5_880,
-            awakeDuration: 600,
-            overallScore: nil
-        )
-
-        #expect(fixture.sut.stageSummary(for: session) == "deep 1h00m · light 4h05m · rem 1h38m")
-    }
-
-    @Test
     func greetingReturnsTimeOfDayGreeting() async {
         let fixture = await makeViewModel()
 

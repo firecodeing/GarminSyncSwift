@@ -8,8 +8,10 @@ import UIKit
 /// Text-safe tokens (including `labelPrimary` and `labelSecondary`) must
 /// reach 4.5:1 against the `surface` color of the same appearance; base-only
 /// tokens (`garminBlue`, `orange`) must reach 3:1 for large text and
-/// graphics. Changing a hex in `FieldPalette` without re-measuring fails
-/// these tests.
+/// graphics. The status pill label (`labelPrimary`) must reach 4.5:1 against
+/// the composited pill background — the tint at the pill's background
+/// opacity over the `surface`. Changing a hex in `FieldPalette` without
+/// re-measuring fails these tests.
 struct FieldPaletteContrastTests {
     @Test
     func lightAppearanceTextSafeColorsMeetSmallTextContrast() throws {
@@ -75,21 +77,73 @@ struct FieldPaletteContrastTests {
         #expect(orange >= 3.0)
     }
 
+    @Test
+    func lightAppearancePillLabelMeetsSmallTextContrast() throws {
+        for tint in StatusPill.Tint.allCases {
+            let ratio = try #require(pillLabelContrast(tint, style: .light))
+            #expect(ratio >= 4.5)
+        }
+    }
+
+    @Test
+    func darkAppearancePillLabelMeetsSmallTextContrast() throws {
+        for tint in StatusPill.Tint.allCases {
+            let ratio = try #require(pillLabelContrast(tint, style: .dark))
+            #expect(ratio >= 4.5)
+        }
+    }
+
+    /// WCAG 2.x contrast of the pill label (`FieldPalette.labelPrimary`)
+    /// against the composited pill background: the tint at the pill's
+    /// background opacity over the appearance `surface`.
+    private func pillLabelContrast(_ tint: StatusPill.Tint, style: UIUserInterfaceStyle) -> Double? {
+        let opacity = StatusPill.backgroundOpacity(isDark: style == .dark)
+        guard
+            let tintColor = rgba(tint.background, style: style),
+            let surface = rgba(FieldPalette.surface, style: style),
+            let label = rgba(FieldPalette.labelPrimary, style: style) else { return nil }
+        let background = (
+            red: tintColor.red * opacity + surface.red * (1 - opacity),
+            green: tintColor.green * opacity + surface.green * (1 - opacity),
+            blue: tintColor.blue * opacity + surface.blue * (1 - opacity)
+        )
+        return contrast(
+            luminance(red: label.red, green: label.green, blue: label.blue),
+            luminance(red: background.red, green: background.green, blue: background.blue)
+        )
+    }
+
     /// WCAG 2.x relative luminance of a palette color resolved for an appearance.
     private func luminance(_ color: Color, style: UIUserInterfaceStyle) -> Double? {
+        guard let components = rgba(color, style: style) else { return nil }
+        return luminance(red: components.red, green: components.green, blue: components.blue)
+    }
+
+    /// Resolves a palette color for an appearance to its sRGB components.
+    private func rgba(_ color: Color, style: UIUserInterfaceStyle) -> (red: Double, green: Double, blue: Double)? {
         let uiColor = UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
         var red: CGFloat = 0
         var green: CGFloat = 0
         var blue: CGFloat = 0
         var alpha: CGFloat = 0
         guard uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
-        return 0.2126 * linearize(Double(red)) + 0.7152 * linearize(Double(green)) + 0.0722 * linearize(Double(blue))
+        return (Double(red), Double(green), Double(blue))
+    }
+
+    /// WCAG 2.x relative luminance of sRGB components.
+    private func luminance(red: Double, green: Double, blue: Double) -> Double {
+        0.2126 * linearize(red) + 0.7152 * linearize(green) + 0.0722 * linearize(blue)
     }
 
     /// WCAG 2.x contrast ratio between a palette color and a surface luminance.
     private func contrast(_ color: Color, style: UIUserInterfaceStyle, against surface: Double) -> Double? {
         guard let value = luminance(color, style: style) else { return nil }
-        let (high, low) = value > surface ? (value, surface) : (surface, value)
+        return contrast(value, surface)
+    }
+
+    /// WCAG 2.x contrast ratio between two luminances.
+    private func contrast(_ first: Double, _ second: Double) -> Double {
+        let (high, low) = first > second ? (first, second) : (second, first)
         return (high + 0.05) / (low + 0.05)
     }
 

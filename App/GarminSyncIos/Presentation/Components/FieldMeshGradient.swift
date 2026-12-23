@@ -16,13 +16,16 @@ struct FieldMeshGradient: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Group {
-            if #available(iOS 18.0, *) {
-                meshGradient
-            } else {
-                linearGradient
-            }
-        }
+        MeshGradient(
+            width: 3,
+            height: 3,
+            points: [
+                .init(0.0, 0.0), .init(0.5, 0.0), .init(1.0, 0.0),
+                .init(0.0, 0.5), .init(0.5, 0.5), .init(1.0, 0.5),
+                .init(0.0, 1.0), .init(0.5, 1.0), .init(1.0, 1.0),
+            ],
+            colors: palette
+        )
         .frame(height: height)
         .mask {
             LinearGradient(
@@ -36,28 +39,6 @@ struct FieldMeshGradient: View {
                 endPoint: .bottom
             )
         }
-    }
-
-    @available(iOS 18.0, *)
-    private var meshGradient: some View {
-        MeshGradient(
-            width: 3,
-            height: 3,
-            points: [
-                .init(0.0, 0.0), .init(0.5, 0.0), .init(1.0, 0.0),
-                .init(0.0, 0.5), .init(0.5, 0.5), .init(1.0, 0.5),
-                .init(0.0, 1.0), .init(0.5, 1.0), .init(1.0, 1.0),
-            ],
-            colors: palette
-        )
-    }
-
-    private var linearGradient: some View {
-        LinearGradient(
-            colors: palette,
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
     }
 
     /// Palette from Field Instrument tokens; bottom row transparent for fade.

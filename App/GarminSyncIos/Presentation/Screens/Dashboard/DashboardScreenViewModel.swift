@@ -160,16 +160,6 @@ final class DashboardScreenViewModel: ObservableObject {
         }
     }
 
-    /// "deep 1h12m · light 4h05m · rem 1h38m" for the sleep card.
-    func stageSummary(for session: MyDayStatsSnapshot.SleepSession) -> String {
-        [
-            "deep \(DurationFormatters.compact(session.deepDuration))",
-            "light \(DurationFormatters.compact(session.lightDuration))",
-            "rem \(DurationFormatters.compact(session.remDuration))",
-        ]
-        .joined(separator: " · ")
-    }
-
     // MARK: - Dashboard display values
 
     /// Time-of-day greeting for the header.

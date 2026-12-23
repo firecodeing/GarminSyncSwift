@@ -113,12 +113,7 @@ struct ContentView: View {
                     }
                     .tag(AppTab.summary)
                     NavigationStack {
-                        // Insights is not part of Phase 1: its accent parameter
-                        // stays, now fixed to the brand blue.
-                        InsightsScreen(
-                            viewModel: insightsScreenViewModel,
-                            accentColor: FieldPalette.garminBlue
-                        )
+                        InsightsScreen(viewModel: insightsScreenViewModel)
                     }
                     .tabItem {
                         Label(String(localized: "Insights"), systemImage: "sparkles")

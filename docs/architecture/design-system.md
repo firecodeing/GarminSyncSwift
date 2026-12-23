@@ -68,8 +68,8 @@ surfaces**:
 - Tab pages open with `FieldMeshGradient` behind a
   `.transparentNavigationBar()` so the soft palette wash extends under the
   status bar and navigation bar and fades into the surface.
-- `CardSurface` (and the retired `MetricCardView`) are deprecated for Field
-  screens; `CardSurface` remains only for screens not yet migrated.
+- The old card components (`CardSurface`, `MetricCardView`) are retired; no
+  card surfaces remain in the app.
 
 ## Shared components
 

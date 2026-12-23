@@ -306,29 +306,65 @@ struct SleepStagesChart: View {
     // MARK: - Fillets
 
     private func fillets(plotWidth: CGFloat) -> [SleepFillet] {
-        let pointsPerSecond = plotWidth / currentDuration
+        Self.fillets(
+            for: segments,
+            plotWidth: plotWidth,
+            visibleDuration: currentDuration,
+            connectorWidth: connectorWidth,
+            maxRadius: filletRadius
+        )
+    }
+
+    /// Fillets at the segment ends whose neighbor touches it in time.
+    /// Connectors are drawn at the next segment's start, so at a gapped
+    /// boundary (a time gap between consecutive segments) the end fillet
+    /// would be orphaned with no connector beside it: both fillets of a
+    /// gapped boundary are skipped.
+    static func fillets(
+        for segments: [StageSegment],
+        plotWidth: CGFloat,
+        visibleDuration: TimeInterval,
+        connectorWidth: CGFloat,
+        maxRadius: CGFloat
+    ) -> [SleepFillet] {
+        let pointsPerSecond = plotWidth / visibleDuration
         return segments.indices.flatMap { index -> [SleepFillet] in
             let segment = segments[index]
             let previous = index > 0 ? segments[index - 1] : nil
             let next = index < segments.count - 1 ? segments[index + 1] : nil
             let width = segment.duration * pointsPerSecond
-            let neighbors: [(StageSegment?, StageSegment?, Date, CGFloat)] = [
-                (previous, next, segment.start, 1),
-                (next, previous, segment.end, -1),
-            ]
-            return neighbors.compactMap { neighbor, opposite, date, horizontal in
-                guard let neighbor else { return nil }
-                return Self.fillet(
-                    date: date,
-                    horizontal: horizontal,
+            var result = [SleepFillet]()
+            // Start boundary: contiguous only when the previous segment ends here.
+            if let previous, previous.end == segment.start {
+                if let fillet = Self.fillet(
+                    date: segment.start,
+                    horizontal: 1,
                     segment: segment,
-                    neighbor: neighbor,
-                    opposite: opposite,
+                    neighbor: previous,
+                    opposite: next,
                     width: width,
                     connectorWidth: connectorWidth,
-                    maxRadius: filletRadius
-                )
+                    maxRadius: maxRadius
+                ) {
+                    result.append(fillet)
+                }
             }
+            // End boundary: contiguous only when the next segment starts here.
+            if let next, segment.end == next.start {
+                if let fillet = Self.fillet(
+                    date: segment.end,
+                    horizontal: -1,
+                    segment: segment,
+                    neighbor: next,
+                    opposite: previous,
+                    width: width,
+                    connectorWidth: connectorWidth,
+                    maxRadius: maxRadius
+                ) {
+                    result.append(fillet)
+                }
+            }
+            return result
         }
     }
 
@@ -547,26 +583,37 @@ struct SleepStagesChart: View {
         }
     }
 
-    fileprivate func scroll(by translation: CGFloat, plotWidth: CGFloat) {
+    /// True when a drag translation is dominantly horizontal: the chart
+    /// scrolls with it. Vertical drags belong to the page's ScrollView, so
+    /// the chart must not scroll or fling on them.
+    static func isHorizontalDrag(translation: CGSize) -> Bool {
+        abs(translation.width) > abs(translation.height)
+    }
+
+    fileprivate func scroll(by translation: CGSize, plotWidth: CGFloat) {
+        // Vertical drags scroll the page, not the chart.
+        guard Self.isHorizontalDrag(translation: translation) else { return }
         isDragging = true
         guard !isZooming, visibleRange != nil else { return }
         animationTask?.cancel()
         let start = dragStartRange ?? currentRange
         dragStartRange = start
         let secondsPerPoint = currentDuration / plotWidth
-        visibleRange = Self.clamped(Self.shifted(start, by: -translation * secondsPerPoint), to: domain)
+        visibleRange = Self.clamped(Self.shifted(start, by: -translation.width * secondsPerPoint), to: domain)
     }
 
-    fileprivate func endScroll(momentum: CGFloat, plotWidth: CGFloat) {
+    fileprivate func endScroll(translation: CGSize, predictedEnd: CGSize, plotWidth: CGFloat) {
         isDragging = false
         dragStartRange = nil
         guard !isZooming else {
             isZooming = false
             return
         }
-        guard visibleRange != nil else { return }
+        // Only horizontal drags fling; vertical drags belong to the page.
+        guard Self.isHorizontalDrag(translation: translation), visibleRange != nil else { return }
         // Inertia: continue to the predicted end of the drag.
         let secondsPerPoint = currentDuration / plotWidth
+        let momentum = predictedEnd.width - translation.width
         let target = Self.clamped(Self.shifted(currentRange, by: -momentum * secondsPerPoint), to: domain)
         animate(to: target, duration: 0.6)
     }
@@ -725,7 +772,7 @@ struct SleepFillet: Identifiable, Equatable {
     }
 }
 
-/// Pinch to zoom, drag to scroll and double-tap to reset.
+/// Pinch to zoom, horizontal drag to scroll and double-tap to reset.
 struct ZoomAndScroll: ViewModifier {
     let plotWidth: CGFloat
     let chart: SleepStagesChart
@@ -736,10 +783,11 @@ struct ZoomAndScroll: ViewModifier {
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 5)
-                        .onChanged { chart.scroll(by: $0.translation.width, plotWidth: plotWidth) }
+                        .onChanged { chart.scroll(by: $0.translation, plotWidth: plotWidth) }
                         .onEnded {
                             chart.endScroll(
-                                momentum: $0.predictedEndTranslation.width - $0.translation.width,
+                                translation: $0.translation,
+                                predictedEnd: $0.predictedEndTranslation,
                                 plotWidth: plotWidth
                             )
                         }

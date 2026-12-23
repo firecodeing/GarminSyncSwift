@@ -154,6 +154,76 @@ struct SleepStagesChartTests {
         #expect(downward?.vertical == -1)
     }
 
+    // MARK: - Fillet contiguity
+
+    @Test
+    func filletsSkipGappedBoundaries() {
+        // A 600 s time gap between the two segments: no contiguous boundary.
+        let segments = [
+            makeSegment(stage: "rem", level: 2, start: nightStart, duration: 3_600),
+            makeSegment(
+                stage: "light",
+                level: 1,
+                start: nightStart.addingTimeInterval(4_200),
+                duration: 3_600
+            ),
+        ]
+
+        let fillets = SleepStagesChart.fillets(
+            for: segments,
+            plotWidth: 400,
+            visibleDuration: 8 * 3_600,
+            connectorWidth: 10.0 / 3.0,
+            maxRadius: 4
+        )
+
+        #expect(fillets.isEmpty)
+    }
+
+    @Test
+    func filletsOnlyAtContiguousBoundaries() {
+        // The first pair touches; the second pair has a 600 s gap.
+        let segments = [
+            makeSegment(stage: "rem", level: 2, start: nightStart, duration: 1_800),
+            makeSegment(stage: "light", level: 1, start: nightStart.addingTimeInterval(1_800), duration: 1_800),
+            makeSegment(stage: "deep", level: 0, start: nightStart.addingTimeInterval(4_200), duration: 1_800),
+        ]
+
+        let fillets = SleepStagesChart.fillets(
+            for: segments,
+            plotWidth: 400,
+            visibleDuration: 8 * 3_600,
+            connectorWidth: 10.0 / 3.0,
+            maxRadius: 4
+        )
+
+        // The contiguous pair yields one fillet per segment at the shared
+        // boundary; the gapped pair yields none.
+        #expect(fillets.count == 2)
+        #expect(fillets.allSatisfy { $0.date == nightStart.addingTimeInterval(1_800) })
+        #expect(fillets.map(\.horizontal).sorted() == [-1, 1])
+    }
+
+    // MARK: - Drag direction
+
+    @Test
+    func dominantlyHorizontalDragScrollsTheChart() {
+        #expect(SleepStagesChart.isHorizontalDrag(translation: CGSize(width: 12, height: 3)))
+        #expect(SleepStagesChart.isHorizontalDrag(translation: CGSize(width: -12, height: 3)))
+    }
+
+    @Test
+    func dominantlyVerticalDragBelongsToThePage() {
+        #expect(!SleepStagesChart.isHorizontalDrag(translation: CGSize(width: 3, height: 12)))
+        #expect(!SleepStagesChart.isHorizontalDrag(translation: CGSize(width: 0, height: 12)))
+    }
+
+    @Test
+    func balancedOrZeroDragIsNotHorizontal() {
+        #expect(!SleepStagesChart.isHorizontalDrag(translation: CGSize(width: 5, height: 5)))
+        #expect(!SleepStagesChart.isHorizontalDrag(translation: .zero))
+    }
+
     // MARK: - Border gradient
 
     @Test

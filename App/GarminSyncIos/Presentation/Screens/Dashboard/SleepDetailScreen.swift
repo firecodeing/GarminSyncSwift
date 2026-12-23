@@ -76,7 +76,7 @@ struct SleepDetailScreen: View {
                 nightEnd: nightEnd,
                 selectedSegment: $viewModel.selectedSegment
             )
-            Text(String(localized: "Pinch to zoom, drag to scroll, double-tap to reset."))
+            Text(String(localized: "Pinch to zoom, horizontal drag to scroll, double-tap to reset."))
                 .font(FieldType.caption)
                 .foregroundStyle(FieldPalette.labelSecondary)
             if let segment = viewModel.selectedSegment {

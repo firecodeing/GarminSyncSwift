@@ -6,11 +6,12 @@ import SwiftUI
 /// row is wrapped in a `NavigationLink` so it is tappable end to end. The
 /// destination stays generic — no type erasure — so static rows use
 /// `MetricRow(title:value:)` and linked rows pass a concrete destination
-/// view.
+/// view. The icon uses `tint`, which defaults to the brand blue.
 struct MetricRow<Destination: View>: View {
     let title: String
     let value: String
     let systemImage: String?
+    let tint: Color
     let destination: Destination?
     let showsDivider: Bool
 
@@ -20,12 +21,14 @@ struct MetricRow<Destination: View>: View {
         title: String,
         value: String,
         systemImage: String? = nil,
+        tint: Color = FieldPalette.garminBlue,
         destination: Destination,
         showsDivider: Bool = false
     ) {
         self.title = title
         self.value = value
         self.systemImage = systemImage
+        self.tint = tint
         self.destination = destination
         self.showsDivider = showsDivider
     }
@@ -57,7 +60,7 @@ struct MetricRow<Destination: View>: View {
         HStack(spacing: FieldLayout.spacing12) {
             if let systemImage {
                 Image(systemName: systemImage)
-                    .foregroundStyle(FieldPalette.garminBlue)
+                    .foregroundStyle(tint)
             }
             Text(title)
                 .font(FieldType.body)
@@ -87,10 +90,17 @@ extension MetricRow where Destination == EmptyView {
     /// Static row without navigation: not tappable, no chevron. Constraining
     /// the destination to `EmptyView` lets `MetricRow(title:value:)` infer
     /// the generic parameter without any type erasure.
-    init(title: String, value: String, systemImage: String? = nil, showsDivider: Bool = false) {
+    init(
+        title: String,
+        value: String,
+        systemImage: String? = nil,
+        tint: Color = FieldPalette.garminBlue,
+        showsDivider: Bool = false
+    ) {
         self.title = title
         self.value = value
         self.systemImage = systemImage
+        self.tint = tint
         destination = nil
         self.showsDivider = showsDivider
     }

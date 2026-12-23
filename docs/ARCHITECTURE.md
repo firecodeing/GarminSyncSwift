@@ -41,6 +41,7 @@ Detailed architecture topics are split into focused documents:
 | [Persistence](architecture/persistence.md) | SwiftData models and local storage |
 | [Localization](architecture/localization.md) | String translatability requirements and String Catalog usage |
 | [Testing](architecture/testing.md) | Test strategy, frameworks, and coverage |
+| [Design System](architecture/design-system.md) | Field Instrument palette roles, typography principles, and the unboxed-content principle |
 | [Phases](architecture/phases.md) | Development roadmap and milestones |
 
 ## App architecture (clean architecture)

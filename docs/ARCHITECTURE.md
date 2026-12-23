@@ -89,7 +89,6 @@ work:
 | Bluetooth and the watch packet pipeline | A dedicated serial delegate queue (CoreBluetooth requires serial delegate callbacks); packets are processed one at a time, in arrival order |
 | Persistence (SwiftData) | A dedicated persistence actor with async APIs |
 | Heavy computation (parsing, insights, charts) | Background executors, off the main actor |
-| Debug logging | Buffered in memory, then flushed on a background executor — never on the calling thread |
 
 State reaches the UI through async streams that view models consume in
 structured tasks; commands to lower layers are async functions, and small

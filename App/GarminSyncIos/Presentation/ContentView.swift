@@ -20,8 +20,6 @@ struct ContentView: View {
     @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
     let alertPresenter: TransientAlertRepository
 
-    @AppStorage("accentColorPreference") private var accentColorPreference: String =
-        AppAccentColor.systemBlue.rawValue
     @State private var selectedTab: AppTab = .summary
     @State private var transientAlert: TransientAlert?
 
@@ -107,7 +105,6 @@ struct ContentView: View {
                             bodyBatteryDetailViewModel: bodyBatteryDetailScreenViewModel,
                             heartRateDetailViewModel: heartRateDetailScreenViewModel,
                             hrvDetailViewModel: hrvDetailScreenViewModel,
-                            accentColor: accentColor,
                             selectedTab: $selectedTab
                         )
                     }
@@ -116,7 +113,12 @@ struct ContentView: View {
                     }
                     .tag(AppTab.summary)
                     NavigationStack {
-                        InsightsScreen(viewModel: insightsScreenViewModel, accentColor: accentColor)
+                        // Insights is not part of Phase 1: its accent parameter
+                        // stays, now fixed to the brand blue.
+                        InsightsScreen(
+                            viewModel: insightsScreenViewModel,
+                            accentColor: FieldPalette.garminBlue
+                        )
                     }
                     .tabItem {
                         Label(String(localized: "Insights"), systemImage: "sparkles")
@@ -128,15 +130,13 @@ struct ContentView: View {
                             deviceSettingsViewModel: deviceSettingsScreenViewModel,
                             syncSettingsViewModel: syncSettingsScreenViewModel,
                             scanViewModel: scanScreenViewModel,
-                            accentColor: accentColorBinding,
                             debugSettingsViewModel: debugSettingsScreenViewModel
                         )
                         #else
                         SettingsScreen(
                             deviceSettingsViewModel: deviceSettingsScreenViewModel,
                             syncSettingsViewModel: syncSettingsScreenViewModel,
-                            scanViewModel: scanScreenViewModel,
-                            accentColor: accentColorBinding
+                            scanViewModel: scanScreenViewModel
                         )
                         #endif
                     }
@@ -151,7 +151,7 @@ struct ContentView: View {
                 }
             }
         }
-        .tint(accentColor)
+        .tint(FieldPalette.garminBlue)
         .alert(String(localized: "Connection Error"), isPresented: errorBinding) {
             Button(String(localized: "OK")) { dashboardScreenViewModel.dismissError() }
         } message: {
@@ -167,17 +167,6 @@ struct ContentView: View {
         } message: {
             Text(transientAlert?.message ?? "")
         }
-    }
-
-    private var accentColor: Color {
-        AppAccentColor(rawValue: accentColorPreference)?.color ?? AppAccentColor.systemBlue.color
-    }
-
-    private var accentColorBinding: Binding<AppAccentColor> {
-        Binding(
-            get: { AppAccentColor(rawValue: accentColorPreference) ?? .systemBlue },
-            set: { accentColorPreference = $0.rawValue }
-        )
     }
 
     private var errorBinding: Binding<Bool> {

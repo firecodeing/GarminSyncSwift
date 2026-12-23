@@ -19,11 +19,17 @@ final class DashboardScreenViewModel: ObservableObject {
     @Published var lastHeartRate: HeartRatePoint?
     @Published var dailyActivity: [DailyActivityTotal] = []
     @Published var myDayStats = MyDayStatsSnapshot()
+    /// The Training Readiness Score for the data device, computed by the
+    /// shared Insights pipeline. Nil while the baseline is incomplete or
+    /// the components are missing — the dashboard shows "Collecting
+    /// baseline" instead of a fabricated score.
+    @Published var readiness: ReadinessScore?
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let syncPipeline: SyncPipelineUseCaseProtocol
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private let myDayStatsUseCase: MyDayStatsUseCaseProtocol
+    private let insightsUseCase: HealthInsightsUseCaseProtocol
     private let logger = SyncLogger(category: "alert")
     /// Structured subscriptions to the state streams; cancelled with the
     /// view model. Each loop body writes `@Published` state, so the tasks
@@ -35,12 +41,14 @@ final class DashboardScreenViewModel: ObservableObject {
         stateUseCase: DashboardStateUseCaseProtocol,
         syncPipeline: SyncPipelineUseCaseProtocol,
         healthStatsUseCase: DashboardHealthStatsUseCaseProtocol,
-        myDayStatsUseCase: MyDayStatsUseCaseProtocol
+        myDayStatsUseCase: MyDayStatsUseCaseProtocol,
+        insightsUseCase: HealthInsightsUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.syncPipeline = syncPipeline
         self.healthStatsUseCase = healthStatsUseCase
         self.myDayStatsUseCase = myDayStatsUseCase
+        self.insightsUseCase = insightsUseCase
         let state = stateUseCase.execute()
         stateTasks.append(Task { [weak self] in
             for await value in state.connectionState {
@@ -85,30 +93,35 @@ final class DashboardScreenViewModel: ObservableObject {
         })
     }
 
-    /// Reloads the synced health stats and the My Day snapshot for the data
-    /// device, or clears them when no data device is known. The data device
-    /// is the connected watch or the last known device, so persisted data
-    /// stays visible while disconnected. The heavy aggregation runs in a
-    /// `@concurrent` task and hops back via `MainActor.run` only for the
-    /// UI-owned `@Published` mutation.
+    /// Reloads the synced health stats, the My Day snapshot and the
+    /// readiness score for the data device, or clears them when no data
+    /// device is known. The data device is the connected watch or the last
+    /// known device, so persisted data stays visible while disconnected. The
+    /// heavy aggregation runs in a `@concurrent` task and hops back via
+    /// `MainActor.run` only for the UI-owned `@Published` mutation. The
+    /// readiness score reuses the shared Insights pipeline (HealthInsights).
     func loadHealthStats() {
         healthStatsTask?.cancel()
         guard let deviceId = dataDeviceId else {
             lastHeartRate = nil
             dailyActivity = []
             myDayStats = MyDayStatsSnapshot()
+            readiness = nil
             return
         }
         let healthStats = healthStatsUseCase
         let myDayStats = myDayStatsUseCase
+        let insights = insightsUseCase
         healthStatsTask = Task { @concurrent in
             let snapshot = await healthStats.execute(deviceId: deviceId, now: Date())
             let myDaySnapshot = await myDayStats.execute(deviceId: deviceId, now: Date())
+            let insightsSnapshot = await insights.execute(deviceId: deviceId, now: Date())
             await MainActor.run { [weak self] in
                 guard let self, !Task.isCancelled else { return }
                 self.lastHeartRate = snapshot.lastHeartRate
                 self.dailyActivity = snapshot.dailyActivity
                 self.myDayStats = myDaySnapshot
+                self.readiness = insightsSnapshot.readiness
             }
         }
     }

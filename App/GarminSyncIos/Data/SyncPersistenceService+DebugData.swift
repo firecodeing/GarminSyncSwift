@@ -25,9 +25,12 @@ extension SyncPersistenceService {
         return true
     }
 
-    /// Inserts a week of realistic example data for the given device: activity
-    /// samples with cumulative daily counters, five nights of sleep with stage
-    /// events and assessments, body battery, stress and HRV series.
+    /// Inserts example data for the given device covering the full insight
+    /// fetch window: daily activity samples with cumulative daily counters,
+    /// body battery, stress and HRV summary entries for every day, one sleep
+    /// session with a hypnogram of stage events and a morning assessment per
+    /// night, nightly HRV samples, and overnight heart-rate rows so the
+    /// nightly resting heart rate is computable.
     func insertExampleData(deviceId: String, deviceName: String, now: Date) async {
         let calendar = Calendar.current
         guard let device = findOrCreateExampleDevice(deviceId: deviceId, deviceName: deviceName, now: now) else {
@@ -36,6 +39,7 @@ extension SyncPersistenceService {
         var random = DebugRandom(seed: 0x5EED)
         seedActivitySamples(calendar: calendar, device: device, now: now, random: &random)
         seedSleep(calendar: calendar, device: device, now: now, random: &random)
+        seedOvernightHeartRates(calendar: calendar, device: device, now: now, random: &random)
         seedBodyBattery(calendar: calendar, device: device, now: now, random: &random)
         seedStress(calendar: calendar, device: device, now: now, random: &random)
         seedHrv(calendar: calendar, device: device, now: now, random: &random)
@@ -100,19 +104,35 @@ extension SyncPersistenceService {
         return device
     }
 
-    /// Seven days of monitoring samples at four times of day. The counters are
-    /// cumulative within each day, so the last sample of a day carries the
-    /// day's totals.
+    /// Activity samples for every day of the fetch window at four times of
+    /// day. The counters are cumulative within each day, so the last sample
+    /// of a day carries the day's totals. Days follow a weekly pattern of
+    /// hard, moderate, and rest days with steady step counts and varied
+    /// vigorous minutes.
     private func seedActivitySamples(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
         let timesOfDay = [(8, 0.15), (13, 0.45), (18, 0.75), (22, 1.0)]
-        for dayOffset in stride(from: 6, through: 0, by: -1) {
+        for dayOffset in stride(from: debugSeedDaysBack, through: 0, by: -1) {
             guard let day = calendar.date(byAdding: .day, value: -dayOffset, to: now) else { continue }
             let dayStart = calendar.startOfDay(for: day)
-            let stepsTotal = 5_500 + random.next(4_000)
+            let stepsTotal = 6_500 + random.next(1_500)
             let caloriesTotal = 1_700.0 + Double(random.next(600))
-            let activeCaloriesTotal = 350 + random.next(250)
-            let moderateTotal = 20 + random.next(25)
-            let vigorousTotal = 5 + random.next(15)
+            let activeCaloriesTotal: Int
+            let moderateTotal: Int
+            let vigorousTotal: Int
+            switch debugDayKind(offsetFromToday: -dayOffset) {
+            case .rest:
+                activeCaloriesTotal = 200 + random.next(100)
+                moderateTotal = 0
+                vigorousTotal = 0
+            case .moderate:
+                activeCaloriesTotal = 300 + random.next(150)
+                moderateTotal = 20 + random.next(11)
+                vigorousTotal = 3 + random.next(6)
+            case .hard:
+                activeCaloriesTotal = 550 + random.next(150)
+                moderateTotal = 10 + random.next(6)
+                vigorousTotal = 50 + random.next(21)
+            }
             let distanceTotal = 4.0 + Double(random.next(40)) / 10.0
             let ascentTotal = 8.0 + Double(random.next(8))
             for (hour, share) in timesOfDay {
@@ -136,25 +156,35 @@ extension SyncPersistenceService {
         }
     }
 
-    /// Five nights of sleep: a session per night with a hypnogram of stage
-    /// events that exactly fills the night, plus a matching assessment entry
-    /// each morning. Deep sleep sits in the first third of the night, rem in
-    /// the second half, with two brief awakenings.
+    /// A night of sleep for every evening of the fetch window: a session with
+    /// a hypnogram of stage events that exactly fills the night, plus a
+    /// matching assessment entry each morning. Deep sleep sits in the first
+    /// third of the night and REM in the second half, with two brief
+    /// awakenings. The nights of the comparison window have reduced deep
+    /// sleep, and bedtimes vary from night to night.
     private func seedSleep(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
-        let template: [(stage: String, weight: Double)] = [
-            ("light", 0.04), ("deep", 0.09), ("light", 0.07), ("deep", 0.07),
-            ("light", 0.09), ("awake", 0.01), ("light", 0.16), ("rem", 0.09),
-            ("light", 0.09), ("rem", 0.11), ("light", 0.07), ("awake", 0.01),
-            ("rem", 0.09), ("light", 0.10),
+        let baselineTemplate: [(stage: String, weight: Double)] = [
+            ("light", 0.04), ("deep", 0.13), ("light", 0.07), ("deep", 0.13),
+            ("light", 0.09), ("awake", 0.01), ("light", 0.13), ("rem", 0.10),
+            ("light", 0.07), ("rem", 0.12), ("light", 0.05), ("awake", 0.01),
+            ("rem", 0.08), ("light", 0.02),
         ]
-        for nightOffset in stride(from: 4, through: 0, by: -1) {
+        let recentTemplate: [(stage: String, weight: Double)] = [
+            ("light", 0.08), ("deep", 0.04), ("light", 0.10), ("deep", 0.04),
+            ("light", 0.12), ("awake", 0.01), ("light", 0.16), ("rem", 0.10),
+            ("light", 0.09), ("rem", 0.12), ("light", 0.07), ("awake", 0.01),
+            ("rem", 0.08), ("light", 0.08),
+        ]
+        for nightOffset in stride(from: debugSeedDaysBack - 1, through: 0, by: -1) {
             guard
                 let evening = calendar.date(byAdding: .day, value: -(nightOffset + 1), to: now),
                 let morning = calendar.date(byAdding: .day, value: -nightOffset, to: now) else { continue }
             let eveningStart = calendar.startOfDay(for: evening)
             let morningStart = calendar.startOfDay(for: morning)
-            let inBed = eveningStart.addingTimeInterval(22.5 * 3_600 + TimeInterval(random.next(2_401) - 1_200))
-            let wake = morningStart.addingTimeInterval(6.75 * 3_600 + TimeInterval(random.next(2_401) - 1_200))
+            let eveningOffset = -(nightOffset + 1)
+            let template = eveningOffset >= 1 - debugComparisonWindowDays ? recentTemplate : baselineTemplate
+            let inBed = eveningStart.addingTimeInterval(22 * 3_600 + TimeInterval(random.next(3_601) - 1_800))
+            let wake = morningStart.addingTimeInterval(6.75 * 3_600 + TimeInterval(random.next(3_601) - 1_800))
             let nightSeconds = wake.timeIntervalSince(inBed)
             var weights: [Double] = []
             var weightSum = 0.0
@@ -212,11 +242,40 @@ extension SyncPersistenceService {
         }
     }
 
-    /// Body battery every 30 minutes from midnight; the level recharges
-    /// overnight up to full and drains during the day, with larger drops after
-    /// the evening sample. Today is seeded up to `now`.
+    /// Overnight heart-rate rows for every night of the fetch window, hourly
+    /// from 23:00 to 05:00, so each night has at least two samples inside the
+    /// 22:00–06:00 nocturnal window and the nightly resting heart rate is
+    /// computable. The rows carry only a heart rate; the cumulative daily
+    /// counters stay on the daytime activity samples.
+    private func seedOvernightHeartRates(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
+        for nightOffset in stride(from: debugSeedDaysBack - 1, through: 0, by: -1) {
+            guard
+                let evening = calendar.date(byAdding: .day, value: -(nightOffset + 1), to: now),
+                let morning = calendar.date(byAdding: .day, value: -nightOffset, to: now) else { continue }
+            let eveningStart = calendar.startOfDay(for: evening)
+            let morningStart = calendar.startOfDay(for: morning)
+            for hour in [23, 0, 1, 2, 3, 4, 5] {
+                let dayStart = hour == 23 ? eveningStart : morningStart
+                guard
+                    let timestamp = calendar.date(
+                        bySettingHour: hour, minute: 0, second: 0, of: dayStart
+                    ) else { continue }
+                if timestamp > now { continue }
+                modelContext.insert(ActivitySample(
+                    timestamp: timestamp,
+                    heartRate: 45 + random.next(16),
+                    device: device
+                ))
+            }
+        }
+    }
+
+    /// Body battery every 30 minutes from midnight for every day of the fetch
+    /// window; the level recharges overnight up to full and drains during the
+    /// day, with larger drops after the evening sample. Today is seeded up to
+    /// `now`.
     private func seedBodyBattery(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
-        for dayOffset in stride(from: 6, through: 0, by: -1) {
+        for dayOffset in stride(from: debugSeedDaysBack, through: 0, by: -1) {
             guard let day = calendar.date(byAdding: .day, value: -dayOffset, to: now) else { continue }
             let dayStart = calendar.startOfDay(for: day)
             var level = 72 + random.next(8)
@@ -239,9 +298,10 @@ extension SyncPersistenceService {
     }
 
     /// Stress every 30 minutes during the day with morning and evening peaks,
-    /// plus a few low overnight values. Today is seeded up to `now`.
+    /// plus a few low overnight values, for every day of the fetch window.
+    /// Today is seeded up to `now`.
     private func seedStress(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
-        for dayOffset in stride(from: 6, through: 0, by: -1) {
+        for dayOffset in stride(from: debugSeedDaysBack, through: 0, by: -1) {
             guard let day = calendar.date(byAdding: .day, value: -dayOffset, to: now) else { continue }
             let dayStart = calendar.startOfDay(for: day)
             for hour in [1, 3, 5] {
@@ -274,28 +334,32 @@ extension SyncPersistenceService {
         }
     }
 
-    /// Hourly HRV samples during the night (23:00 to 05:00) for the past five
-    /// nights, plus one summary entry per day with an ordered baseline range.
+    /// Hourly HRV samples during the night (23:00 to 05:00) for every night
+    /// of the fetch window, plus one summary entry per day with an ordered
+    /// baseline range. Nights of the comparison window that follow a hard
+    /// training day by one or two days get a suppressed HRV value.
     private func seedHrv(calendar: Calendar, device: Device, now: Date, random: inout DebugRandom) {
-        for nightOffset in stride(from: 5, through: 1, by: -1) {
+        for nightOffset in stride(from: debugSeedDaysBack - 1, through: 0, by: -1) {
             guard
                 let evening = calendar.date(byAdding: .day, value: -(nightOffset + 1), to: now),
                 let morning = calendar.date(byAdding: .day, value: -nightOffset, to: now) else { continue }
             let eveningStart = calendar.startOfDay(for: evening)
             let morningStart = calendar.startOfDay(for: morning)
+            let suppressed = isSuppressedDebugNight(eveningOffset: -(nightOffset + 1))
             for hour in [23, 0, 1, 2, 3, 4, 5] {
                 let dayStart = hour == 23 ? eveningStart : morningStart
-                guard let timestamp = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: dayStart) else {
-                    continue
-                }
-                modelContext.insert(HrvSample(
-                    timestamp: timestamp,
-                    value: 35.0 + Double(random.next(41)),
-                    device: device
-                ))
+                guard
+                    let timestamp = calendar.date(
+                        bySettingHour: hour, minute: 0, second: 0, of: dayStart
+                    ) else { continue }
+                if timestamp > now { continue }
+                let value = suppressed
+                    ? 25.0 + Double(random.next(11))
+                    : 45.0 + Double(random.next(16))
+                modelContext.insert(HrvSample(timestamp: timestamp, value: value, device: device))
             }
         }
-        for dayOffset in stride(from: 6, through: 0, by: -1) {
+        for dayOffset in stride(from: debugSeedDaysBack, through: 0, by: -1) {
             guard let day = calendar.date(byAdding: .day, value: -dayOffset, to: now) else { continue }
             let dayStart = calendar.startOfDay(for: day)
             let weeklyAverage = 45.0 + Double(random.next(16))
@@ -310,6 +374,42 @@ extension SyncPersistenceService {
             ))
         }
     }
+}
+
+/// Number of trailing days of example data, matching the insight fetch
+/// window so the seeded store always covers a complete baseline.
+private let debugSeedDaysBack = InsightData.fetchDaysBack
+
+/// Length in days of the insight comparison window (the trailing week).
+private let debugComparisonWindowDays = 7
+
+/// Weekly training pattern of a day.
+private enum DebugDayKind {
+    case rest
+    case moderate
+    case hard
+}
+
+/// Weekly training pattern of the day `offsetFromToday` days from today
+/// (negative for past days): each residue class of the offset modulo 7 is one
+/// weekday of the pattern — residues 1 and 5 are hard days, 0 and 4 are rest
+/// days, and the remaining residues are moderate days.
+private func debugDayKind(offsetFromToday: Int) -> DebugDayKind {
+    let residue = ((offsetFromToday % 7) + 7) % 7
+    switch residue {
+    case 1, 5: return .hard
+    case 0, 4: return .rest
+    default: return .moderate
+    }
+}
+
+/// True for nights of the comparison window (evening day within the trailing
+/// week) that follow a hard training day by one or two days; their HRV is
+/// seeded suppressed.
+private func isSuppressedDebugNight(eveningOffset: Int) -> Bool {
+    guard eveningOffset >= 1 - debugComparisonWindowDays else { return false }
+    return debugDayKind(offsetFromToday: eveningOffset - 1) == .hard
+        || debugDayKind(offsetFromToday: eveningOffset - 2) == .hard
 }
 
 /// Deterministic pseudo-random generator (LCG) so the seeded example data is

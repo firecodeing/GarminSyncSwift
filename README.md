@@ -76,6 +76,11 @@ debug logging disabled.
 **Settings → Debug → Debug Data → Clear Store** also resets this toggle and
 deletes the log files.
 
+The same **Debug Data** section offers **Insert Example Data** in debug
+builds, once a device is registered: it seeds a realistic multi-week history
+of activity, sleep, and health metrics so the summary and insights screens
+have data to display. **Clear Store** wipes the seeded data again.
+
 ## Dependencies
 
 - [apple/swift-protobuf](https://github.com/apple/swift-protobuf) — GDI

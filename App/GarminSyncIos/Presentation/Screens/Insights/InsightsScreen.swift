@@ -3,13 +3,16 @@ import SwiftUI
 @MainActor
 struct InsightsScreen: View {
     @ObservedObject var viewModel: InsightsScreenViewModel
+    /// Retained because `ContentView` (Phases 1–2 scope) still passes an
+    /// accent color; the Field Instrument screens render on the fixed brand
+    /// blue of `SubtitleGradient` instead.
     let accentColor: Color
 
     var body: some View {
         ZStack(alignment: .top) {
-            // Applied here (outermost) so the gradient extends under the
+            // Applied here (outermost) so the wash extends under the
             // status bar and the transparent navigation bar.
-            PageMeshGradient(accent: accentColor)
+            SubtitleGradient()
                 .ignoresSafeArea()
             Group {
                 if let snapshot = viewModel.snapshot, !snapshot.isEmpty {
@@ -19,7 +22,7 @@ struct InsightsScreen: View {
                 }
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .fieldPageBackground()
         .navigationTitle(String(localized: "Insights"))
         .transparentNavigationBar()
         .task {
@@ -32,62 +35,42 @@ struct InsightsScreen: View {
     @ViewBuilder
     private func content(for snapshot: InsightsSnapshot) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
                 if !snapshot.baselineComplete {
-                    // While the baseline is incomplete the progress card
-                    // replaces the readiness card and the insight lists, so
+                    // While the baseline is incomplete the progress sits in
+                    // place of the readiness ring and the insight lists, so
                     // no insight renders with a fabricated baseline.
-                    baselineProgressCard(days: snapshot.baselineDays, target: snapshot.baselineTargetDays)
+                    baselineProgress(days: snapshot.baselineDays, target: snapshot.baselineTargetDays)
                 } else {
                     if let readiness = snapshot.readiness {
-                        readinessCard(readiness: readiness)
+                        readinessRing(readiness: readiness)
                     }
                     if let load = snapshot.trainingLoad {
-                        trainingLoadCard(result: load, snapshot: snapshot)
+                        VStack(alignment: .leading, spacing: FieldLayout.spacing4) {
+                            trainingLoadRow(result: load, snapshot: snapshot)
+                            acwrCaveat
+                        }
                     }
                     let hasSleep = snapshot.deepSleepDebt != nil || snapshot.sleepPerformance != nil
                         || snapshot.remTrend != nil || snapshot.sleepRegularity != nil
                     let hasActivity = snapshot.intensityDistribution != nil || snapshot.recoveryGap != nil
                         || snapshot.consistency != nil || snapshot.weeklyStructure != nil
                     if !hasSleep && !hasActivity {
-                        balancedCard
+                        balancedPlaceholder
                     } else {
                         if hasSleep {
                             sectionHeader(String(localized: "Sleep"))
-                            if let result = snapshot.deepSleepDebt {
-                                deepSleepCard(result: result, snapshot: snapshot)
-                            }
-                            if let result = snapshot.sleepPerformance {
-                                sleepPerformanceCard(result: result)
-                            }
-                            if let result = snapshot.remTrend {
-                                remTrendCard(result: result, snapshot: snapshot)
-                            }
-                            if let result = snapshot.sleepRegularity {
-                                sleepRegularityCard(result: result)
-                            }
+                            sleepRows(snapshot: snapshot)
                         }
                         if hasActivity {
                             sectionHeader(String(localized: "Activity"))
-                            if let result = snapshot.intensityDistribution {
-                                intensityCard(result: result, snapshot: snapshot)
-                            }
-                            if let result = snapshot.recoveryGap {
-                                recoveryCard(result: result, snapshot: snapshot)
-                            }
-                            if let result = snapshot.consistency {
-                                consistencyCard(result: result)
-                            }
-                            if let result = snapshot.weeklyStructure {
-                                weeklyStructureCard(result: result)
-                            }
+                            activityRows(snapshot: snapshot)
                         }
                     }
                 }
             }
-            .padding()
+            .padding(FieldLayout.screenInset)
         }
-        .scrollContentBackground(.hidden)
         .refreshable {
             viewModel.load()
         }
@@ -97,211 +80,242 @@ struct InsightsScreen: View {
     /// content sits in the page flow below the transparent navigation bar.
     private var statusContent: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: FieldLayout.spacing16) {
                 if viewModel.isLoading {
                     ProgressView()
                 } else {
-                    noDataCard
+                    Text(String(localized: "No synced data yet"))
+                        .font(FieldType.body)
+                        .foregroundStyle(FieldPalette.labelSecondary)
                 }
             }
-            .padding()
+            .frame(maxWidth: .infinity)
+            .padding(FieldLayout.screenInset)
         }
-        .scrollContentBackground(.hidden)
     }
 
-    // MARK: - Cards
+    // MARK: - Readiness and training load
 
-    /// Readiness ring card on top, tappable to the readiness detail page.
-    private func readinessCard(readiness: ReadinessScore) -> some View {
+    /// Bare readiness ring on top, tappable to the readiness detail page.
+    private func readinessRing(readiness: ReadinessScore) -> some View {
         NavigationLink {
             ReadinessDetailScreen(readiness: readiness)
         } label: {
-            CardSurface {
-                ReadinessRingView(score: readiness.score, band: readiness.band)
-                    .frame(maxWidth: .infinity)
-            }
+            ReadinessRingView(score: readiness.score, band: readiness.band)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, FieldLayout.spacing8)
         }
     }
 
-    /// Baseline progress card shown while fewer than the target days of data
-    /// exist.
-    private func baselineProgressCard(days: Int, target: Int) -> some View {
-        CardSurface {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(String(localized: "Collecting baseline"))
-                    .font(.headline)
-                Text(
-                    String(
-                        format: NSLocalizedString(
-                            "%d of %d days",
-                            comment: "Baseline progress"
-                        ),
-                        days,
-                        target
-                    )
-                )
-                .foregroundStyle(.secondary)
-                ProgressView(value: Double(days) / Double(target))
-            }
-        }
-    }
-
-    /// A1 Training Load card: ACWR value, band, and the contested-ACWR
-    /// caveat; tappable to the training load detail page.
-    private func trainingLoadCard(result: TrainingLoadResult, snapshot: InsightsSnapshot) -> some View {
-        NavigationLink {
-            TrainingLoadDetailScreen(series: snapshot.workloadDays, result: result)
-        } label: {
-            insightCard(
-                title: String(localized: "Training Load"),
-                value: String(
-                    format: NSLocalizedString("ACWR %.2f", comment: "ACWR value"),
-                    result.acwr
-                ),
-                subtitle: AcwrBandMapper.label(for: result.band),
-                caption: String(
-                    localized: "ACWR is scientifically contested and is not an injury predictor."
-                ),
-                systemImage: "flame.fill",
-                tint: Color(.systemOrange),
-                chevron: true
-            )
-        }
-    }
-
-    /// S1 Deep Sleep Debt card, tappable to its detail page.
-    private func deepSleepCard(result: DeepSleepDebtResult, snapshot: InsightsSnapshot) -> some View {
-        NavigationLink {
-            DeepSleepDetailScreen(series: snapshot.deepSleepNights, result: result)
-        } label: {
-            insightCard(
-                title: String(localized: "Deep Sleep Debt"),
-                value: String(
-                    format: NSLocalizedString("%d min deficit", comment: "Deep sleep deficit"),
-                    Int(result.deficitMinutes)
-                ),
-                subtitle: String(
+    /// Baseline progress shown while fewer than the target days of data
+    /// exist: bare text with a progress indicator, no card.
+    private func baselineProgress(days: Int, target: Int) -> some View {
+        VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
+            Text(String(localized: "Collecting baseline"))
+                .font(FieldType.title)
+                .foregroundStyle(FieldPalette.labelPrimary)
+            Text(
+                String(
                     format: NSLocalizedString(
-                        "7-night average %d min vs %d min baseline",
-                        comment: "Deep sleep debt summary"
+                        "%d of %d days",
+                        comment: "Baseline progress"
                     ),
-                    Int(result.averageDeepMinutes),
-                    Int(result.baselineDeepMinutes)
-                ),
-                systemImage: "moon.zzz.fill",
-                tint: Color(.systemIndigo),
-                chevron: true
+                    days,
+                    target
+                )
             )
+            .font(FieldType.body)
+            .foregroundStyle(FieldPalette.labelSecondary)
+            ProgressView(value: Double(days) / Double(target))
+                .tint(FieldPalette.garminBlue)
         }
     }
 
-    /// S2 Sleep→Performance Correlation card (value only).
-    private func sleepPerformanceCard(result: SleepPerformanceResult) -> some View {
-        insightCard(
+    /// A1 Training Load row: ACWR value, tappable to the training load detail
+    /// page. The contested-ACWR caveat sits below the row as bare text.
+    private func trainingLoadRow(result: TrainingLoadResult, snapshot: InsightsSnapshot) -> some View {
+        MetricRow(
+            title: String(localized: "Training Load"),
+            value: String(
+                format: NSLocalizedString("ACWR %.2f", comment: "ACWR value"),
+                result.acwr
+            ),
+            systemImage: "flame.fill",
+            destination: TrainingLoadDetailScreen(series: snapshot.workloadDays, result: result)
+        )
+    }
+
+    /// The contested-ACWR caveat as bare caption text under the training load
+    /// row (it also sits on the training load detail page).
+    private var acwrCaveat: some View {
+        Text(String(localized: "ACWR is scientifically contested and is not an injury predictor."))
+            .font(FieldType.caption)
+            .foregroundStyle(FieldPalette.labelSecondary)
+    }
+
+    // MARK: - Insight rows
+
+    /// Sleep insight rows in display order, with hairline dividers between
+    /// the rows that are present.
+    @ViewBuilder
+    private func sleepRows(snapshot: InsightsSnapshot) -> some View {
+        VStack(spacing: 0) {
+            if let result = snapshot.deepSleepDebt {
+                deepSleepRow(
+                    result: result,
+                    snapshot: snapshot,
+                    showsDivider: snapshot.sleepPerformance != nil || snapshot.remTrend != nil
+                        || snapshot.sleepRegularity != nil
+                )
+            }
+            if let result = snapshot.sleepPerformance {
+                sleepPerformanceRow(
+                    result: result,
+                    showsDivider: snapshot.remTrend != nil || snapshot.sleepRegularity != nil
+                )
+            }
+            if let result = snapshot.remTrend {
+                remTrendRow(
+                    result: result,
+                    snapshot: snapshot,
+                    showsDivider: snapshot.sleepRegularity != nil
+                )
+            }
+            if let result = snapshot.sleepRegularity {
+                sleepRegularityRow(result: result)
+            }
+        }
+    }
+
+    /// Activity insight rows in display order, with hairline dividers between
+    /// the rows that are present.
+    @ViewBuilder
+    private func activityRows(snapshot: InsightsSnapshot) -> some View {
+        VStack(spacing: 0) {
+            if let result = snapshot.intensityDistribution {
+                intensityRow(
+                    result: result,
+                    snapshot: snapshot,
+                    showsDivider: snapshot.recoveryGap != nil || snapshot.consistency != nil
+                        || snapshot.weeklyStructure != nil
+                )
+            }
+            if let result = snapshot.recoveryGap {
+                recoveryRow(
+                    result: result,
+                    snapshot: snapshot,
+                    showsDivider: snapshot.consistency != nil || snapshot.weeklyStructure != nil
+                )
+            }
+            if let result = snapshot.consistency {
+                consistencyRow(result: result, showsDivider: snapshot.weeklyStructure != nil)
+            }
+            if let result = snapshot.weeklyStructure {
+                weeklyStructureRow(result: result)
+            }
+        }
+    }
+
+    /// S1 Deep Sleep Debt row, tappable to its detail page.
+    private func deepSleepRow(
+        result: DeepSleepDebtResult,
+        snapshot: InsightsSnapshot,
+        showsDivider: Bool
+    ) -> some View {
+        MetricRow(
+            title: String(localized: "Deep Sleep Debt"),
+            value: String(
+                format: NSLocalizedString("%d min deficit", comment: "Deep sleep deficit"),
+                Int(result.deficitMinutes)
+            ),
+            systemImage: "moon.zzz.fill",
+            destination: DeepSleepDetailScreen(series: snapshot.deepSleepNights, result: result),
+            showsDivider: showsDivider
+        )
+    }
+
+    /// S2 Sleep→Performance Correlation row (value only).
+    private func sleepPerformanceRow(result: SleepPerformanceResult, showsDivider: Bool) -> some View {
+        MetricRow(
             title: String(localized: "Sleep & Performance"),
             value: String(
                 format: NSLocalizedString("r = %.2f", comment: "Sleep-performance correlation"),
                 result.pearson
             ),
-            subtitle: String(
-                format: NSLocalizedString("%d night/day pairs", comment: "Correlation pair count"),
-                result.pairCount
-            ),
             systemImage: "chart.line.uptrend.xyaxis",
-            tint: Color(.systemBlue)
+            showsDivider: showsDivider
         )
     }
 
-    /// S3 REM Trend card, tappable to its detail page.
-    private func remTrendCard(result: RemTrendResult, snapshot: InsightsSnapshot) -> some View {
-        NavigationLink {
-            RemTrendDetailScreen(series: snapshot.remNights, result: result)
-        } label: {
-            insightCard(
-                title: String(localized: "REM Trend"),
-                value: String(
-                    format: NSLocalizedString("%d%% REM", comment: "REM share"),
-                    Int(result.lastRemPercent)
-                ),
-                subtitle: String(
-                    format: NSLocalizedString("%d pts below baseline", comment: "REM trend drop"),
-                    Int(result.dropPoints)
-                ),
-                systemImage: "moon.stars.fill",
-                tint: Color(.systemPurple),
-                chevron: true
-            )
-        }
+    /// S3 REM Trend row, tappable to its detail page.
+    private func remTrendRow(
+        result: RemTrendResult,
+        snapshot: InsightsSnapshot,
+        showsDivider: Bool
+    ) -> some View {
+        MetricRow(
+            title: String(localized: "REM Trend"),
+            value: String(
+                format: NSLocalizedString("%d%% REM", comment: "REM share"),
+                Int(result.lastRemPercent)
+            ),
+            systemImage: "moon.stars.fill",
+            destination: RemTrendDetailScreen(series: snapshot.remNights, result: result),
+            showsDivider: showsDivider
+        )
     }
 
-    /// S4 Sleep Regularity card (value only).
-    private func sleepRegularityCard(result: SleepRegularityResult) -> some View {
-        insightCard(
+    /// S4 Sleep Regularity row (value only).
+    private func sleepRegularityRow(result: SleepRegularityResult) -> some View {
+        MetricRow(
             title: String(localized: "Sleep Regularity"),
             value: String(
                 format: NSLocalizedString("%d min variation", comment: "Sleep start variation"),
                 Int(result.startTimeStdDevMinutes)
             ),
-            subtitle: String(
-                format: NSLocalizedString("%d nights", comment: "Night count"),
-                result.nightCount
-            ),
-            systemImage: "clock.fill",
-            tint: Color(.systemTeal)
+            systemImage: "clock.fill"
         )
     }
 
-    /// A2 Intensity Distribution card, tappable to its detail page.
-    private func intensityCard(result: IntensityResult, snapshot: InsightsSnapshot) -> some View {
-        NavigationLink {
-            IntensityDetailScreen(series: snapshot.intensityDays, result: result)
-        } label: {
-            insightCard(
-                title: String(localized: "Intensity Distribution"),
-                value: String(
-                    format: NSLocalizedString("%d%% vigorous", comment: "Vigorous share"),
-                    Int(result.vigorousPercent)
-                ),
-                subtitle: String(
-                    format: NSLocalizedString(
-                        "%d min vigorous of %d min",
-                        comment: "Intensity totals"
-                    ),
-                    Int(result.totalVigorousMinutes),
-                    Int(result.totalModerateMinutes + result.totalVigorousMinutes)
-                ),
-                systemImage: "flame.fill",
-                tint: Color(.systemOrange),
-                chevron: true
-            )
-        }
+    /// A2 Intensity Distribution row, tappable to its detail page.
+    private func intensityRow(
+        result: IntensityResult,
+        snapshot: InsightsSnapshot,
+        showsDivider: Bool
+    ) -> some View {
+        MetricRow(
+            title: String(localized: "Intensity Distribution"),
+            value: String(
+                format: NSLocalizedString("%d%% vigorous", comment: "Vigorous share"),
+                Int(result.vigorousPercent)
+            ),
+            systemImage: "flame.fill",
+            destination: IntensityDetailScreen(series: snapshot.intensityDays, result: result),
+            showsDivider: showsDivider
+        )
     }
 
-    /// A3 Recovery Gap card, tappable to its detail page.
-    private func recoveryCard(result: RecoveryGapResult, snapshot: InsightsSnapshot) -> some View {
-        NavigationLink {
-            RecoveryDetailScreen(series: snapshot.nocturnalHrv, result: result)
-        } label: {
-            insightCard(
-                title: String(localized: "Recovery Gap"),
-                value: String(
-                    format: NSLocalizedString("%d suppressed nights", comment: "Suppressed night count"),
-                    result.suppressedNights
-                ),
-                subtitle: String(
-                    format: NSLocalizedString("Nocturnal HRV baseline %d ms", comment: "HRV baseline"),
-                    Int(result.baselineHrv)
-                ),
-                systemImage: "heart.circle.fill",
-                tint: Color(.systemTeal),
-                chevron: true
-            )
-        }
+    /// A3 Recovery Gap row, tappable to its detail page.
+    private func recoveryRow(
+        result: RecoveryGapResult,
+        snapshot: InsightsSnapshot,
+        showsDivider: Bool
+    ) -> some View {
+        MetricRow(
+            title: String(localized: "Recovery Gap"),
+            value: String(
+                format: NSLocalizedString("%d suppressed nights", comment: "Suppressed night count"),
+                result.suppressedNights
+            ),
+            systemImage: "heart.circle.fill",
+            destination: RecoveryDetailScreen(series: snapshot.nocturnalHrv, result: result),
+            showsDivider: showsDivider
+        )
     }
 
-    /// A4 Consistency vs Intensity card (value only).
-    private func consistencyCard(result: ConsistencyResult) -> some View {
-        insightCard(
+    /// A4 Consistency vs Intensity row (value only).
+    private func consistencyRow(result: ConsistencyResult, showsDivider: Bool) -> some View {
+        MetricRow(
             title: String(localized: "Consistency vs Intensity"),
             value: String(
                 format: NSLocalizedString(
@@ -311,103 +325,51 @@ struct InsightsScreen: View {
                 result.stepsCV,
                 result.vigorousCV
             ),
-            subtitle: String(localized: "steps / vigorous"),
             systemImage: "scope",
-            tint: Color(.systemGreen)
+            showsDivider: showsDivider
         )
     }
 
-    /// A5 Weekly Structure card (value only).
-    private func weeklyStructureCard(result: WeeklyStructureResult) -> some View {
-        insightCard(
-            title: String(localized: "Weekly Structure"),
-            value: String(
-                format: NSLocalizedString("%d training days", comment: "Training day count"),
-                result.trainingDays
-            ),
-            subtitle: result.suggestions.map { WeeklySuggestionMapper.label(for: $0) }.joined(separator: ", "),
-            systemImage: "calendar",
-            tint: Color(.systemBlue)
-        )
-    }
-
-    /// Empty state shown when no insight fired.
-    private var balancedCard: some View {
-        CardSurface {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(String(localized: "All metrics balanced"))
-                    .font(.headline)
-                Text(String(localized: "Sleep and activity trends are consistent with your baseline."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+    /// A5 Weekly Structure row (value only), with the suggestions as bare
+    /// caption text below the row — there is no detail page for them.
+    private func weeklyStructureRow(result: WeeklyStructureResult) -> some View {
+        VStack(alignment: .leading, spacing: FieldLayout.spacing4) {
+            MetricRow(
+                title: String(localized: "Weekly Structure"),
+                value: String(
+                    format: NSLocalizedString("%d training days", comment: "Training day count"),
+                    result.trainingDays
+                ),
+                systemImage: "calendar"
+            )
+            if !result.suggestions.isEmpty {
+                Text(
+                    result.suggestions.map { WeeklySuggestionMapper.label(for: $0) }
+                        .joined(separator: ", ")
+                )
+                .font(FieldType.caption)
+                .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
     }
 
-    /// Placeholder shown when there is no synced data at all.
-    private var noDataCard: some View {
-        CardSurface {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(String(localized: "Insights"))
-                    .font(.headline)
-                Text(String(localized: "No synced data yet"))
-                    .foregroundStyle(.secondary)
-            }
+    // MARK: - Placeholders and headers
+
+    /// Empty state shown when no insight fired: bare text, no card.
+    private var balancedPlaceholder: some View {
+        VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
+            Text(String(localized: "All metrics balanced"))
+                .font(FieldType.title)
+                .foregroundStyle(FieldPalette.labelPrimary)
+            Text(String(localized: "Sleep and activity trends are consistent with your baseline."))
+                .font(FieldType.body)
+                .foregroundStyle(FieldPalette.labelSecondary)
         }
     }
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.headline)
-            .padding(.top, 8)
-    }
-
-    /// MetricCardView-pattern card: tinted SF Symbol badge, title, value,
-    /// optional subtitle and caption, optional chevron.
-    private func insightCard(
-        title: String,
-        value: String,
-        subtitle: String? = nil,
-        caption: String? = nil,
-        systemImage: String,
-        tint: Color,
-        chevron: Bool = false
-    ) -> some View {
-        CardSurface {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 40, height: 40)
-                        .background(tint, in: RoundedRectangle(cornerRadius: 10))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(value)
-                            .font(.title2.bold())
-                        if let subtitle {
-                            Text(subtitle)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if chevron {
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                if let caption {
-                    Text(caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), \(value)")
+            .font(FieldType.title)
+            .foregroundStyle(FieldPalette.labelPrimary)
     }
 }

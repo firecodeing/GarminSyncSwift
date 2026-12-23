@@ -2,6 +2,7 @@ import Foundation
 
 #if canImport(SwiftData)
 #if DEBUG
+import GarminCore
 import Persistence
 import SwiftData
 
@@ -41,8 +42,11 @@ extension SyncPersistenceService {
         try? modelContext.save()
     }
 
-    /// Deletes every row of every registered model, then saves. Destructive:
-    /// only reachable from the debug menu behind a confirmation dialog.
+    /// Deletes every row of every registered model, then saves. Also clears
+    /// the remaining local storage: the device registration keys and the
+    /// debug logging toggle in `UserDefaults`, and the debug log files.
+    /// Destructive: only reachable from the debug menu behind a confirmation
+    /// dialog.
     func clearAllData() async throws {
         try deleteAllRows(ActivitySample.self)
         try deleteAllRows(Workout.self)
@@ -66,6 +70,10 @@ extension SyncPersistenceService {
         try deleteAllRows(BloodPressureEntry.self)
         try deleteAllRows(Device.self)
         try modelContext.save()
+
+        await DeviceRegistrationStore().forgetDevice()
+        UserDefaults.standard.removeObject(forKey: DebugLogRecorder.enabledDefaultsKey)
+        DebugLogRecorder.shared.clear()
     }
 
     private func deleteAllRows<M: PersistentModel>(_ type: M.Type) throws {

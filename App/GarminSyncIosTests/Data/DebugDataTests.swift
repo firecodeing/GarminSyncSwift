@@ -30,6 +30,29 @@ struct DebugDataTests {
         }
     }
 
+    /// Fetches every row of `type` from both services as sorted strings and
+    /// reports whether the two projections are identical.
+    private func seededRows<M: PersistentModel>(
+        _ type: M.Type,
+        first: SyncPersistenceService,
+        second: SyncPersistenceService,
+        map: (M) -> String
+    ) async throws -> Bool {
+        func fetch(_ service: SyncPersistenceService) async throws -> [String] {
+            try await service.withModelContext { context in
+                try context.fetch(FetchDescriptor<M>()).map(map).sorted()
+            }
+        }
+        let firstRows = try await fetch(first)
+        let secondRows = try await fetch(second)
+        return firstRows == secondRows
+    }
+
+    /// String form of an optional value for row projections.
+    private func debugString<T>(_ value: T?) -> String {
+        value.map { "\($0)" } ?? "nil"
+    }
+
     /// Runs `body` with the shared debug log recorder redirected into a
     /// fresh temporary directory, so clearing the store never touches the
     /// real log files. The prior enabled state and directory override are
@@ -59,23 +82,29 @@ struct DebugDataTests {
 
         #expect(try await rowCount(Device.self, in: service) == 1)
         #expect(try await rowCount(ActivitySample.self, in: service) > 0)
-        #expect(try await rowCount(SleepSession.self, in: service) == 5)
+        #expect(try await rowCount(SleepSession.self, in: service) == 36)
         #expect(try await rowCount(SleepStageEvent.self, in: service) > 0)
-        #expect(try await rowCount(SleepAssessmentEntry.self, in: service) == 5)
+        #expect(try await rowCount(SleepAssessmentEntry.self, in: service) == 36)
         #expect(try await rowCount(BodyBatterySample.self, in: service) > 0)
         #expect(try await rowCount(StressSample.self, in: service) > 0)
         #expect(try await rowCount(HrvSample.self, in: service) > 0)
         #expect(try await rowCount(HrvSummaryEntry.self, in: service) > 0)
     }
 
+    /// The activity totals cover the full insight fetch window: at least 14
+    /// distinct calendar days ending today, each carrying the cumulative
+    /// daily counters.
     @Test
-    func seededActivityCoversSevenDaysWithCumulativeCounters() async throws {
+    func seededActivityCoversInsightWindowWithCumulativeCounters() async throws {
         let service = makeService()
         await seed(service)
 
-        let since = fixedNow.addingTimeInterval(-8 * 24 * 3_600)
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: fixedNow)
+        let since = calendar.date(byAdding: .day, value: -InsightData.fetchDaysBack, to: today) ?? today
         let totals = await service.dailyActivityTotals(deviceId: deviceId, since: since)
-        #expect(totals.count == 7)
+        #expect(totals.count >= 14)
+        #expect(totals.map(\.date).max() == today)
         for total in totals {
             #expect(total.steps != nil)
             #expect(total.calories != nil)
@@ -102,8 +131,19 @@ struct DebugDataTests {
         }
         let sessions = data.sessions
         let events = data.events
-        #expect(sessions.count == 5)
+        #expect(sessions.count == 36)
         #expect(!events.isEmpty)
+        // The sessions span the full fetch window, the latest one ending
+        // this morning.
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: fixedNow)
+        var coveredDays: Set<Date> = []
+        for session in sessions {
+            coveredDays.insert(calendar.startOfDay(for: session.start))
+            if let end = session.end { coveredDays.insert(calendar.startOfDay(for: end)) }
+        }
+        #expect(coveredDays.count >= 14)
+        #expect(coveredDays.max() == today)
         let validStages = ["awake", "light", "deep", "rem"]
         for event in events {
             #expect(validStages.contains(event.stage))
@@ -137,6 +177,124 @@ struct DebugDataTests {
             #expect(abs(session.rem - rem) < 0.001)
             #expect(abs(session.awake - awake) < 0.001)
         }
+    }
+
+    /// Every seeded night has at least two heart-rate samples inside the
+    /// 22:00–06:00 nocturnal window, so the nightly resting heart rate is
+    /// computable.
+    @Test
+    func seededNightsHaveNocturnalHeartRateSamples() async throws {
+        let service = makeService()
+        await seed(service)
+
+        let samples = try await service.withModelContext { context in
+            try context.fetch(FetchDescriptor<ActivitySample>()).compactMap { sample -> (Date, Int)? in
+                guard let heartRate = sample.heartRate else { return nil }
+                return (sample.timestamp, heartRate)
+            }
+        }
+        let calendar = Calendar.current
+        for nightOffset in stride(from: InsightData.fetchDaysBack - 1, through: 0, by: -1) {
+            guard
+                let evening = calendar.date(byAdding: .day, value: -(nightOffset + 1), to: fixedNow),
+                let morning = calendar.date(byAdding: .day, value: -nightOffset, to: fixedNow) else { continue }
+            let windowStart = calendar.startOfDay(for: evening).addingTimeInterval(22 * 3_600)
+            let windowEnd = calendar.startOfDay(for: morning).addingTimeInterval(6 * 3_600)
+            let count = samples.filter { $0.0 >= windowStart && $0.0 < windowEnd }.count
+            #expect(count >= 2, "night starting \(evening) has \(count) nocturnal heart-rate samples")
+        }
+    }
+
+    /// The seeded store is sufficient for the existing insights to appear:
+    /// a complete baseline with a readiness score and training load, at least
+    /// one insight per section, and non-empty chart series.
+    @Test
+    func seededExampleDataProducesInsights() async throws {
+        let service = makeService()
+        await seed(service)
+
+        let snapshot = await HealthInsights(repository: service).execute(deviceId: deviceId, now: fixedNow)
+
+        #expect(snapshot.baselineComplete == true)
+        #expect(snapshot.readiness != nil)
+        #expect(snapshot.trainingLoad != nil)
+        #expect(snapshot.deepSleepDebt != nil, "expected the reduced recent deep sleep to fire")
+        #expect(snapshot.recoveryGap != nil, "expected the post-hard-day HRV suppression to fire")
+        #expect(
+            snapshot.deepSleepDebt != nil || snapshot.sleepPerformance != nil
+                || snapshot.remTrend != nil || snapshot.sleepRegularity != nil,
+            "expected at least one sleep insight"
+        )
+        #expect(
+            snapshot.intensityDistribution != nil || snapshot.recoveryGap != nil
+                || snapshot.consistency != nil || snapshot.weeklyStructure != nil,
+            "expected at least one activity insight"
+        )
+        #expect(!snapshot.deepSleepNights.isEmpty)
+        #expect(!snapshot.remNights.isEmpty)
+        #expect(!snapshot.workloadDays.isEmpty)
+        #expect(!snapshot.intensityDays.isEmpty)
+        #expect(!snapshot.nocturnalHrv.isEmpty)
+    }
+
+    /// Identical seeds produce identical rows in every seeded model.
+    @Test
+    func seededExampleDataIsDeterministic() async throws {
+        let first = makeService()
+        let second = makeService()
+        await seed(first)
+        await seed(second)
+
+        #expect(try await seededRows(Device.self, first: first, second: second) { device in
+            [
+                device.deviceId, device.name, debugString(device.lastSyncDate),
+                debugString(device.batteryLevel),
+            ].joined(separator: "|")
+        })
+        #expect(try await seededRows(ActivitySample.self, first: first, second: second) { sample in
+            [
+                debugString(sample.timestamp), debugString(sample.heartRate), debugString(sample.calories),
+                debugString(sample.activeCalories), debugString(sample.steps), debugString(sample.distance),
+                debugString(sample.ascent), debugString(sample.moderateActivityMinutes),
+                debugString(sample.vigorousActivityMinutes),
+            ].joined(separator: "|")
+        })
+        #expect(try await seededRows(SleepSession.self, first: first, second: second) { session in
+            [
+                debugString(session.startDate), debugString(session.endDate), debugString(session.deepDuration),
+                debugString(session.lightDuration), debugString(session.remDuration),
+                debugString(session.awakeDuration), debugString(session.overallScore),
+            ].joined(separator: "|")
+        })
+        #expect(try await seededRows(SleepStageEvent.self, first: first, second: second) { event in
+            [
+                debugString(event.startDate), debugString(event.endDate), event.stage,
+            ].joined(separator: "|")
+        })
+        #expect(try await seededRows(SleepAssessmentEntry.self, first: first, second: second) { entry in
+            [
+                debugString(entry.date), debugString(entry.overallScore), debugString(entry.deepScore),
+                debugString(entry.lightScore), debugString(entry.remScore), debugString(entry.awakeScore),
+                debugString(entry.durationScore), debugString(entry.qualityScore),
+                debugString(entry.recoveryScore),
+            ].joined(separator: "|")
+        })
+        #expect(try await seededRows(BodyBatterySample.self, first: first, second: second) { sample in
+            [debugString(sample.timestamp), debugString(sample.level)].joined(separator: "|")
+        })
+        #expect(try await seededRows(StressSample.self, first: first, second: second) { sample in
+            [debugString(sample.timestamp), debugString(sample.value)].joined(separator: "|")
+        })
+        #expect(try await seededRows(HrvSample.self, first: first, second: second) { sample in
+            [debugString(sample.timestamp), debugString(sample.value)].joined(separator: "|")
+        })
+        #expect(try await seededRows(HrvSummaryEntry.self, first: first, second: second) { entry in
+            [
+                debugString(entry.date), debugString(entry.weeklyAverage), debugString(entry.lastNightAverage),
+                debugString(entry.baselineLowUpper), debugString(entry.baselineBalancedLower),
+                debugString(entry.baselineBalancedUpper),
+            ].joined(separator: "|")
+        })
     }
 
     @Test

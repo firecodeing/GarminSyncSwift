@@ -109,33 +109,144 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func blocksFilterStageEventsAndPositionThemAlongTheTimeline() async {
+    func stageSegmentsSortsUnsortedEventsAscending() async {
         let (sut, _, _) = await makeViewModel()
         let nightStart = Date()
-        let span: TimeInterval = 8 * 3_600
-        let remStart = nightStart.addingTimeInterval(2 * 3_600)
-        let remEnd = remStart.addingTimeInterval(1_800)
-        let deepStart = nightStart.addingTimeInterval(4 * 3_600)
-        let deepEnd = deepStart.addingTimeInterval(3_600)
+        let nightEnd = nightStart.addingTimeInterval(8 * 3_600)
+        let later = makeEvent(
+            startDate: nightStart.addingTimeInterval(4 * 3_600),
+            endDate: nightStart.addingTimeInterval(5 * 3_600),
+            stage: "deep"
+        )
+        let earlier = makeEvent(
+            startDate: nightStart.addingTimeInterval(1 * 3_600),
+            endDate: nightStart.addingTimeInterval(2 * 3_600),
+            stage: "rem"
+        )
+        sut.series = GraphSeriesSnapshot(
+            metric: .sleep,
+            range: .day,
+            sleepStageEvents: [later, earlier]
+        )
+
+        let segments = sut.stageSegments(nightStart: nightStart, nightEnd: nightEnd)
+
+        #expect(segments.count == 2)
+        #expect(segments[0].event.startDate == earlier.startDate)
+        #expect(segments[1].event.startDate == later.startDate)
+    }
+
+    @Test
+    func stageSegmentsMapsStagesToChartLevels() async {
+        let (sut, _, _) = await makeViewModel()
+        let nightStart = Date()
+        let nightEnd = nightStart.addingTimeInterval(8 * 3_600)
         sut.series = GraphSeriesSnapshot(
             metric: .sleep,
             range: .day,
             sleepStageEvents: [
-                MyDayStatsSnapshot.SleepStageEvent(startDate: remStart, endDate: remEnd, stage: "rem"),
-                MyDayStatsSnapshot.SleepStageEvent(startDate: deepStart, endDate: deepEnd, stage: "deep"),
+                makeEvent(startDate: nightStart, endDate: nightStart.addingTimeInterval(3_600), stage: "awake"),
+                makeEvent(
+                    startDate: nightStart.addingTimeInterval(3_600),
+                    endDate: nightStart.addingTimeInterval(2 * 3_600),
+                    stage: "rem"
+                ),
+                makeEvent(
+                    startDate: nightStart.addingTimeInterval(2 * 3_600),
+                    endDate: nightStart.addingTimeInterval(5 * 3_600),
+                    stage: "light"
+                ),
+                makeEvent(startDate: nightStart.addingTimeInterval(5 * 3_600), endDate: nightEnd, stage: "deep"),
             ]
         )
 
-        let blocks = sut.blocks(for: "rem", nightStart: nightStart, span: span, width: 800)
+        let segments = sut.stageSegments(nightStart: nightStart, nightEnd: nightEnd)
 
-        #expect(blocks.count == 1)
-        #expect(blocks[0].event.stage == "rem")
-        // Date arithmetic rounds at the sub-point level, so compare the
-        // geometry with a small accuracy epsilon instead of exact equality.
-        let expectedX = CGFloat(2 * 3_600 / span * 800)
-        let expectedWidth = CGFloat(1_800 / span * 800)
-        #expect(abs(blocks[0].x - expectedX) < 0.001)
-        #expect(abs(blocks[0].width - expectedWidth) < 0.001)
+        #expect(segments.map(\.level) == [3, 2, 1, 0])
+    }
+
+    @Test
+    func stageSegmentsSkipsUnknownStageStrings() async {
+        let (sut, _, _) = await makeViewModel()
+        let nightStart = Date()
+        let nightEnd = nightStart.addingTimeInterval(8 * 3_600)
+        sut.series = GraphSeriesSnapshot(
+            metric: .sleep,
+            range: .day,
+            sleepStageEvents: [
+                makeEvent(startDate: nightStart, endDate: nightStart.addingTimeInterval(3_600), stage: "deep"),
+                makeEvent(
+                    startDate: nightStart.addingTimeInterval(3_600),
+                    endDate: nightStart.addingTimeInterval(2 * 3_600),
+                    stage: "light sleeping"
+                ),
+            ]
+        )
+
+        let segments = sut.stageSegments(nightStart: nightStart, nightEnd: nightEnd)
+
+        #expect(segments.count == 1)
+        #expect(segments[0].event.stage == "deep")
+    }
+
+    @Test
+    func stageSegmentsClipsOverlappingEvents() async {
+        let (sut, _, _) = await makeViewModel()
+        let nightStart = Date()
+        let nightEnd = nightStart.addingTimeInterval(8 * 3_600)
+        sut.series = GraphSeriesSnapshot(
+            metric: .sleep,
+            range: .day,
+            sleepStageEvents: [
+                makeEvent(
+                    startDate: nightStart.addingTimeInterval(3_600),
+                    endDate: nightStart.addingTimeInterval(3 * 3_600),
+                    stage: "deep"
+                ),
+                makeEvent(
+                    startDate: nightStart.addingTimeInterval(2 * 3_600),
+                    endDate: nightStart.addingTimeInterval(4 * 3_600),
+                    stage: "rem"
+                ),
+            ]
+        )
+
+        let segments = sut.stageSegments(nightStart: nightStart, nightEnd: nightEnd)
+
+        #expect(segments.count == 2)
+        // The overlapping rem event starts where the deep event ends, so
+        // segments never overlap.
+        #expect(segments[0].event.endDate == nightStart.addingTimeInterval(3 * 3_600))
+        #expect(segments[1].event.startDate == nightStart.addingTimeInterval(3 * 3_600))
+        #expect(segments[1].event.endDate == nightStart.addingTimeInterval(4 * 3_600))
+    }
+
+    @Test
+    func stageSegmentsFiltersToTheGivenWindow() async {
+        let (sut, _, _) = await makeViewModel()
+        let nightStart = Date()
+        let windowStart = nightStart.addingTimeInterval(2 * 3_600)
+        let windowEnd = nightStart.addingTimeInterval(4 * 3_600)
+        sut.series = GraphSeriesSnapshot(
+            metric: .sleep,
+            range: .day,
+            sleepStageEvents: [
+                makeEvent(startDate: nightStart, endDate: nightStart.addingTimeInterval(3 * 3_600), stage: "rem"),
+                makeEvent(
+                    startDate: nightStart.addingTimeInterval(5 * 3_600),
+                    endDate: nightStart.addingTimeInterval(6 * 3_600),
+                    stage: "deep"
+                ),
+            ]
+        )
+
+        let segments = sut.stageSegments(nightStart: windowStart, nightEnd: windowEnd)
+
+        // The rem event is clipped to the window start; the deep event lies
+        // fully outside the window and is dropped.
+        #expect(segments.count == 1)
+        #expect(segments[0].event.startDate == windowStart)
+        #expect(segments[0].event.endDate == nightStart.addingTimeInterval(3 * 3_600))
     }
 
     @Test
@@ -155,17 +266,16 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func blockCaptionShowsStageTitleAndTimeRange() async {
+    func segmentCaptionShowsStageTitleAndTimeRange() async {
         let (sut, _, _) = await makeViewModel()
         let start = Date()
         let end = start.addingTimeInterval(1_800)
-        let block = StageBlock(
-            event: MyDayStatsSnapshot.SleepStageEvent(startDate: start, endDate: end, stage: "rem"),
-            x: 0,
-            width: 10
+        let segment = StageSegment(
+            event: makeEvent(startDate: start, endDate: end, stage: "rem"),
+            level: 2
         )
 
-        let caption = sut.blockCaption(block)
+        let caption = sut.segmentCaption(segment)
 
         #expect(
             caption == "REM · \(DateFormatters.timeOfDay(start)) – \(DateFormatters.timeOfDay(end))"
@@ -223,6 +333,14 @@ struct SleepDetailScreenViewModelTests {
         await sut.load()
 
         #expect(sut.series == nil)
+    }
+
+    private func makeEvent(
+        startDate: Date,
+        endDate: Date,
+        stage: String
+    ) -> MyDayStatsSnapshot.SleepStageEvent {
+        MyDayStatsSnapshot.SleepStageEvent(startDate: startDate, endDate: endDate, stage: stage)
     }
 
     private func makeSession(

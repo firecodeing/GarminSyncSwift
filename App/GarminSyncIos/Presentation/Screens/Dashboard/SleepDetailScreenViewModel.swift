@@ -1,13 +1,32 @@
 import Foundation
 import SwiftUI
 
-/// Stage block of the hypnogram, positioned along the night timeline.
-struct StageBlock: Identifiable {
+/// Hypnogram stages top (awake) to bottom (deep) with their chart level —
+/// the single source of the stage-level mapping.
+private let hypnogramStages: [(stage: String, level: Double)] = [
+    ("awake", 3),
+    ("rem", 2),
+    ("light", 1),
+    ("deep", 0),
+]
+
+/// One connected hypnogram segment: a stage event positioned at its stage
+/// level on the sleep stages chart.
+struct StageSegment: Identifiable, Equatable {
     let event: MyDayStatsSnapshot.SleepStageEvent
-    let x: CGFloat
-    let width: CGFloat
+    /// Y-axis level of the stage: awake = 3 (top) through deep = 0 (bottom).
+    let level: Double
 
     var id: Date { event.startDate }
+}
+
+/// One y-axis entry of the sleep stages chart.
+struct StageAxisEntry: Identifiable {
+    let stage: String
+    let level: Double
+    let title: String
+
+    var id: Double { level }
 }
 
 /// One stacked bar: a day (week/month) or calendar month (year) bucket
@@ -35,7 +54,7 @@ struct SleepStageAverages {
 final class SleepDetailScreenViewModel: ObservableObject {
     @Published var selectedRange: GraphRange = .day
     @Published var series: GraphSeriesSnapshot?
-    @Published var selectedBlock: StageBlock?
+    @Published var selectedSegment: StageSegment?
     @Published var selectedBar: SleepBar?
     /// The device whose persisted data this screen renders: the connected
     /// watch, or the last known device while disconnected.
@@ -71,7 +90,7 @@ final class SleepDetailScreenViewModel: ObservableObject {
     /// runs in a `@concurrent` task so it never occupies the Main actor.
     func load() async {
         hasLoaded = true
-        selectedBlock = nil
+        selectedSegment = nil
         selectedBar = nil
         guard let deviceId = dataDeviceId else {
             series = nil
@@ -95,20 +114,41 @@ final class SleepDetailScreenViewModel: ObservableObject {
         series?.sleepStageEvents ?? []
     }
 
-    /// Stage blocks of one lane, positioned along the night timeline.
-    func blocks(
-        for stage: String,
-        nightStart: Date,
-        span: TimeInterval,
-        width: CGFloat
-    ) -> [StageBlock] {
-        stageEvents
-            .filter { $0.stage == stage }
-            .map { event in
-                let x = event.startDate.timeIntervalSince(nightStart) / span * width
-                let blockWidth = event.endDate.timeIntervalSince(event.startDate) / span * width
-                return StageBlock(event: event, x: x, width: blockWidth)
-            }
+    /// Chart level of a hypnogram stage: awake = 3 (top) through deep = 0
+    /// (bottom). Nil for unknown stage strings.
+    func stageLevel(_ stage: String) -> Double? {
+        hypnogramStages.first { $0.stage == stage }?.level
+    }
+
+    /// Y-axis entries of the sleep stages chart, top (awake) to bottom
+    /// (deep), pairing each stage's chart level with its display title.
+    func stageAxisEntries() -> [StageAxisEntry] {
+        hypnogramStages.map { entry in
+            StageAxisEntry(stage: entry.stage, level: entry.level, title: stageTitle(for: entry.stage))
+        }
+    }
+
+    /// Connected hypnogram segments within the given window, ascending by
+    /// start date: events with unknown stage strings are skipped, overlaps
+    /// are clipped so segments never overlap, events outside the window are
+    /// dropped and partially overlapping events are clipped to the window.
+    func stageSegments(nightStart: Date, nightEnd: Date) -> [StageSegment] {
+        var segments: [StageSegment] = []
+        var cursor = nightStart
+        for event in stageEvents.sorted(by: { $0.startDate < $1.startDate }) {
+            guard let level = stageLevel(event.stage) else { continue }
+            let start = max(event.startDate, cursor)
+            let end = min(event.endDate, nightEnd)
+            guard end > start else { continue }
+            let clipped = MyDayStatsSnapshot.SleepStageEvent(
+                startDate: start,
+                endDate: end,
+                stage: event.stage
+            )
+            segments.append(StageSegment(event: clipped, level: level))
+            cursor = end
+        }
+        return segments
     }
 
     /// Hour boundaries within the night, for gridlines and labels.
@@ -130,10 +170,6 @@ final class SleepDetailScreenViewModel: ObservableObject {
         return ticks
     }
 
-    func xFraction(of date: Date, nightStart: Date, span: TimeInterval) -> CGFloat {
-        CGFloat(date.timeIntervalSince(nightStart) / span)
-    }
-
     /// Display title of a hypnogram stage ("awake", "rem", "light", "deep").
     func stageTitle(for stage: String) -> String {
         switch stage {
@@ -150,11 +186,11 @@ final class SleepDetailScreenViewModel: ObservableObject {
         }
     }
 
-    /// Caption of a tapped hypnogram block: stage and its time range.
-    func blockCaption(_ block: StageBlock) -> String {
-        let stage = stageTitle(for: block.event.stage)
-        let start = DateFormatters.timeOfDay(block.event.startDate)
-        let end = DateFormatters.timeOfDay(block.event.endDate)
+    /// Caption of a tapped hypnogram segment: stage and its time range.
+    func segmentCaption(_ segment: StageSegment) -> String {
+        let stage = stageTitle(for: segment.event.stage)
+        let start = DateFormatters.timeOfDay(segment.event.startDate)
+        let end = DateFormatters.timeOfDay(segment.event.endDate)
         return "\(stage) · \(start) – \(end)"
     }
 

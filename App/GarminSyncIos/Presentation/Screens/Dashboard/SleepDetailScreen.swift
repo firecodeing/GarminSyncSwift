@@ -2,21 +2,19 @@ import SwiftUI
 
 /// Apple Health-style sleep detail, restyled for the Field Instrument
 /// redesign: a D/W/M/Y range switcher. The DAY view shows a time-asleep hero
-/// metric and an unboxed hypnogram with Awake / REM / Core (the persisted
-/// "light") stage / Deep lanes, hour gridlines and labels, and tap
-/// inspection on stage blocks (caption shows the stage and its time range).
-/// The WEEK, MONTH and YEAR views show average time in bed / asleep in a
-/// metrics grid, one labeled stacked stage bar per day with tap annotations,
-/// and the stage averages as metric rows. The YEAR view aggregates the
-/// sessions into 12 monthly stacked bars. All content loads per range
-/// through the screen view model; empty ranges show bare placeholder text.
-/// The view keeps pure presentation — layout, colors and chart rendering —
-/// while the view model owns the hypnogram and aggregation derivation.
+/// metric and a connected sleep stages chart — gradient stage blocks at
+/// their stage level joined by a trace line, hour labels, pinned stage
+/// titles, pinch zoom and tap inspection with a caption showing the
+/// selected segment's stage and time range. The WEEK, MONTH and YEAR views
+/// show average time in bed / asleep in a metrics grid, one labeled stacked
+/// stage bar per day with tap annotations, and the stage averages as metric
+/// rows. The YEAR view aggregates the sessions into 12 monthly stacked
+/// bars. All content loads per range through the screen view model; empty
+/// ranges show bare placeholder text. The view keeps pure presentation —
+/// layout, colors and chart rendering — while the view model owns the
+/// hypnogram and aggregation derivation.
 struct SleepDetailScreen: View {
     @ObservedObject var viewModel: SleepDetailScreenViewModel
-
-    private let laneLabelWidth: CGFloat = 52
-    private let laneHeight: CGFloat = 34
 
     var body: some View {
         ScrollView {
@@ -44,118 +42,47 @@ struct SleepDetailScreen: View {
 
     @ViewBuilder
     private var dayView: some View {
-        if let session = viewModel.series?.latestSleepSession {
+        if
+            let session = viewModel.series?.latestSleepSession,
+            let events = viewModel.series?.sleepStageEvents,
+            !events.isEmpty
+        {
             VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
                 HeroMetric(
                     label: String(localized: "Time Asleep"),
                     value: DurationFormatters.long(viewModel.totalAsleep(of: session)),
                     caption: viewModel.nightDateRange(session: session)
                 )
-                hypnogramSection(session: session)
+                stagesSection(session: session)
             }
         } else {
             placeholderText
         }
     }
 
-    /// Hypnogram section: horizontal Awake / REM / Core / Deep lanes with
-    /// colored stage blocks over the night, hour gridlines and labels, and a
-    /// caption with the tapped block's stage and time range. No card surface.
-    private func hypnogramSection(session: MyDayStatsSnapshot.SleepSession) -> some View {
-        VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
-            hypnogram(session: session)
-            hourAxis(session: session)
-            if let block = viewModel.selectedBlock {
-                Text(viewModel.blockCaption(block))
+    /// Sleep stages section: the connected stages chart with hour labels
+    /// and pinned stage titles, plus a caption with the tapped segment's
+    /// stage and time range. No card surface. The night window is clamped
+    /// so end is never before start: a persisted session with an inverted
+    /// date range would otherwise trap the chart's x-scale ClosedRange.
+    private func stagesSection(session: MyDayStatsSnapshot.SleepSession) -> some View {
+        let nightStart = session.startDate
+        let nightEnd = max(session.endDate ?? session.startDate.addingTimeInterval(8 * 60 * 60), nightStart)
+        return VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
+            SleepStagesChart(
+                segments: viewModel.stageSegments(nightStart: nightStart, nightEnd: nightEnd),
+                nightStart: nightStart,
+                nightEnd: nightEnd,
+                hourTicks: viewModel.hourTicks(nightStart: nightStart, nightEnd: nightEnd),
+                stageAxis: viewModel.stageAxisEntries(),
+                selectedSegment: $viewModel.selectedSegment
+            )
+            if let segment = viewModel.selectedSegment {
+                Text(viewModel.segmentCaption(segment))
                     .font(FieldType.caption)
                     .foregroundStyle(FieldPalette.labelSecondary)
             }
         }
-    }
-
-    private func hypnogram(session: MyDayStatsSnapshot.SleepSession) -> some View {
-        let nightStart = session.startDate
-        let nightEnd = session.endDate ?? session.startDate.addingTimeInterval(8 * 60 * 60)
-        let span = max(nightEnd.timeIntervalSince(nightStart), 1)
-        return GeometryReader { geometry in
-            let timelineWidth = max(geometry.size.width - laneLabelWidth, 1)
-            VStack(spacing: FieldLayout.spacing8) {
-                ForEach(lanes) { lane in
-                    HStack(spacing: FieldLayout.spacing4) {
-                        Text(lane.title)
-                            .font(FieldType.caption)
-                            .foregroundStyle(FieldPalette.labelSecondary)
-                            .frame(width: laneLabelWidth, alignment: .leading)
-                        ZStack(alignment: .leading) {
-                            ForEach(
-                                viewModel.hourTicks(nightStart: nightStart, nightEnd: nightEnd),
-                                id: \.self
-                            ) { tick in
-                                Rectangle()
-                                    .fill(FieldPalette.labelSecondary.opacity(0.2))
-                                    .frame(width: 1, height: laneHeight)
-                                    .offset(
-                                        x: viewModel
-                                            .xFraction(of: tick, nightStart: nightStart, span: span) * timelineWidth
-                                    )
-                            }
-                            ForEach(
-                                viewModel.blocks(
-                                    for: lane.stage,
-                                    nightStart: nightStart,
-                                    span: span,
-                                    width: timelineWidth
-                                )
-                            ) { block in
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(lane.color)
-                                    .frame(width: max(block.width, 2), height: laneHeight - 6)
-                                    .offset(x: block.x)
-                                    .overlay {
-                                        if viewModel.selectedBlock?.id == block.id {
-                                            RoundedRectangle(cornerRadius: 3)
-                                                .strokeBorder(FieldPalette.labelPrimary, lineWidth: 1.5)
-                                        }
-                                    }
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        viewModel.selectedBlock = block
-                                    }
-                            }
-                        }
-                        .frame(width: timelineWidth, height: laneHeight)
-                        .clipShape(Rectangle())
-                    }
-                }
-            }
-        }
-        .frame(height: CGFloat(lanes.count) * laneHeight + 12)
-    }
-
-    private func hourAxis(session: MyDayStatsSnapshot.SleepSession) -> some View {
-        let nightStart = session.startDate
-        let nightEnd = session.endDate ?? session.startDate.addingTimeInterval(8 * 60 * 60)
-        let span = max(nightEnd.timeIntervalSince(nightStart), 1)
-        return GeometryReader { geometry in
-            let timelineWidth = max(geometry.size.width - laneLabelWidth, 1)
-            HStack(spacing: 0) {
-                Spacer()
-                    .frame(width: laneLabelWidth)
-                ZStack(alignment: .leading) {
-                    ForEach(viewModel.hourTicks(nightStart: nightStart, nightEnd: nightEnd), id: \.self) { tick in
-                        Text(DateFormatters.hourTickLabel(tick))
-                            .font(FieldType.caption)
-                            .foregroundStyle(FieldPalette.labelSecondary)
-                            .offset(
-                                x: viewModel
-                                    .xFraction(of: tick, nightStart: nightStart, span: span) * timelineWidth - 14
-                            )
-                    }
-                }
-                .frame(width: timelineWidth, alignment: .leading)
-            }
-        }
-        .frame(height: 16)
     }
 
     // MARK: - WEEK / MONTH / YEAR
@@ -200,7 +127,9 @@ struct SleepDetailScreen: View {
     }
 
     /// One stacked bar per entry, with day/month labels and tap
-    /// annotations showing the entry's stage durations. No card surface.
+    /// annotations showing the entry's stage durations. Segments use the
+    /// same per-stage gradients as the DAY stages chart, with rounded
+    /// outer caps. No card surface.
     private func stackedBarsSection(bars: [SleepBar]) -> some View {
         let maxTotal = bars.map(\.total).max() ?? 1
         return VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
@@ -214,13 +143,13 @@ struct SleepDetailScreen: View {
                         HStack(spacing: 0) {
                             ForEach(segments(for: bar, maxTotal: maxTotal)) { segment in
                                 Rectangle()
-                                    .fill(segment.color)
+                                    .fill(segment.gradient)
                                     .frame(width: segment.width * geometry.size.width)
                             }
                         }
                     }
                     .frame(height: 14)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -238,13 +167,17 @@ struct SleepDetailScreen: View {
 
     private func segments(for bar: SleepBar, maxTotal: TimeInterval) -> [BarSegment] {
         [
-            ("awake", FieldPalette.labelSecondary, bar.awake),
-            ("rem", FieldPalette.teal, bar.rem),
-            ("light", FieldPalette.garminBlue, bar.light),
-            ("deep", FieldPalette.indigo, bar.deep),
+            ("awake", bar.awake),
+            ("rem", bar.rem),
+            ("light", bar.light),
+            ("deep", bar.deep),
         ]
-        .map { stage, color, duration in
-            BarSegment(id: stage, color: color, width: CGFloat(duration / maxTotal))
+        .map { stage, duration in
+            BarSegment(
+                id: stage,
+                gradient: SleepStageStyle.gradient(for: stage),
+                width: CGFloat(duration / maxTotal)
+            )
         }
     }
 
@@ -318,7 +251,7 @@ struct SleepDetailScreen: View {
 
     private struct BarSegment: Identifiable {
         let id: String
-        let color: Color
+        let gradient: LinearGradient
         /// Fraction of the full row width.
         let width: CGFloat
     }

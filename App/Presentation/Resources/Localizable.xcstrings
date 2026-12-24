@@ -36,7 +36,7 @@
       }
     },
     "%@ is your strongest component." : {
-      "comment" : "Dashboard readiness banner takeaway: strongest sub-score"
+      "comment" : "Dashboard readiness banner takeaway: strongest sub-score\nReadiness takeaway: strongest sub-score"
     },
     "%@ line chart from %@ to %@ with %d points. Tap or drag the chart to inspect a value." : {
       "comment" : "Line chart accessibility summary",
@@ -179,9 +179,6 @@
     "%d kcal" : {
 
     },
-    "%d min" : {
-      "comment" : "Deep sleep minutes\nIntensity minutes\nWorkload minutes"
-    },
     "%d min deficit" : {
       "comment" : "Deep sleep deficit"
     },
@@ -200,14 +197,22 @@
     "%d of 100" : {
       "comment" : "Component sub-score\nReadiness gauge score out of 100"
     },
-    "%d pts" : {
-      "comment" : "Percentage points"
-    },
     "%d suppressed nights" : {
       "comment" : "Suppressed night count"
     },
     "%d training days" : {
       "comment" : "Training day count"
+    },
+    "%d training days and %d rest days this week." : {
+      "comment" : "Weekly structure takeaway",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d training days and %2$d rest days this week."
+          }
+        }
+      }
     },
     "%d up / %d down" : {
       "localizations" : {
@@ -268,9 +273,6 @@
 
     },
     "7-night average" : {
-
-    },
-    "7-night average vs baseline" : {
 
     },
     "ACWR" : {
@@ -349,6 +351,9 @@
 
     },
     "Awake" : {
+
+    },
+    "Balanced" : {
 
     },
     "Baseline" : {
@@ -591,7 +596,13 @@
     "Deep sleep deficit" : {
 
     },
+    "Deep sleep is running %d min below your baseline." : {
+      "comment" : "Deep sleep debt takeaway"
+    },
     "Deep sleep minutes" : {
+
+    },
+    "Deficit" : {
 
     },
     "Device" : {
@@ -659,6 +670,9 @@
 
     },
     "Draining" : {
+
+    },
+    "Drop" : {
 
     },
     "Drop vs baseline" : {
@@ -832,6 +846,9 @@
     "Intermediate" : {
 
     },
+    "Irregular" : {
+
+    },
     "KPI" : {
 
     },
@@ -878,6 +895,9 @@
           }
         }
       }
+    },
+    "Last night's REM share is %d pts below your 30-night baseline." : {
+      "comment" : "REM trend takeaway"
     },
     "Last night's average sits above your baseline." : {
 
@@ -948,6 +968,9 @@
     "Moderate minutes" : {
 
     },
+    "Moderate readiness — keep today's intensity manageable." : {
+
+    },
     "Moderate total" : {
 
     },
@@ -994,6 +1017,9 @@
     "Night of %@" : {
       "comment" : "HRV detail hero label for a navigated night\nSleep detail hero label for a navigated night"
     },
+    "Nights with better sleep paired with higher workloads (r = %.2f)." : {
+      "comment" : "Sleep and performance takeaway"
+    },
     "No Devices Found" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1021,6 +1047,9 @@
 
     },
     "Not available" : {
+
+    },
+    "Note" : {
 
     },
     "OK" : {
@@ -1072,6 +1101,9 @@
 
     },
     "Poor" : {
+
+    },
+    "Positive" : {
 
     },
     "Power Guidance" : {
@@ -1131,6 +1163,9 @@
     "Recover" : {
 
     },
+    "Recover today — prioritize sleep and easy movement." : {
+
+    },
     "Recovery" : {
 
     },
@@ -1166,6 +1201,9 @@
 
     },
     "Resting trend" : {
+
+    },
+    "Review" : {
 
     },
     "Roster" : {
@@ -1331,6 +1369,9 @@
       "comment" : "Dashboard stress card takeaway: largest spike's time bucket\nStress detail: largest spike's time bucket"
     },
     "Summary" : {
+
+    },
+    "Suppressed" : {
 
     },
     "Suppressed nights · last 7 days" : {
@@ -1592,6 +1633,9 @@
     "User Behavior Log" : {
 
     },
+    "Variable" : {
+
+    },
     "Vector" : {
 
     },
@@ -1607,6 +1651,9 @@
     },
     "Vigorous minutes" : {
 
+    },
+    "Vigorous minutes made up %d%% of your weekly movement." : {
+      "comment" : "Intensity distribution takeaway"
     },
     "Vigorous share" : {
 
@@ -1658,8 +1705,33 @@
     "Workouts" : {
 
     },
+    "You are ready to train today." : {
+
+    },
+    "You logged %d moderate and %d vigorous minutes this week." : {
+      "comment" : "Intensity distribution insight message",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You logged %1$d moderate and %2$d vigorous minutes this week."
+          }
+        }
+      }
+    },
     "You reached your %@ step goal." : {
       "comment" : "Activity detail: step goal reached"
+    },
+    "Your 7-night deep sleep average is %d min — %d min below your baseline of %d min." : {
+      "comment" : "Deep sleep debt insight message",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your 7-night deep sleep average is %1$d min — %2$d min below your baseline of %3$d min."
+          }
+        }
+      }
     },
     "Your HRV is above your baseline band." : {
 
@@ -1670,10 +1742,58 @@
     "Your HRV sits inside your baseline band — recovery is on track." : {
 
     },
+    "Your REM share has dropped %d percentage points below your 30-night baseline of %d%%." : {
+      "comment" : "REM trend insight message",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your REM share has dropped %1$d percentage points below your 30-night baseline of %2$d%%."
+          }
+        }
+      }
+    },
+    "Your acute workload is running above your chronic baseline." : {
+
+    },
+    "Your acute workload is running below your chronic baseline." : {
+
+    },
+    "Your bedtime varied by about %d min across the last %d nights." : {
+      "comment" : "Sleep regularity takeaway",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your bedtime varied by about %1$d min across the last %2$d nights."
+          }
+        }
+      }
+    },
+    "Your nightly HRV median ran below your %d ms baseline on %d of the last 7 nights." : {
+      "comment" : "Recovery gap insight message",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your nightly HRV median ran below your %1$d ms baseline on %2$d of the last 7 nights."
+          }
+        }
+      }
+    },
+    "Your nocturnal HRV stayed below your baseline on %d of the last 7 nights." : {
+      "comment" : "Recovery gap takeaway"
+    },
     "Your resting heart rate is trending down over this 30-day window — a sign your recovery is improving, which supports your readiness score." : {
 
     },
     "Your resting heart rate is trending up over this 30-day window — recovery may be lagging." : {
+
+    },
+    "Your step count is steady while your vigorous minutes vary from day to day." : {
+
+    },
+    "Your workload is within your sustainable range." : {
 
     },
     "Zone Label" : {
@@ -1726,9 +1846,6 @@
     "kcal" : {
 
     },
-    "last night" : {
-
-    },
     "light" : {
 
     },
@@ -1764,10 +1881,10 @@
     "of 100" : {
 
     },
-    "of weekly minutes" : {
+    "peak" : {
 
     },
-    "peak" : {
+    "pts" : {
 
     },
     "r = %.2f" : {

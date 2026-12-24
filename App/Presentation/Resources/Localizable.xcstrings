@@ -1,19 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%" : {
+    " " : {
 
     },
-    "%lld devices found" : {
-      "plural" : {
-        "one" : "%lld device found",
-        "other" : "%lld devices found"
-      }
+    "%" : {
+
     },
     "%.2f" : {
       "comment" : "ACWR ratio"
     },
     "%@ %@" : {
+      "comment" : "Sleep strip summary: stage name and duration",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -79,8 +77,19 @@
         }
       }
     },
+    "%@, %d%%" : {
+      "comment" : "Distribution row: duration and share percent",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$d%%"
+          }
+        }
+      }
+    },
     "%@: %@" : {
-      "comment" : "Chart point: day and value",
+      "comment" : "Chart point: day and value\nChart value: metric title and series summary",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -129,11 +138,14 @@
     "%d min variation" : {
       "comment" : "Sleep start variation"
     },
+    "%d ms" : {
+      "comment" : "HRV balance gauge: last-night average"
+    },
     "%d of %d days" : {
       "comment" : "Baseline progress"
     },
     "%d of 100" : {
-      "comment" : "Component sub-score"
+      "comment" : "Component sub-score\nReadiness gauge score out of 100"
     },
     "%d pts" : {
       "comment" : "Percentage points"
@@ -176,6 +188,25 @@
     },
     "%lld" : {
 
+    },
+    "%lld devices found" : {
+      "plural" : {
+        "one" : "%lld device found",
+        "other" : "%lld devices found"
+      }
+    },
+    "%lld%%" : {
+
+    },
+    "%lld–%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld–%2$lld"
+          }
+        }
+      }
     },
     "30-night baseline" : {
 
@@ -220,7 +251,21 @@
     "Active Calories" : {
 
     },
+    "Active energy %@ of %@ kcal; steps %@ of %@" : {
+      "comment" : "Goal gauge accessibility value: energy value/goal, steps value/goal",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Active energy %1$@ of %2$@ kcal; steps %3$@ of %4$@"
+          }
+        }
+      }
+    },
     "Activity" : {
+
+    },
+    "Activity goals" : {
 
     },
     "Acute workload · 7-day mean" : {
@@ -236,6 +281,12 @@
 
     },
     "Area Courses" : {
+
+    },
+    "Asleep %@" : {
+      "comment" : "Sleep strip summary: total asleep duration"
+    },
+    "Average" : {
 
     },
     "Average Awake" : {
@@ -261,6 +312,17 @@
     },
     "Baseline" : {
 
+    },
+    "Baseline %d-%d ms" : {
+      "comment" : "HRV balance gauge: baseline balanced range",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Baseline %1$d-%2$d ms"
+          }
+        }
+      }
     },
     "Bat Swing" : {
 
@@ -455,6 +517,12 @@
     "Daily workload" : {
 
     },
+    "Date" : {
+
+    },
+    "Day" : {
+
+    },
     "Debug" : {
 
     },
@@ -532,6 +600,9 @@
 
     },
     "ECG" : {
+
+    },
+    "Elevated" : {
 
     },
     "End" : {
@@ -617,6 +688,9 @@
     "HRV Status" : {
 
     },
+    "HRV balance" : {
+
+    },
     "HSA" : {
 
     },
@@ -698,6 +772,9 @@
         }
       }
     },
+    "Last 30 days" : {
+
+    },
     "Last Night" : {
 
     },
@@ -711,7 +788,21 @@
         }
       }
     },
+    "Last night HRV %@, baseline %d to %d" : {
+      "comment" : "HRV balance gauge accessibility value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Last night HRV %1$@, baseline %2$d to %3$d"
+          }
+        }
+      }
+    },
     "Levels" : {
+
+    },
+    "Light" : {
 
     },
     "Live Metrics" : {
@@ -780,6 +871,9 @@
     "Monitoring / Daily activity" : {
 
     },
+    "More" : {
+
+    },
     "Muscle Map" : {
 
     },
@@ -794,6 +888,9 @@
       }
     },
     "Next day" : {
+
+    },
+    "Night" : {
 
     },
     "No Devices Found" : {
@@ -860,6 +957,9 @@
 
     },
     "Passive Calories" : {
+
+    },
+    "Peak" : {
 
     },
     "Pick a FIT file from device storage to import it." : {
@@ -1054,6 +1154,9 @@
     "Sleep and activity trends are consistent with your baseline." : {
 
     },
+    "Sleep stages" : {
+
+    },
     "Sleep stages chart. Total asleep %@: %@." : {
       "comment" : "Sleep stages chart accessibility summary",
       "localizations" : {
@@ -1148,7 +1251,7 @@
       }
     },
     "Synced %@" : {
-      "comment" : "Last-sync date subtitle"
+      "comment" : "Last-sync date subtitle\nSync chip: last sync time"
     },
     "Tap Scan to look for Garmin watches." : {
       "extractionState" : "stale",
@@ -1192,6 +1295,9 @@
 
     },
     "Time Asleep" : {
+
+    },
+    "Top" : {
 
     },
     "Total Calories" : {
@@ -1414,6 +1520,18 @@
     "You had some restful moments on this day." : {
 
     },
+    "Zone Label" : {
+
+    },
+    "Zone Lower" : {
+
+    },
+    "Zone Top" : {
+
+    },
+    "Zone Upper" : {
+
+    },
     "awake" : {
 
     },
@@ -1428,6 +1546,17 @@
     },
     "deep" : {
 
+    },
+    "deep %@, light %@, REM %@, awake %@" : {
+      "comment" : "Weekly sleep stages summary: per-stage durations",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "deep %1$@, light %2$@, REM %3$@, awake %4$@"
+          }
+        }
+      }
     },
     "high" : {
 
@@ -1459,6 +1588,17 @@
     "min" : {
 
     },
+    "min %@, average %@, max %@ %@" : {
+      "comment" : "Chart series summary: min, average, max and unit",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "min %1$@, average %2$@, max %3$@ %4$@"
+          }
+        }
+      }
+    },
     "ms" : {
 
     },
@@ -1468,7 +1608,13 @@
     "now" : {
 
     },
+    "of 100" : {
+
+    },
     "of weekly minutes" : {
+
+    },
+    "peak" : {
 
     },
     "r = %.2f" : {

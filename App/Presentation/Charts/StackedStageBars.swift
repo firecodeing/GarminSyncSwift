@@ -1,0 +1,108 @@
+import Charts
+import SwiftUI
+
+/// Weekly sleep as stacked stage bars — awake, REM, light and deep
+/// segments per night with 2 pt rounded corners, a dashed average rule
+/// across the nights, and day letters under the bars. Built over the
+/// persisted `SleepSession` stage durations; sessions with no sleep
+/// produce no bar (values are never fabricated).
+struct StackedStageBars: View {
+    let title: String
+    let sessions: [MyDayStatsSnapshot.SleepSession]
+    /// Night-change callback of a super-threshold horizontal drag.
+    var onNavigate: ((ChartNavigationDirection) -> Void)? = nil
+
+    var body: some View {
+        if sessions.isEmpty {
+            emptyPlaceholder
+        } else {
+            chart
+                .chartInspection(
+                    points: sortedInspectionPoints,
+                    label: { point in
+                        "\(DateFormatters.weekdayLabel(point.date)): \(DurationFormatters.compact(point.value * 60))"
+                    },
+                    onNavigate: onNavigate
+                )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityValue(ChartAccessibility.stageBarsValue(sessions: sessions))
+        }
+    }
+
+    private var chart: some View {
+        Chart {
+            ForEach(sessions, id: \.startDate) { session in
+                BarMark(
+                    x: .value("Night", session.startDate),
+                    y: .value("Deep", session.deepDuration / 60),
+                    width: .fixed(18)
+                )
+                .cornerRadius(2)
+                .foregroundStyle(VitalPalette.sleepDeep)
+                BarMark(
+                    x: .value("Night", session.startDate),
+                    y: .value("Light", session.lightDuration / 60),
+                    width: .fixed(18)
+                )
+                .cornerRadius(2)
+                .foregroundStyle(VitalPalette.sleepLight)
+                BarMark(
+                    x: .value("Night", session.startDate),
+                    y: .value("REM", session.remDuration / 60),
+                    width: .fixed(18)
+                )
+                .cornerRadius(2)
+                .foregroundStyle(VitalPalette.sleepRem)
+                BarMark(
+                    x: .value("Night", session.startDate),
+                    y: .value("Awake", session.awakeDuration / 60),
+                    width: .fixed(18)
+                )
+                .cornerRadius(2)
+                .foregroundStyle(VitalPalette.awake)
+            }
+            RuleMark(y: .value("Average", averageTotalMinutes))
+                .foregroundStyle(VitalPalette.ink3)
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        }
+        .chartYAxis(.hidden)
+        .chartXAxis {
+            AxisMarks { _ in
+                AxisValueLabel(format: .dateTime.weekday(.narrow))
+                    .font(VitalType.caption)
+                    .foregroundStyle(VitalPalette.ink3)
+            }
+        }
+    }
+
+    /// The plotted nights in drawn (ascending start date) order, for
+    /// the inspection mapping.
+    private var sortedInspectionPoints: [ChartPoint] {
+        sessions
+            .sorted { $0.startDate < $1.startDate }
+            .map { ChartPoint(date: $0.startDate, value: totalMinutes(of: $0)) }
+    }
+
+    /// The total sleep of one night, in minutes.
+    private func totalMinutes(of session: MyDayStatsSnapshot.SleepSession) -> Double {
+        (session.deepDuration + session.lightDuration + session.remDuration) / 60
+    }
+
+    /// The average total sleep of the plotted nights, in minutes, for the
+    /// dashed reference rule.
+    private var averageTotalMinutes: Double {
+        let totals = sessions.map { totalMinutes(of: $0) }
+        guard !totals.isEmpty else {
+            return 0
+        }
+        return (totals.reduce(0, +) / Double(totals.count)) / 60
+    }
+
+    private var emptyPlaceholder: some View {
+        Text("No synced data for this period")
+            .font(VitalType.bodyText)
+            .foregroundStyle(VitalPalette.ink2)
+            .frame(maxWidth: .infinity, minHeight: 60)
+    }
+}

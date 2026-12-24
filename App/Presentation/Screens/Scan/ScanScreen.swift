@@ -175,18 +175,20 @@ struct ScanScreen: View {
     /// the connection connected.
     private var pairingContent: some View {
         ScrollView {
-            VStack(spacing: FieldLayout.sectionGap) {
+            VStack(alignment: .center, spacing: FieldLayout.sectionGap) {
                 // Guaranteed non-nil when scanState is .pairing.
                 if let presentation = viewModel.pairingPresentation {
                     heading(
                         title: presentation.title,
                         subtitle: presentation.subtitle
                     )
+                    .frame(maxWidth: .infinity)
                     if let stepText = presentation.stepText {
                         Text(stepText)
                             .font(FieldType.body)
                             .foregroundStyle(FieldPalette.labelSecondary)
                             .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
                     }
                     if presentation.showsPairButton {
                         Button(String(localized: "Pair")) {

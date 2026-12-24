@@ -18,16 +18,23 @@ import SQLiteData
 public actor SyncPersistenceService: GarminSyncPersistenceRepository {
     private var databaseStorage: DatabaseQueue?
     private let healthKitRepository: (any HealthKitRepository)?
+    /// Called after every successful database write so the app can reload
+    /// the home-screen widget whenever new data is saved, regardless of the
+    /// save path (BLE sync, FIT import, debug seed) (A8, R3.4). Set at
+    /// construction; nil in tests.
+    private let onDataSaved: (@Sendable () -> Void)?
 
     /// `database` injects a pre-configured queue (tests pass an in-memory
     /// one from `PersistenceDatabase.makeQueue()`); when nil, the store is
     /// created lazily in the shared App Group container (D1).
     public init(
         database: DatabaseQueue? = nil,
-        healthKitRepository: (any HealthKitRepository)? = nil
+        healthKitRepository: (any HealthKitRepository)? = nil,
+        onDataSaved: (@Sendable () -> Void)? = nil
     ) {
         databaseStorage = database
         self.healthKitRepository = healthKitRepository
+        self.onDataSaved = onDataSaved
     }
 
     /// The sole database queue, created lazily on this actor on first use.
@@ -52,7 +59,9 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
     }
 
     internal func write<T>(_ body: (Database) throws -> T) throws -> T {
-        try database.write(body)
+        let result = try database.write(body)
+        onDataSaved?()
+        return result
     }
 
     /// The on-disk store location: the App Group container shared with the

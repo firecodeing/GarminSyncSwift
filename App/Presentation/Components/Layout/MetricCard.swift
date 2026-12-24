@@ -10,6 +10,10 @@ struct MetricCard<Chart: View, Destination: View>: View {
     let label: String
     let value: String
     var unit: String?
+    /// A compact secondary line beneath the value (e.g. the deep-sleep
+    /// total of the sleep card), 13 pt semibold in `ink2` with tabular
+    /// numerals; nil hides the line.
+    var secondaryLine: String?
     var badge: StatusBadge?
     @ViewBuilder var chart: () -> Chart
     var takeaway: String?
@@ -24,6 +28,7 @@ struct MetricCard<Chart: View, Destination: View>: View {
         label: String,
         value: String,
         unit: String? = nil,
+        secondaryLine: String? = nil,
         badge: StatusBadge? = nil,
         @ViewBuilder chart: @escaping () -> Chart,
         takeaway: String? = nil,
@@ -32,6 +37,7 @@ struct MetricCard<Chart: View, Destination: View>: View {
         self.label = label
         self.value = value
         self.unit = unit
+        self.secondaryLine = secondaryLine
         self.badge = badge
         self.chart = chart
         self.takeaway = takeaway
@@ -44,6 +50,7 @@ struct MetricCard<Chart: View, Destination: View>: View {
         label: String,
         value: String,
         unit: String? = nil,
+        secondaryLine: String? = nil,
         badge: StatusBadge? = nil,
         @ViewBuilder chart: @escaping () -> Chart,
         takeaway: String? = nil,
@@ -53,6 +60,7 @@ struct MetricCard<Chart: View, Destination: View>: View {
         self.label = label
         self.value = value
         self.unit = unit
+        self.secondaryLine = secondaryLine
         self.badge = badge
         self.chart = chart
         self.takeaway = takeaway
@@ -125,6 +133,11 @@ struct MetricCard<Chart: View, Destination: View>: View {
                             .font(VitalType.unit)
                             .foregroundStyle(VitalPalette.ink3)
                     }
+                }
+                if let secondaryLine {
+                    Text(secondaryLine)
+                        .font(VitalType.unit.monospacedDigit())
+                        .foregroundStyle(VitalPalette.ink2)
                 }
             }
             Spacer(minLength: 8)

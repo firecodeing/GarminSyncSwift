@@ -115,14 +115,14 @@ public struct ContentView: View {
                         )
                     }
                     .tabItem {
-                        Label(String(localized: "Summary"), systemImage: "heart.text.square.fill")
+                        Label(String(localized: "Summary"), systemImage: "house.fill")
                     }
                     .tag(AppTab.summary)
                     NavigationStack {
                         InsightsScreen(viewModel: insightsScreenViewModel)
                     }
                     .tabItem {
-                        Label(String(localized: "Insights"), systemImage: "sparkles")
+                        Label(String(localized: "Insights"), systemImage: "chart.bar.fill")
                     }
                     .tag(AppTab.insights)
                     NavigationStack {
@@ -154,7 +154,7 @@ public struct ContentView: View {
                 }
             }
         }
-        .tint(FieldPalette.garminBlue)
+        .tint(VitalPalette.ready)
         .alert(String(localized: "Connection Error"), isPresented: errorBinding) {
             Button(String(localized: "OK")) { dashboardScreenViewModel.dismissError() }
         } message: {

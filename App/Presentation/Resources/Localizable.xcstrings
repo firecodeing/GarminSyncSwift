@@ -32,6 +32,9 @@
         }
       }
     },
+    "%@ is your strongest component." : {
+      "comment" : "Dashboard readiness banner takeaway: strongest sub-score"
+    },
     "%@ line chart from %@ to %@ with %d points. Tap or drag the chart to inspect a value." : {
       "comment" : "Line chart accessibility summary",
       "localizations" : {
@@ -39,6 +42,28 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ line chart from %2$@ to %3$@ with %4$d points. Tap or drag the chart to inspect a value."
+          }
+        }
+      }
+    },
+    "%@ of %@ kcal" : {
+      "comment" : "Goal gauge legend: active energy of the goal",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@ kcal"
+          }
+        }
+      }
+    },
+    "%@ of %@ steps" : {
+      "comment" : "Goal gauge legend: steps of the goal",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@ steps"
           }
         }
       }
@@ -245,9 +270,6 @@
     "Active" : {
 
     },
-    "Active Cal" : {
-
-    },
     "Active Calories" : {
 
     },
@@ -385,6 +407,9 @@
 
     },
     "Changelog" : {
+
+    },
+    "Charging" : {
 
     },
     "Chart range" : {
@@ -532,6 +557,9 @@
     "Deep Sleep Debt" : {
 
     },
+    "Deep sleep %@" : {
+      "comment" : "Dashboard sleep card: deep-sleep secondary line"
+    },
     "Deep sleep deficit" : {
 
     },
@@ -580,6 +608,9 @@
     "Dive Plan" : {
 
     },
+    "Down from your overnight high of %d%% so far today." : {
+      "comment" : "Dashboard body battery takeaway: overnight high vs current"
+    },
     "Download Course" : {
 
     },
@@ -594,6 +625,9 @@
       }
     },
     "Downloading files (%d total)…" : {
+
+    },
+    "Draining" : {
 
     },
     "Drop vs baseline" : {
@@ -643,6 +677,9 @@
         }
       }
     },
+    "Fair" : {
+
+    },
     "File Type" : {
 
     },
@@ -668,6 +705,9 @@
 
     },
     "Golf Scorecard" : {
+
+    },
+    "Good" : {
 
     },
     "Good afternoon" : {
@@ -799,6 +839,15 @@
         }
       }
     },
+    "Last night's average sits above your baseline." : {
+
+    },
+    "Last night's average sits below your baseline — recovery may be lagging." : {
+
+    },
+    "Last night's average sits inside your baseline zone — recovery is on track." : {
+
+    },
     "Levels" : {
 
     },
@@ -872,6 +921,12 @@
 
     },
     "More" : {
+
+    },
+    "Most of your deep sleep came in the first half of the night." : {
+
+    },
+    "Most of your deep sleep came in the second half of the night." : {
 
     },
     "Muscle Map" : {
@@ -968,6 +1023,9 @@
     "Pinch to zoom, horizontal drag to scroll, double-tap to reset." : {
 
     },
+    "Poor" : {
+
+    },
     "Power Guidance" : {
 
     },
@@ -1054,6 +1112,9 @@
 
     },
     "Resting HR" : {
+
+    },
+    "Resting heart rate" : {
 
     },
     "Roster" : {
@@ -1215,6 +1276,9 @@
     "Stress" : {
 
     },
+    "Stress peaked around %@." : {
+      "comment" : "Dashboard stress card takeaway: largest spike's time bucket"
+    },
     "Summary" : {
 
     },
@@ -1313,6 +1377,9 @@
 
     },
     "Training Load" : {
+
+    },
+    "Training load" : {
 
     },
     "Training readiness %d of 100, %@" : {

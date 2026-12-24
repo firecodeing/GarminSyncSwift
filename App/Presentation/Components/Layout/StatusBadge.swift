@@ -5,10 +5,10 @@ import SwiftUI
 /// variants plus a metric-accent variant carrying metric identity. The
 /// text always uses the text-safe accent so the small label keeps WCAG
 /// AA 4.5:1 contrast against the wash in both appearances.
-struct StatusBadge: View {
+struct StatusBadge: View, Equatable {
     /// The badge variants. The metric-accent variant carries metric
     /// identity; the fixed variants are the mockup's good/warn/info trio.
-    enum Tint {
+    enum Tint: Equatable {
         case good
         case warn
         case info

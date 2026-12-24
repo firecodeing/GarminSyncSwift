@@ -31,6 +31,13 @@ public struct MyDayStats: MyDayStatsUseCaseProtocol {
             stageEvents = await repository.sleepStageEvents(deviceId: deviceId, session: session)
         }
         let recentSessions = await repository.recentSleepSessions(deviceId: deviceId, since: historyStart)
+        // S4 sleep regularity (plan section 4.2), reusing the
+        // SleepInsightComputer computation over the loaded sessions.
+        let sleepRegularity = SleepInsightComputer.regularity(
+            sessionStartDates: recentSessions.map(\.startDate),
+            calendar: calendar,
+            today: today
+        )
         let bodyBatterySamples = await repository.bodyBatterySamples(deviceId: deviceId, since: today)
         let stressSamples = await repository.stressSamples(deviceId: deviceId, from: navigationStart, to: now)
         let markers = await repository.activityMarkers(deviceId: deviceId, from: navigationStart, to: now)
@@ -43,7 +50,8 @@ public struct MyDayStats: MyDayStatsUseCaseProtocol {
                 session: session,
                 assessment: assessment,
                 stageEvents: stageEvents,
-                recentSessions: recentSessions
+                recentSessions: recentSessions,
+                sleepRegularity: sleepRegularity
             ),
             bodyBattery: MyDayStatsSnapshot.BodyBatteryStats(
                 currentLevel: bodyBatterySamples.last?.level,

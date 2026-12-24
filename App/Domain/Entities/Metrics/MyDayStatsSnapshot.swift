@@ -82,17 +82,23 @@ public struct MyDayStatsSnapshot: Equatable, Sendable {
         public let stageEvents: [SleepStageEvent]
         /// Recent sessions ascending by start date, for the stacked bars.
         public let recentSessions: [SleepSession]
+        /// S4 sleep regularity over the loaded sessions (plan section
+        /// 4.2), nil when fewer nights than the computation requires
+        /// are in the trailing 14-day window.
+        public let sleepRegularity: SleepRegularityResult?
 
         public init(
             session: SleepSession? = nil,
             assessment: SleepAssessment? = nil,
             stageEvents: [SleepStageEvent] = [],
-            recentSessions: [SleepSession] = []
+            recentSessions: [SleepSession] = [],
+            sleepRegularity: SleepRegularityResult? = nil
         ) {
             self.session = session
             self.assessment = assessment
             self.stageEvents = stageEvents
             self.recentSessions = recentSessions
+            self.sleepRegularity = sleepRegularity
         }
     }
 

@@ -209,6 +209,93 @@ struct MyDayStatsTests {
         )
     }
 
+    @Test
+    func sleepRegularityIsPopulatedFromLoadedSessions() async throws {
+        let now = Date()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        // Twelve sessions on twelve distinct nights within the
+        // trailing 14-day window, alternating 22:00 (1320 min) and
+        // 01:00 (60 min) start times: population std dev 630 min.
+        let sessions = (0..<12).map { index -> MyDayStatsSnapshot.SleepSession in
+            let night = calendar.date(byAdding: .day, value: -index, to: today) ?? today
+            let offset = index % 2 == 0 ? 22.0 * 3_600 : 3_600
+            return MyDayStatsSnapshot.SleepSession(
+                startDate: night.addingTimeInterval(offset),
+                endDate: nil,
+                deepDuration: 3_600,
+                lightDuration: 7_200,
+                remDuration: 5_400,
+                awakeDuration: 600,
+                overallScore: nil
+            )
+        }
+        let repository = makeEmptyRepository()
+        repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = sessions
+        let useCase = MyDayStats(repository: repository)
+
+        let snapshot = await useCase.execute(deviceId: "device-1", now: now)
+
+        let regularity = try #require(snapshot.sleep.sleepRegularity)
+        #expect(regularity.nightCount == 12)
+        #expect(abs(regularity.startTimeStdDevMinutes - 630) < 0.001)
+    }
+
+    @Test
+    func sleepRegularityIsNilBelowRequiredNightCount() async {
+        let now = Date()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        // Five nights is below the ten-night requirement.
+        let sessions = (0..<5).map { index -> MyDayStatsSnapshot.SleepSession in
+            let night = calendar.date(byAdding: .day, value: -index, to: today) ?? today
+            return MyDayStatsSnapshot.SleepSession(
+                startDate: night.addingTimeInterval(22.0 * 3_600),
+                endDate: nil,
+                deepDuration: 3_600,
+                lightDuration: 7_200,
+                remDuration: 5_400,
+                awakeDuration: 600,
+                overallScore: nil
+            )
+        }
+        let repository = makeEmptyRepository()
+        repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = sessions
+        let useCase = MyDayStats(repository: repository)
+
+        let snapshot = await useCase.execute(deviceId: "device-1", now: now)
+
+        #expect(snapshot.sleep.sleepRegularity == nil)
+    }
+
+    @Test
+    func sleepRegularityIsNilWhenStartTimesTooRegular() async {
+        let now = Date()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        // Twelve nights, but every start time is 22:00: the spread
+        // is below the 90-minute requirement.
+        let sessions = (0..<12).map { index -> MyDayStatsSnapshot.SleepSession in
+            let night = calendar.date(byAdding: .day, value: -index, to: today) ?? today
+            return MyDayStatsSnapshot.SleepSession(
+                startDate: night.addingTimeInterval(22.0 * 3_600),
+                endDate: nil,
+                deepDuration: 3_600,
+                lightDuration: 7_200,
+                remDuration: 5_400,
+                awakeDuration: 600,
+                overallScore: nil
+            )
+        }
+        let repository = makeEmptyRepository()
+        repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = sessions
+        let useCase = MyDayStats(repository: repository)
+
+        let snapshot = await useCase.execute(deviceId: "device-1", now: now)
+
+        #expect(snapshot.sleep.sleepRegularity == nil)
+    }
+
     /// A repository mock with every fetch returning nil or empty.
     private func makeEmptyRepository() -> MyDayStatsRepositoryMock {
         let repository = MyDayStatsRepositoryMock()

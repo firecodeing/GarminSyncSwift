@@ -81,6 +81,40 @@ public struct SleepInsightComputer {
         return SleepRegularityResult(startTimeStdDevMinutes: stdDev, nightCount: windowNights.count)
     }
 
+    /// Shared S4 computation (plan section 4.2): population std dev of
+    /// sleep start times over the trailing 14 nights ending `today`,
+    /// requiring at least 10 nights and a spread of at least 90
+    /// minutes. Used by the insights pipeline and by `MyDayStats` for
+    /// the sleep detail's "Bedtime variation" cell. When several
+    /// sessions share a night, the latest-starting one counts.
+    static func regularity(
+        sessionStartDates: [Date],
+        calendar: Calendar,
+        today: Date
+    ) -> SleepRegularityResult? {
+        let windowStart = calendar.date(byAdding: .day, value: -13, to: today) ?? today
+        var nights: [Date: Date] = [:]
+        for date in sessionStartDates {
+            let night = calendar.startOfDay(for: date)
+            guard night >= windowStart && night <= today else {
+                continue
+            }
+            if let existing = nights[night], existing >= date {
+                continue
+            }
+            nights[night] = date
+        }
+        guard nights.count >= 10 else { return nil }
+        let startMinutes = nights.values.map { date in
+            let components = calendar.dateComponents([.hour, .minute], from: date)
+            return Double(components.hour ?? 0) * 60 + Double(components.minute ?? 0)
+        }
+        guard let stdDev = InsightStatistics.standardDeviation(startMinutes) else { return nil }
+        guard stdDev >= 90 else { return nil }
+        return SleepRegularityResult(startTimeStdDevMinutes: stdDev, nightCount: nights.count)
+    }
+
+
     // MARK: - Chart series
 
     /// Deep minutes of the 30 most recent nights, oldest first.

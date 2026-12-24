@@ -48,6 +48,26 @@ public final class GarminPeripheralConnection: NSObject {
     private var closeAllWriteRetryGeneration = 0
     /// Per-operation retry budgets for the pairing handshake.
     private var pairingRetryState = PairingRetryState()
+    /// The bond-trigger probe state machine, active from characteristic
+    /// discovery until the probe resolves (bond established, no protected
+    /// characteristic found, or failure).
+    private var bondProbe: BondProbeState?
+    /// The characteristic the current probe read targets.
+    private weak var probeTarget: CBCharacteristic?
+    /// Invalidates stale bond-wait retry timers: bumped whenever a probe
+    /// read is issued or the probe settles. Mirrors
+    /// ``closeAllWriteRetryGeneration``.
+    private var probeRetryGeneration = 0
+    /// The characteristic pair selected at discovery, held so the
+    /// handshake can start after the bond probe resolves.
+    private var discoveredForHandshake: DiscoveredMLCharacteristics?
+
+    /// The pairing-trigger characteristic, probed first: a read on it is
+    /// what makes iOS initiate pairing with the watch (writes and
+    /// subscribes never do).
+    private static let pairingTriggerUUID = UUID(
+        uuidString: "6A4E2803-667B-11E3-949A-0800200C9A66"
+    ) ?? UUID()
 
     init(
         peripheral: CBPeripheral,
@@ -215,6 +235,176 @@ public final class GarminPeripheralConnection: NSObject {
         }
     }
 
+    /// Builds the bond probe list and issues the first protected read.
+    ///
+    /// The probe list is the pairing-trigger characteristic plus the ML
+    /// receive family, intersected with the discovered GFDI characteristics
+    /// that support reads — 6A4E2803 first, then the family in order, one
+    /// read at a time. iOS only initiates pairing from READ operations that
+    /// fail with insufficient authentication, so the first such failure
+    /// freezes as the bond target and the probe waits out the pairing
+    /// dialog. Must run on ``delegateQueue``.
+    private func startBondProbe(characteristics: [CBCharacteristic]) {
+        let readable = Set(
+            characteristics.filter { $0.properties.contains(.read) }
+                .map { CBUUIDBridge.uuid($0.uuid) }
+        )
+        let probeUUIDs = ([Self.pairingTriggerUUID] + GarminML.receiveCharacteristics)
+            .filter { readable.contains($0) }
+        guard
+            let firstUUID = probeUUIDs.first,
+            let first = characteristics.first(where: { CBUUIDBridge.uuid($0.uuid) == firstUUID }) else
+        {
+            // No readable probe characteristic: no read can trigger the
+            // bond, so the handshake starts directly. The PairingRetryState
+            // safety net covers a watch that protects its writes only.
+            logger.log(
+                "bondProbe start identifier=\(identifier.shortLogHash) characteristics=\(probeUUIDs.count) " +
+                    "outcome=noProtectedCharacteristic"
+            )
+            startHandshake()
+            return
+        }
+        bondProbe = BondProbeState(characteristics: probeUUIDs)
+        logger.log(
+            "bondProbe start identifier=\(identifier.shortLogHash) " +
+                "characteristics=\(probeUUIDs.count) first=\(firstUUID)"
+        )
+        issueProbeRead(first)
+    }
+
+    /// Issues a probe read on `characteristic`, superseding any pending
+    /// bond-wait retry timer. Must run on ``delegateQueue``.
+    private func issueProbeRead(_ characteristic: CBCharacteristic) {
+        probeRetryGeneration += 1
+        probeTarget = characteristic
+        peripheral.readValue(for: characteristic)
+    }
+
+    /// Schedules the bond-wait re-read on ``delegateQueue`` after `delay`,
+    /// guarded against stale timers by ``probeRetryGeneration``. Must run on
+    /// ``delegateQueue``.
+    private func scheduleProbeRetry(for uuid: UUID, delay: TimeInterval) {
+        probeRetryGeneration += 1
+        let generation = probeRetryGeneration
+        delegateQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self else { return }
+            // A stale timer (superseded by a newer probe action or a
+            // settled probe) must not issue another read.
+            guard generation == self.probeRetryGeneration, self.bondProbe != nil else { return }
+            guard let target = self.probeTarget, CBUUIDBridge.uuid(target.uuid) == uuid else { return }
+            self.issueProbeRead(target)
+        }
+    }
+
+    /// Clears the probe state and invalidates any pending bond-wait retry
+    /// timer.
+    private func clearProbeState() {
+        bondProbe = nil
+        probeTarget = nil
+        probeRetryGeneration += 1
+    }
+
+    /// Starts the communicator handshake after the bond probe resolved
+    /// (bond established or no protected characteristic found). onReady was
+    /// already invoked before the probe and is not called again.
+    /// Must run on ``delegateQueue``.
+    private func startHandshake() {
+        guard let communicator, let discovered = discoveredForHandshake else { return }
+        logger.log("handshake start identifier=\(identifier.shortLogHash)")
+        communicator.start(discovered: discovered)
+    }
+
+    /// The GFDI characteristic with `uuid`, looked up from the peripheral's
+    /// discovered services.
+    private func gfdiCharacteristic(with uuid: UUID) -> CBCharacteristic? {
+        let serviceCBUUID = CBUUIDBridge.cbUUID(GarminML.service)
+        return peripheral.services?
+            .first { $0.uuid == serviceCBUUID }?
+            .characteristics?
+            .first { CBUUIDBridge.uuid($0.uuid) == uuid }
+    }
+
+    /// Routes one probe-characteristic value callback through the bond
+    /// probe state machine. Probe values are logged and never forwarded to
+    /// the communicator pipeline. Must run on ``delegateQueue``.
+    private func handleProbeUpdate(for characteristic: CBCharacteristic, error: Error?) {
+        let characteristicUUID = CBUUIDBridge.uuid(characteristic.uuid)
+        guard var probe = bondProbe else { return }
+        guard let target = probeTarget, target.uuid == characteristic.uuid else {
+            // A late or duplicate callback for a probe characteristic that
+            // is not the current target: log and drop.
+            logger.log("bondProbe stale characteristic=\(characteristicUUID) ignored")
+            return
+        }
+        let event: BondProbeEvent
+        if error == nil, let value = characteristic.value {
+            logger.log(
+                "bondProbe read characteristic=\(characteristicUUID) value=\(Self.hexPreview([UInt8](value)))"
+            )
+            event = .readSucceeded(characteristic: characteristicUUID, value: [UInt8](value))
+        } else if isInsufficientSecurity(error) {
+            logger.log(
+                "bondProbe read characteristic=\(characteristicUUID) " +
+                    "error=\(describe(error)) insufficientSecurity=true"
+            )
+            event = .readFailedInsufficientSecurity(characteristic: characteristicUUID)
+        } else {
+            let detail = describe(error)
+            logger.log(
+                "bondProbe read characteristic=\(characteristicUUID) " +
+                    "error=\(detail) insufficientSecurity=false"
+            )
+            event = .readFailedOther(characteristic: characteristicUUID, detail: detail)
+        }
+        let wasAwaitingBond = probe.bondTarget != nil
+        let action = probe.record(event: event)
+        bondProbe = probe
+        if !wasAwaitingBond, case .awaitBond(let uuid, _) = action {
+            // The first insufficient-security read is the pairing trigger.
+            logger.log("bondProbe trigger characteristic=\(uuid)")
+        }
+        applyProbeAction(action, error: error)
+    }
+
+    /// Acts on a ``BondProbeAction`` from the probe state machine. Must run
+    /// on ``delegateQueue``.
+    private func applyProbeAction(_ action: BondProbeAction, error: (any Error)?) {
+        switch action {
+        case .readNext(let uuid):
+            guard let next = gfdiCharacteristic(with: uuid) else {
+                // Impossible: the probe list was built from these
+                // characteristics. Fall back to the handshake rather than
+                // stalling until the pairing timeout.
+                logger.log("bondProbe readNext characteristic=\(uuid) missing outcome=noProtectedCharacteristic")
+                clearProbeState()
+                startHandshake()
+                return
+            }
+            issueProbeRead(next)
+        case .awaitBond(let uuid, let delay):
+            logger.log(
+                "bondProbe retryScheduled characteristic=\(uuid) " +
+                    "delay=\(delay)s attempt=\(bondProbe?.bondAttempts ?? 0)"
+            )
+            scheduleProbeRetry(for: uuid, delay: delay)
+        case .bondEstablished(let uuid):
+            logger.log("bondProbe outcome=bondEstablished characteristic=\(uuid)")
+            clearProbeState()
+            startHandshake()
+        case .fallbackNoProtectedCharacteristic:
+            logger.log("bondProbe outcome=noProtectedCharacteristic")
+            clearProbeState()
+            startHandshake()
+        case .failed(let reason):
+            logger.log("bondProbe outcome=failed reason=\(reason)")
+            clearProbeState()
+            onPairingError(self, error)
+        case .ignored:
+            break
+        }
+    }
+
     private static func describe(_ operation: PairingRetryOperation) -> String {
         switch operation {
         case .notifications(let characteristic):
@@ -354,9 +544,14 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         communicator.updateMaxWriteSize(max(20, peripheral.maximumWriteValueLength(for: writeType)))
         self.transport = transport
         self.communicator = communicator
-        communicator.start(discovered: discovered)
+        discoveredForHandshake = discovered
+        // onReady runs BEFORE the bond probe: the repository enters
+        // .initializing and arms its 60s pairing timeout for the whole
+        // probe + bond-wait + handshake window. It is invoked exactly once;
+        // communicator.start happens later in startHandshake().
         logger.log("onReady identifier=\(identifier.shortLogHash)")
         onReady(self)
+        startBondProbe(characteristics: characteristics)
     }
 
     public func peripheral(
@@ -364,16 +559,24 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         didUpdateValueFor characteristic: CBCharacteristic,
         error: Error?
     ) {
+        let characteristicUUID = CBUUIDBridge.uuid(characteristic.uuid)
+        if let probe = bondProbe, probe.contains(characteristicUUID) {
+            // Probe traffic never reaches the communicator pipeline: while
+            // the probe is active the communicator has not started, and any
+            // probe-characteristic callback is consumed here.
+            handleProbeUpdate(for: characteristic, error: error)
+            return
+        }
         guard error == nil, let value = characteristic.value else { return }
         // Log every incoming frame before routing: data arriving while no
         // communicator is attached (silently dropped by the optional chaining
         // below) stays visible in the on-device probe logs.
         logger.debug(
             "didUpdateValueFor identifier=\(peripheral.identifier.shortLogHash) " +
-                "characteristic=\(CBUUIDBridge.uuid(characteristic.uuid)) bytes=\(value.count) " +
+                "characteristic=\(characteristicUUID) bytes=\(value.count) " +
                 "hex=\(Self.hexPreview([UInt8](value))) communicator=\(communicator == nil ? "nil" : "active")"
         )
-        communicator?.didReceive(from: CBUUIDBridge.uuid(characteristic.uuid), [UInt8](value))
+        communicator?.didReceive(from: characteristicUUID, [UInt8](value))
     }
 
     public func peripheral(

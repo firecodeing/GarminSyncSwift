@@ -56,6 +56,27 @@ public final class GarminPeripheralConnection: NSObject {
     private func describe(_ error: Error?) -> String {
         error?.localizedDescription ?? "none"
     }
+
+    /// Full property set of a GATT characteristic, as a stable
+    /// comma-separated string. The encryption-required flags matter most:
+    /// they identify the characteristic whose access forces the iOS bond.
+    private func describe(_ properties: CBCharacteristicProperties) -> String {
+        [
+            (CBCharacteristicProperties.broadcast, "broadcast"),
+            (CBCharacteristicProperties.read, "read"),
+            (CBCharacteristicProperties.writeWithoutResponse, "writeWithoutResponse"),
+            (CBCharacteristicProperties.write, "write"),
+            (CBCharacteristicProperties.notify, "notify"),
+            (CBCharacteristicProperties.indicate, "indicate"),
+            (CBCharacteristicProperties.authenticatedSignedWrites, "authenticatedSignedWrites"),
+            (CBCharacteristicProperties.extendedProperties, "extendedProperties"),
+            (CBCharacteristicProperties.notifyEncryptionRequired, "notifyEncryptionRequired"),
+            (CBCharacteristicProperties.indicateEncryptionRequired, "indicateEncryptionRequired"),
+        ]
+        .filter { properties.contains($0.0) }
+        .map(\.1)
+        .joined(separator: ",")
+    }
 }
 
 extension GarminPeripheralConnection: CBPeripheralDelegate {
@@ -83,6 +104,13 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         var writable: Set<UUID> = []
         for characteristic in characteristics {
             let uuid = CBUUIDBridge.uuid(characteristic.uuid)
+            // Log every discovered characteristic with its full property set
+            // so an on-device probe can identify which characteristic
+            // requires an encrypted link (and thus triggers the bond).
+            logger.log(
+                "didDiscoverCharacteristics identifier=\(peripheral.identifier) characteristic=\(uuid) " +
+                    "properties=\(describe(characteristic.properties))"
+            )
             if characteristic.properties.contains(.notify) || characteristic.properties.contains(.indicate) {
                 notifiable.insert(uuid)
             }
@@ -154,6 +182,15 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         error: Error?
     ) {
         guard let transport, characteristic.uuid == transport.transmitCBUUID else { return }
+        // The ATT write result was previously unlogged, leaving a blind spot
+        // on the initial setup write: an ack proves the watch received the
+        // frame even when it never answers with a handle-management response.
+        logger.log(
+            "didWriteValueFor identifier=\(peripheral.identifier) " +
+                "transmit=\(CBUUIDBridge.uuid(characteristic.uuid)) " +
+                "result=\(error == nil ? "ack" : describe(error)) " +
+                "gfdiRegistered=\(communicator?.hasGFDIHandle == true)"
+        )
         if error == nil {
             transport.handleWriteCompleted()
         } else {

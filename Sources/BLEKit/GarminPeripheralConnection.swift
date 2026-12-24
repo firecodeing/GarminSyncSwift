@@ -110,7 +110,7 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
             // so an on-device probe can identify which characteristic
             // requires an encrypted link (and thus triggers the bond).
             logger.log(
-                "didDiscoverCharacteristics identifier=\(peripheral.identifier) characteristic=\(uuid) " +
+                "didDiscoverCharacteristics identifier=\(peripheral.identifier.shortLogHash) characteristic=\(uuid) " +
                     "properties=\(describe(characteristic.properties))"
             )
             if characteristic.properties.contains(.notify) || characteristic.properties.contains(.indicate) {

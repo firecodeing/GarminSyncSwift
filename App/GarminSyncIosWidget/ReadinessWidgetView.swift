@@ -109,6 +109,9 @@ struct ReadinessWidgetView: View {
 
     private func smallContent(_ readiness: ReadinessScore) -> some View {
         VStack(spacing: FieldLayout.spacing4) {
+            Text(String(localized: "Readiness"))
+                .font(FieldType.label)
+                .foregroundStyle(WidgetPalette.labelSecondary)
             Text("\(readiness.score)")
                 .font(FieldType.hero)
                 .minimumScaleFactor(0.5)

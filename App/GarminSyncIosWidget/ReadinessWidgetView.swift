@@ -117,6 +117,7 @@ struct ReadinessWidgetView: View {
                 .font(FieldType.label)
                 .foregroundStyle(Self.bandColor(readiness.band))
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// systemMedium (D3): the score with its band label, plus the five
@@ -162,5 +163,6 @@ struct ReadinessWidgetView: View {
             .font(FieldType.caption)
             .foregroundStyle(WidgetPalette.labelSecondary)
             .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

@@ -18,10 +18,6 @@ let package = Package(
             targets: ["GarminProtobuf"]
         ),
         .library(
-            name: "BLEKit",
-            targets: ["BLEKit"]
-        ),
-        .library(
             name: "Persistence",
             targets: ["Persistence"]
         ),
@@ -50,12 +46,6 @@ let package = Package(
             dependencies: [
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
                 .product(name: "FITSwiftSDK", package: "fit-swift-sdk"),
-            ]
-        ),
-        .target(
-            name: "BLEKit",
-            dependencies: [
-                "GarminCore",
             ]
         ),
         .target(
@@ -92,10 +82,6 @@ let package = Package(
         .testTarget(
             name: "HealthKitExportTests",
             dependencies: ["HealthKitExport", "Persistence"]
-        ),
-        .testTarget(
-            name: "BLEKitTests",
-            dependencies: ["BLEKit"]
         ),
     ]
 )

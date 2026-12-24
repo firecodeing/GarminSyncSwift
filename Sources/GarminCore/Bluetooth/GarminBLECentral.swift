@@ -6,7 +6,6 @@
 // never the main thread — so no CoreBluetooth callback touches
 // Main-actor-isolated state. See ``GarminBLECentralDelegate``.
 @preconcurrency import CoreBluetooth
-import GarminCore
 
 /// Bluetooth central for the Garmin GFDI service.
 ///

@@ -18,7 +18,7 @@
 import CoreBluetooth
 import Foundation
 import Testing
-@testable import BLEKit
+@testable import GarminCore
 
 /// Observes the queue each central delegate callback is delivered on.
 private final class RecordingCentralDelegate: GarminBLECentralDelegate {

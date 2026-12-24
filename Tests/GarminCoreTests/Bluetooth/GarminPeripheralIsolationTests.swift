@@ -18,7 +18,7 @@
 import CoreBluetooth
 import Foundation
 import Testing
-@testable import BLEKit
+@testable import GarminCore
 
 // Compile-time contracts for the Phase 1 de-isolation (R4/R5): these helpers
 // live in a nonisolated context and call the types' members synchronously.

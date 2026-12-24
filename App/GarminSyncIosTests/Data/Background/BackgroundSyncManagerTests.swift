@@ -1,6 +1,6 @@
 import BackgroundTasks
-import BLEKit
 import Foundation
+import GarminCore
 import Testing
 @testable import Data
 @testable import Domain

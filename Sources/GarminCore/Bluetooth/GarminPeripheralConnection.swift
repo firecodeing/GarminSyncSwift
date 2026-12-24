@@ -4,7 +4,6 @@
 // ``GarminBLECentral``) is that every callback below is delivered on the
 // central's dedicated serial delegate queue, never the main thread.
 @preconcurrency import CoreBluetooth
-import GarminCore
 
 /// A connected Garmin peripheral.
 ///

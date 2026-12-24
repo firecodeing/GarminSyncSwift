@@ -1,6 +1,5 @@
 #if canImport(CoreBluetooth)
 @preconcurrency import CoreBluetooth
-import GarminCore
 import os
 
 public final class GarminPeripheralTransport: CommunicatorTransport {

@@ -122,7 +122,7 @@ targets:
         product: SQLiteData
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.garminsync.GarminSyncIosWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.garminsync.GarminSyncIos.Widget
         INFOPLIST_FILE: GarminSyncIosWidget/Info.plist
         CODE_SIGN_ENTITLEMENTS: GarminSyncIosWidget/GarminSyncIosWidget.entitlements
         TARGETED_DEVICE_FAMILY: 1,2

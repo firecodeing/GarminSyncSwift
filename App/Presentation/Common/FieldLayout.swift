@@ -26,6 +26,11 @@ public enum FieldLayout {
     /// Inset applied to screen content edges.
     public static let screenInset: CGFloat = 16
 
+    /// Top inset applied above the scan screen state content (covers the
+    /// root navigation stack, the settings push, and the change-device
+    /// sheet, which has no navigation bar).
+    public static let screenTopInset: CGFloat = 32
+
     /// Vertical gap between sections.
     public static let sectionGap: CGFloat = 24
 

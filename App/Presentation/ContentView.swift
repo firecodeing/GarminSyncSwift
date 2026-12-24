@@ -1,4 +1,5 @@
 import Domain
+import Foundation
 import SwiftUI
 
 @MainActor
@@ -20,10 +21,13 @@ public struct ContentView: View {
     let liveScreenViewModel: LiveScreenViewModel
     let insightsScreenViewModel: InsightsScreenViewModel
     @ObservedObject var registrationViewModel: DeviceRegistrationViewModel
-    let alertPresenter: TransientAlertRepository
+    let alertsUseCase: TransientAlertsUseCaseProtocol
 
     @State private var selectedTab: AppTab = .summary
     @State private var transientAlert: TransientAlert?
+    #if DEBUG
+    @State private var showsDebugSettings = false
+    #endif
 
     #if DEBUG
     public init(
@@ -42,7 +46,7 @@ public struct ContentView: View {
         liveScreenViewModel: LiveScreenViewModel,
         insightsScreenViewModel: InsightsScreenViewModel,
         registrationViewModel: DeviceRegistrationViewModel,
-        alertPresenter: TransientAlertRepository
+        alertsUseCase: TransientAlertsUseCaseProtocol
     ) {
         _dashboardScreenViewModel = ObservedObject(wrappedValue: dashboardScreenViewModel)
         self.scanScreenViewModel = scanScreenViewModel
@@ -59,7 +63,7 @@ public struct ContentView: View {
         self.liveScreenViewModel = liveScreenViewModel
         self.insightsScreenViewModel = insightsScreenViewModel
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
-        self.alertPresenter = alertPresenter
+        self.alertsUseCase = alertsUseCase
     }
     #else
     public init(
@@ -77,7 +81,7 @@ public struct ContentView: View {
         liveScreenViewModel: LiveScreenViewModel,
         insightsScreenViewModel: InsightsScreenViewModel,
         registrationViewModel: DeviceRegistrationViewModel,
-        alertPresenter: TransientAlertRepository
+        alertsUseCase: TransientAlertsUseCaseProtocol
     ) {
         _dashboardScreenViewModel = ObservedObject(wrappedValue: dashboardScreenViewModel)
         self.scanScreenViewModel = scanScreenViewModel
@@ -93,13 +97,14 @@ public struct ContentView: View {
         self.liveScreenViewModel = liveScreenViewModel
         self.insightsScreenViewModel = insightsScreenViewModel
         _registrationViewModel = ObservedObject(wrappedValue: registrationViewModel)
-        self.alertPresenter = alertPresenter
+        self.alertsUseCase = alertsUseCase
     }
     #endif
 
     public var body: some View {
         ZStack {
-            if registrationViewModel.isDeviceRegistered {
+            switch registrationViewModel.rootScreen {
+            case .mainTabs:
                 TabView(selection: $selectedTab) {
                     NavigationStack {
                         DashboardScreen(
@@ -148,11 +153,15 @@ public struct ContentView: View {
                     }
                     .tag(AppTab.settings)
                 }
-            } else {
+            case .setupScan:
                 NavigationStack {
                     ScanScreen(viewModel: scanScreenViewModel)
                 }
             }
+            #if DEBUG
+            ShakeDetector()
+                .frame(width: 0, height: 0)
+            #endif
         }
         .tint(FieldPalette.garminBlue)
         .alert(String(localized: "Connection Error"), isPresented: errorBinding) {
@@ -161,7 +170,7 @@ public struct ContentView: View {
             Text(dashboardScreenViewModel.errorMessage ?? "")
         }
         .task {
-            for await alert in alertPresenter.alerts {
+            for await alert in alertsUseCase.execute().alerts {
                 transientAlert = alert
             }
         }
@@ -170,6 +179,21 @@ public struct ContentView: View {
         } message: {
             Text(transientAlertMessage)
         }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: ShakeDetector.shakeNotification)) { _ in
+            showsDebugSettings = true
+        }
+        .sheet(isPresented: $showsDebugSettings) {
+            NavigationStack {
+                DebugSettingsScreen(viewModel: debugSettingsScreenViewModel)
+                    .toolbar {
+                        Button("Done") {
+                            showsDebugSettings = false
+                        }
+                    }
+            }
+        }
+        #endif
     }
 
     private var errorBinding: Binding<Bool> {

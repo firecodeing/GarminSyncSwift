@@ -8,7 +8,6 @@ import HealthKit
 import Testing
 @testable import HealthKitExport
 
-@available(iOS 17, *)
 @Suite("HealthKit export")
 struct HealthKitExportTests {
     @Test(arguments: [

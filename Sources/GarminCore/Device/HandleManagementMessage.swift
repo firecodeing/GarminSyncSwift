@@ -17,12 +17,17 @@
 public enum HandleManagementMessage {
     public static let clientID: UInt64 = 2
 
+    /// Gadgetbridge allocates a 13-byte little-endian buffer for this frame
+    /// and writes 12 meaningful bytes into it, so the on-air frame carries a
+    /// trailing zero pad byte the watch expects. `registerService` and
+    /// `closeService` fill their 13-byte buffers exactly and need no pad.
     public static func closeAllServices() -> [UInt8] {
         var writer = MessageWriter()
         writer.writeByte(0)
         writer.writeByte(HandleRequestType.closeAllReq.rawValue)
         writer.writeLong(clientID)
         writer.writeShort(0)
+        writer.writeByte(0)
         return writer.bytes
     }
 

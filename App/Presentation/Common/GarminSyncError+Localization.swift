@@ -12,6 +12,18 @@ extension GarminSyncError {
             )
         case .encodingFailed:
             return String(localized: "Could not encode request")
+        case .pairingTimedOut:
+            return String(
+                localized: "Pairing timed out. Confirm the pair request on your iPhone and the watch, then try again."
+            )
+        case .pairingRegistrationRejected:
+            return String(
+                localized: "The watch rejected the connection setup. Try pairing again."
+            )
+        case .pairingConfirmationFailed:
+            return String(
+                localized: "The pair request was not confirmed on your iPhone or the watch. Try selecting the watch again."
+            )
         }
     }
 }

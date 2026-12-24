@@ -67,8 +67,10 @@ Domain (Entities + Use Cases + Repository Protocols)   — no dependencies
   logic; the target declares no dependencies, so no Domain file can import an
   infrastructure package or another app framework.
 - **Presentation** — SwiftUI views and view models. Depends only on `Domain`;
-  view models depend only on use cases, never on repositories directly. It is
-  the only layer that localizes.
+  view models depend only on use cases, never on repositories directly. Views
+  are pure layout: they render the state their view model provides and hold no
+  text, color, or value-mapping decisions of their own. It is the only layer
+  that localizes.
 - **Data** — repository and service implementations. Depends on `Domain` plus
   the infrastructure packages (`GarminCore`, `BLEKit`, `Persistence`, …).
 
@@ -168,7 +170,8 @@ Presentation/
 ```
 
 View models live apart from their screens so each state holder is easy to
-find.
+find. Views stay pure layout: they render the view model's display state and
+contain no display logic of their own.
 
 The app has Dashboard, Insights, and Settings tabs — Scan appears only when no
 device is registered, for pairing a watch. The dashboard visualizes synced

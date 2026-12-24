@@ -7,7 +7,8 @@ import UIKit
 
 /// R2.1 band → color mapping (pinned against the widget's bright band colors
 /// on the dark instrument face), R2.4 band labels, R2.5 accessibility label
-/// format, and the R1.2 entry mapping (score vs placeholder).
+/// format, the view model's display state mapping, and the R1.2 entry mapping
+/// (score vs placeholder).
 struct ReadinessWidgetViewTests {
     private func makeScore(_ score: Int) -> ReadinessScore {
         ReadinessScore(
@@ -39,33 +40,36 @@ struct ReadinessWidgetViewTests {
     @Test
     func readyBandUsesBrightGreen() {
         let expected = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)
-        #expect(sameColor(ReadinessWidgetView.bandColor(.ready), expected))
+        #expect(sameColor(ReadinessWidgetViewModel.bandColor(.ready), expected))
     }
 
     @Test
     func moderateBandUsesBrightAmber() {
         let expected = Color(red: 0xFF / 255, green: 0xD6 / 255, blue: 0x0A / 255)
-        #expect(sameColor(ReadinessWidgetView.bandColor(.moderate), expected))
+        #expect(sameColor(ReadinessWidgetViewModel.bandColor(.moderate), expected))
     }
 
     @Test
     func recoverBandUsesBrightRed() {
         let expected = Color(red: 0xFF / 255, green: 0x45 / 255, blue: 0x3A / 255)
-        #expect(sameColor(ReadinessWidgetView.bandColor(.recover), expected))
+        #expect(sameColor(ReadinessWidgetViewModel.bandColor(.recover), expected))
     }
 
     @Test
     func bandLabelsMatchAppStrings() {
-        #expect(ReadinessWidgetView.bandLabel(.ready) == "Ready")
-        #expect(ReadinessWidgetView.bandLabel(.moderate) == "Moderate")
-        #expect(ReadinessWidgetView.bandLabel(.recover) == "Recover")
+        #expect(ReadinessWidgetViewModel.bandLabel(.ready) == "Ready")
+        #expect(ReadinessWidgetViewModel.bandLabel(.moderate) == "Moderate")
+        #expect(ReadinessWidgetViewModel.bandLabel(.recover) == "Recover")
     }
 
     @Test
     func accessibilityLabelCombinesScoreAndBand() {
         let entry = ReadinessEntry(date: Date(), readiness: makeScore(86))
 
-        #expect(ReadinessWidgetView.accessibilityLabel(for: entry) == "Training readiness 86 of 100, Ready")
+        #expect(
+            ReadinessWidgetViewModel(entry: entry).accessibilityLabel
+                == "Training readiness 86 of 100, Ready"
+        )
     }
 
     @Test
@@ -73,7 +77,7 @@ struct ReadinessWidgetViewTests {
         let entry = ReadinessEntry(date: Date(), readiness: nil)
 
         #expect(
-            ReadinessWidgetView.accessibilityLabel(for: entry)
+            ReadinessWidgetViewModel(entry: entry).accessibilityLabel
                 == "No readiness yet Sync your watch for readiness"
         )
     }
@@ -83,9 +87,38 @@ struct ReadinessWidgetViewTests {
         let entry = ReadinessEntry(date: Date(), readiness: nil, placeholder: .setupRequired)
 
         #expect(
-            ReadinessWidgetView.accessibilityLabel(for: entry)
+            ReadinessWidgetViewModel(entry: entry).accessibilityLabel
                 == "Set up in the app Connect your watch to see your readiness"
         )
+    }
+
+    @Test
+    func scoreDisplayStateIncludesFiveComponentRows() {
+        let entry = ReadinessEntry(date: Date(), readiness: makeScore(86))
+        let viewModel = ReadinessWidgetViewModel(entry: entry)
+
+        guard case .score(let scoreText, _, let bandLabel, let components) = viewModel.displayState else {
+            Issue.record("Expected a score display state")
+            return
+        }
+        #expect(scoreText == "86")
+        #expect(bandLabel == "Ready")
+        #expect(components.count == 5)
+        #expect(components.map { $0.label } == ["HRV", "Resting HR", "Sleep", "Load", "Recovery"])
+        #expect(components.map { $0.value } == [90, 70, 80, 100, 100])
+    }
+
+    @Test
+    func placeholderDisplayStateCarriesTitleAndHint() {
+        let entry = ReadinessEntry(date: Date(), readiness: nil, placeholder: .setupRequired)
+        let viewModel = ReadinessWidgetViewModel(entry: entry)
+
+        guard case .placeholder(let title, let hint) = viewModel.displayState else {
+            Issue.record("Expected a placeholder display state")
+            return
+        }
+        #expect(title == "Set up in the app")
+        #expect(hint == "Connect your watch to see your readiness")
     }
 
     @Test

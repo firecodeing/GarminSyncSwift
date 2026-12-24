@@ -145,6 +145,7 @@ targets:
       - path: GarminSyncIosWidget/ReadinessEntry.swift
       - path: GarminSyncIosWidget/ReadinessTimelineProvider.swift
       - path: GarminSyncIosWidget/ReadinessWidgetView.swift
+      - path: GarminSyncIosWidget/ReadinessWidgetViewModel.swift
       - path: GarminSyncIosWidget/SharedStore.swift
       - path: GarminSyncIosWidget/SharedStoreHealthStatsRepository.swift
     dependencies:

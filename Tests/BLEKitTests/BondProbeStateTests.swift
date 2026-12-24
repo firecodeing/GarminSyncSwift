@@ -132,4 +132,40 @@ struct BondProbeStateTests {
         let next = state.record(event: .readSucceeded(characteristic: characteristicB, value: []))
         #expect(next == .readNext(characteristic: characteristicC))
     }
+
+    @Test
+    func beforeInPlaceBoundAwaitsBond() {
+        let start = Date()
+        var state = BondProbeState(characteristics: [characteristicA], startDate: start)
+        _ = state.record(event: .readFailedInsufficientSecurity(characteristic: characteristicA), at: start)
+        // Within the 18s in-place wait bound: the bond wait continues in
+        // place with the backoff, no reconnect is requested.
+        let action = state.record(
+            event: .readFailedInsufficientSecurity(characteristic: characteristicA),
+            at: start.addingTimeInterval(10)
+        )
+        #expect(action == .awaitBond(characteristic: characteristicA, delay: 2))
+    }
+
+    @Test
+    func inPlaceWaitExpiryRequestsReconnect() {
+        let start = Date()
+        var state = BondProbeState(characteristics: [characteristicA], startDate: start)
+        _ = state.record(event: .readFailedInsufficientSecurity(characteristic: characteristicA), at: start)
+        // Past the 18s in-place wait bound (but before the 60s deadline):
+        // the probe asks for a reconnect instead of awaiting the bond.
+        let action = state.record(
+            event: .readFailedInsufficientSecurity(characteristic: characteristicA),
+            at: start.addingTimeInterval(19)
+        )
+        #expect(action == .reconnect(delay: 2))
+        // A denied reconnect keeps the probe waiting: later
+        // insufficient-security reads still request the reconnect (with the
+        // backoff) until the deadline fails the probe.
+        let again = state.record(
+            event: .readFailedInsufficientSecurity(characteristic: characteristicA),
+            at: start.addingTimeInterval(20)
+        )
+        #expect(again == .reconnect(delay: 4))
+    }
 }

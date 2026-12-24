@@ -23,6 +23,12 @@ public enum BondProbeAction: Equatable, Sendable {
     /// The read triggered pairing: wait `delay` seconds, then re-read
     /// `characteristic` to check whether the bond completed.
     case awaitBond(characteristic: UUID, delay: TimeInterval)
+    /// The in-place bond wait ran past its bound: ask for a reconnect so the
+    /// stored bond re-encrypts the link on a fresh connection (iOS stores the
+    /// bond but does not re-encrypt the existing plaintext link). The
+    /// connection keeps waiting in place with `delay` when the reconnect is
+    /// denied.
+    case reconnect(delay: TimeInterval)
     /// The bond target read succeeded: the bond is established and the
     /// handshake can start.
     case bondEstablished(characteristic: UUID)
@@ -44,9 +50,15 @@ public enum BondProbeAction: Equatable, Sendable {
 /// one at a time; the first insufficient-security failure freezes that
 /// characteristic as the bond target, and the probe then waits out the
 /// pairing dialog by re-reading it with a backoff that caps at the last
-/// delay and has NO attempt cap — only the 60s deadline bounds the wait, so
-/// the user has the full pairing window to accept the dialog on phone and
-/// watch (pairing may also complete silently via Just Works).
+/// delay and has NO attempt cap. iOS stores the bond on acceptance but does
+/// NOT re-encrypt the existing plaintext link, so the in-place wait is
+/// bounded: once the wait runs past `inPlaceWaitBound`, the probe asks for a
+/// reconnect (`.reconnect`) so the stored bond re-encrypts the link on a
+/// fresh connection. A denied reconnect (the one-per-device gate is already
+/// consumed) keeps the connection waiting in place — only the 60s deadline
+/// bounds the wait, so the user has the full pairing window to accept the
+/// dialog on phone and watch (pairing may also complete silently via Just
+/// Works).
 ///
 /// A value type confined to the BLE delegate queue by
 /// ``GarminPeripheralConnection``: every `record` call and every retry timer
@@ -57,15 +69,24 @@ public struct BondProbeState: Sendable {
     /// Default hard deadline for the whole probe, aligned with the
     /// repository's 60s pairing timeout.
     public static let defaultDeadline: TimeInterval = 60
+    /// Default bound for the in-place bond wait before the probe asks for a
+    /// reconnect: 18s, so the first connection drops the plaintext link at
+    /// most once mid-dialog and the reconnected connection's own wait runs
+    /// uncapped to the deadline.
+    public static let defaultInPlaceWaitBound: TimeInterval = 18
 
     private let characteristics: [UUID]
     private let retryDelays: [TimeInterval]
     private let deadline: TimeInterval
+    private let inPlaceWaitBound: TimeInterval
     private let startDate: Date
     private var index = 0
     /// The characteristic frozen as bond target once a read fails with
     /// insufficient security (iOS pairing was triggered).
     public private(set) var bondTarget: UUID?
+    /// When the bond target froze (the pairing trigger); the in-place wait
+    /// bound is measured from here.
+    public private(set) var triggerDate: Date?
     /// Number of bond-wait retries scheduled so far (for logs); uncapped.
     public private(set) var bondAttempts = 0
     private var terminal = false
@@ -74,13 +95,16 @@ public struct BondProbeState: Sendable {
         characteristics: [UUID],
         retryDelays: [TimeInterval] = Self.defaultRetryDelays,
         deadline: TimeInterval = Self.defaultDeadline,
+        inPlaceWaitBound: TimeInterval = Self.defaultInPlaceWaitBound,
         startDate: Date = Date()
     ) {
         precondition(!characteristics.isEmpty, "characteristics must contain at least one UUID")
         precondition(!retryDelays.isEmpty, "retryDelays must contain at least one delay")
+        precondition(inPlaceWaitBound > 0, "inPlaceWaitBound must be positive")
         self.characteristics = characteristics
         self.retryDelays = retryDelays
         self.deadline = deadline
+        self.inPlaceWaitBound = inPlaceWaitBound
         self.startDate = startDate
     }
 
@@ -102,8 +126,9 @@ public struct BondProbeState: Sendable {
     /// Records the outcome of one probe read.
     ///
     /// Returns what to do next: issue the next read, wait out the bond
-    /// (with backoff), report the bond established, fall back to the
-    /// handshake, report the failure, or ignore a late/duplicate record.
+    /// (with backoff), ask for a reconnect once the in-place wait bound
+    /// expired, report the bond established, fall back to the handshake,
+    /// report the failure, or ignore a late/duplicate record.
     public mutating func record(event: BondProbeEvent, at date: Date = Date()) -> BondProbeAction {
         guard !terminal else { return .ignored }
         switch event {
@@ -117,17 +142,24 @@ public struct BondProbeState: Sendable {
         case .readFailedInsufficientSecurity(let characteristic):
             if characteristic == bondTarget {
                 // Bond wait: the backoff caps at the last delay with no
-                // attempt cap; only the deadline bounds the wait.
+                // attempt cap. Past the 60s deadline the probe fails; past
+                // the in-place wait bound it asks for a reconnect so the
+                // stored bond re-encrypts the link on a fresh connection;
+                // otherwise it keeps waiting in place.
                 guard date.timeIntervalSince(startDate) <= deadline else {
                     terminal = true
                     return .failed(reason: "bond wait exceeded the \(deadline)s deadline")
                 }
                 bondAttempts += 1
+                if let triggerDate, date.timeIntervalSince(triggerDate) > inPlaceWaitBound {
+                    return .reconnect(delay: backoffDelay())
+                }
                 return .awaitBond(characteristic: characteristic, delay: backoffDelay())
             }
             // The insufficient-security read triggers the iOS pairing
             // dialog: freeze this characteristic as the bond target.
             bondTarget = characteristic
+            triggerDate = date
             bondAttempts = 1
             return .awaitBond(characteristic: characteristic, delay: backoffDelay())
         case .readFailedOther(let characteristic, let detail):

@@ -437,6 +437,11 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
     /// `.pairing` arms the pairing timeout; every other transition cancels
     /// the pending timeout work item.
     private func setConnectionState(_ state: GarminConnectionState) {
+        // Re-entering `.pairing` while already `.pairing` — the post-pairing
+        // reconnect's connectionEstablished — returns early WITHOUT
+        // cancelling/re-arming the pairing timeout: the original 60s window
+        // bounds the whole flow (probe + bond wait + reconnect + handshake).
+        if state == .pairing, connectionStateStorage.value == .pairing { return }
         pairingTimeoutWorkItem?.cancel()
         pairingTimeoutWorkItem = nil
         if state == .pairing {

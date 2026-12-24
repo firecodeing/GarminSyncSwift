@@ -24,6 +24,12 @@ public final class GarminPeripheralConnection: NSObject {
     /// ``GarminBLECentral``; invoked on the delegate queue before the write
     /// failure is handed to the transport.
     private let onPairingError: (GarminPeripheralConnection, (any Error)?) -> Void
+    /// Invoked when the bond probe asks for a reconnect (the in-place bond
+    /// wait ran past its bound while the pairing dialog was still open).
+    /// Injected by ``GarminBLECentral`` at start; returns whether the
+    /// reconnect was granted — when denied (the one-per-device gate is
+    /// already consumed) the connection keeps waiting in place.
+    private let onBondReconnectRequested: (GarminPeripheralConnection) -> Bool
     private var transport: GarminPeripheralTransport?
     private let logger = SyncLogger(category: "ble")
     /// Serial delegate queue injected by ``GarminBLECentral``. Every retry or
@@ -74,13 +80,15 @@ public final class GarminPeripheralConnection: NSObject {
         delegateQueue: DispatchQueue,
         onGFDIPacket: @escaping ([UInt8]) -> Void,
         onReady: @escaping (GarminPeripheralConnection) -> Void,
-        onPairingError: @escaping (GarminPeripheralConnection, (any Error)?) -> Void
+        onPairingError: @escaping (GarminPeripheralConnection, (any Error)?) -> Void,
+        onBondReconnectRequested: @escaping (GarminPeripheralConnection) -> Bool
     ) {
         self.peripheral = peripheral
         self.delegateQueue = delegateQueue
         self.onGFDIPacket = onGFDIPacket
         self.onReady = onReady
         self.onPairingError = onPairingError
+        self.onBondReconnectRequested = onBondReconnectRequested
         super.init()
         peripheral.delegate = self
     }
@@ -99,6 +107,26 @@ public final class GarminPeripheralConnection: NSObject {
         // on-device probe needs the full GATT map to identify characteristics
         // outside GFDI (e.g. pairing-trigger characteristics).
         peripheral.discoverServices(nil)
+    }
+
+    /// Whether the bond probe is waiting on a frozen bond target: the pairing
+    /// dialog may still be open and the link can drop (by the watch or by an
+    /// intentional reconnect) at any moment. The central consults this in its
+    /// ordered `didDisconnectPeripheral` cases.
+    var isAwaitingBond: Bool {
+        bondProbe?.bondTarget != nil
+    }
+
+    /// Fails the bond wait: logs and reports through ``onPairingError`` so the
+    /// repository fails the pairing flow. Used when the link drops during the
+    /// bond wait and the reconnect gate is already exhausted — the drop itself
+    /// is not forwarded (the repository state is preserved), so the flow fails
+    /// here instead of stranding the repository in `.pairing`. Must run on
+    /// ``delegateQueue``.
+    func failBondWait(reason: String) {
+        logger.log("bondProbe outcome=failed reason=\(reason) event=failBondWait")
+        clearProbeState()
+        onPairingError(self, nil)
     }
 
     private func describe(_ error: Error?) -> String {
@@ -388,6 +416,28 @@ public final class GarminPeripheralConnection: NSObject {
                     "delay=\(delay)s attempt=\(bondProbe?.bondAttempts ?? 0)"
             )
             scheduleProbeRetry(for: uuid, delay: delay)
+        case .reconnect(let delay):
+            logger.log(
+                "bondReconnect requested identifier=\(identifier.shortLogHash) " +
+                    "delay=\(delay)s attempt=\(bondProbe?.bondAttempts ?? 0)"
+            )
+            if onBondReconnectRequested(self) {
+                // Granted: the central cancels the link, suppresses the drop
+                // and re-attaches the peripheral, so the stored bond
+                // re-encrypts the fresh connection. Stop probe traffic on the
+                // dying connection.
+                logger.log("bondReconnect dropSuppressed reconnecting identifier=\(identifier.shortLogHash)")
+                clearProbeState()
+            } else {
+                // Denied (the one-per-device gate is already consumed): keep
+                // waiting in place with the carried delay — the bond wait runs
+                // to the 60s deadline, so dialog time is never cut short on
+                // the second connection.
+                logger.log("bondReconnect denied identifier=\(identifier.shortLogHash) event=keepWaitingInPlace")
+                if let uuid = bondProbe?.bondTarget {
+                    scheduleProbeRetry(for: uuid, delay: delay)
+                }
+            }
         case .bondEstablished(let uuid):
             logger.log("bondProbe outcome=bondEstablished characteristic=\(uuid)")
             clearProbeState()

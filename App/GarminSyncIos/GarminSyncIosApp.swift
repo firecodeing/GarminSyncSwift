@@ -114,6 +114,7 @@ struct GarminSyncIosApp: App {
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
             connectUseCase: connectUseCase,
+            disconnectUseCase: disconnectUseCase,
             reconnectLastDeviceUseCase: reconnectLastDeviceUseCase
         )
         let dashboardViewModel = DashboardScreenViewModel(

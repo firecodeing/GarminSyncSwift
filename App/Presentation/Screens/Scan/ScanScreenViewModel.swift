@@ -2,8 +2,8 @@ import Domain
 import Foundation
 import UIKit
 
-/// The four distinct states of the scan screen, derived from the
-/// Bluetooth, scanning, and discovery state. The view switches on this
+/// The distinct states of the scan screen, derived from the Bluetooth,
+/// scanning, discovery, and connection state. The view switches on this
 /// single value so each state renders independently of the others.
 enum ScanState: Equatable {
     /// Bluetooth is not powered on: the user must enable it first.
@@ -15,6 +15,10 @@ enum ScanState: Equatable {
     case scanning
     /// At least one device has been discovered: the selection list.
     case deviceList
+    /// The BLE link is up (or being established) and the watch pair request
+    /// is pending: the user must confirm on both devices until GFDI is
+    /// ready.
+    case pairing
 }
 
 @MainActor
@@ -23,6 +27,7 @@ public final class ScanScreenViewModel: ObservableObject {
     @Published var isScanning = false
     @Published var discoveredDevices: [GarminDevice] = []
     @Published var connectedDevice: GarminDevice?
+    @Published var connectionState: GarminConnectionState = .disconnected
     @Published var errorMessage: String?
     @Published var hasLastKnownDevice = false
 
@@ -30,6 +35,7 @@ public final class ScanScreenViewModel: ObservableObject {
     private let startScanningUseCase: StartScanningUseCaseProtocol
     private let stopScanningUseCase: StopScanningUseCaseProtocol
     private let connectUseCase: ConnectGarminDeviceUseCaseProtocol
+    private let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol
     private let reconnectLastDeviceUseCase: ReconnectLastDeviceUseCaseProtocol
     /// Structured subscriptions to the state streams; cancelled with the
     /// view model. Each loop body writes `@Published` state, so the tasks
@@ -45,12 +51,14 @@ public final class ScanScreenViewModel: ObservableObject {
         startScanningUseCase: StartScanningUseCaseProtocol,
         stopScanningUseCase: StopScanningUseCaseProtocol,
         connectUseCase: ConnectGarminDeviceUseCaseProtocol,
+        disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol,
         reconnectLastDeviceUseCase: ReconnectLastDeviceUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.startScanningUseCase = startScanningUseCase
         self.stopScanningUseCase = stopScanningUseCase
         self.connectUseCase = connectUseCase
+        self.disconnectUseCase = disconnectUseCase
         self.reconnectLastDeviceUseCase = reconnectLastDeviceUseCase
         let state = stateUseCase.execute()
         stateTasks.append(Task { [weak self] in
@@ -86,6 +94,11 @@ public final class ScanScreenViewModel: ObservableObject {
             }
         })
         stateTasks.append(Task { [weak self] in
+            for await value in state.connectionState {
+                self?.connectionState = value
+            }
+        })
+        stateTasks.append(Task { [weak self] in
             for await value in state.error {
                 self?.errorMessage = value.map { $0.localizedMessage }
             }
@@ -102,11 +115,13 @@ public final class ScanScreenViewModel: ObservableObject {
         isScreenActive = true
     }
 
-    /// The current scan state, derived from Bluetooth, scanning, and
-    /// discovery state. Bluetooth-off wins over every other state; a
-    /// non-empty device list wins over scanning and idle.
+    /// The current scan state, derived from Bluetooth, connection, scanning,
+    /// and discovery state. Bluetooth-off wins over every other state; a
+    /// connecting or pairing connection wins over the device list, scanning,
+    /// and idle.
     var scanState: ScanState {
         guard bluetoothState == .poweredOn else { return .bluetoothOff }
+        if connectionState == .connecting || connectionState == .pairing { return .pairing }
         if !discoveredDevices.isEmpty { return .deviceList }
         if isScanning { return .scanning }
         return .welcome
@@ -142,6 +157,15 @@ public final class ScanScreenViewModel: ObservableObject {
         let useCase = connectUseCase
         Task { @concurrent in
             await useCase.execute(to: device)
+        }
+    }
+
+    /// Cancels the ongoing connect/pairing: disconnects from the watch so
+    /// the screen returns to scanning.
+    func cancelPairing() {
+        let useCase = disconnectUseCase
+        Task { @concurrent in
+            await useCase.execute()
         }
     }
 

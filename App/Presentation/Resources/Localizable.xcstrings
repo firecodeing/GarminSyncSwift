@@ -4,12 +4,6 @@
     "%" : {
 
     },
-    "%lld devices found" : {
-      "plural" : {
-        "one" : "%lld device found",
-        "other" : "%lld devices found"
-      }
-    },
     "%.2f" : {
       "comment" : "ACWR ratio"
     },
@@ -176,6 +170,12 @@
     },
     "%lld" : {
 
+    },
+    "%lld devices found" : {
+      "plural" : {
+        "one" : "%lld device found",
+        "other" : "%lld devices found"
+      }
     },
     "30-night baseline" : {
 
@@ -359,6 +359,12 @@
 
     },
     "Components" : {
+
+    },
+    "Confirm the pair request" : {
+
+    },
+    "Confirm the pair request on your iPhone and on the watch screen." : {
 
     },
     "Connect" : {
@@ -857,6 +863,12 @@
 
     },
     "Pair your Garmin watch to sync workouts, health, and sleep data." : {
+
+    },
+    "Pairing timed out. Confirm the pair request on your iPhone and the watch, then try again." : {
+
+    },
+    "Pairing…" : {
 
     },
     "Passive Calories" : {

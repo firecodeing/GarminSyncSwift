@@ -19,8 +19,10 @@ struct ScanScreen: View {
         }
         .fieldPageBackground()
         .transparentNavigationBar()
-        .onChange(of: viewModel.connectedDevice) { _, device in
-            if device != nil {
+        .onChange(of: viewModel.connectionState) { _, state in
+            // Dismiss only once GFDI is ready (.connected): the screen stays
+            // up through the pairing step.
+            if state == .connected {
                 dismiss()
             }
         }
@@ -44,7 +46,7 @@ struct ScanScreen: View {
         )
     }
 
-    /// The four states of the scan screen, derived by the view model.
+    /// The states of the scan screen, derived by the view model.
     @ViewBuilder
     private var stateContent: some View {
         switch viewModel.scanState {
@@ -56,6 +58,8 @@ struct ScanScreen: View {
             scanningContent
         case .deviceList:
             deviceListContent
+        case .pairing:
+            pairingContent
         }
     }
 
@@ -157,6 +161,31 @@ struct ScanScreen: View {
         pulseScale = 1
         withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
             pulseScale = 1.15
+        }
+    }
+
+    // MARK: - Pairing
+
+    /// The BLE link is up but the GFDI service is not ready yet: the watch
+    /// pair request is pending on both devices. The screen stays up with
+    /// guidance until GFDI ready reports the connection connected.
+    private var pairingContent: some View {
+        ScrollView {
+            VStack(spacing: FieldLayout.sectionGap) {
+                heroIcon(systemName: "applewatch", tint: FieldPalette.garminBlue)
+                heading(
+                    title: String(localized: "Confirm the pair request"),
+                    subtitle: String(
+                        localized: "Confirm the pair request on your iPhone and on the watch screen."
+                    )
+                )
+                Button(String(localized: "Cancel")) {
+                    viewModel.cancelPairing()
+                }
+                .prominentGlassButtonStyle()
+            }
+            .padding(FieldLayout.screenInset)
+            .frame(maxWidth: .infinity)
         }
     }
 

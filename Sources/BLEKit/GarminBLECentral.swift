@@ -124,7 +124,13 @@ public final class GarminBLECentral: NSObject {
     public func disconnect(withIdentifier identifier: UUID) {
         desiredConnections.remove(identifier)
         pendingIdentifierConnects.remove(identifier)
-        guard let peripheral = connections[identifier]?.peripheral else { return }
+        // The peripheral may still be in its `connecting` set — the BLE link
+        // is not up yet and no `GarminPeripheralConnection` exists — so fall
+        // back to the attached peripheral and cancel the in-flight
+        // connection attempt too, or it completes later and re-establishes
+        // the link the caller just cancelled.
+        guard let peripheral = connections[identifier]?.peripheral ?? peripherals[identifier] else { return }
+        connecting.remove(identifier)
         central.cancelPeripheralConnection(peripheral)
     }
 

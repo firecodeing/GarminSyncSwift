@@ -14,6 +14,11 @@ import Synchronization
 /// GFDI packets keep arriving synchronously through the ``onGFIDPacket``
 /// callback on the BLE queue — no stream, no task in the packet path.
 ///
+/// The connection state machine reports `.pairing` at BLE `didConnect`
+/// (the watch pair request is pending and the GFDI handle is not yet
+/// registered) and `.connected` only from the GFDI-ready hook, once the
+/// GFDI service handle is registered on the current communicator.
+///
 /// `@unchecked Sendable` with a documented safety invariant: every piece of
 /// mutable state is either confined to the BLE delegate queue (`central`,
 /// `lastKnownDeviceId`, the delegate-callback bodies) or guarded by
@@ -29,6 +34,10 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
     private let errorStorage = StreamState<GarminSyncError?>(nil)
     private let hasLastKnownDeviceStorage = StreamState<Bool>(false)
 
+    /// How long the repository waits for GFDI ready after the BLE link comes
+    /// up before publishing a pairing timeout and disconnecting.
+    private static let pairingTimeoutInterval: TimeInterval = 60
+
     public var bluetoothState: AsyncStream<BluetoothState> { bluetoothStateStorage.stream }
     public var connectionState: AsyncStream<GarminConnectionState> { connectionStateStorage.stream }
     public var isScanning: AsyncStream<Bool> { isScanningStorage.stream }
@@ -42,6 +51,22 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
 
     public var central: GarminBLECentral?
     private var lastKnownDeviceId: UUID?
+    /// The pending pairing-timeout work item, armed when the repository
+    /// enters `.pairing` and cancelled on every exit from it.
+    /// BLE-queue-confined like the other delegate-callback state.
+    private var pairingTimeoutWorkItem: DispatchWorkItem?
+
+    /// The identifier of the connect attempt currently in flight while
+    /// `.connecting` — set by `connect(to:)`, `reconnectToLastDevice`, and
+    /// `adoptConnectedDevice`, cleared when the attempt resolves. `disconnect()`
+    /// uses it to cancel the in-flight attempt when no connected device
+    /// exists yet. BLE-queue-confined.
+    private var pendingConnectIdentifier: UUID?
+
+    /// Identifiers of connect attempts the user cancelled while
+    /// `.connecting`. A late `didConnect` for one of them must drop the
+    /// link immediately instead of re-entering `.pairing`. BLE-queue-confined.
+    private var cancelledConnectIdentifiers: Set<UUID> = []
 
     /// Called when the GFDI service handle is (re)registered on the current
     /// communicator, once per connection. Wired whenever the communicator is
@@ -105,10 +130,22 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
     public var communicator: CommunicatorV2? {
         get { syncMutex.withLock { $0.communicator?.value } }
         set {
-            let value = CommunicatorBox(newValue)
-            syncMutex.withLock { $0.communicator = value }
-            newValue?.onGFDIReady = { [weak self] in
-                self?.onGFDIReady?()
+            let box = CommunicatorBox(newValue)
+            syncMutex.withLock { $0.communicator = box }
+            let wired = newValue
+            wired?.onGFDIReady = { [weak self, weak wired] in
+                guard let self, let communicator = wired else { return }
+                // A stale communicator from a previous connection must not
+                // mark the current pairing state connected; the identity
+                // guard mirrors `gfdiReadyInitCommunicator` in the sync
+                // service. The GFDI-ready callback is invoked on the BLE
+                // delegate queue, where the state write is confined.
+                if self.communicator === communicator {
+                    self.markConnectedIfPairing()
+                }
+                // Forward to the public passthrough used by the file sync
+                // and live metrics services, unchanged.
+                self.onGFDIReady?()
             }
         }
     }
@@ -149,7 +186,9 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
         await hopToBLEQueue {
             self.stopScanningOnQueue()
             self.errorStorage.value = nil
-            self.connectionStateStorage.value = .connecting
+            self.pendingConnectIdentifier = device.id
+            self.cancelledConnectIdentifiers.remove(device.id)
+            self.setConnectionState(.connecting)
             self.central?.connect(DiscoveredGarminDevice(identifier: device.id, name: device.name, rssi: device.rssi))
         }
     }
@@ -157,8 +196,17 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
     public func disconnect() async {
         await hopToBLEQueue {
             guard let device = self.connectedDeviceStorage.value else {
+                // No connected device yet: while `.connecting` the connect
+                // attempt is still in flight, so cancel it at the central —
+                // otherwise it completes later and re-enters `.pairing`
+                // despite the explicit cancellation.
+                if let identifier = self.pendingConnectIdentifier {
+                    self.cancelledConnectIdentifiers.insert(identifier)
+                    self.central?.disconnect(withIdentifier: identifier)
+                    self.pendingConnectIdentifier = nil
+                }
                 self.connectedDeviceStorage.value = nil
-                self.connectionStateStorage.value = .disconnected
+                self.setConnectionState(.disconnected)
                 self.communicator = nil
                 return
             }
@@ -173,7 +221,9 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
     public func reconnectToLastDevice() async {
         await hopToBLEQueue {
             guard let id = self.lastKnownDeviceId else { return }
-            self.connectionStateStorage.value = .connecting
+            self.pendingConnectIdentifier = id
+            self.cancelledConnectIdentifiers.remove(id)
+            self.setConnectionState(.connecting)
             self.central?.connect(withIdentifier: id)
         }
     }
@@ -212,13 +262,91 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
         isScanningStorage.value = false
     }
 
+    /// Single writer for `connectionStateStorage` transitions. Entering
+    /// `.pairing` arms the pairing timeout; every other transition cancels
+    /// the pending timeout work item.
+    private func setConnectionState(_ state: GarminConnectionState) {
+        pairingTimeoutWorkItem?.cancel()
+        pairingTimeoutWorkItem = nil
+        if state == .pairing {
+            schedulePairingTimeout()
+        }
+        connectionStateStorage.value = state
+    }
+
+    /// Schedules the pairing-timeout work item on the BLE delegate queue.
+    private func schedulePairingTimeout() {
+        guard let queue = central?.delegateQueue else { return }
+        let item = DispatchWorkItem { [weak self] in
+            self?.handlePairingTimeout()
+        }
+        pairingTimeoutWorkItem = item
+        queue.asyncAfter(deadline: .now() + Self.pairingTimeoutInterval, execute: item)
+    }
+
+    /// BLE-queue-confined connection establishment: the BLE link is up and
+    /// the communicator has been started, but the GFDI handle is not yet
+    /// registered — the watch pair request is pending. Reports `.pairing`
+    /// and arms the pairing timeout; `.connected` is reported only from the
+    /// GFDI-ready hook once the GFDI service handle is registered on the
+    /// current communicator. Internal so App tests can drive it on the BLE
+    /// queue exactly like the delegate callback does.
+    func connectionEstablished(device: GarminDevice, communicator: CommunicatorV2?) {
+        // A late `didConnect` for an attempt the user cancelled while
+        // `.connecting`, or for a device other than the one currently being
+        // connected, must not re-enter `.pairing`: drop the link immediately.
+        if
+            cancelledConnectIdentifiers.remove(device.id) != nil
+            || (pendingConnectIdentifier != nil && pendingConnectIdentifier != device.id)
+        {
+            central?.disconnect(DiscoveredGarminDevice(identifier: device.id, name: device.name, rssi: device.rssi))
+            return
+        }
+        pendingConnectIdentifier = nil
+        lastKnownDeviceId = device.id
+        hasLastKnownDeviceStorage.value = true
+        isScanningStorage.value = false
+        connectedDeviceStorage.value = device
+        errorStorage.value = nil
+        self.communicator = communicator
+        setConnectionState(.pairing)
+    }
+
+    /// GFDI-ready transition: the first GFDI register response for the
+    /// current communicator while pairing completes the connection. Later
+    /// GFDI re-registrations leave the state untouched. Invoked on the BLE
+    /// delegate queue from the wired `onGFDIReady` closure.
+    private func markConnectedIfPairing() {
+        guard connectionStateStorage.value == .pairing else { return }
+        setConnectionState(.connected)
+    }
+
+    /// Pairing-timeout handler: the GFDI service never became ready within
+    /// the pairing timeout while `.pairing`. Publishes the timeout error and
+    /// disconnects, completing the transition to `.disconnected` inline (the
+    /// `didDisconnect` callback repeats it idempotently when the central
+    /// confirms the drop). Internal so tests can invoke it directly on the
+    /// BLE queue instead of waiting out the timeout.
+    func handlePairingTimeout() {
+        guard connectionStateStorage.value == .pairing else { return }
+        errorStorage.value = .pairingTimedOut
+        if let device = connectedDeviceStorage.value {
+            central?.disconnect(DiscoveredGarminDevice(identifier: device.id, name: device.name, rssi: device.rssi))
+        }
+        connectedDeviceStorage.value = nil
+        communicator = nil
+        setConnectionState(.disconnected)
+    }
+
     private func adoptConnectedDevice(from central: GarminBLECentral) {
         guard connectedDeviceStorage.value == nil else { return }
         guard let device = central.connectedDevices().first else { return }
         central.stopScan()
         isScanningStorage.value = false
         connectedDeviceStorage.value = GarminDevice(id: device.identifier, name: device.name, rssi: device.rssi)
-        connectionStateStorage.value = .connecting
+        pendingConnectIdentifier = device.identifier
+        cancelledConnectIdentifiers.remove(device.identifier)
+        setConnectionState(.connecting)
         central.connect(device)
     }
 }
@@ -232,7 +360,9 @@ extension BLEGarminRepository: GarminBLECentralDelegate {
             isScanningStorage.value = false
             discoveredDevicesStorage.value = []
             connectedDeviceStorage.value = nil
-            connectionStateStorage.value = .disconnected
+            pendingConnectIdentifier = nil
+            cancelledConnectIdentifiers.removeAll()
+            setConnectionState(.disconnected)
             communicator = nil
         }
     }
@@ -245,13 +375,10 @@ extension BLEGarminRepository: GarminBLECentralDelegate {
     }
 
     public func garminCentral(_ central: GarminBLECentral, didConnect connection: GarminPeripheralConnection) {
-        lastKnownDeviceId = connection.identifier
-        hasLastKnownDeviceStorage.value = true
-        isScanningStorage.value = false
-        connectedDeviceStorage.value = GarminDevice(id: connection.identifier, name: connection.name)
-        connectionStateStorage.value = .connected
-        errorStorage.value = nil
-        communicator = connection.communicator
+        connectionEstablished(
+            device: GarminDevice(id: connection.identifier, name: connection.name),
+            communicator: connection.communicator
+        )
     }
 
     public func garminCentral(
@@ -260,8 +387,9 @@ extension BLEGarminRepository: GarminBLECentralDelegate {
         willAttemptReconnect: Bool
     ) {
         connectedDeviceStorage.value = nil
+        pendingConnectIdentifier = nil
         communicator = nil
-        connectionStateStorage.value = .disconnected
+        setConnectionState(.disconnected)
     }
 
     public func garminCentral(
@@ -270,7 +398,14 @@ extension BLEGarminRepository: GarminBLECentralDelegate {
         error: (any Error)?
     ) {
         connectedDeviceStorage.value = nil
-        connectionStateStorage.value = .disconnected
-        errorStorage.value = .connectionFailed(deviceName: device.name)
+        // A failure arriving when no connect attempt is in flight (state
+        // already `.disconnected`) is the expected answer to an explicit
+        // cancellation, not a connection error to publish.
+        let attemptInFlight = pendingConnectIdentifier != nil || connectionStateStorage.value == .connecting
+        pendingConnectIdentifier = nil
+        setConnectionState(.disconnected)
+        if attemptInFlight {
+            errorStorage.value = .connectionFailed(deviceName: device.name)
+        }
     }
 }

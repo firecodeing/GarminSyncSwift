@@ -10,11 +10,13 @@ struct ScanScreenViewModelTests {
         let startScanningUseCase: StartScanningUseCaseProtocolMock
         let stopScanningUseCase: StopScanningUseCaseProtocolMock
         let connectUseCase: ConnectGarminDeviceUseCaseProtocolMock
+        let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocolMock
         let reconnectUseCase: ReconnectLastDeviceUseCaseProtocolMock
         let bluetoothState: TestStreamSource<BluetoothState>
         let isScanning: TestStreamSource<Bool>
         let discoveredDevices: TestStreamSource<[GarminDevice]>
         let connectedDevice: TestStreamSource<GarminDevice?>
+        let connectionState: TestStreamSource<GarminConnectionState>
         let error: TestStreamSource<GarminSyncError?>
         let hasLastKnownDevice: TestStreamSource<Bool>
     }
@@ -55,6 +57,15 @@ struct ScanScreenViewModelTests {
         fixture.sut.reconnectToLastDevice()
 
         #expect(await waitUntil { fixture.reconnectUseCase.executeVoidCallsCount == 1 })
+    }
+
+    @Test
+    func cancelPairingForwardsToDisconnectUseCase() async {
+        let fixture = await makeViewModel()
+
+        fixture.sut.cancelPairing()
+
+        #expect(await waitUntil { fixture.disconnectUseCase.executeVoidCallsCount == 1 })
     }
 
     @Test
@@ -104,6 +115,17 @@ struct ScanScreenViewModelTests {
 
         fixture.connectedDevice.yield(nil)
         #expect(await waitUntil { fixture.sut.connectedDevice == nil })
+    }
+
+    @Test
+    func connectionStateUpdatesFromStateUseCase() async {
+        let fixture = await makeViewModel()
+
+        fixture.connectionState.yield(.pairing)
+        #expect(await waitUntil { fixture.sut.connectionState == .pairing })
+
+        fixture.connectionState.yield(.connected)
+        #expect(await waitUntil { fixture.sut.connectionState == .connected })
     }
 
     @Test
@@ -265,11 +287,61 @@ struct ScanScreenViewModelTests {
         #expect(await waitUntil { fixture.sut.scanState == .bluetoothOff })
     }
 
+    @Test
+    func scanStateIsPairingWhileConnectionStateIsPairing() async {
+        let fixture = await makeViewModel()
+        let devices = [GarminDevice(id: UUID(), name: "Test Device", rssi: -50)]
+
+        fixture.bluetoothState.yield(.poweredOn)
+        fixture.discoveredDevices.yield(devices)
+        #expect(await waitUntil { fixture.sut.scanState == .deviceList })
+        fixture.connectionState.yield(.pairing)
+
+        #expect(await waitUntil { fixture.sut.scanState == .pairing })
+    }
+
+    @Test
+    func scanStateIsPairingWhileConnecting() async {
+        let fixture = await makeViewModel()
+
+        fixture.bluetoothState.yield(.poweredOn)
+        fixture.connectionState.yield(.connecting)
+
+        #expect(await waitUntil { fixture.sut.scanState == .pairing })
+    }
+
+    @Test
+    func scanStateRestoresDeviceListAfterPairingCompletes() async {
+        let fixture = await makeViewModel()
+        let devices = [GarminDevice(id: UUID(), name: "Test Device", rssi: -50)]
+
+        fixture.bluetoothState.yield(.poweredOn)
+        fixture.discoveredDevices.yield(devices)
+        fixture.connectionState.yield(.pairing)
+        #expect(await waitUntil { fixture.sut.scanState == .pairing })
+        fixture.connectionState.yield(.connected)
+
+        #expect(await waitUntil { fixture.sut.scanState == .deviceList })
+    }
+
+    @Test
+    func scanStateBluetoothOffWinsOverPairing() async {
+        let fixture = await makeViewModel()
+
+        fixture.bluetoothState.yield(.poweredOn)
+        fixture.connectionState.yield(.pairing)
+        #expect(await waitUntil { fixture.sut.scanState == .pairing })
+        fixture.bluetoothState.yield(.poweredOff)
+
+        #expect(await waitUntil { fixture.sut.scanState == .bluetoothOff })
+    }
+
     private func makeViewModel() async -> Fixture {
         let bluetoothState = TestStreamSource<BluetoothState>()
         let isScanning = TestStreamSource<Bool>()
         let discoveredDevices = TestStreamSource<[GarminDevice]>()
         let connectedDevice = TestStreamSource<GarminDevice?>()
+        let connectionState = TestStreamSource<GarminConnectionState>()
         let error = TestStreamSource<GarminSyncError?>()
         let hasLastKnownDevice = TestStreamSource<Bool>()
         let stateUseCase = ScanStateUseCaseProtocolMock()
@@ -278,24 +350,28 @@ struct ScanScreenViewModelTests {
             isScanning: isScanning.stream,
             discoveredDevices: discoveredDevices.stream,
             connectedDevice: connectedDevice.stream,
+            connectionState: connectionState.stream,
             error: error.stream,
             hasLastKnownDevice: hasLastKnownDevice.stream
         )
         let startScanningUseCase = StartScanningUseCaseProtocolMock()
         let stopScanningUseCase = StopScanningUseCaseProtocolMock()
         let connectUseCase = ConnectGarminDeviceUseCaseProtocolMock()
+        let disconnectUseCase = DisconnectGarminDeviceUseCaseProtocolMock()
         let reconnectUseCase = ReconnectLastDeviceUseCaseProtocolMock()
         let sut = ScanScreenViewModel(
             stateUseCase: stateUseCase,
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
             connectUseCase: connectUseCase,
+            disconnectUseCase: disconnectUseCase,
             reconnectLastDeviceUseCase: reconnectUseCase
         )
         #expect(await bluetoothState.waitForSubscription())
         #expect(await isScanning.waitForSubscription())
         #expect(await discoveredDevices.waitForSubscription())
         #expect(await connectedDevice.waitForSubscription())
+        #expect(await connectionState.waitForSubscription())
         #expect(await error.waitForSubscription())
         #expect(await hasLastKnownDevice.waitForSubscription())
         return Fixture(
@@ -303,11 +379,13 @@ struct ScanScreenViewModelTests {
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
             connectUseCase: connectUseCase,
+            disconnectUseCase: disconnectUseCase,
             reconnectUseCase: reconnectUseCase,
             bluetoothState: bluetoothState,
             isScanning: isScanning,
             discoveredDevices: discoveredDevices,
             connectedDevice: connectedDevice,
+            connectionState: connectionState,
             error: error,
             hasLastKnownDevice: hasLastKnownDevice
         )

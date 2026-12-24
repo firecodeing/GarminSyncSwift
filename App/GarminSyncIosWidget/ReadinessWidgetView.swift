@@ -81,10 +81,11 @@ struct ReadinessWidgetView: View {
     }
 
     /// Combined accessibility label in the same format as `ReadinessRingView`
-    /// (R2.5); the placeholder text when there is no computable readiness.
+    /// (R2.5); the placeholder title and hint when there is no computable
+    /// readiness.
     static func accessibilityLabel(for entry: ReadinessEntry) -> String {
         guard let readiness = entry.readiness else {
-            return String(localized: "Sync your watch for readiness")
+            return "\(placeholderTitle(for: entry)) \(placeholderHint(for: entry))"
         }
         return String(
             format: NSLocalizedString(
@@ -94,6 +95,27 @@ struct ReadinessWidgetView: View {
             readiness.score,
             bandLabel(readiness.band)
         )
+    }
+
+    /// Placeholder title: setup guidance when no watch is set up, otherwise a
+    /// neutral heading while data collects.
+    static func placeholderTitle(for entry: ReadinessEntry) -> String {
+        switch entry.placeholder {
+        case .setupRequired:
+            return String(localized: "Set up in the app")
+        case .collecting:
+            return String(localized: "No readiness yet")
+        }
+    }
+
+    /// Placeholder hint: where the user goes next for each placeholder state.
+    static func placeholderHint(for entry: ReadinessEntry) -> String {
+        switch entry.placeholder {
+        case .setupRequired:
+            return String(localized: "Connect your watch to see your readiness")
+        case .collecting:
+            return String(localized: "Sync your watch for readiness")
+        }
     }
 
     /// systemSmall (D3): the score as a large mono number in the band color
@@ -160,12 +182,18 @@ struct ReadinessWidgetView: View {
     }
 
     /// Placeholder when the shared store has no computable readiness (D3,
-    /// A11): never a "0" score and never a crash (R1.2).
+    /// A11): never a "0" score and never a crash (R1.2). Shows setup guidance
+    /// when no watch is set up, otherwise a sync hint.
     private var placeholderContent: some View {
-        Text(String(localized: "Sync your watch for readiness"))
-            .font(FieldType.caption)
-            .foregroundStyle(WidgetPalette.labelSecondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        VStack(spacing: FieldLayout.spacing4) {
+            Text(Self.placeholderTitle(for: entry))
+                .font(FieldType.label)
+                .foregroundStyle(WidgetPalette.labelPrimary)
+            Text(Self.placeholderHint(for: entry))
+                .font(FieldType.caption)
+                .foregroundStyle(WidgetPalette.labelSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

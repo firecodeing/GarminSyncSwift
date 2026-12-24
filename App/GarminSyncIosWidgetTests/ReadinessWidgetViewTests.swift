@@ -72,7 +72,20 @@ struct ReadinessWidgetViewTests {
     func accessibilityLabelIsPlaceholderWithoutReadiness() {
         let entry = ReadinessEntry(date: Date(), readiness: nil)
 
-        #expect(ReadinessWidgetView.accessibilityLabel(for: entry) == "Sync your watch for readiness")
+        #expect(
+            ReadinessWidgetView.accessibilityLabel(for: entry)
+                == "No readiness yet Sync your watch for readiness"
+        )
+    }
+
+    @Test
+    func accessibilityLabelDirectsToAppSetupWithoutDevice() {
+        let entry = ReadinessEntry(date: Date(), readiness: nil, placeholder: .setupRequired)
+
+        #expect(
+            ReadinessWidgetView.accessibilityLabel(for: entry)
+                == "Set up in the app Connect your watch to see your readiness"
+        )
     }
 
     @Test

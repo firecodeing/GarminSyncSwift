@@ -4,8 +4,13 @@ import SwiftUI
 
 @MainActor
 public final class ActivityDetailScreenViewModel: ObservableObject {
+    /// The selected day, defaulting to today. Navigation clamps it to the
+    /// 30-day window.
+    @Published var selectedDate = Date()
     @Published var selectedRange: GraphRange = .day
     @Published var series: [GraphSeriesSnapshot.Metric: GraphSeriesSnapshot] = [:]
+    /// The daily activity totals over the 30-day navigation window,
+    /// ascending by date.
     @Published var dailyActivity: [DailyActivityTotal] = []
     @Published var lastSyncDate: Date?
     /// The device whose persisted data this screen renders: the connected
@@ -18,21 +23,28 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
     ]
 
     private let stateUseCase: DashboardStateUseCaseProtocol
-    private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
+    /// Direct repository access for the 30-day daily totals: the day
+    /// navigation and the hero StatRow need every day's totals (the
+    /// graph series loader buckets them per metric). Existing repository
+    /// signature — no domain change.
+    private let healthStatsRepository: any HealthStatsRepository
     /// Structured subscriptions to the state streams; cancelled with the
     /// view model.
     private var stateTasks: [Task<Void, Never>] = []
     private var hasLoaded = false
 
+    /// The day-navigation window: 30 days back.
+    static let navigationWindowDays = 30
+
     public init(
         stateUseCase: DashboardStateUseCaseProtocol,
-        healthStatsUseCase: DashboardHealthStatsUseCaseProtocol,
-        graphSeriesUseCase: any GraphSeriesUseCaseProtocol
+        graphSeriesUseCase: any GraphSeriesUseCaseProtocol,
+        healthStatsRepository: any HealthStatsRepository
     ) {
         self.stateUseCase = stateUseCase
-        self.healthStatsUseCase = healthStatsUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
+        self.healthStatsRepository = healthStatsRepository
         let state = stateUseCase.execute()
         stateTasks.append(Task { [weak self] in
             for await value in state.dataDeviceId {
@@ -51,9 +63,12 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
         })
     }
 
-    /// Loads the daily activity totals and the bucketed series of every
-    /// chart metric for the selected range. The heavy aggregation runs in a
-    /// `@concurrent` task so it never occupies the Main actor.
+    /// Loads the daily totals of the navigation window and the bucketed
+    /// series of every chart metric for the selected range. The Day range
+    /// is anchored mid-day of the selected day so its single total is
+    /// exactly that day; the other ranges are rolling windows ending
+    /// today. The heavy aggregation runs in a `@concurrent` task so it
+    /// never occupies the Main actor.
     func load() async {
         hasLoaded = true
         guard let deviceId = dataDeviceId else {
@@ -61,70 +76,180 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
             series = [:]
             return
         }
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let windowStart = calendar.date(byAdding: .day, value: -Self.navigationWindowDays, to: today) ?? today
+        let day = calendar.startOfDay(for: selectedDate)
+        let anchor = selectedRange == .day
+            ? day.addingTimeInterval(12 * 3_600)
+            : Date()
         let range = selectedRange
-        let healthStats = healthStatsUseCase
+        let repository = healthStatsRepository
         let graphSeries = graphSeriesUseCase
         let chartMetrics = Self.chartMetrics
-        let (snapshot, loaded) = await Task { @concurrent in
-            let snapshot = await healthStats.execute(deviceId: deviceId, now: Date())
+        let (totals, loaded) = await Task { @concurrent in
+            let totals = await repository.dailyActivityTotals(deviceId: deviceId, since: windowStart)
+                .filter { $0.date >= windowStart }
+                .sorted { $0.date < $1.date }
             var loaded: [GraphSeriesSnapshot.Metric: GraphSeriesSnapshot] = [:]
             for metric in chartMetrics {
                 loaded[metric] = await graphSeries.execute(
                     deviceId: deviceId,
                     metric: metric,
                     range: range,
-                    now: Date()
+                    now: anchor
                 )
             }
-            return (snapshot, loaded)
+            return (totals, loaded)
         }.value
         guard !Task.isCancelled else { return }
-        dailyActivity = snapshot.dailyActivity
+        dailyActivity = totals
         series = loaded
     }
 
-    /// The most recent day that has any synced activity data, the same day
-    /// the Summary Activity card shows (D10/D11).
-    var latestActivityTotal: DailyActivityTotal? {
-        dailyActivity.last { total in
-            total.steps != nil || total.calories != nil || total.activeCalories != nil
-                || total.distance != nil || total.ascent != nil
+    /// Navigates to `date`, clamped to the 30-day navigation window
+    /// (today at the next edge, the window start at the previous edge),
+    /// and loads the day's content. A day without synced totals leaves
+    /// the published state empty so the screen renders its em-dash
+    /// states — never a fabricated value.
+    func load(for date: Date) async {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: date)
+        let today = calendar.startOfDay(for: Date())
+        selectedDate = min(max(day, navigationWindowStart), today)
+        await load()
+    }
+
+    /// Shifts the selected day by `days`, clamped at the window edges,
+    /// and loads the day's content.
+    func shiftDay(by days: Int) async {
+        guard let date = Calendar.current.date(byAdding: .day, value: days, to: selectedDate) else {
+            return
         }
+        await load(for: date)
     }
 
-    /// The two rings of the latest day, outermost first: Move (the day's
-    /// active calories against the daily goal) and Exercise (the day's
-    /// intensive minutes against the daily goal).
-    var activityRings: [ActivityRingsView.Ring] {
-        [
-            ActivityRingsView.Ring(
-                label: "Move",
-                value: latestActivityTotal?.activeCalories,
-                goal: ActivityRingsView.moveGoalCalories,
-                unit: "KCAL",
-                color: ActivityRingsView.moveRingColor
-            ),
-            ActivityRingsView.Ring(
-                label: "Exercise",
-                value: latestActivityTotal.flatMap { intensiveMinutes(for: $0) }.map { Double($0) },
-                goal: ActivityRingsView.exerciseGoalMinutes,
-                unit: "MIN",
-                color: ActivityRingsView.exerciseRingColor
-            ),
-        ]
+    // MARK: - Day navigation
+
+    /// The start of the 30-day navigation window.
+    var navigationWindowStart: Date {
+        let today = Calendar.current.startOfDay(for: Date())
+        return Calendar.current.date(byAdding: .day, value: -Self.navigationWindowDays, to: today) ?? today
     }
 
-    /// Intensive minutes of a day: moderate + vigorous, or nil when the day
-    /// carries neither value.
+    /// Next-day is disabled at today.
+    var canGoNext: Bool {
+        Calendar.current.startOfDay(for: selectedDate) < Calendar.current.startOfDay(for: Date())
+    }
+
+    /// Previous-day is disabled at the window start.
+    var canGoPrevious: Bool {
+        Calendar.current.startOfDay(for: selectedDate) > navigationWindowStart
+    }
+
+    // MARK: - Day view derivations
+
+    /// The selected day's activity total, or nil when the day has no
+    /// synced totals.
+    var selectedTotal: DailyActivityTotal? {
+        let calendar = Calendar.current
+        return dailyActivity.first { calendar.isDate($0.date, inSameDayAs: selectedDate) }
+    }
+
+    /// The hero value: the selected day's steps, or an em dash.
+    var stepsValue: String {
+        guard let steps = selectedTotal?.steps else { return "—" }
+        return NumberFormatters.integer(steps)
+    }
+
+    /// The hero's takeaway against the A8 step goal, or nil without a
+    /// steps value (section 6).
+    var stepsTakeaway: String? {
+        guard let steps = selectedTotal?.steps else { return nil }
+        let goal = ActivityGoals.steps
+        if steps >= goal {
+            return String(
+                format: NSLocalizedString(
+                    "You reached your %@ step goal.",
+                    comment: "Activity detail: step goal reached"
+                ),
+                NumberFormatters.integer(goal)
+            )
+        }
+        return String(
+            format: NSLocalizedString(
+                "%@ of your %@ step goal — %@ to go.",
+                comment: "Activity detail: steps vs goal"
+            ),
+            NumberFormatters.integer(steps),
+            NumberFormatters.integer(goal),
+            NumberFormatters.integer(goal - steps)
+        )
+    }
+
+    /// The StatRow active-calories cell of the selected day, or an em
+    /// dash.
+    var activeCaloriesValue: String {
+        guard let value = selectedTotal?.activeCalories else { return "—" }
+        return NumberFormatters.decimal0(value)
+    }
+
+    /// The StatRow distance cell of the selected day, or an em dash.
+    var distanceValue: String {
+        guard let value = selectedTotal?.distance else { return "—" }
+        return NumberFormatters.distance(value)
+    }
+
+    /// The StatRow floors cell of the selected day (assumption A5:
+    /// ascent in meters ÷ 3.048, the device convention), or an em dash.
+    var floorsValue: String {
+        guard let ascent = selectedTotal?.ascent else { return "—" }
+        let floors = ascent / 3.048
+        return NumberFormatters.decimal0(floors)
+    }
+
+    /// The StatRow intensive-minutes cell of the selected day (the
+    /// ActivityRingsView Exercise information), or an em dash when the
+    /// day carries neither moderate nor vigorous minutes.
+    var intensiveMinutesValue: String {
+        guard let minutes = selectedTotal.flatMap(intensiveMinutes(for:)) else { return "—" }
+        return "\(minutes)"
+    }
+
+    /// Intensive minutes of a day: moderate + vigorous, or nil when the
+    /// day carries neither value.
     func intensiveMinutes(for total: DailyActivityTotal) -> Int? {
         if total.moderateMinutes == nil && total.vigorousMinutes == nil { return nil }
         return (total.moderateMinutes ?? 0) + (total.vigorousMinutes ?? 0)
     }
 
-    /// Bar points of one chart metric for the loaded range.
-    func barPoints(for metric: GraphSeriesSnapshot.Metric) -> [InspectableBarChart.BarPoint] {
-        (series[metric]?.points ?? []).map {
-            InspectableBarChart.BarPoint(day: $0.date, value: $0.value)
+    // MARK: - Range card derivations
+
+    /// The series points of one chart metric for the loaded range.
+    func metricPoints(for metric: GraphSeriesSnapshot.Metric) -> [ChartPoint] {
+        (series[metric]?.points ?? []).map { ChartPoint(date: $0.date, value: $0.value) }
+    }
+
+    /// The range card's value for one metric: the range's total (the
+    /// selected day's single total in the Day range), or an em dash.
+    func rangeTotalValue(for metric: GraphSeriesSnapshot.Metric) -> String {
+        let values = metricPoints(for: metric).map(\.value)
+        guard !values.isEmpty else { return "—" }
+        return NumberFormatters.decimal0(values.reduce(0, +))
+    }
+
+    /// The range card's label: "Today" / "This week" / "This month" /
+    /// "This year".
+    var rangeLabel: String {
+        switch selectedRange {
+        case .day:
+            return String(localized: "Today")
+        case .week:
+            return String(localized: "This week")
+        case .month:
+            return String(localized: "This month")
+        case .year:
+            return String(localized: "This year")
         }
     }
 }

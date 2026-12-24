@@ -50,19 +50,19 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
         switch metric {
         case .heartRate:
             let samples = await healthStatsRepository.heartRateHistory(deviceId: deviceId, since: start)
-                .filter { $0.timestamp >= start }
+                .filter { $0.timestamp >= start && $0.timestamp <= now }
                 .sorted { $0.timestamp < $1.timestamp }
                 .map { GraphSample(date: $0.timestamp, value: Double($0.heartRate)) }
             return lineSnapshot(metric: .heartRate, range: range, samples: samples)
         case .bodyBattery:
             let samples = await myDayStatsRepository.bodyBatterySamples(deviceId: deviceId, since: start)
-                .filter { $0.timestamp >= start }
+                .filter { $0.timestamp >= start && $0.timestamp <= now }
                 .sorted { $0.timestamp < $1.timestamp }
                 .map { GraphSample(date: $0.timestamp, value: Double($0.level)) }
             return lineSnapshot(metric: .bodyBattery, range: range, samples: samples)
         case .hrv:
             let samples = await myDayStatsRepository.hrvSamples(deviceId: deviceId, since: start)
-                .filter { $0.timestamp >= start }
+                .filter { $0.timestamp >= start && $0.timestamp <= now }
                 .sorted { $0.timestamp < $1.timestamp }
                 .map { GraphSample(date: $0.timestamp, value: $0.value) }
             let summary = await myDayStatsRepository.latestHrvSummary(deviceId: deviceId)
@@ -159,7 +159,7 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
         now: Date
     ) async -> GraphSeriesSnapshot {
         let totals = await healthStatsRepository.dailyActivityTotals(deviceId: deviceId, since: start)
-            .filter { $0.date >= start }
+            .filter { $0.date >= start && $0.date <= now }
             .sorted { $0.date < $1.date }
         let points: [GraphSeriesSnapshot.Point]
         switch range {

@@ -71,6 +71,17 @@
         }
       }
     },
+    "%@ of your %@ step goal — %@ to go." : {
+      "comment" : "Activity detail: steps vs goal",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of your %2$@ step goal — %3$@ to go."
+          }
+        }
+      }
+    },
     "%@ · %d%% weight" : {
       "comment" : "Component name and weight",
       "localizations" : {
@@ -284,10 +295,10 @@
         }
       }
     },
-    "Active" : {
+    "Active Calories" : {
 
     },
-    "Active Calories" : {
+    "Active calories" : {
 
     },
     "Active energy %@ of %@ kcal; steps %@ of %@" : {
@@ -353,6 +364,12 @@
           }
         }
       }
+    },
+    "Baseline high" : {
+
+    },
+    "Baseline low" : {
+
     },
     "Bat Swing" : {
 
@@ -547,9 +564,6 @@
     "Courses" : {
 
     },
-    "Daily Timeline" : {
-
-    },
     "Daily workload" : {
 
     },
@@ -626,7 +640,7 @@
       "comment" : "Resting delta badge: down"
     },
     "Down from your overnight high of %d%% so far today." : {
-      "comment" : "Dashboard body battery takeaway: overnight high vs current"
+      "comment" : "Body battery detail: overnight high vs current\nDashboard body battery takeaway: overnight high vs current"
     },
     "Download Course" : {
 
@@ -703,9 +717,6 @@
     "Floors" : {
 
     },
-    "Floors climbed" : {
-
-    },
     "Forget Device" : {
 
     },
@@ -748,6 +759,9 @@
     "HRV balance" : {
 
     },
+    "HRV trend" : {
+
+    },
     "HSA" : {
 
     },
@@ -761,9 +775,6 @@
 
     },
     "High" : {
-
-    },
-    "High 76-100" : {
 
     },
     "Higher than your 30-day average of %d." : {
@@ -813,6 +824,9 @@
 
     },
     "Intensive Minutes" : {
+
+    },
+    "Intensive minutes" : {
 
     },
     "Intermediate" : {
@@ -874,9 +888,6 @@
     "Last night's average sits inside your baseline zone — recovery is on track." : {
 
     },
-    "Levels" : {
-
-    },
     "Light" : {
 
     },
@@ -890,9 +901,6 @@
 
     },
     "Low" : {
-
-    },
-    "Low 26-50" : {
 
     },
     "Lower" : {
@@ -923,9 +931,6 @@
 
     },
     "Medium" : {
-
-    },
-    "Medium 51-75" : {
 
     },
     "Metrics" : {
@@ -987,7 +992,7 @@
 
     },
     "Night of %@" : {
-      "comment" : "Sleep detail hero label for a navigated night"
+      "comment" : "HRV detail hero label for a navigated night\nSleep detail hero label for a navigated night"
     },
     "No Devices Found" : {
       "extractionState" : "stale",
@@ -1004,9 +1009,6 @@
 
     },
     "No rest day" : {
-
-    },
-    "No synced data for this day" : {
 
     },
     "No synced data for this period" : {
@@ -1038,9 +1040,6 @@
 
     },
     "Open Settings to reconnect your watch or sync your data." : {
-
-    },
-    "Overall · %@" : {
 
     },
     "PRG" : {
@@ -1152,9 +1151,6 @@
 
     },
     "Rest" : {
-
-    },
-    "Rest 0-25" : {
 
     },
     "Rest days clustered" : {
@@ -1332,7 +1328,7 @@
 
     },
     "Stress peaked around %@." : {
-      "comment" : "Dashboard stress card takeaway: largest spike's time bucket"
+      "comment" : "Dashboard stress card takeaway: largest spike's time bucket\nStress detail: largest spike's time bucket"
     },
     "Summary" : {
 
@@ -1422,6 +1418,9 @@
     "Time" : {
 
     },
+    "Today" : {
+
+    },
     "Top" : {
 
     },
@@ -1445,9 +1444,6 @@
     },
     "Training readiness %d of 100, %@" : {
       "comment" : "Readiness ring accessibility label"
-    },
-    "Trend" : {
-
     },
     "Trending down over this 30-day window." : {
 
@@ -1587,9 +1583,6 @@
         }
       }
     },
-    "Unmeasurable %@" : {
-
-    },
     "Up %d" : {
       "comment" : "Resting delta badge: up"
     },
@@ -1644,10 +1637,10 @@
     "Wear your watch" : {
 
     },
-    "Weekly Average" : {
+    "Weekly Structure" : {
 
     },
-    "Weekly Structure" : {
+    "Weekly average" : {
 
     },
     "Weight" : {
@@ -1665,13 +1658,16 @@
     "Workouts" : {
 
     },
-    "You had almost no restful moments on this day…" : {
+    "You reached your %@ step goal." : {
+      "comment" : "Activity detail: step goal reached"
+    },
+    "Your HRV is above your baseline band." : {
 
     },
-    "You had plenty of restful moments on this day." : {
+    "Your HRV is below your baseline band — recovery may be lagging." : {
 
     },
-    "You had some restful moments on this day." : {
+    "Your HRV sits inside your baseline band — recovery is on track." : {
 
     },
     "Your resting heart rate is trending down over this 30-day window — a sign your recovery is improving, which supports your readiness score." : {
@@ -1733,9 +1729,6 @@
     "last night" : {
 
     },
-    "level" : {
-
-    },
     "light" : {
 
     },
@@ -1766,9 +1759,6 @@
 
     },
     "no baseline" : {
-
-    },
-    "now" : {
 
     },
     "of 100" : {

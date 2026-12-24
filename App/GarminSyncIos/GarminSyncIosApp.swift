@@ -150,8 +150,8 @@ struct GarminSyncIosApp: App {
         #endif
         activityDetailScreenViewModel = ActivityDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
-            healthStatsUseCase: dashboardHealthStats,
-            graphSeriesUseCase: graphSeries
+            graphSeriesUseCase: graphSeries,
+            healthStatsRepository: healthStatsRepository
         )
         sleepDetailScreenViewModel = SleepDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
@@ -165,7 +165,6 @@ struct GarminSyncIosApp: App {
         )
         bodyBatteryDetailScreenViewModel = BodyBatteryDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
-            myDayStatsUseCase: myDayStats,
             graphSeriesUseCase: graphSeries
         )
         heartRateDetailScreenViewModel = HeartRateDetailScreenViewModel(

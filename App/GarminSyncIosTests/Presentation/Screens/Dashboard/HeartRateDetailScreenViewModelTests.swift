@@ -389,6 +389,47 @@ struct HeartRateDetailScreenViewModelTests {
         #expect(sut.insightMessage?.contains("trending down") == true)
     }
 
+    // MARK: - Range cards (F1)
+
+    @Test
+    func loadRangeLoadsTheRangeSeries() async throws {
+        let (sut, _, graphSeriesUseCase, _, dataDeviceIdSubject) = await makeViewModel()
+        let deviceId = UUID().uuidString
+        dataDeviceIdSubject.yield(deviceId)
+        #expect(await waitUntil { sut.dataDeviceId == deviceId })
+        sut.selectedRange = .week
+
+        await sut.load()
+
+        let requests = graphSeriesUseCase
+            .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
+        let request = try #require(requests.last)
+        #expect(request.metric == .heartRate)
+        #expect(request.range == .week)
+        #expect(sut.series != nil)
+    }
+
+    @Test
+    func rangeDerivationsFollowTheRangeSeries() async {
+        let (sut, _, _, _, _) = await makeViewModel()
+        sut.selectedRange = .month
+        sut.series = GraphSeriesSnapshot(
+            metric: .heartRate,
+            range: .month,
+            points: [
+                GraphSeriesSnapshot.Point(date: Date(), value: 48),
+                GraphSeriesSnapshot.Point(date: Date(), value: 62),
+                GraphSeriesSnapshot.Point(date: Date(), value: 142),
+            ]
+        )
+
+        #expect(sut.rangePoints.count == 3)
+        #expect(sut.rangeMinValue == "48")
+        #expect(sut.rangeAverageValue == "84")
+        #expect(sut.rangeMaxValue == "142")
+        #expect(sut.rangeLabel == "This month")
+    }
+
     private func makeViewModel() async -> (
         HeartRateDetailScreenViewModel,
         DashboardHealthStatsUseCaseProtocolMock,

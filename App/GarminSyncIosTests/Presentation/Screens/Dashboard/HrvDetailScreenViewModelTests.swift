@@ -28,8 +28,11 @@ struct HrvDetailScreenViewModelTests {
         #expect(sut.series == series)
         let requests = graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
-        #expect(requests.map { $0.deviceId } == [deviceId])
-        #expect(requests[0].metric == .hrv)
+        // The load fetches the day series (hero chart) and the 30-day
+        // trend series.
+        #expect(requests.map { $0.deviceId } == [deviceId, deviceId])
+        #expect(requests.map { $0.metric } == [.hrv, .hrv])
+        #expect(requests.map { $0.range } == [.day, .month])
     }
 
     @Test
@@ -42,6 +45,199 @@ struct HrvDetailScreenViewModelTests {
 
         #expect(sut.hrvSummary == nil)
         #expect(sut.series == nil)
+    }
+
+    // MARK: - Day navigation and derivations (AC-D6/AC-D11)
+
+    @Test
+    func loadForAnchorsTheDaySeriesAtTheSelectedDay() async throws {
+        let (sut, _, graphSeriesUseCase, dataDeviceIdSubject) = await makeViewModel()
+        let deviceId = UUID().uuidString
+        dataDeviceIdSubject.yield(deviceId)
+        #expect(await waitUntil { sut.dataDeviceId == deviceId })
+        let calendar = Calendar.current
+        let selected = calendar.date(byAdding: .day, value: -3, to: Date()) ?? Date()
+
+        await sut.load(for: selected)
+
+        #expect(sut.selectedDate == calendar.startOfDay(for: selected))
+        let requests = graphSeriesUseCase
+            .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
+        let dayRequest = try #require(requests.first { $0.range == .day })
+        let expectedEnd = calendar.date(
+            byAdding: .day,
+            value: 1,
+            to: calendar.startOfDay(for: selected)
+        ) ?? Date()
+        #expect(dayRequest.now == expectedEnd)
+        let trendRequest = try #require(requests.first { $0.range == .month })
+        #expect(trendRequest.now == sut.trendWindowEnd)
+    }
+
+    @Test
+    func loadForClampsAtTodayAndTheWindowStart() async {
+        let (sut, _, _, dataDeviceIdSubject) = await makeViewModel()
+        dataDeviceIdSubject.yield(UUID().uuidString)
+        #expect(await waitUntil { sut.dataDeviceId != nil })
+
+        await sut.load(for: Date().addingTimeInterval(5 * 24 * 3_600))
+        #expect(Calendar.current.isDate(sut.selectedDate, inSameDayAs: Date()))
+        #expect(sut.canGoNext == false)
+
+        await sut.load(for: Date().addingTimeInterval(-100 * 24 * 3_600))
+        #expect(sut.selectedDate == sut.navigationWindowStart)
+        #expect(sut.canGoPrevious == false)
+    }
+
+    @Test
+    func navigatedDayWithoutSamplesRendersEmDashes() async {
+        let (sut, _, _, dataDeviceIdSubject) = await makeViewModel()
+        dataDeviceIdSubject.yield(UUID().uuidString)
+        #expect(await waitUntil { sut.dataDeviceId != nil })
+
+        await sut.load(for: Date().addingTimeInterval(-2 * 24 * 3_600))
+
+        #expect(sut.dayPoints.isEmpty)
+        #expect(sut.heroValue == "—")
+        #expect(sut.hrvBadge == nil)
+        #expect(sut.heroTakeaway == nil)
+        #expect(sut.insightMessage == nil)
+    }
+
+    @Test
+    func heroDerivationsFollowTheSelectedNight() async {
+        let (sut, _, _, _) = await makeViewModel()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        sut.selectedDate = today
+        sut.hrvSummary = MyDayStatsSnapshot.HrvSummary(
+            weeklyAverage: 52,
+            lastNightAverage: nil,
+            baselineBalancedLower: 45,
+            baselineBalancedUpper: 60
+        )
+        sut.series = GraphSeriesSnapshot(
+            metric: .hrv,
+            range: .day,
+            points: [
+                GraphSeriesSnapshot.Point(date: today.addingTimeInterval(3_600), value: 46),
+                GraphSeriesSnapshot.Point(date: today.addingTimeInterval(7_200), value: 50),
+            ]
+        )
+
+        // Average of 46 and 50 = 48, inside the 45–60 baseline.
+        #expect(sut.heroValue == "48")
+        #expect(sut.hrvBadge?.text == "balanced")
+        #expect(sut.hrvBadge?.tint == .good)
+        #expect(
+            sut.heroTakeaway
+                == "Last night's average sits inside your baseline zone — recovery is on track."
+        )
+        #expect(sut.weeklyAverageValue == "52")
+        #expect(sut.baselineLowValue == "45")
+        #expect(sut.baselineHighValue == "60")
+        #expect(sut.insightMessage?.contains("inside your baseline band") == true)
+    }
+
+    @Test
+    func statRowRendersEmDashesWithoutSummary() async {
+        let (sut, _, _, _) = await makeViewModel()
+
+        #expect(sut.weeklyAverageValue == "—")
+        #expect(sut.baselineLowValue == "—")
+        #expect(sut.baselineHighValue == "—")
+    }
+
+    @Test
+    func insightFollowsTheBaselinePosition() async {
+        let (sut, _, _, _) = await makeViewModel()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        sut.selectedDate = today
+        sut.hrvSummary = MyDayStatsSnapshot.HrvSummary(
+            baselineBalancedLower: 45,
+            baselineBalancedUpper: 60
+        )
+
+        sut.series = GraphSeriesSnapshot(
+            metric: .hrv,
+            range: .day,
+            points: [GraphSeriesSnapshot.Point(date: today, value: 30)]
+        )
+        #expect(sut.insightMessage?.contains("below your baseline band") == true)
+
+        sut.series = GraphSeriesSnapshot(
+            metric: .hrv,
+            range: .day,
+            points: [GraphSeriesSnapshot.Point(date: today, value: 90)]
+        )
+        #expect(sut.insightMessage?.contains("above your baseline band") == true)
+
+        // No baseline → no insight.
+        sut.hrvSummary = nil
+        #expect(sut.insightMessage == nil)
+    }
+
+    // MARK: - Trend window paging (AC-D13)
+
+    @Test
+    func pagingStepsTheTrendWindowBack() async throws {
+        let (sut, _, graphSeriesUseCase, dataDeviceIdSubject) = await makeViewModel()
+        let deviceId = UUID().uuidString
+        dataDeviceIdSubject.yield(deviceId)
+        #expect(await waitUntil { sut.dataDeviceId == deviceId })
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        sut.trendWindowEnd = today
+
+        await sut.pageTrend(direction: .previous)
+
+        let expectedEnd = today.addingTimeInterval(-30 * 24 * 3_600)
+        #expect(sut.trendWindowEnd == expectedEnd)
+        #expect(sut.trendWindowLabel != "Last 30 days")
+        let requests = graphSeriesUseCase
+            .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
+        let trendRequest = try #require(requests.last { $0.range == .month })
+        #expect(trendRequest.now == expectedEnd)
+    }
+
+    @Test
+    func pagingClampsForwardAtToday() async {
+        let (sut, _, graphSeriesUseCase, dataDeviceIdSubject) = await makeViewModel()
+        let deviceId = UUID().uuidString
+        dataDeviceIdSubject.yield(deviceId)
+        #expect(await waitUntil { sut.dataDeviceId != nil })
+        let before = sut.trendWindowEnd
+        let callsBefore = graphSeriesUseCase
+            .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotCallsCount
+
+        await sut.pageTrend(direction: .next)
+
+        #expect(sut.trendWindowEnd == before)
+        #expect(
+            graphSeriesUseCase
+                .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotCallsCount
+                == callsBefore
+        )
+    }
+
+    @Test
+    func pagingStopsAfterAnEmptyPagedWindow() async {
+        let (sut, _, graphSeriesUseCase, dataDeviceIdSubject) = await makeViewModel()
+        let deviceId = UUID().uuidString
+        dataDeviceIdSubject.yield(deviceId)
+        #expect(await waitUntil { sut.dataDeviceId != nil })
+        // The paged window comes back empty — the history edge.
+        graphSeriesUseCase
+            .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
+            GraphSeriesSnapshot(metric: .hrv, range: .month)
+
+        await sut.pageTrend(direction: .previous)
+        #expect(sut.trendPoints.isEmpty)
+        let endAfterFirstPage = sut.trendWindowEnd
+
+        await sut.pageTrend(direction: .previous)
+        #expect(sut.trendWindowEnd == endAfterFirstPage)
     }
 
     private func makeViewModel() async -> (

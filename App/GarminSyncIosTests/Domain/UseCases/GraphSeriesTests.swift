@@ -439,6 +439,21 @@ struct GraphSeriesTests {
 
     // MARK: - Helpers
 
+    @Test
+    func samplesAfterNowAreDropped() async throws {
+        let (useCase, healthStats, _) = makeUseCase()
+        let now = fixedDate(hour: 12)
+        let inside = HeartRatePoint(timestamp: now.addingTimeInterval(-60), heartRate: 120)
+        let future = HeartRatePoint(timestamp: now.addingTimeInterval(3_600), heartRate: 99)
+        healthStats.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReturnValue = [inside, future]
+
+        let snapshot = await useCase.execute(deviceId: "device-1", metric: .heartRate, range: .day, now: now)
+
+        // The now-anchor bounds the window at both ends, so per-day
+        // anchoring never leaks later days into the series.
+        #expect(snapshot.points.map(\.value) == [120])
+    }
+
     /// A fixed date at the given hour of the current day, in the test
     /// calendar, so bucketing assertions are timezone-independent.
     private func fixedDate(hour: Int) -> Date {

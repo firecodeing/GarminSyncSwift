@@ -18,31 +18,75 @@ struct HeartRateDetailScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
-                liveChipRow
-                restingSection
-                DateNavRow(
-                    date: viewModel.selectedDate,
-                    canGoPrevious: viewModel.canGoPrevious,
-                    canGoNext: viewModel.canGoNext,
-                    onPrevious: { Task { await viewModel.shiftDay(by: -1) } },
-                    onNext: { Task { await viewModel.shiftDay(by: 1) } }
-                )
-                minuteCard
-                trendCard
-                if let message = viewModel.insightMessage {
-                    InsightCard(
-                        accent: VitalPalette.heart,
-                        leadIn: String(localized: "What this means"),
-                        message: message
-                    )
+                VitalRangeSwitcher(selection: $viewModel.selectedRange)
+                if viewModel.selectedRange == .day {
+                    dayContent
+                } else {
+                    rangeContent
                 }
             }
             .padding(VitalLayout.screenInset)
         }
         .cardPageBackground(.heartRate)
         .navigationTitle(String(localized: "Heart Rate"))
-        .task {
+        .task(id: viewModel.selectedRange) {
             await viewModel.load()
+        }
+    }
+
+    // MARK: - Day
+
+    @ViewBuilder
+    private var dayContent: some View {
+        liveChipRow
+        restingSection
+        DateNavRow(
+            date: viewModel.selectedDate,
+            canGoPrevious: viewModel.canGoPrevious,
+            canGoNext: viewModel.canGoNext,
+            onPrevious: { Task { await viewModel.shiftDay(by: -1) } },
+            onNext: { Task { await viewModel.shiftDay(by: 1) } }
+        )
+        minuteCard
+        trendCard
+        if let message = viewModel.insightMessage {
+            InsightCard(
+                accent: VitalPalette.heart,
+                leadIn: String(localized: "What this means"),
+                message: message
+            )
+        }
+    }
+
+    // MARK: - WEEK / MONTH / YEAR (F1)
+
+    /// The range cards (F1): the bucketed range series as a trend chart
+    /// with the same card grammar and a StatRow of min/average/max.
+    private var rangeContent: some View {
+        VStack(alignment: .leading, spacing: VitalLayout.cardGap) {
+            MetricCard(
+                label: viewModel.rangeLabel,
+                value: viewModel.rangeValue,
+                unit: String(localized: "bpm"),
+                chart: {
+                    TrendLineChart(
+                        title: viewModel.rangeLabel,
+                        unit: String(localized: "bpm"),
+                        accent: VitalPalette.heart,
+                        points: viewModel.rangePoints,
+                        showsEndDot: true
+                    )
+                }
+            )
+            StatRow(
+                .init(label: String(localized: "Min"), value: viewModel.rangeMinValue, unit: String(localized: "bpm")),
+                .init(
+                    label: String(localized: "Average"),
+                    value: viewModel.rangeAverageValue,
+                    unit: String(localized: "bpm")
+                ),
+                .init(label: String(localized: "Max"), value: viewModel.rangeMaxValue, unit: String(localized: "bpm"))
+            )
         }
     }
 

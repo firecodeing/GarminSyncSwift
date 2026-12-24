@@ -18,7 +18,7 @@ struct SleepDetailScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
-                rangeSwitcher
+                VitalRangeSwitcher(selection: $viewModel.selectedRange)
                 if viewModel.selectedRange == .day {
                     dayContent
                 } else {
@@ -31,25 +31,6 @@ struct SleepDetailScreen: View {
         .navigationTitle(String(localized: "Sleep"))
         .task(id: viewModel.selectedRange) {
             await viewModel.load()
-        }
-    }
-
-    /// The D/W/M/Y range switcher in Vital styling (the Field
-    /// ChartRangeSwitcher is deleted with the design system).
-    private var rangeSwitcher: some View {
-        HStack(spacing: 8) {
-            ForEach(GraphRange.allCases, id: \.self) { range in
-                Button(range.shortLabel) {
-                    viewModel.selectedRange = range
-                }
-                .font(VitalType.pill)
-                .foregroundStyle(viewModel.selectedRange == range ? .white : VitalPalette.ink2)
-                .frame(minWidth: 38, minHeight: VitalLayout.pillHeight)
-                .background(
-                    viewModel.selectedRange == range ? VitalPalette.ready : VitalPalette.tint,
-                    in: Capsule()
-                )
-            }
         }
     }
 

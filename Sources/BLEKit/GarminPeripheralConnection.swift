@@ -19,20 +19,45 @@ public final class GarminPeripheralConnection: NSObject {
     private let onGFDIPacket: ([UInt8]) -> Void
     private let onReady: (GarminPeripheralConnection) -> Void
     /// Invoked when the initial setup write fails before the GFDI handle was
-    /// registered (typically the user declined the iOS system pair prompt).
-    /// Set at init by ``GarminBLECentral``; invoked on the delegate queue
-    /// before the write failure is handed to the transport.
+    /// registered (the user declined the iOS system pair prompt, or the
+    /// pairing retry budget/deadline was exhausted). Set at init by
+    /// ``GarminBLECentral``; invoked on the delegate queue before the write
+    /// failure is handed to the transport.
     private let onPairingError: (GarminPeripheralConnection, (any Error)?) -> Void
     private var transport: GarminPeripheralTransport?
     private let logger = SyncLogger(category: "ble")
+    /// Serial delegate queue injected by ``GarminBLECentral``. Every retry or
+    /// backoff timer is scheduled on it via `asyncAfter`, so all pairing-retry
+    /// state below keeps the single-writer confinement documented on
+    /// ``GarminBLECentral``.
+    private let delegateQueue: DispatchQueue
+    /// Whether notifications are enabled on the receive characteristic.
+    private var notificationsReady = false
+    /// The receive characteristic selected at discovery, for notify retries.
+    private weak var receiveCharacteristic: CBCharacteristic?
+    private var receiveCharacteristicUUID: UUID?
+    /// Whether a close-all-services write issued by ``maybeIssueCloseAllWrite()``
+    /// is outstanding (the GFDI handle is not registered yet). Single-flight
+    /// guard against duplicate close-all-services writes.
+    private var closeAllWriteInFlight = false
+    /// Whether a close-all-services write retry is scheduled or deferred
+    /// because notifications are not ready yet.
+    private var closeAllWriteRetryPending = false
+    /// Invalidates stale close-all-services retry timers: bumped whenever a
+    /// write is issued or the write operation settles.
+    private var closeAllWriteRetryGeneration = 0
+    /// Per-operation retry budgets for the pairing handshake.
+    private var pairingRetryState = PairingRetryState()
 
     init(
         peripheral: CBPeripheral,
+        delegateQueue: DispatchQueue,
         onGFDIPacket: @escaping ([UInt8]) -> Void,
         onReady: @escaping (GarminPeripheralConnection) -> Void,
         onPairingError: @escaping (GarminPeripheralConnection, (any Error)?) -> Void
     ) {
         self.peripheral = peripheral
+        self.delegateQueue = delegateQueue
         self.onGFDIPacket = onGFDIPacket
         self.onReady = onReady
         self.onPairingError = onPairingError
@@ -86,6 +111,132 @@ public final class GarminPeripheralConnection: NSObject {
         .filter { properties.contains($0.0) }
         .map(\.1)
         .joined(separator: ",")
+    }
+
+    /// Whether the error is a CoreBluetooth ATT insufficient-authentication or
+    /// insufficient-encryption failure — the signal that iOS is (or should be)
+    /// pairing the watch.
+    private func isInsufficientSecurity(_ error: Error?) -> Bool {
+        guard let error else { return false }
+        if let attError = error as? CBATTError {
+            return attError.code == .insufficientAuthentication || attError.code == .insufficientEncryption
+        }
+        let nsError = error as NSError
+        guard nsError.domain == CBATTErrorDomain else { return false }
+        return nsError.code == CBATTError.Code.insufficientAuthentication.rawValue
+            || nsError.code == CBATTError.Code.insufficientEncryption.rawValue
+    }
+
+    /// Re-issues the notify-enable on the receive characteristic (retry timer).
+    /// Must run on ``delegateQueue``.
+    private func retryNotifications() {
+        guard let receive = receiveCharacteristic else { return }
+        logger.log(
+            "pairing-retry identifier=\(identifier.shortLogHash) " +
+                "operation=notifications event=retrying-setNotifyValue"
+        )
+        peripheral.setNotifyValue(true, for: receive)
+    }
+
+    /// Issues the close-all-services write once, single-flight.
+    ///
+    /// Guards: no GFDI handle yet, no close-all-services write outstanding,
+    /// and notifications ready — a write issued while notifications are down
+    /// would have its closeAllResponse lost. When notifications are not ready
+    /// the retry stays pending; the notify-ready nudge re-issues it.
+    /// Must run on ``delegateQueue``.
+    private func maybeIssueCloseAllWrite() {
+        guard communicator?.hasGFDIHandle == false else { return }
+        guard !closeAllWriteInFlight else { return }
+        guard notificationsReady else {
+            logger.log(
+                "pairing-retry identifier=\(identifier.shortLogHash) operation=closeAllServicesWrite " +
+                    "event=deferred reason=notifications-not-ready"
+            )
+            return
+        }
+        guard let transport else { return }
+        closeAllWriteInFlight = true
+        closeAllWriteRetryPending = false
+        // The issued write supersedes any pending retry timer.
+        closeAllWriteRetryGeneration += 1
+        logger.log(
+            "pairing-retry identifier=\(identifier.shortLogHash) operation=closeAllServicesWrite " +
+                "event=write-issued attempts=\(pairingRetryState.attempts(for: .closeAllServicesWrite))"
+        )
+        transport.write(HandleManagementMessage.closeAllServices())
+    }
+
+    /// Handles a ``PairingRetryAction`` from the retry state machine: schedules
+    /// the retry on ``delegateQueue`` (preserving single-writer confinement) or
+    /// reports the failure through ``onPairingError``. Must run on
+    /// ``delegateQueue``.
+    private func handlePairingRetryAction(
+        _ action: PairingRetryAction,
+        operation: PairingRetryOperation,
+        error: (any Error)?
+    ) {
+        switch action {
+        case .retry(_, let delay):
+            logger.log(
+                "pairing-retry identifier=\(identifier.shortLogHash) operation=\(Self.describe(operation)) " +
+                    "event=retry-scheduled delay=\(delay)s " +
+                    "attempts=\(pairingRetryState.attempts(for: operation))"
+            )
+            let generation = closeAllWriteRetryGeneration
+            delegateQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self else { return }
+                switch operation {
+                case .notifications:
+                    self.retryNotifications()
+                case .closeAllServicesWrite:
+                    // A stale timer (superseded by an issued write or a
+                    // settled operation) must not issue another write.
+                    guard generation == self.closeAllWriteRetryGeneration else { return }
+                    self.maybeIssueCloseAllWrite()
+                }
+            }
+        case .failed(let reason):
+            logger.log(
+                "pairing-retry identifier=\(identifier.shortLogHash) operation=\(Self.describe(operation)) " +
+                    "event=failed reason=\(reason) " +
+                    "attempts=\(pairingRetryState.attempts(for: operation))"
+            )
+            onPairingError(self, error)
+        case .deadlineExceeded:
+            logger.log(
+                "pairing-retry identifier=\(identifier.shortLogHash) operation=\(Self.describe(operation)) " +
+                    "event=deadline-exceeded " +
+                    "attempts=\(pairingRetryState.attempts(for: operation))"
+            )
+            onPairingError(self, error)
+        case .completed, .ignored:
+            break
+        }
+    }
+
+    private static func describe(_ operation: PairingRetryOperation) -> String {
+        switch operation {
+        case .notifications(let characteristic):
+            return "notifications(characteristic=\(characteristic))"
+        case .closeAllServicesWrite:
+            return "closeAllServicesWrite"
+        }
+    }
+
+    private static func describe(_ action: PairingRetryAction) -> String {
+        switch action {
+        case .retry(let operation, let delay):
+            return "retry(\(describe(operation)), delay=\(delay)s)"
+        case .completed:
+            return "completed"
+        case .failed(let reason):
+            return "failed(\(reason))"
+        case .deadlineExceeded:
+            return "deadlineExceeded"
+        case .ignored:
+            return "ignored"
+        }
     }
 }
 
@@ -182,6 +333,8 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
             )
             return
         }
+        receiveCharacteristic = receive
+        receiveCharacteristicUUID = pair.receive
         // Gadgetbridge writes the data channel with GATT response (the default
         // write type). Without-response flow control starves against the
         // watch's small buffer: canSendWriteWithoutResponse clears roughly one
@@ -231,11 +384,42 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         // setNotifyValue(true) results were previously unlogged: if the watch
         // rejects notifications on a characteristic the silent failure looks
         // identical to the watch never sending data.
+        let characteristicUUID = CBUUIDBridge.uuid(characteristic.uuid)
         logger.log(
             "didUpdateNotificationStateFor identifier=\(peripheral.identifier.shortLogHash) " +
-                "characteristic=\(CBUUIDBridge.uuid(characteristic.uuid)) " +
+                "characteristic=\(characteristicUUID) " +
                 "isNotifying=\(characteristic.isNotifying) error=\(describe(error))"
         )
+        guard characteristicUUID == receiveCharacteristicUUID else { return }
+        let operation = PairingRetryOperation.notifications(characteristic: characteristicUUID)
+        if error == nil {
+            notificationsReady = true
+            let action = pairingRetryState.record(operation: operation, outcome: .success)
+            logger.log(
+                "pairing-retry identifier=\(identifier.shortLogHash) operation=\(Self.describe(operation)) " +
+                    "event=notify-ready action=\(Self.describe(action)) " +
+                    "attempts=\(pairingRetryState.attempts(for: operation))"
+            )
+            // Nudge rule: with notifications ready, a pending or outstanding
+            // close-all-services write is issued once (single-flight guarded),
+            // so a retry deferred while notifications were down is not lost.
+            if communicator?.hasGFDIHandle == false && (closeAllWriteInFlight || closeAllWriteRetryPending) {
+                logger.log(
+                    "pairing-retry identifier=\(identifier.shortLogHash) " +
+                        "operation=closeAllServicesWrite event=nudge"
+                )
+                maybeIssueCloseAllWrite()
+            }
+        } else if isInsufficientSecurity(error) {
+            logger.log(
+                "pairing-retry identifier=\(identifier.shortLogHash) operation=\(Self.describe(operation)) " +
+                    "event=insufficient-security error=\(describe(error)) " +
+                    "attempts=\(pairingRetryState.attempts(for: operation))"
+            )
+            let action = pairingRetryState.record(operation: operation, outcome: .insufficientSecurity)
+            handlePairingRetryAction(action, operation: operation, error: error)
+        }
+        // Other errors keep the existing log-only behavior.
     }
 
     public func peripheral(_ peripheral: CBPeripheral, peripheralIsReady toSendWriteWithoutResponse: Bool) {
@@ -259,13 +443,48 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         )
         if error == nil {
             transport.handleWriteCompleted()
+            if communicator?.hasGFDIHandle == false {
+                // The close-all-services write was acked before the GFDI handle
+                // was registered. A registerService ack can land here too while
+                // the register response is in flight; the retry state absorbs
+                // it as a duplicate callback.
+                closeAllWriteInFlight = false
+                closeAllWriteRetryPending = false
+                closeAllWriteRetryGeneration += 1
+                let operation = PairingRetryOperation.closeAllServicesWrite
+                let action = pairingRetryState.record(operation: operation, outcome: .success)
+                logger.log(
+                    "pairing-retry identifier=\(identifier.shortLogHash) operation=closeAllServicesWrite " +
+                        "characteristic=\(CBUUIDBridge.uuid(characteristic.uuid)) event=write-acked " +
+                        "action=\(Self.describe(action)) attempts=\(pairingRetryState.attempts(for: operation))"
+                )
+            }
+        } else if communicator?.hasGFDIHandle == false, isInsufficientSecurity(error) {
+            // Insufficient authentication on the setup write: iOS is pairing
+            // (or finishes pairing) here. Clear the transport's write state
+            // FIRST so the retry can be enqueued, then feed the retry state.
+            transport.handleWriteFailed()
+            closeAllWriteInFlight = false
+            closeAllWriteRetryPending = false
+            closeAllWriteRetryGeneration += 1
+            let operation = PairingRetryOperation.closeAllServicesWrite
+            logger.log(
+                "pairing-retry identifier=\(identifier.shortLogHash) operation=closeAllServicesWrite " +
+                    "characteristic=\(CBUUIDBridge.uuid(characteristic.uuid)) event=insufficient-security " +
+                    "error=\(describe(error)) attempts=\(pairingRetryState.attempts(for: operation))"
+            )
+            let action = pairingRetryState.record(operation: operation, outcome: .insufficientSecurity)
+            if case .retry = action {
+                closeAllWriteRetryPending = true
+            }
+            handlePairingRetryAction(action, operation: operation, error: error)
         } else {
             // The initial setup write (the communicator's close-all-services
             // write) fails when the system pair request was declined or
             // encryption cannot be established; no GFDI handle exists yet at
             // that point. Report it so the pairing flow surfaces the failure
             // instead of waiting out the timeout. Writes after GFDI ready
-            // are unaffected.
+            // are unaffected. Other errors keep this immediate behavior.
             if communicator?.hasGFDIHandle == false {
                 onPairingError(self, error)
             }

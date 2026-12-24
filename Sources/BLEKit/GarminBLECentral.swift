@@ -163,6 +163,7 @@ public final class GarminBLECentral: NSObject {
         central.stopScan()
         let connection = GarminPeripheralConnection(
             peripheral: peripheral,
+            delegateQueue: delegateQueue,
             onGFDIPacket: onGFDIPacket,
             onReady: { [weak self] ready in
                 guard let self else { return }

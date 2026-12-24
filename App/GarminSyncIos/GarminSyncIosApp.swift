@@ -100,6 +100,10 @@ struct GarminSyncIosApp: App {
             healthStatsRepository: healthStatsRepository,
             myDayStatsRepository: myDayStatsRepository
         )
+        let restingHeartRateStats = RestingHeartRateStats(
+            healthStatsRepository: healthStatsRepository,
+            myDayStatsRepository: myDayStatsRepository
+        )
         liveScreenViewModel = LiveScreenViewModel(repository: liveMetricsService)
 
         let deviceRegistrationUseCase = DeviceRegistrationUseCase(store: registrationStore)
@@ -151,7 +155,8 @@ struct GarminSyncIosApp: App {
         )
         sleepDetailScreenViewModel = SleepDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
-            graphSeriesUseCase: graphSeries
+            graphSeriesUseCase: graphSeries,
+            myDayStatsRepository: myDayStatsRepository
         )
         stressDetailScreenViewModel = StressDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
@@ -166,7 +171,8 @@ struct GarminSyncIosApp: App {
         heartRateDetailScreenViewModel = HeartRateDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
             healthStatsUseCase: dashboardHealthStats,
-            graphSeriesUseCase: graphSeries
+            graphSeriesUseCase: graphSeries,
+            restingHeartRateUseCase: restingHeartRateStats
         )
         hrvDetailScreenViewModel = HrvDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,

@@ -7,6 +7,9 @@
     "%" : {
 
     },
+    "%+d min" : {
+      "comment" : "Sleep detail: vs-average delta in minutes"
+    },
     "%.2f" : {
       "comment" : "ACWR ratio"
     },
@@ -75,6 +78,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ · %2$d%% weight"
+          }
+        }
+      }
+    },
+    "%@ – %@ · in bed %@" : {
+      "comment" : "Sleep detail hero caption: night window and in-bed duration",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ – %2$@ · in bed %3$@"
           }
         }
       }
@@ -165,6 +179,9 @@
     },
     "%d ms" : {
       "comment" : "HRV balance gauge: last-night average"
+    },
+    "%d now" : {
+      "comment" : "Heart rate live chip"
     },
     "%d of %d days" : {
       "comment" : "Baseline progress"
@@ -311,22 +328,13 @@
     "Average" : {
 
     },
-    "Average Awake" : {
+    "Avg asleep" : {
 
     },
-    "Average Core" : {
+    "Avg deep" : {
 
     },
-    "Average Deep" : {
-
-    },
-    "Average REM" : {
-
-    },
-    "Avg. Time Asleep" : {
-
-    },
-    "Avg. Time in Bed" : {
+    "Avg in bed" : {
 
     },
     "Awake" : {
@@ -358,6 +366,9 @@
           }
         }
       }
+    },
+    "Bedtime variation" : {
+
     },
     "Benchmark" : {
 
@@ -560,6 +571,9 @@
     "Deep sleep %@" : {
       "comment" : "Dashboard sleep card: deep-sleep secondary line"
     },
+    "Deep sleep came early in the night and REM came late — the pattern behind your best-rated mornings." : {
+
+    },
     "Deep sleep deficit" : {
 
     },
@@ -607,6 +621,9 @@
     },
     "Dive Plan" : {
 
+    },
+    "Down %d" : {
+      "comment" : "Resting delta badge: down"
     },
     "Down from your overnight high of %d%% so far today." : {
       "comment" : "Dashboard body battery takeaway: overnight high vs current"
@@ -749,6 +766,9 @@
     "High 76-100" : {
 
     },
+    "Higher than your 30-day average of %d." : {
+      "comment" : "Resting takeaway: above average"
+    },
     "IQ Error Reports" : {
 
     },
@@ -782,6 +802,9 @@
     },
     "Importing…" : {
 
+    },
+    "In line with your 30-day average of %d." : {
+      "comment" : "Resting takeaway: in line"
     },
     "Insights" : {
 
@@ -828,6 +851,9 @@
         }
       }
     },
+    "Last night" : {
+
+    },
     "Last night HRV %@, baseline %d to %d" : {
       "comment" : "HRV balance gauge accessibility value",
       "localizations" : {
@@ -872,6 +898,9 @@
     "Lower" : {
 
     },
+    "Lower than your 30-day average of %d." : {
+      "comment" : "Resting takeaway: below average"
+    },
     "MAX" : {
 
     },
@@ -890,6 +919,9 @@
     "Mark All as Not Synced" : {
 
     },
+    "Max" : {
+
+    },
     "Medium" : {
 
     },
@@ -897,6 +929,12 @@
 
     },
     "Metrics" : {
+
+    },
+    "Min" : {
+
+    },
+    "Minute by minute" : {
 
     },
     "Moderate" : {
@@ -947,6 +985,9 @@
     },
     "Night" : {
 
+    },
+    "Night of %@" : {
+      "comment" : "Sleep detail hero label for a navigated night"
     },
     "No Devices Found" : {
       "extractionState" : "stale",
@@ -1017,10 +1058,18 @@
     "Peak" : {
 
     },
-    "Pick a FIT file from device storage to import it." : {
-
+    "Peak of %d bpm around %@ (%@)." : {
+      "comment" : "Heart rate detail: day peak takeaway with zone",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Peak of %1$d bpm around %2$@ (%3$@)."
+          }
+        }
+      }
     },
-    "Pinch to zoom, horizontal drag to scroll, double-tap to reset." : {
+    "Pick a FIT file from device storage to import it." : {
 
     },
     "Poor" : {
@@ -1111,10 +1160,16 @@
     "Rest days clustered" : {
 
     },
+    "Resting" : {
+
+    },
     "Resting HR" : {
 
     },
     "Resting heart rate" : {
+
+    },
+    "Resting trend" : {
 
     },
     "Roster" : {
@@ -1127,9 +1182,6 @@
 
     },
     "SLP Disr" : {
-
-    },
-    "Sampled %@" : {
 
     },
     "Scan" : {
@@ -1244,6 +1296,9 @@
     "Stage" : {
 
     },
+    "Stages through the night" : {
+
+    },
     "Start" : {
 
     },
@@ -1355,10 +1410,16 @@
     "This file type isn't supported for import. Supported kinds: activity, monitoring, sleep, heart rate variability, weight and blood pressure." : {
 
     },
-    "Time" : {
+    "This month" : {
 
     },
-    "Time Asleep" : {
+    "This week" : {
+
+    },
+    "This year" : {
+
+    },
+    "Time" : {
 
     },
     "Top" : {
@@ -1386,6 +1447,12 @@
       "comment" : "Readiness ring accessibility label"
     },
     "Trend" : {
+
+    },
+    "Trending down over this 30-day window." : {
+
+    },
+    "Trending up over this 30-day window." : {
 
     },
     "Turn on Bluetooth to connect your Garmin watch" : {
@@ -1523,6 +1590,9 @@
     "Unmeasurable %@" : {
 
     },
+    "Up %d" : {
+      "comment" : "Resting delta badge: up"
+    },
     "Upper" : {
 
     },
@@ -1551,11 +1621,25 @@
     "Vigorous total" : {
 
     },
+    "Vs your average" : {
+
+    },
     "Waiting for data…" : {
 
     },
     "Watch Not Connected" : {
 
+    },
+    "Weakest night was %@, %d min below your average." : {
+      "comment" : "Sleep detail week card: weakest night vs average",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Weakest night was %1$@, %2$d min below your average."
+          }
+        }
+      }
     },
     "Wear your watch" : {
 
@@ -1570,6 +1654,9 @@
 
     },
     "Weight & blood pressure" : {
+
+    },
+    "What this means" : {
 
     },
     "Workout / Activity" : {
@@ -1587,6 +1674,12 @@
     "You had some restful moments on this day." : {
 
     },
+    "Your resting heart rate is trending down over this 30-day window — a sign your recovery is improving, which supports your readiness score." : {
+
+    },
+    "Your resting heart rate is trending up over this 30-day window — recovery may be lagging." : {
+
+    },
     "Zone Label" : {
 
     },
@@ -1597,6 +1690,9 @@
 
     },
     "Zone Upper" : {
+
+    },
+    "asleep" : {
 
     },
     "awake" : {
@@ -1701,6 +1797,9 @@
     },
     "unknown" : {
 
+    },
+    "±%d min" : {
+      "comment" : "Sleep detail: bedtime variation cell"
     },
     "—" : {
 

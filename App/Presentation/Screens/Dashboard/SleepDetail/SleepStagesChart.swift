@@ -1,6 +1,18 @@
 import Charts
 import SwiftUI
 
+/// One connected hypnogram segment: a stage event positioned at its stage
+/// level on the sleep stages chart. Defined here (with the chart that
+/// consumes it) rather than the screen view model; the chart is deleted
+/// with the Field system in stage 7.
+struct StageSegment: Identifiable, Equatable {
+    let event: MyDayStatsSnapshot.SleepStageEvent
+    /// Y-axis level of the stage: awake = 3 (top) through deep = 0 (bottom).
+    let level: Double
+
+    var id: Date { event.startDate }
+}
+
 /// FieldPalette styling of one hypnogram stage, shared by the DAY sleep
 /// stages chart and the WEEK/MONTH/YEAR stacked bars so both read with the
 /// same stage colors.

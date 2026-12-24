@@ -50,11 +50,21 @@ public final class GarminPeripheralConnection: NSObject {
 
     public func start() {
         logger.log("start identifier=\(identifier.shortLogHash) discovering GFDI services")
-        peripheral.discoverServices([CBUUIDBridge.cbUUID(GarminML.service)])
+        // Discover every service the watch exposes, not just GFDI: the
+        // on-device probe needs the full GATT map to identify characteristics
+        // outside GFDI (e.g. pairing-trigger characteristics).
+        peripheral.discoverServices(nil)
     }
 
     private func describe(_ error: Error?) -> String {
         error?.localizedDescription ?? "none"
+    }
+
+    /// Bounded hex preview of incoming data, in the transport logs' style.
+    private static func hexPreview(_ data: [UInt8], limit: Int = 12) -> String {
+        let hex = HexEncoding.encode(data.prefix(limit))
+        let suffix = data.count > limit ? "… (\(data.count)B)" : ""
+        return hex + suffix
     }
 
     /// Full property set of a GATT characteristic, as a stable
@@ -82,6 +92,14 @@ public final class GarminPeripheralConnection: NSObject {
 extension GarminPeripheralConnection: CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         let serviceCBUUID = CBUUIDBridge.cbUUID(GarminML.service)
+        // Log every service the watch exposes so the on-device probe sees the
+        // full GATT map, not just the GFDI service we operate on.
+        for service in peripheral.services ?? [] {
+            logger.log(
+                "didDiscoverServices identifier=\(peripheral.identifier.shortLogHash) service=\(service.uuid) " +
+                    "gfdi=\(service.uuid == serviceCBUUID)"
+            )
+        }
         guard let service = peripheral.services?.first(where: { $0.uuid == serviceCBUUID }) else {
             logger.log(
                 "didDiscoverServices identifier=\(peripheral.identifier.shortLogHash) gfdiService=missing " +
@@ -93,7 +111,12 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
             "didDiscoverServices identifier=\(peripheral.identifier.shortLogHash) gfdiService=found " +
                 "error=\(describe(error))"
         )
-        peripheral.discoverCharacteristics(nil, for: service)
+        // Discover characteristics for every service so non-GFDI services are
+        // logged too; CoreBluetooth does not populate characteristics without
+        // explicit discovery.
+        for discoveredService in peripheral.services ?? [] {
+            peripheral.discoverCharacteristics(nil, for: discoveredService)
+        }
     }
 
     public func peripheral(
@@ -101,6 +124,24 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         didDiscoverCharacteristicsFor service: CBService,
         error: Error?
     ) {
+        // Non-GFDI services: log what they expose, then stay out of the
+        // pairing/handshake path entirely.
+        if service.uuid != CBUUIDBridge.cbUUID(GarminML.service) {
+            let characteristics = service.characteristics ?? []
+            for characteristic in characteristics {
+                logger.log(
+                    "didDiscoverCharacteristics identifier=\(peripheral.identifier.shortLogHash) " +
+                        "service=\(service.uuid) characteristic=\(CBUUIDBridge.uuid(characteristic.uuid)) " +
+                        "properties=\(describe(characteristic.properties)) error=\(describe(error))"
+                )
+            }
+            logger.log(
+                "didDiscoverCharacteristics identifier=\(peripheral.identifier.shortLogHash) " +
+                    "service=\(service.uuid) count=\(characteristics.count) gfdi=false " +
+                    "error=\(describe(error))"
+            )
+            return
+        }
         let characteristics = service.characteristics ?? []
         var notifiable: Set<UUID> = []
         var writable: Set<UUID> = []
@@ -171,7 +212,30 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         error: Error?
     ) {
         guard error == nil, let value = characteristic.value else { return }
+        // Log every incoming frame before routing: data arriving while no
+        // communicator is attached (silently dropped by the optional chaining
+        // below) stays visible in the on-device probe logs.
+        logger.debug(
+            "didUpdateValueFor identifier=\(peripheral.identifier.shortLogHash) " +
+                "characteristic=\(CBUUIDBridge.uuid(characteristic.uuid)) bytes=\(value.count) " +
+                "hex=\(Self.hexPreview([UInt8](value))) communicator=\(communicator == nil ? "nil" : "active")"
+        )
         communicator?.didReceive(from: CBUUIDBridge.uuid(characteristic.uuid), [UInt8](value))
+    }
+
+    public func peripheral(
+        _ peripheral: CBPeripheral,
+        didUpdateNotificationStateFor characteristic: CBCharacteristic,
+        error: Error?
+    ) {
+        // setNotifyValue(true) results were previously unlogged: if the watch
+        // rejects notifications on a characteristic the silent failure looks
+        // identical to the watch never sending data.
+        logger.log(
+            "didUpdateNotificationStateFor identifier=\(peripheral.identifier.shortLogHash) " +
+                "characteristic=\(CBUUIDBridge.uuid(characteristic.uuid)) " +
+                "isNotifying=\(characteristic.isNotifying) error=\(describe(error))"
+        )
     }
 
     public func peripheral(_ peripheral: CBPeripheral, peripheralIsReady toSendWriteWithoutResponse: Bool) {

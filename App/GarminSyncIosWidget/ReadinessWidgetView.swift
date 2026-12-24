@@ -4,8 +4,9 @@ import SwiftUI
 import WidgetKit
 
 /// Home-screen stat for the Training Readiness Score in the Field Instrument
-/// design system (R2): the score in the band color with the band label
-/// (systemSmall), plus the five component sub-score rows (systemMedium, D3).
+/// design system (R2). Pure layout: every text, color, and label decision
+/// lives in `ReadinessWidgetViewModel`, which maps the timeline entry to a
+/// display state this view renders.
 ///
 /// The widget renders as a dark instrument face with bright band colors
 /// instead of `FieldPalette.surface`, which is near-white in light appearance
@@ -22,126 +23,98 @@ struct ReadinessWidgetView: View {
     /// the app's Info.plist; no deep-link route is handled (no deep-linking).
     private static let appURL = URL(string: "garminsync://open")
 
-    /// Widget-local palette: light text and bright band colors on a dark
-    /// instrument face, legible on any wallpaper in both appearances.
-    enum WidgetPalette {
-        static let faceTop = Color(red: 0x2A / 255, green: 0x2A / 255, blue: 0x2E / 255)
-        static let faceBottom = Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255)
-        static let labelPrimary = Color.white
-        static let labelSecondary = Color(red: 0x98 / 255, green: 0x98 / 255, blue: 0x9D / 255)
-        static let ready = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)
-        static let moderate = Color(red: 0xFF / 255, green: 0xD6 / 255, blue: 0x0A / 255)
-        static let recover = Color(red: 0xFF / 255, green: 0x45 / 255, blue: 0x3A / 255)
+    /// Shared widget palette, owned by the view model.
+    private typealias Palette = ReadinessWidgetViewModel.WidgetPalette
+
+    private var viewModel: ReadinessWidgetViewModel {
+        ReadinessWidgetViewModel(entry: entry)
     }
 
     var body: some View {
         Group {
-            if let readiness = entry.readiness {
-                scoreContent(readiness)
-            } else {
-                placeholderContent
+            switch viewModel.displayState {
+            case .score(let scoreText, let bandColor, let bandLabel, let components):
+                scoreContent(
+                    scoreText: scoreText,
+                    bandColor: bandColor,
+                    bandLabel: bandLabel,
+                    components: components
+                )
+            case .placeholder(let title, let hint):
+                placeholderContent(title: title, hint: hint)
             }
         }
         .padding(FieldLayout.screenInset)
         .containerBackground(for: .widget) {
             LinearGradient(
-                colors: [WidgetPalette.faceTop, WidgetPalette.faceBottom],
+                colors: [Palette.faceTop, Palette.faceBottom],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         }
         .widgetURL(Self.appURL)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Self.accessibilityLabel(for: entry))
+        .accessibilityLabel(viewModel.accessibilityLabel)
     }
 
-    /// Band → color mapping on the dark instrument face; pinned by widget
-    /// unit tests.
-    static func bandColor(_ band: ReadinessBand) -> Color {
-        switch band {
-        case .ready:
-            return WidgetPalette.ready
-        case .moderate:
-            return WidgetPalette.moderate
-        case .recover:
-            return WidgetPalette.recover
-        }
-    }
-
-    /// Band labels match the app strings (A10, R2.4).
-    static func bandLabel(_ band: ReadinessBand) -> String {
-        switch band {
-        case .ready:
-            return String(localized: "Ready")
-        case .moderate:
-            return String(localized: "Moderate")
-        case .recover:
-            return String(localized: "Recover")
-        }
-    }
-
-    /// Combined accessibility label in the same format as `ReadinessRingView`
-    /// (R2.5); the placeholder text when there is no computable readiness.
-    static func accessibilityLabel(for entry: ReadinessEntry) -> String {
-        guard let readiness = entry.readiness else {
-            return String(localized: "Sync your watch for readiness")
-        }
-        return String(
-            format: NSLocalizedString(
-                "Training readiness %d of 100, %@",
-                comment: "Readiness ring accessibility label"
-            ),
-            readiness.score,
-            bandLabel(readiness.band)
-        )
-    }
-
-    /// systemSmall (D3): the score as a large mono number in the band color
-    /// with the band label below it.
+    /// Chooses the small or medium layout (D3).
     @ViewBuilder
-    private func scoreContent(_ readiness: ReadinessScore) -> some View {
+    private func scoreContent(
+        scoreText: String,
+        bandColor: Color,
+        bandLabel: String,
+        components: [(label: String, value: Int)]
+    ) -> some View {
         if family == .systemMedium {
-            mediumContent(readiness)
+            mediumContent(
+                scoreText: scoreText,
+                bandColor: bandColor,
+                bandLabel: bandLabel,
+                components: components
+            )
         } else {
-            smallContent(readiness)
+            smallContent(scoreText: scoreText, bandColor: bandColor, bandLabel: bandLabel)
         }
     }
 
-    private func smallContent(_ readiness: ReadinessScore) -> some View {
+    private func smallContent(scoreText: String, bandColor: Color, bandLabel: String) -> some View {
         VStack(spacing: FieldLayout.spacing4) {
             Text(String(localized: "Readiness"))
                 .font(FieldType.label)
-                .foregroundStyle(WidgetPalette.labelSecondary)
-            Text("\(readiness.score)")
+                .foregroundStyle(Palette.labelSecondary)
+            Text(scoreText)
                 .font(FieldType.hero)
                 .minimumScaleFactor(0.5)
-                .foregroundStyle(Self.bandColor(readiness.band))
-            Text(Self.bandLabel(readiness.band))
+                .foregroundStyle(bandColor)
+            Text(bandLabel)
                 .font(FieldType.label)
-                .foregroundStyle(Self.bandColor(readiness.band))
+                .foregroundStyle(bandColor)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// systemMedium (D3): the score with its band label, plus the five
-    /// component sub-score rows with the app's labels (R1.3, R2.4). The score
-    /// steps down to the numeric style so the five rows fit the family.
-    private func mediumContent(_ readiness: ReadinessScore) -> some View {
+    /// systemMedium (D3): the score with its band label, plus the component
+    /// sub-score rows. The score steps down to the numeric style so the rows
+    /// fit the family.
+    private func mediumContent(
+        scoreText: String,
+        bandColor: Color,
+        bandLabel: String,
+        components: [(label: String, value: Int)]
+    ) -> some View {
         VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
             HStack(alignment: .firstTextBaseline, spacing: FieldLayout.spacing8) {
-                Text("\(readiness.score)")
+                Text(scoreText)
                     .font(FieldType.numeric)
                     .minimumScaleFactor(0.5)
-                    .foregroundStyle(Self.bandColor(readiness.band))
-                Text(Self.bandLabel(readiness.band))
+                    .foregroundStyle(bandColor)
+                Text(bandLabel)
                     .font(FieldType.label)
-                    .foregroundStyle(Self.bandColor(readiness.band))
+                    .foregroundStyle(bandColor)
             }
-            componentRow(label: String(localized: "HRV"), value: readiness.hrvSubScore)
-            componentRow(label: String(localized: "Resting HR"), value: readiness.rhrSubScore)
-            componentRow(label: String(localized: "Sleep"), value: readiness.sleepSubScore)
-            componentRow(label: String(localized: "Load"), value: readiness.loadSubScore)
-            componentRow(label: String(localized: "Recovery"), value: readiness.recoverySubScore)
+            ForEach(components.indices, id: \.self) { index in
+                componentRow(label: components[index].label, value: components[index].value)
+            }
         }
     }
 
@@ -151,21 +124,26 @@ struct ReadinessWidgetView: View {
         HStack {
             Text(label)
                 .font(FieldType.label)
-                .foregroundStyle(WidgetPalette.labelSecondary)
+                .foregroundStyle(Palette.labelSecondary)
             Spacer(minLength: FieldLayout.spacing8)
             Text("\(value)")
                 .font(FieldType.label)
-                .foregroundStyle(WidgetPalette.labelPrimary)
+                .foregroundStyle(Palette.labelPrimary)
         }
     }
 
     /// Placeholder when the shared store has no computable readiness (D3,
     /// A11): never a "0" score and never a crash (R1.2).
-    private var placeholderContent: some View {
-        Text(String(localized: "Sync your watch for readiness"))
-            .font(FieldType.caption)
-            .foregroundStyle(WidgetPalette.labelSecondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private func placeholderContent(title: String, hint: String) -> some View {
+        VStack(spacing: FieldLayout.spacing4) {
+            Text(title)
+                .font(FieldType.label)
+                .foregroundStyle(Palette.labelPrimary)
+            Text(hint)
+                .font(FieldType.caption)
+                .foregroundStyle(Palette.labelSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

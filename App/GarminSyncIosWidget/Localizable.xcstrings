@@ -4,10 +4,16 @@
     "%lld" : {
 
     },
+    "Connect your watch to see your readiness" : {
+
+    },
     "HRV" : {
 
     },
     "Load" : {
+
+    },
+    "No readiness yet" : {
 
     },
     "Moderate" : {
@@ -26,6 +32,9 @@
 
     },
     "Resting HR" : {
+
+    },
+    "Set up in the app" : {
 
     },
     "Sleep" : {

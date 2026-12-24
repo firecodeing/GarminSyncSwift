@@ -7,8 +7,9 @@ import WidgetKit
 /// design system (R2): the score in the band color with the band label
 /// (systemSmall), plus the five component sub-score rows (systemMedium, D3).
 ///
-/// The band → color mapping duplicates `ReadinessRingView`'s private switch
-/// (A6) and is pinned by widget unit tests (R2.1); layout metrics come from
+/// The widget renders as a dark instrument face with bright band colors
+/// instead of `FieldPalette.surface`, which is near-white in light appearance
+/// and reads as a blank card on the home screen. Layout metrics come from
 /// `FieldLayout` and typography from `FieldType` (R2.3). Tapping opens the
 /// app via `widgetURL` (A7); every failure state renders the placeholder
 /// entry (A11).
@@ -21,33 +22,49 @@ struct ReadinessWidgetView: View {
     /// the app's Info.plist; no deep-link route is handled (no deep-linking).
     private static let appURL = URL(string: "garminsync://open")
 
+    /// Widget-local palette: light text and bright band colors on a dark
+    /// instrument face, legible on any wallpaper in both appearances.
+    enum WidgetPalette {
+        static let faceTop = Color(red: 0x2A / 255, green: 0x2A / 255, blue: 0x2E / 255)
+        static let faceBottom = Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255)
+        static let labelPrimary = Color.white
+        static let labelSecondary = Color(red: 0x98 / 255, green: 0x98 / 255, blue: 0x9D / 255)
+        static let ready = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)
+        static let moderate = Color(red: 0xFF / 255, green: 0xD6 / 255, blue: 0x0A / 255)
+        static let recover = Color(red: 0xFF / 255, green: 0x45 / 255, blue: 0x3A / 255)
+    }
+
     var body: some View {
-        ZStack {
-            FieldPalette.surface
-            Group {
-                if let readiness = entry.readiness {
-                    scoreContent(readiness)
-                } else {
-                    placeholderContent
-                }
+        Group {
+            if let readiness = entry.readiness {
+                scoreContent(readiness)
+            } else {
+                placeholderContent
             }
         }
         .padding(FieldLayout.screenInset)
+        .containerBackground(for: .widget) {
+            LinearGradient(
+                colors: [WidgetPalette.faceTop, WidgetPalette.faceBottom],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
         .widgetURL(Self.appURL)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Self.accessibilityLabel(for: entry))
     }
 
-    /// The band → color mapping, identical to `ReadinessRingView`'s private
-    /// switch (A6); pinned by widget unit tests (R2.1).
+    /// Band → color mapping on the dark instrument face; pinned by widget
+    /// unit tests.
     static func bandColor(_ band: ReadinessBand) -> Color {
         switch band {
         case .ready:
-            return FieldPalette.green
+            return WidgetPalette.ready
         case .moderate:
-            return FieldPalette.amber
+            return WidgetPalette.moderate
         case .recover:
-            return FieldPalette.red
+            return WidgetPalette.recover
         }
     }
 
@@ -130,11 +147,11 @@ struct ReadinessWidgetView: View {
         HStack {
             Text(label)
                 .font(FieldType.label)
-                .foregroundStyle(FieldPalette.labelSecondary)
+                .foregroundStyle(WidgetPalette.labelSecondary)
             Spacer(minLength: FieldLayout.spacing8)
             Text("\(value)")
                 .font(FieldType.label)
-                .foregroundStyle(FieldPalette.labelPrimary)
+                .foregroundStyle(WidgetPalette.labelPrimary)
         }
     }
 
@@ -143,7 +160,7 @@ struct ReadinessWidgetView: View {
     private var placeholderContent: some View {
         Text(String(localized: "Sync your watch for readiness"))
             .font(FieldType.caption)
-            .foregroundStyle(FieldPalette.labelSecondary)
+            .foregroundStyle(WidgetPalette.labelSecondary)
             .multilineTextAlignment(.center)
     }
 }

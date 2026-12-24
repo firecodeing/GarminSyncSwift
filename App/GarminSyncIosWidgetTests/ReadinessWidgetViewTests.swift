@@ -1,13 +1,12 @@
 import Foundation
-import Presentation
 import SQLiteData
 import SwiftUI
 import Testing
 import UIKit
 @testable import Domain
 
-/// R2.1 band → color mapping (pinned against the `FieldPalette` tokens
-/// `ReadinessRingView` uses), R2.4 band labels, R2.5 accessibility label
+/// R2.1 band → color mapping (pinned against the widget's bright band colors
+/// on the dark instrument face), R2.4 band labels, R2.5 accessibility label
 /// format, and the R1.2 entry mapping (score vs placeholder).
 struct ReadinessWidgetViewTests {
     private func makeScore(_ score: Int) -> ReadinessScore {
@@ -38,18 +37,21 @@ struct ReadinessWidgetViewTests {
     }
 
     @Test
-    func readyBandUsesPaletteGreen() {
-        #expect(sameColor(ReadinessWidgetView.bandColor(.ready), FieldPalette.green))
+    func readyBandUsesBrightGreen() {
+        let expected = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)
+        #expect(sameColor(ReadinessWidgetView.bandColor(.ready), expected))
     }
 
     @Test
-    func moderateBandUsesPaletteAmber() {
-        #expect(sameColor(ReadinessWidgetView.bandColor(.moderate), FieldPalette.amber))
+    func moderateBandUsesBrightAmber() {
+        let expected = Color(red: 0xFF / 255, green: 0xD6 / 255, blue: 0x0A / 255)
+        #expect(sameColor(ReadinessWidgetView.bandColor(.moderate), expected))
     }
 
     @Test
-    func recoverBandUsesPaletteRed() {
-        #expect(sameColor(ReadinessWidgetView.bandColor(.recover), FieldPalette.red))
+    func recoverBandUsesBrightRed() {
+        let expected = Color(red: 0xFF / 255, green: 0x45 / 255, blue: 0x3A / 255)
+        #expect(sameColor(ReadinessWidgetView.bandColor(.recover), expected))
     }
 
     @Test

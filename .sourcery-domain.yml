@@ -1,5 +1,5 @@
 sources:
-  - App/Domain
+  - App/Modules/Domain/Source
 templates:
   - Templates
 output: App/TestSupport/Generated/Domain/DomainMocks.generated.swift

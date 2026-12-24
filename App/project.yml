@@ -19,7 +19,7 @@ targets:
     type: framework
     platform: iOS
     sources:
-      - path: Domain
+      - path: Modules/Domain/Source
     # NO dependencies — Domain is the pure innermost layer (system modules only)
     settings:
       base:
@@ -37,7 +37,7 @@ targets:
     type: framework
     platform: iOS
     sources:
-      - path: Data
+      - path: Modules/Data/Source
     dependencies:
       - target: Domain
       - package: GarminSync
@@ -66,7 +66,7 @@ targets:
     type: framework
     platform: iOS
     sources:
-      - path: Presentation
+      - path: Modules/Presentation/Source
     dependencies:
       - target: Domain   # Domain only — no SPM products, no Data (strict CA)
     settings:
@@ -177,7 +177,7 @@ targets:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: DomainTests
+      - path: Modules/Domain/Tests
       - path: TestSupport/TestSupport.swift
       - path: TestSupport/Generated/Domain
     dependencies:
@@ -194,7 +194,7 @@ targets:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: DataTests
+      - path: Modules/Data/Tests
       - path: TestSupport/TestSupport.swift
       - path: TestSupport/Generated/Domain
       - path: TestSupport/Generated/Data
@@ -221,7 +221,7 @@ targets:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: PresentationTests
+      - path: Modules/Presentation/Tests
       - path: TestSupport/TestSupport.swift
       - path: TestSupport/Generated/Domain
     dependencies:

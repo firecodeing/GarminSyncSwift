@@ -29,7 +29,7 @@ next task.
 The iOS app Xcode project is generated, not hand-edited. The source of truth
 is `App/project.yml`; the generated `App/GarminSyncIos.xcodeproj` should not
 be committed. After changing `project.yml` or adding source files under
-`App/Domain/`, `App/Data/`, `App/Presentation/`, or `App/GarminSyncIos/`,
+`App/Modules/Domain/`, `App/Modules/Data/`, `App/Modules/Presentation/`, or `App/GarminSyncIos/`,
 regenerate with:
 
 ```bash

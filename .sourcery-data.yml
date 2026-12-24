@@ -1,6 +1,6 @@
 sources:
   - Sources/GarminCore
-  - App/Data
+  - App/Modules/Data/Source
 templates:
   - Templates
 output: App/TestSupport/Generated/Data/DataMocks.generated.swift

@@ -67,7 +67,70 @@ public enum VitalType {
         scaled(12, relativeTo: .caption2, weight: .semibold)
     }
 
+    /// Readiness banner score: 40 pt bold, scaling with `.largeTitle`
+    /// (HTML `.opt-banner-score { font-size: 40px }`); data values apply
+    /// `.monospacedDigit()` at the call site.
+    public static var bannerScore: Font {
+        scaled(40, relativeTo: .largeTitle, weight: .bold)
+    }
+
+    /// Readiness banner takeaway: 11 pt regular, scaling with
+    /// `.caption2` (HTML banner takeaway 11 px, rendered white at 90%
+    /// opacity).
+    public static var bannerTakeaway: Font {
+        scaled(11, relativeTo: .caption2, weight: .regular)
+    }
+
+    /// Date navigation label: 15 pt bold, scaling with `.subheadline`
+    /// (HTML `.date-nav .dn-label`).
+    public static var navDate: Font {
+        scaled(15, relativeTo: .subheadline, weight: .bold)
+    }
+
+    /// Stat-row labels and units: 11 pt semibold, scaling with
+    /// `.caption2` (HTML `.stat-cell .s-label`/`.s-unit`,
+    /// `font-size: 11px; font-weight: 600`).
+    public static var statLabel: Font {
+        scaled(11, relativeTo: .caption2, weight: .semibold)
+    }
+
+    /// Chart low/peak annotations: 10 pt bold, scaling with `.caption2`
+    /// (HTML `drawHrCurve` dot labels, `font-size: 10; font-weight:
+    /// 700`).
+    public static var annotationLabel: Font {
+        scaled(10, relativeTo: .caption2, weight: .bold)
+    }
+
+    /// Chart tick labels: 10 pt semibold, scaling with `.caption2` (the
+    /// HTML stage-strip time ticks, week day letters, HRV gauge
+    /// captions and HR curve time labels, all `font-size: 10;
+    /// font-weight: 600`).
+    public static var chartTick: Font {
+        scaled(10, relativeTo: .caption2, weight: .semibold)
+    }
+
+    /// Trend-chart axis labels: 9 pt semibold, scaling with
+    /// `.caption2` (HTML `#hr-trend` y/x labels, `font-size: 9;
+    /// font-weight: 600`).
+    public static var axisTick: Font {
+        scaled(9, relativeTo: .caption2, weight: .semibold)
+    }
+
+    /// Chart selection tooltip: 11 pt semibold, scaling with
+    /// `.caption2` (HTML `.chart-tip`, `font-size: 11; font-weight:
+    /// 600`).
+    public static var chartTooltip: Font {
+        scaled(11, relativeTo: .caption2, weight: .semibold)
+    }
+
     // MARK: Helpers
+
+    /// The large-display letter tracking (HTML `letter-spacing:
+    /// -0.02em` on `.hello`, `.title`, `.value`): the em value times
+    /// the style's mockup point size.
+    public static func displayTracking(forSize size: CGFloat) -> CGFloat {
+        -0.02 * size
+    }
 
     /// A system font at `size` scaled with Dynamic Type the way `style`
     /// scales: at the default content size the value passes through

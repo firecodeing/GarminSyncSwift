@@ -10,31 +10,25 @@ struct ScanScreen: View {
     @State private var pulseScale: CGFloat = 1
 
     var body: some View {
-        ZStack(alignment: .top) {
-            // Applied here (outermost) so the gradient extends under the
-            // status bar and the transparent navigation bar.
-            FieldMeshGradient()
-                .ignoresSafeArea()
-            stateContent
-        }
-        .fieldPageBackground()
-        .transparentNavigationBar()
-        .onChange(of: viewModel.connectedDevice) { _, device in
-            if device != nil {
-                dismiss()
+        stateContent
+            .cardPageBackground()
+            .transparentNavigationBar()
+            .onChange(of: viewModel.connectedDevice) { _, device in
+                if device != nil {
+                    dismiss()
+                }
             }
-        }
-        .onAppear {
-            viewModel.appear()
-        }
-        .onDisappear {
-            viewModel.disappear()
-        }
-        .alert(String(localized: "Connection Error"), isPresented: errorBinding) {
-            Button(String(localized: "OK")) { viewModel.dismissError() }
-        } message: {
-            Text(viewModel.errorMessage ?? "")
-        }
+            .onAppear {
+                viewModel.appear()
+            }
+            .onDisappear {
+                viewModel.disappear()
+            }
+            .alert(String(localized: "Connection Error"), isPresented: errorBinding) {
+                Button(String(localized: "OK")) { viewModel.dismissError() }
+            } message: {
+                Text(viewModel.errorMessage ?? "")
+            }
     }
 
     private var errorBinding: Binding<Bool> {
@@ -71,15 +65,15 @@ struct ScanScreen: View {
     private var welcomeContent: some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(spacing: FieldLayout.sectionGap) {
-                    Spacer(minLength: FieldLayout.spacing32)
-                    heroIcon(systemName: "applewatch", tint: FieldPalette.garminBlue)
+                VStack(spacing: VitalLayout.sectionGap) {
+                    Spacer(minLength: 32)
+                    heroIcon(systemName: "applewatch", tint: VitalPalette.ready)
                     heading(
                         title: String(localized: "Connect your watch"),
                         subtitle: String(localized: "Pair your Garmin watch to sync workouts, health, and sleep data.")
                     )
                     welcomeSteps
-                    VStack(spacing: FieldLayout.spacing12) {
+                    VStack(spacing: 12) {
                         Button(String(localized: "Scan for Devices")) {
                             viewModel.startScanning()
                         }
@@ -93,9 +87,9 @@ struct ScanScreen: View {
                             }
                         }
                     }
-                    Spacer(minLength: FieldLayout.spacing32)
+                    Spacer(minLength: 32)
                 }
-                .padding(FieldLayout.screenInset)
+                .padding(VitalLayout.screenInset)
                 .frame(minHeight: geometry.size.height)
             }
         }
@@ -103,7 +97,7 @@ struct ScanScreen: View {
 
     /// The three numbered pairing steps of the welcome state.
     private var welcomeSteps: some View {
-        VStack(alignment: .leading, spacing: FieldLayout.spacing12) {
+        VStack(alignment: .leading, spacing: 12) {
             stepRow(number: 1, text: String(localized: "Make sure Bluetooth is on"))
             stepRow(number: 2, text: String(localized: "Wear your watch"))
             stepRow(number: 3, text: String(localized: "Tap scan"))
@@ -112,15 +106,15 @@ struct ScanScreen: View {
     }
 
     private func stepRow(number: Int, text: String) -> some View {
-        HStack(spacing: FieldLayout.spacing12) {
+        HStack(spacing: 12) {
             Text("\(number)")
-                .font(FieldType.label)
-                .foregroundStyle(FieldPalette.garminBlueText)
-                .frame(width: FieldLayout.pillHeight, height: FieldLayout.pillHeight)
-                .background(FieldPalette.garminBlue.opacity(0.12), in: Circle())
+                .font(VitalType.unit)
+                .foregroundStyle(VitalPalette.readyText)
+                .frame(width: VitalLayout.pillHeight, height: VitalLayout.pillHeight)
+                .background(VitalPalette.ready.opacity(0.12), in: Circle())
             Text(text)
-                .font(FieldType.body)
-                .foregroundStyle(FieldPalette.labelPrimary)
+                .font(VitalType.bodyText)
+                .foregroundStyle(VitalPalette.ink)
         }
     }
 
@@ -130,8 +124,8 @@ struct ScanScreen: View {
     /// icon and the stop action.
     private var scanningContent: some View {
         ScrollView {
-            VStack(spacing: FieldLayout.sectionGap) {
-                heroIcon(systemName: "applewatch", tint: FieldPalette.garminBlue)
+            VStack(spacing: VitalLayout.sectionGap) {
+                heroIcon(systemName: "applewatch", tint: VitalPalette.ready)
                     .scaleEffect(pulseScale)
                     .onAppear {
                         startPulse()
@@ -145,7 +139,7 @@ struct ScanScreen: View {
                 }
                 .prominentGlassButtonStyle()
             }
-            .padding(FieldLayout.screenInset)
+            .padding(VitalLayout.screenInset)
             .frame(maxWidth: .infinity)
         }
     }
@@ -166,14 +160,14 @@ struct ScanScreen: View {
     /// with hairline dividers, no card surfaces.
     private var deviceListContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
-                VStack(alignment: .leading, spacing: FieldLayout.spacing4) {
+            VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(String(localized: "Select your watch"))
-                        .font(FieldType.display)
-                        .foregroundStyle(FieldPalette.labelPrimary)
-                    Text("\(viewModel.discoveredDevices.count) devices found")
-                        .font(FieldType.body)
-                        .foregroundStyle(FieldPalette.labelSecondary)
+                        .font(VitalType.screenTitle)
+                        .foregroundStyle(VitalPalette.ink)
+                    Text(viewModel.discoveredCountText)
+                        .font(VitalType.bodyText)
+                        .foregroundStyle(VitalPalette.ink2)
                 }
                 VStack(spacing: 0) {
                     ForEach(Array(viewModel.discoveredDevices.enumerated()), id: \.offset) { index, device in
@@ -187,37 +181,34 @@ struct ScanScreen: View {
                     viewModel.startScanning()
                 }
             }
-            .padding(FieldLayout.screenInset)
+            .padding(VitalLayout.screenInset)
         }
     }
 
     /// A discovered device row: watch icon, name, mono address, and a
-    /// color-coded signal strength pill. Tapping connects to the device.
+    /// color-coded signal strength badge. Tapping connects to the device.
     private func deviceRow(for device: GarminDevice) -> some View {
         Button {
             viewModel.connect(to: device)
         } label: {
-            HStack(spacing: FieldLayout.spacing12) {
+            HStack(spacing: 12) {
                 Image(systemName: "applewatch")
                     .font(.system(size: 24, weight: .medium))
-                    .foregroundStyle(FieldPalette.garminBlue)
-                VStack(alignment: .leading, spacing: FieldLayout.spacing4) {
-                    Text(device.name ?? String(localized: "Unknown Device"))
-                        .font(FieldType.body)
-                        .foregroundStyle(FieldPalette.labelPrimary)
+                    .foregroundStyle(VitalPalette.ready)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(viewModel.displayName(for: device))
+                        .font(VitalType.bodyText)
+                        .foregroundStyle(VitalPalette.ink)
                     Text(device.id.uuidString)
-                        .font(FieldType.numeric)
+                        .font(VitalType.tileValue.monospacedDigit())
                         .minimumScaleFactor(0.5)
                         .lineLimit(1)
-                        .foregroundStyle(FieldPalette.labelSecondary)
+                        .foregroundStyle(VitalPalette.ink2)
                 }
-                Spacer(minLength: FieldLayout.spacing8)
-                StatusPill(
-                    label: String(format: NSLocalizedString("%d dBm", comment: ""), device.rssi),
-                    tint: SignalStrengthMapper.pillTint(for: device.rssi)
-                )
+                Spacer(minLength: 8)
+                viewModel.signalBadge(for: device)
             }
-            .frame(minHeight: FieldLayout.rowMinHeight)
+            .frame(minHeight: 56)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -225,7 +216,7 @@ struct ScanScreen: View {
 
     private var hairlineDivider: some View {
         Rectangle()
-            .fill(FieldPalette.labelSecondary.opacity(0.2))
+            .fill(VitalPalette.hairline)
             .frame(height: 1)
     }
 
@@ -235,8 +226,8 @@ struct ScanScreen: View {
     /// scanning can happen.
     private var bluetoothOffContent: some View {
         ScrollView {
-            VStack(spacing: FieldLayout.sectionGap) {
-                heroIcon(systemName: "antenna.radiowaves.left.and.right", tint: FieldPalette.red)
+            VStack(spacing: VitalLayout.sectionGap) {
+                heroIcon(systemName: "antenna.radiowaves.left.and.right", tint: VitalPalette.heart)
                 heading(
                     title: String(localized: "Bluetooth is off"),
                     subtitle: String(localized: "Turn on Bluetooth to connect your Garmin watch")
@@ -246,33 +237,33 @@ struct ScanScreen: View {
                 }
                 .prominentGlassButtonStyle()
             }
-            .padding(FieldLayout.screenInset)
+            .padding(VitalLayout.screenInset)
             .frame(maxWidth: .infinity)
         }
     }
 
     // MARK: - Shared state pieces
 
-    /// Hero icon tile: an SF Symbol in a tinted rounded square, the Field
-    /// Instrument signature for the state headers.
+    /// Hero icon tile: an SF Symbol in a tinted rounded square, the state
+    /// header signature.
     private func heroIcon(systemName: String, tint: Color) -> some View {
         Image(systemName: systemName)
             .font(.system(size: 40, weight: .medium))
             .foregroundStyle(tint)
-            .padding(FieldLayout.spacing24)
-            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: FieldLayout.spacing24))
+            .padding(24)
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 24))
     }
 
-    /// State heading block: display title over a body subtitle, centered.
+    /// State heading block: title over a body subtitle, centered.
     private func heading(title: String, subtitle: String) -> some View {
-        VStack(spacing: FieldLayout.spacing8) {
+        VStack(spacing: 8) {
             Text(title)
-                .font(FieldType.display)
-                .foregroundStyle(FieldPalette.labelPrimary)
+                .font(VitalType.screenTitle)
+                .foregroundStyle(VitalPalette.ink)
                 .multilineTextAlignment(.center)
             Text(subtitle)
-                .font(FieldType.body)
-                .foregroundStyle(FieldPalette.labelSecondary)
+                .font(VitalType.bodyText)
+                .foregroundStyle(VitalPalette.ink2)
                 .multilineTextAlignment(.center)
         }
     }

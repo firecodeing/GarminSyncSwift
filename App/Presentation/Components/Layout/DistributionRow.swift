@@ -42,7 +42,7 @@ struct DistributionRow: View {
             .frame(height: Self.barHeight)
             VStack(alignment: .trailing, spacing: 0) {
                 Text(duration)
-                    .font(VitalType.takeaway.weight(.semibold))
+                    .font(VitalType.takeaway.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(VitalPalette.ink)
                 Text("\(Int((share * 100).rounded()))%")

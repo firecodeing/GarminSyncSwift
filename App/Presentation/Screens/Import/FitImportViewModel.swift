@@ -27,13 +27,14 @@ public final class FitImportViewModel: ObservableObject {
 
     /// Persisted HealthKit export toggle (A1, default on, matching the BLE
     /// sync path which always exports). The Data layer never touches
-    /// `UserDefaults`: the value is passed to the service as a parameter.
+    /// `UserDefaults`: the value is passed to the import use case as a parameter.
     @AppStorage("exportImportedFitToHealthKit") var exportToHealthKit = true
 
-    /// The Domain import contract; the Data conformance keeps parsing and
-    /// persisting behind coarse operations, so no GarminCore type crosses
-    /// into Presentation.
-    private let service: any FitFileImportRepository
+    /// The Domain import contract behind a thin use case, so the view model
+    /// never references a repository protocol; the Data conformance keeps
+    /// parsing and persisting behind coarse operations, so no GarminCore
+    /// type crosses into Presentation.
+    private let importUseCase: any FitImportUseCaseProtocol
     /// Reloads the dashboard stats after a successful import (wired in
     /// `GarminSyncIosApp.init`, the `DebugSettingsScreenViewModel` pattern).
     private let reloadStats: () -> Void
@@ -41,8 +42,8 @@ public final class FitImportViewModel: ObservableObject {
     private var pendingData: [UInt8]?
     private var pendingFileType: GarminSyncFileType?
 
-    public init(service: any FitFileImportRepository, reloadStats: @escaping () -> Void = {}) {
-        self.service = service
+    public init(useCase: any FitImportUseCaseProtocol, reloadStats: @escaping () -> Void = {}) {
+        importUseCase = useCase
         self.reloadStats = reloadStats
     }
 
@@ -151,7 +152,7 @@ public final class FitImportViewModel: ObservableObject {
     // MARK: - Import flow
 
     private func startImport(url: URL) async {
-        let loaded = await service.loadPickedFile(url: url)
+        let loaded = await importUseCase.loadPickedFile(url: url)
         switch loaded {
         case .failure(let error):
             state = .failed(error)
@@ -174,17 +175,17 @@ public final class FitImportViewModel: ObservableObject {
     /// (or "No device").
     private func resolveAndImport(data: [UInt8], fileType: GarminSyncFileType) async {
         state = .parsing
-        switch await service.validateImport(data: data, fileType: fileType) {
+        switch await importUseCase.validateImport(data: data, fileType: fileType) {
         case .failure(let error):
             pendingData = nil
             pendingFileType = nil
             state = .failed(error)
         case .success:
-            switch await service.resolveDevice() {
+            switch await importUseCase.resolveDevice() {
             case .device(let device):
                 await performImport(data: data, fileType: fileType, device: device)
             case .chooseDevice:
-                knownDevices = await service.knownDevices()
+                knownDevices = await importUseCase.knownDevices()
                 pendingData = data
                 pendingFileType = fileType
                 state = .awaitingDeviceSelection
@@ -195,7 +196,7 @@ public final class FitImportViewModel: ObservableObject {
 
     private func performImport(data: [UInt8], fileType: GarminSyncFileType, device: DeviceInfo?) async {
         state = .importing
-        let outcome = await service.importFile(
+        let outcome = await importUseCase.importFile(
             data: data,
             fileType: fileType,
             to: device,

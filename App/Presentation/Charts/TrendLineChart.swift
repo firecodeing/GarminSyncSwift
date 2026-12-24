@@ -40,8 +40,22 @@ struct TrendLineChart: View {
     static let windowLengthDays = 30
 
     /// The left plot inset the y-axis labels occupy in `showsAxes`
-    /// mode, for the selection x-mapping.
-    static let yAxisInset: CGFloat = 44
+    /// mode, for the selection x-mapping (the HTML `#hr-trend`
+    /// `plotX0 = 26`).
+    static let yAxisInset: CGFloat = 26
+
+    /// The multi-day plot height (the HTML `#hr-trend` geometry:
+    /// `plotTop 4 + plotH 52 + 20` for the x labels).
+    static let axesPlotHeight: CGFloat = 76
+
+    /// The line stroke width (the HTML `#hr-trend` line,
+    /// `stroke-width: 2.4`).
+    static let lineWidth: CGFloat = 2.4
+
+    /// The dashed average rule's dash pattern and opacity (the HTML
+    /// `#hr-trend` rule: `stroke-dasharray: 3 4`, `opacity: 0.55`).
+    static let averageRuleDash: [CGFloat] = [3, 4]
+    static let averageRuleOpacity = 0.55
 
     var body: some View {
         if points.isEmpty {
@@ -68,58 +82,91 @@ struct TrendLineChart: View {
         }
     }
 
+    @ViewBuilder
     private var chart: some View {
-        Chart {
-            if let band = referenceBand {
-                RectangleMark(
-                    xStart: .value("Start", points.first?.date ?? Date()),
-                    xEnd: .value("End", points.last?.date ?? Date()),
-                    yStart: .value("Lower", band.range.lowerBound),
-                    yEnd: .value("Upper", band.range.upperBound)
+        if showsAxes {
+            Chart { marks }
+                // The HTML `#hr-trend` domain: expanded by ±1 unit around
+                // the series min/max.
+                .chartYScale(
+                    domain: Self.expandedDomain(
+                        min: points.map(\.value).min(),
+                        max: points.map(\.value).max()
+                    ) ?? automaticDomain
                 )
-                .foregroundStyle(accent.opacity(band.fillOpacity))
-            }
-            LinePlot(points, x: .value("Date", \.date), y: .value(unit, \.value))
-                .interpolationMethod(.catmullRom)
-                .foregroundStyle(accent)
-            if showsEndDot, let last = points.last {
-                PointMark(x: .value("Date", last.date), y: .value(unit, last.value))
-                    .foregroundStyle(accent)
-                    .symbolSize(40)
-            }
-            if showsAverageRule {
-                // Drawn after the series so the dashed rule sits above
-                // the gridlines.
-                RuleMark(y: .value("Average", average))
-                    .foregroundStyle(VitalPalette.ink3)
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-            }
-        }
-        .chartYAxis {
-            if showsAxes {
-                visibleYAxis
-            }
-        }
-        .chartXAxis {
-            let labelFormat = Date.FormatStyle.dateTime.month(.abbreviated).day()
-            if showsAxes {
-                AxisMarks(values: Self.xLabelDates(from: points.first?.date, to: points.last?.date)) { _ in
-                    AxisValueLabel(format: labelFormat)
-                        .font(VitalType.caption)
-                        .foregroundStyle(VitalPalette.ink3)
-                }
-            } else {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                    AxisValueLabel(format: labelFormat)
-                        .font(VitalType.caption)
-                        .foregroundStyle(VitalPalette.ink3)
-                }
-            }
+                .chartYAxis { visibleYAxis }
+                .chartXAxis { datedAxisLabels }
+                .frame(height: Self.axesPlotHeight)
+        } else {
+            Chart { marks }
+                .chartYAxis(.hidden)
+                .chartXAxis { quietAxisLabels }
         }
     }
 
+    /// The chart marks shared by both axis modes.
+    @ChartContentBuilder
+    private var marks: some ChartContent {
+        if let band = referenceBand {
+            RectangleMark(
+                xStart: .value("Start", points.first?.date ?? Date()),
+                xEnd: .value("End", points.last?.date ?? Date()),
+                yStart: .value("Lower", band.range.lowerBound),
+                yEnd: .value("Upper", band.range.upperBound)
+            )
+            .foregroundStyle(accent.opacity(band.fillOpacity))
+        }
+        LinePlot(points, x: .value("Date", \.date), y: .value(unit, \.value))
+            .interpolationMethod(.catmullRom)
+            .foregroundStyle(accent)
+            .lineStyle(StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round))
+        if showsEndDot, let last = points.last {
+            PointMark(x: .value("Date", last.date), y: .value(unit, last.value))
+                .foregroundStyle(accent)
+                .symbolSize(30)
+        }
+        if showsAverageRule {
+            // Drawn after the series so the dashed rule sits above
+            // the gridlines.
+            RuleMark(y: .value("Average", average))
+                .foregroundStyle(VitalPalette.ink3.opacity(Self.averageRuleOpacity))
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: Self.averageRuleDash))
+        }
+    }
+
+    /// The 5 x-axis label dates of the multi-day mode: the start, the
+    /// quarter marks, and the end ("Mon D" format).
+    private var datedAxisLabels: some AxisContent {
+        let labelFormat = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        return AxisMarks(values: Self.xLabelDates(from: points.first?.date, to: points.last?.date)) { _ in
+            AxisValueLabel(format: labelFormat)
+                .font(VitalType.axisTick)
+                .foregroundStyle(VitalPalette.ink3)
+        }
+    }
+
+    /// The x axis of the single-day mode: automatic hour-style labels.
+    private var quietAxisLabels: some AxisContent {
+        let labelFormat = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        return AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+            AxisValueLabel(format: labelFormat)
+                .font(VitalType.axisTick)
+                .foregroundStyle(VitalPalette.ink3)
+        }
+    }
+
+    /// The auto-scaled domain used when no explicit domain applies.
+    private var automaticDomain: ClosedRange<Double> {
+        let values = points.map(\.value)
+        guard let min = values.min(), let max = values.max() else {
+            return 0...1
+        }
+        return min...max
+    }
+
     /// The visible multi-day y axis: 3 labeled gridlines derived from the
-    /// series' min/max, hairline strokes, `ink3` labels in the unit.
+    /// series' min/max, hairline strokes, `ink3` labels as bare numbers
+    /// (the HTML `#hr-trend` y labels carry no unit).
     private var visibleYAxis: some AxisContent {
         AxisMarks(values: Self.yGridlineValues(
             min: points.map(\.value).min(),
@@ -129,8 +176,8 @@ struct TrendLineChart: View {
                 .foregroundStyle(VitalPalette.hairline)
             AxisValueLabel(centered: false) {
                 if let gridValue = value.as(Double.self) {
-                    Text("\(NumberFormatters.decimal0(gridValue)) \(unit)")
-                        .font(VitalType.caption)
+                    Text("\(NumberFormatters.decimal0(gridValue))")
+                        .font(VitalType.axisTick)
                         .monospacedDigit()
                         .foregroundStyle(VitalPalette.ink3)
                 }
@@ -156,6 +203,16 @@ struct TrendLineChart: View {
 }
 
 extension TrendLineChart {
+    /// The multi-day y domain: the series min/max expanded by ±1 unit
+    /// (the HTML `#hr-trend` design: `min = data.min - 1`,
+    /// `max = data.max + 1`); nil without data.
+    static func expandedDomain(min: Double?, max: Double?) -> ClosedRange<Double>? {
+        guard let min, let max else {
+            return nil
+        }
+        return (min - 1)...(max + 1)
+    }
+
     /// The 3 y-gridline values of a multi-day series, derived from its
     /// min/max: the minimum, the midpoint and the maximum.
     static func yGridlineValues(min: Double?, max: Double?) -> [Double] {

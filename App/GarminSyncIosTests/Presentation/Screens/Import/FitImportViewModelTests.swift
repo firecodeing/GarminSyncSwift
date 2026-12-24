@@ -84,7 +84,10 @@ struct FitImportViewModelTests {
             .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoHealthKitEnabledBoolResultVoidFitImportErrorReturnValue
             = importResult
         let reloadBox = ReloadStatsBox()
-        let sut = FitImportViewModel(service: repository, reloadStats: { reloadBox.increment() })
+        let sut = FitImportViewModel(
+            useCase: FitImportUseCase(repository: repository),
+            reloadStats: { reloadBox.increment() }
+        )
         return Fixture(sut: sut, repository: repository, reloadBox: reloadBox)
     }
 

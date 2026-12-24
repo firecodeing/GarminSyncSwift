@@ -13,6 +13,9 @@
     "%.2f" : {
       "comment" : "ACWR ratio"
     },
+    "%@" : {
+
+    },
     "%@ %@" : {
       "comment" : "Sleep strip summary: stage name and duration",
       "localizations" : {
@@ -24,30 +27,8 @@
         }
       }
     },
-    "%@ bar chart: %@" : {
-      "comment" : "Bar chart accessibility label",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ bar chart: %2$@"
-          }
-        }
-      }
-    },
     "%@ is your strongest component." : {
       "comment" : "Dashboard readiness banner takeaway: strongest sub-score\nReadiness takeaway: strongest sub-score"
-    },
-    "%@ line chart from %@ to %@ with %d points. Tap or drag the chart to inspect a value." : {
-      "comment" : "Line chart accessibility summary",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ line chart from %2$@ to %3$@ with %4$d points. Tap or drag the chart to inspect a value."
-          }
-        }
-      }
     },
     "%@ of %@ kcal" : {
       "comment" : "Goal gauge legend: active energy of the goal",
@@ -104,25 +85,12 @@
         }
       }
     },
-    "%@ — %@ %@" : {
-      "comment" : "Selected chart point: date, value and unit\nSelected chart point: label, value and unit\nSelected chart point: weekday, value and unit"
-    },
     "%@, %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@, %2$@"
-          }
-        }
-      }
-    },
-    "%@, %@. %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@, %2$@. %3$@"
           }
         }
       }
@@ -138,8 +106,19 @@
         }
       }
     },
+    "%@, minute by minute" : {
+      "comment" : "Heart rate detail minute card title for a navigated day",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@, minute by minute"
+          }
+        }
+      }
+    },
     "%@: %@" : {
-      "comment" : "Chart point: day and value\nChart value: metric title and series summary",
+      "comment" : "Chart value: metric title and series summary",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -167,11 +146,34 @@
       "comment" : "Heart rate in beats per minute"
     },
     "%d dBm" : {
+      "comment" : "Discovered device signal strength",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%d dBm"
+          }
+        }
+      }
+    },
+    "%d fair" : {
+      "comment" : "Sleep score badge: fair band",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d fair"
+          }
+        }
+      }
+    },
+    "%d good" : {
+      "comment" : "Sleep score badge: good band",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d good"
           }
         }
       }
@@ -185,8 +187,16 @@
     "%d min variation" : {
       "comment" : "Sleep start variation"
     },
-    "%d ms" : {
-      "comment" : "HRV balance gauge: last-night average"
+    "%d ms last night" : {
+      "comment" : "HRV balance gauge: last-night average readout",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d ms last night"
+          }
+        }
+      }
     },
     "%d now" : {
       "comment" : "Heart rate live chip"
@@ -196,6 +206,17 @@
     },
     "%d of 100" : {
       "comment" : "Component sub-score\nReadiness gauge score out of 100"
+    },
+    "%d poor" : {
+      "comment" : "Sleep score badge: poor band",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d poor"
+          }
+        }
+      }
     },
     "%d suppressed nights" : {
       "comment" : "Suppressed night count"
@@ -256,16 +277,6 @@
     "%lld%%" : {
 
     },
-    "%lld–%lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld–%2$lld"
-          }
-        }
-      }
-    },
     "30-night baseline" : {
 
     },
@@ -282,9 +293,6 @@
       "comment" : "ACWR value"
     },
     "ACWR is scientifically contested and is not an injury predictor." : {
-
-    },
-    "AVG" : {
 
     },
     "About" : {
@@ -341,17 +349,18 @@
     "Average" : {
 
     },
-    "Avg asleep" : {
-
-    },
-    "Avg deep" : {
-
-    },
-    "Avg in bed" : {
-
-    },
     "Awake" : {
 
+    },
+    "Back to Summary" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back to Summary"
+          }
+        }
+      }
     },
     "Balanced" : {
 
@@ -445,12 +454,6 @@
     "Charging" : {
 
     },
-    "Chart range" : {
-
-    },
-    "Chart range: day, week, month, or year" : {
-
-    },
     "Choose FIT file…" : {
 
     },
@@ -538,9 +541,6 @@
       }
     },
     "Consistency vs Intensity" : {
-
-    },
-    "Core" : {
 
     },
     "Could not encode request" : {
@@ -670,6 +670,17 @@
     "Downloading files (%d total)…" : {
 
     },
+    "Drag for other nights · tap a segment to inspect it" : {
+      "comment" : "Sleep stage strip caption: drag/tap hint",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Drag for other nights · tap a segment to inspect it"
+          }
+        }
+      }
+    },
     "Draining" : {
 
     },
@@ -723,9 +734,6 @@
         }
       }
     },
-    "Fair" : {
-
-    },
     "File Type" : {
 
     },
@@ -748,9 +756,6 @@
 
     },
     "Golf Scorecard" : {
-
-    },
-    "Good" : {
 
     },
     "Good afternoon" : {
@@ -870,9 +875,6 @@
     "Last 30 days" : {
 
     },
-    "Last Night" : {
-
-    },
     "Last Sync" : {
       "localizations" : {
         "en" : {
@@ -930,12 +932,6 @@
     "Lower than your 30-day average of %d." : {
       "comment" : "Resting takeaway: below average"
     },
-    "MAX" : {
-
-    },
-    "MIN" : {
-
-    },
     "MLT Sport" : {
 
     },
@@ -958,9 +954,6 @@
 
     },
     "Min" : {
-
-    },
-    "Minute by minute" : {
 
     },
     "Moderate" : {
@@ -1016,7 +1009,7 @@
 
     },
     "Night of %@" : {
-      "comment" : "HRV detail hero label for a navigated night\nSleep detail hero label for a navigated night"
+      "comment" : "HRV detail hero label for a navigated night"
     },
     "Nights with better sleep paired with higher workloads (r = %.2f)." : {
       "comment" : "Sleep and performance takeaway"
@@ -1098,9 +1091,6 @@
     "Pick a FIT file from device storage to import it." : {
 
     },
-    "Poor" : {
-
-    },
     "Positive" : {
 
     },
@@ -1126,9 +1116,6 @@
 
     },
     "Ready" : {
-
-    },
-    "Real-time" : {
 
     },
     "Received %d file(s)" : {
@@ -1180,9 +1167,6 @@
         }
       }
     },
-    "Reset zoom" : {
-
-    },
     "Rest" : {
 
     },
@@ -1205,9 +1189,6 @@
 
     },
     "Roster" : {
-
-    },
-    "Row" : {
 
     },
     "Running Track" : {
@@ -1268,9 +1249,6 @@
     "Select your watch" : {
 
     },
-    "Selected" : {
-
-    },
     "Settings" : {
       "localizations" : {
         "en" : {
@@ -1293,25 +1271,11 @@
     "Sleep Regularity" : {
 
     },
-    "Sleep Stages" : {
-
-    },
     "Sleep and activity trends are consistent with your baseline." : {
 
     },
     "Sleep stages" : {
 
-    },
-    "Sleep stages chart. Total asleep %@: %@." : {
-      "comment" : "Sleep stages chart accessibility summary",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Sleep stages chart. Total asleep %1$@: %2$@."
-          }
-        }
-      }
     },
     "Software" : {
 
@@ -1323,9 +1287,6 @@
 
     },
     "Sports Backup" : {
-
-    },
-    "Stage" : {
 
     },
     "Stages through the night" : {
@@ -1421,6 +1382,17 @@
     "Tap scan" : {
 
     },
+    "The 30-day trend lives on the HRV page." : {
+      "comment" : "Dashboard HRV card takeaway: static trend pointer sentence",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The 30-day trend lives on the HRV page."
+          }
+        }
+      }
+    },
     "The FIT file could not be parsed." : {
 
     },
@@ -1460,6 +1432,16 @@
     "Today" : {
 
     },
+    "Today, minute by minute" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Today, minute by minute"
+          }
+        }
+      }
+    },
     "Top" : {
 
     },
@@ -1480,9 +1462,6 @@
     },
     "Training load" : {
 
-    },
-    "Training readiness %d of 100, %@" : {
-      "comment" : "Readiness ring accessibility label"
     },
     "Trending down over this 30-day window." : {
 
@@ -1694,8 +1673,16 @@
     "Weight & blood pressure" : {
 
     },
-    "What this means" : {
-
+    "What this means:" : {
+      "comment" : "Insight card bold lead-in",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "What this means:"
+          }
+        }
+      }
     },
     "Workout / Activity" : {
 
@@ -1794,13 +1781,7 @@
     "Your workload is within your sustainable range." : {
 
     },
-    "Zone Label" : {
-
-    },
     "Zone Lower" : {
-
-    },
-    "Zone Top" : {
 
     },
     "Zone Upper" : {
@@ -1809,8 +1790,26 @@
     "asleep" : {
 
     },
-    "awake" : {
-
+    "average" : {
+      "comment" : "Sleep week card value suffix",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "average"
+          }
+        }
+      }
+    },
+    "avg" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "avg"
+          }
+        }
+      }
     },
     "balanced" : {
 
@@ -1819,9 +1818,6 @@
 
     },
     "bpm" : {
-
-    },
-    "deep" : {
 
     },
     "deep %@, light %@, REM %@, awake %@" : {
@@ -1835,6 +1831,17 @@
         }
       }
     },
+    "h" : {
+      "comment" : "Hours unit span of a duration value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "h"
+          }
+        }
+      }
+    },
     "high" : {
 
     },
@@ -1844,14 +1851,22 @@
     "kcal" : {
 
     },
-    "light" : {
-
-    },
     "low" : {
 
     },
     "low (below baseline)" : {
 
+    },
+    "m" : {
+      "comment" : "Minutes unit span of a duration value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "m"
+          }
+        }
+      }
     },
     "medium" : {
 
@@ -1887,9 +1902,6 @@
     },
     "r = %.2f" : {
       "comment" : "Sleep-performance correlation"
-    },
-    "rem" : {
-
     },
     "rest" : {
 

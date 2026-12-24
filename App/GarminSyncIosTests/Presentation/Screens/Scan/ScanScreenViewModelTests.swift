@@ -58,6 +58,26 @@ struct ScanScreenViewModelTests {
     }
 
     @Test
+    func signalBadgeDerivesLocalizedTextAndZoneTint() async {
+        let fixture = await makeViewModel()
+        let strong = GarminDevice(id: UUID(), name: nil, rssi: -50)
+        let weak = GarminDevice(id: UUID(), name: "Weak Watch", rssi: -90)
+
+        let strongBadge = fixture.sut.signalBadge(for: strong)
+        #expect(strongBadge.text == "-50 dBm")
+        #expect(strongBadge.tint == .good)
+        #expect(fixture.sut.signalBadge(for: weak).tint == .warn)
+
+        // The name fallback and the found-count text are display
+        // derivations of the view model, not of the view.
+        #expect(fixture.sut.displayName(for: strong) == "Unknown Device")
+        #expect(fixture.sut.displayName(for: weak) == "Weak Watch")
+
+        fixture.sut.discoveredDevices = [strong, weak]
+        #expect(fixture.sut.discoveredCountText == "2 devices found")
+    }
+
+    @Test
     func bluetoothStateUpdatesFromStateUseCase() async {
         let fixture = await makeViewModel()
 

@@ -13,19 +13,29 @@ import SwiftUI
 ///
 /// Scale rule (named): the gauge spans `balancedLower − margin` to
 /// `balancedUpper + margin`, where `margin = max(5 ms, 20 % of the
-/// balanced band width)`; a marker hairline + dot sits at the
+/// balanced band width)`; a marker line + dot sits at the
 /// last-night average's position on that scale, clamped to the scale
 /// edges when the value falls outside. Below the band: a caption row
 /// with a green dot + localized "Baseline X-Y ms" on the left and the
-/// last-night readout on the right. A nil baseline renders nothing —
+/// localized "X ms last night" readout on the right, both in the HTML
+/// 10 pt semibold style. A nil baseline renders nothing —
 /// the caller omits the gauge and renders the em-dash paths; a band is
 /// never fabricated. Accessibility-collapsed into one element.
 struct HrvBalanceGauge: View {
     let baseline: (lower: Double, upper: Double)
     let lastNightAverage: Double?
 
-    /// Band drawing height.
-    static let bandHeight: CGFloat = 10
+    /// Band drawing height (the HTML `#hrv-band` `bh = 11`).
+    static let bandHeight: CGFloat = 11
+
+    /// The band segment corner radius (the HTML `#hrv-band` `rx: 3`).
+    static let bandCornerRadius: CGFloat = 3
+
+    /// The marker line's stroke width (the HTML marker,
+    /// `stroke-width: 2` with a round cap), spanning 5 pt beyond the
+    /// band on both ends.
+    static let markerLineWidth: CGFloat = 2
+    static let markerOverhang: CGFloat = 5
 
     /// Builds the gauge's input from the persisted summary, or nil when
     /// there is no baseline (no gauge is rendered).
@@ -127,29 +137,33 @@ struct HrvBalanceGauge: View {
         let greenWidth = width * CGFloat((baseline.upper - baseline.lower) / span)
         let yellowWidth = width - redWidth - greenWidth
         return HStack(spacing: 0) {
-            Rectangle()
+            RoundedRectangle(cornerRadius: Self.bandCornerRadius)
                 .fill(Self.Zone.below.color)
                 .frame(width: redWidth)
-            Rectangle()
+            RoundedRectangle(cornerRadius: Self.bandCornerRadius)
                 .fill(Self.Zone.balanced.color)
                 .frame(width: greenWidth)
-            Rectangle()
+            RoundedRectangle(cornerRadius: Self.bandCornerRadius)
                 .fill(Self.Zone.above.color)
                 .frame(width: yellowWidth)
         }
     }
 
-    /// The marker: a hairline plus a dot at the last-night average.
+    /// The marker (the HTML `#hrv-band` marker): a 2 pt round-cap ink
+    /// line spanning 5 pt beyond the band on both ends, with a small
+    /// ink dot at the band's vertical center.
     private var marker: some View {
-        VStack(spacing: 0) {
+        ZStack {
             Rectangle()
                 .fill(VitalPalette.ink)
-                .frame(width: 1, height: Self.bandHeight + 4)
+                .frame(
+                    width: Self.markerLineWidth,
+                    height: Self.bandHeight + 2 * Self.markerOverhang
+                )
             Circle()
                 .fill(VitalPalette.ink)
-                .frame(width: 5, height: 5)
+                .frame(width: 6.8, height: 6.8)
         }
-        .offset(y: -2)
     }
 
     /// The caption row: green dot + "Baseline X-Y ms" left, the
@@ -159,7 +173,7 @@ struct HrvBalanceGauge: View {
             HStack(spacing: 4) {
                 Circle()
                     .fill(Self.Zone.balanced.color)
-                    .frame(width: 6, height: 6)
+                    .frame(width: 7, height: 7)
                 Text(
                     String(
                         format: NSLocalizedString(
@@ -170,7 +184,7 @@ struct HrvBalanceGauge: View {
                         Int(baseline.upper.rounded())
                     )
                 )
-                .font(VitalType.caption)
+                .font(VitalType.chartTick)
                 .monospacedDigit()
                 .foregroundStyle(VitalPalette.ink2)
             }
@@ -179,15 +193,15 @@ struct HrvBalanceGauge: View {
                 Text(
                     String(
                         format: NSLocalizedString(
-                            "%d ms",
-                            comment: "HRV balance gauge: last-night average"
+                            "%d ms last night",
+                            comment: "HRV balance gauge: last-night average readout"
                         ),
                         Int(lastNightAverage.rounded())
                     )
                 )
-                .font(VitalType.caption)
+                .font(VitalType.chartTick)
                 .monospacedDigit()
-                .foregroundStyle(VitalPalette.ink)
+                .foregroundStyle(VitalPalette.ink3)
             }
         }
     }

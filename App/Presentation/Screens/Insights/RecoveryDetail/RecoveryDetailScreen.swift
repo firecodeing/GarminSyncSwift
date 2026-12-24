@@ -37,7 +37,7 @@ struct RecoveryDetailScreen: View {
                 )
                 InsightCard(
                     accent: VitalPalette.hrv,
-                    leadIn: String(localized: "What this means"),
+                    leadIn: String(localized: "What this means:"),
                     message: InsightsCardContent.recoveryGapInsightMessage(for: result)
                 )
             }

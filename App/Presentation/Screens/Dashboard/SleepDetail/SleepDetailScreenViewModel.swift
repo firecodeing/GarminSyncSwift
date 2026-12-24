@@ -2,27 +2,6 @@ import Domain
 import Foundation
 import SwiftUI
 
-/// One stacked bar: a day (week/month) or calendar month (year) bucket
-/// with its summed stage durations.
-struct SleepBar: Identifiable {
-    let id: Date
-    let label: String
-    let deep: TimeInterval
-    let light: TimeInterval
-    let rem: TimeInterval
-    let awake: TimeInterval
-
-    var total: TimeInterval { deep + light + rem + awake }
-}
-
-/// Average stage durations over a set of sleep sessions.
-struct SleepStageAverages {
-    let awake: TimeInterval
-    let rem: TimeInterval
-    let core: TimeInterval
-    let deep: TimeInterval
-}
-
 /// One stage of the selected night's distribution: its summed duration
 /// from the night's stage events and its share of the night's total.
 struct SleepStageDistribution: Equatable {
@@ -30,14 +9,22 @@ struct SleepStageDistribution: Equatable {
     let duration: TimeInterval
     /// The share of the night's stage total, 0...1.
     let share: Double
+
+    /// The row's duration formatted for the distribution row; an em dash
+    /// when the stage never occurred (a zero duration is never rendered
+    /// as a formatted value).
+    var durationText: String {
+        duration > 0 ? DurationFormatters.detailed(duration) : "—"
+    }
 }
 
 @MainActor
 public final class SleepDetailScreenViewModel: ObservableObject {
-    @Published var selectedRange: GraphRange = .day
     /// The selected night, defaulting to last night (the "today"
     /// context for sleep). Navigation clamps it to the 6-month window.
     @Published var selectedDate = Date()
+    /// The week aggregation of sleep sessions (the permanent "This week"
+    /// card), loaded together with the selected night.
     @Published var series: GraphSeriesSnapshot?
     /// The session of the selected date — the night in progress at its
     /// midnight — or nil when the night has no synced session.
@@ -59,12 +46,11 @@ public final class SleepDetailScreenViewModel: ObservableObject {
     @Published var dataDeviceId: String?
 
     private let stateUseCase: DashboardStateUseCaseProtocol
+    /// Sleep history queries for the per-night day load: the graph series
+    /// loader only exposes stage events of the latest session, and day
+    /// navigation needs the selected night's events.
+    private let sleepDetailUseCase: any SleepDetailUseCaseProtocol
     private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
-    /// Direct repository access for the per-night day load: the graph
-    /// series loader only exposes stage events of the latest session, and
-    /// day navigation needs the selected night's events. All queries use
-    /// existing repository signatures — no domain change.
-    private let myDayStatsRepository: any MyDayStatsRepository
     /// Structured subscription to the data-device stream; cancelled with
     /// the view model.
     private var stateTask: Task<Void, Never>?
@@ -77,11 +63,11 @@ public final class SleepDetailScreenViewModel: ObservableObject {
     public init(
         stateUseCase: DashboardStateUseCaseProtocol,
         graphSeriesUseCase: any GraphSeriesUseCaseProtocol,
-        myDayStatsRepository: any MyDayStatsRepository
+        sleepDetailUseCase: any SleepDetailUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
-        self.myDayStatsRepository = myDayStatsRepository
+        self.sleepDetailUseCase = sleepDetailUseCase
         let state = stateUseCase.execute()
         stateTask = Task { [weak self] in
             for await value in state.dataDeviceId {
@@ -97,12 +83,12 @@ public final class SleepDetailScreenViewModel: ObservableObject {
 
     // MARK: - Loading
 
-    /// Loads the content of the selected range. The DAY range loads the
-    /// selected night through the repository (session, stage events,
-    /// vs-average history, regularity); the WEEK/MONTH/YEAR ranges load
-    /// the bucketed series through the graph series use case. The heavy
-    /// aggregation runs in a `@concurrent` task so it never occupies the
-    /// Main actor.
+    /// Loads the content of the screen together: the selected night
+    /// (session, stage events, vs-average history, regularity) through
+    /// the sleep detail use case, plus the week aggregation through the
+    /// graph series use case for the permanent "This week" card. The
+    /// heavy aggregation runs in a `@concurrent` task so it never
+    /// occupies the Main actor.
     func load() async {
         hasLoaded = true
         selectedStripSegment = nil
@@ -115,11 +101,8 @@ public final class SleepDetailScreenViewModel: ObservableObject {
             sleepRegularity = nil
             return
         }
-        if selectedRange == .day {
-            await loadDay(deviceId: deviceId)
-        } else {
-            await loadRange(deviceId: deviceId)
-        }
+        await loadDay(deviceId: deviceId)
+        await loadWeekSeries(deviceId: deviceId)
     }
 
     /// Navigates to `date`, clamped to the navigation window (today at
@@ -148,10 +131,10 @@ public final class SleepDetailScreenViewModel: ObservableObject {
         let today = calendar.startOfDay(for: Date())
         let windowStart = navigationWindowStart
         let day = calendar.startOfDay(for: selectedDate)
-        let repository = myDayStatsRepository
+        let useCase = sleepDetailUseCase
         let (sessions, assessment) = await Task { @concurrent in
-            let sessions = await repository.recentSleepSessions(deviceId: deviceId, since: windowStart)
-            let assessment = await repository.latestSleepAssessment(deviceId: deviceId)
+            let sessions = await useCase.recentSleepSessions(deviceId: deviceId, since: windowStart)
+            let assessment = await useCase.latestSleepAssessment(deviceId: deviceId)
             return (sessions.sorted { $0.startDate < $1.startDate }, assessment)
         }.value
         guard !Task.isCancelled else { return }
@@ -172,7 +155,7 @@ public final class SleepDetailScreenViewModel: ObservableObject {
         nightSession = night
         if let night {
             let events = await Task { @concurrent in
-                await repository.sleepStageEvents(deviceId: deviceId, session: night)
+                await useCase.sleepStageEvents(deviceId: deviceId, session: night)
             }.value
             nightStageEvents = events.sorted { $0.startDate < $1.startDate }
         } else {
@@ -180,14 +163,15 @@ public final class SleepDetailScreenViewModel: ObservableObject {
         }
     }
 
-    private func loadRange(deviceId: String) async {
-        let range = selectedRange
+    /// The permanent "This week" card's aggregation: the week's sleep
+    /// sessions from the loaded graph series.
+    private func loadWeekSeries(deviceId: String) async {
         let graphSeries = graphSeriesUseCase
         series = await Task { @concurrent in
             await graphSeries.execute(
                 deviceId: deviceId,
                 metric: .sleep,
-                range: range,
+                range: .week,
                 now: Date()
             )
         }.value
@@ -213,17 +197,15 @@ public final class SleepDetailScreenViewModel: ObservableObject {
 
     // MARK: - Day view derivations
 
-    /// The hero label: "Last night" for today, "Night of <weekday>" for a
-    /// navigated date.
+    /// The hero label: "Last night" for today, the selected date's
+    /// full `dayTitle` (e.g. "Tuesday, June 10") when navigated — the
+    /// HTML `renderSleep` behavior.
     var heroLabel: String {
         let calendar = Calendar.current
         guard !calendar.isDate(selectedDate, inSameDayAs: Date()) else {
             return String(localized: "Last night")
         }
-        return String(
-            format: NSLocalizedString("Night of %@", comment: "Sleep detail hero label for a navigated night"),
-            DateFormatters.weekdayLabel(selectedDate)
-        )
+        return DateFormatters.dayTitle(selectedDate)
     }
 
     /// The selected night's asleep duration (deep + light + REM, awake
@@ -249,6 +231,33 @@ public final class SleepDetailScreenViewModel: ObservableObject {
             end,
             DurationFormatters.detailed(inBedDuration(session))
         )
+    }
+
+    /// The hero's asleep duration as parts with small unit spans (the
+    /// HTML `7<span class="unit">h</span> 42<span class="unit">m</span>`
+    /// grammar), rendered before the full-size "asleep" suffix; nil
+    /// without a usable session.
+    var asleepValueParts: [MetricCardValuePart]? {
+        guard let session = nightSession else { return nil }
+        let asleep = asleepDuration(session)
+        guard asleep > 0 else { return nil }
+        return Self.durationParts(asleep)
+    }
+
+    /// A duration split into hour/minute value parts, e.g.
+    /// [("7", "h"), ("42", "m")]; sub-hour durations render a single
+    /// minutes part.
+    static func durationParts(_ interval: TimeInterval) -> [MetricCardValuePart] {
+        let totalMinutes = Int((interval / 60).rounded())
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if hours > 0 {
+            return [
+                MetricCardValuePart(value: "\(hours)", unit: String(localized: "h")),
+                MetricCardValuePart(value: String(format: "%02d", minutes), unit: String(localized: "m")),
+            ]
+        }
+        return [MetricCardValuePart(value: "\(minutes)", unit: String(localized: "m"))]
     }
 
     /// The StatRow score cell: the latest assessment's overall score, or
@@ -285,7 +294,9 @@ public final class SleepDetailScreenViewModel: ObservableObject {
     }
 
     /// The hero's status badge from the night's score (the session score,
-    /// falling back to the assessment score); nil without a score.
+    /// falling back to the assessment score): the score plus its band
+    /// word, e.g. "84 good" (the HTML `#sleep-score-pill` text), tinted
+    /// by the band. Nil without a score.
     var scoreBadge: StatusBadge? {
         guard
             let score = nightSession?.overallScore ?? sleepAssessment?.overallScore else
@@ -294,11 +305,20 @@ public final class SleepDetailScreenViewModel: ObservableObject {
         }
         switch score {
         case 80...:
-            return StatusBadge(text: String(localized: "Good"), tint: .good)
+            return StatusBadge(
+                text: String(format: NSLocalizedString("%d good", comment: "Sleep score badge: good band"), score),
+                tint: .good
+            )
         case 60..<80:
-            return StatusBadge(text: String(localized: "Fair"), tint: .info)
+            return StatusBadge(
+                text: String(format: NSLocalizedString("%d fair", comment: "Sleep score badge: fair band"), score),
+                tint: .info
+            )
         default:
-            return StatusBadge(text: String(localized: "Poor"), tint: .warn)
+            return StatusBadge(
+                text: String(format: NSLocalizedString("%d poor", comment: "Sleep score badge: poor band"), score),
+                tint: .warn
+            )
         }
     }
 
@@ -308,10 +328,20 @@ public final class SleepDetailScreenViewModel: ObservableObject {
         SleepStageStripView.segments(from: nightStageEvents)
     }
 
-    /// The inspection caption of a tapped strip segment (AC-D5): stage
-    /// and its time range.
+    /// The inspection caption of a tapped strip segment (AC-D5): the
+    /// HTML `stageTimeline` format — stage, time range and duration.
     func stripCaption(for segment: SleepStageStripView.Segment) -> String {
-        "\(segment.stage.localizedName) · \(DateFormatters.timeOfDay(segment.start)) – \(DateFormatters.timeOfDay(segment.end))"
+        let minutes = Int(((segment.end.timeIntervalSince(segment.start)) / 60).rounded())
+        return "\(segment.stage.localizedName) · \(DateFormatters.timeOfDay(segment.start)) – "
+            + "\(DateFormatters.timeOfDay(segment.end)) · \(minutes) \(String(localized: "min"))"
+    }
+
+    /// The always-present strip caption row's text: the tapped segment's
+    /// inspection caption, or the localized drag hint while no segment is
+    /// selected.
+    var stripCaptionText: String {
+        let hint = String(localized: "Drag for other nights · tap a segment to inspect it")
+        return selectedStripSegment.map { stripCaption(for: $0) } ?? hint
     }
 
     /// The night's stage distribution rows (Deep/Light/REM/Awake order):
@@ -373,10 +403,34 @@ public final class SleepDetailScreenViewModel: ObservableObject {
         )
     }
 
-    // MARK: - WEEK / MONTH / YEAR
+    // MARK: - This week
+
+    /// The permanent "This week" card's sessions: the week aggregation
+    /// of the loaded graph series.
+    var weekSessions: [MyDayStatsSnapshot.SleepSession] {
+        series?.sleepSessions ?? []
+    }
+
+    /// The week card's average-asleep derivation: nil when the week has
+    /// no sessions, so the card renders its em-dash empty value then.
+    var weekAverageAsleep: TimeInterval? {
+        weekSessions.isEmpty ? nil : averageAsleep(sessions: weekSessions)
+    }
+
+    /// The week card's average asleep as h/m value parts (the HTML
+    /// `7h 21m` grammar); nil when the week has no sessions.
+    var weekAverageValueParts: [MetricCardValuePart]? {
+        weekAverageAsleep.map { Self.durationParts($0) }
+    }
+
+    /// The week card's takeaway derivation over the loaded week
+    /// sessions (the weakest-night sentence, nil when it does not hold).
+    var weekCardTakeaway: String? {
+        weekTakeaway(sessions: weekSessions)
+    }
 
     /// The week card's takeaway: the weakest night named against the
-    /// range's average asleep, when it lands at least 30 minutes below
+    /// week's average asleep, when it lands at least 30 minutes below
     /// the average; nil otherwise (section 6).
     func weekTakeaway(sessions: [MyDayStatsSnapshot.SleepSession]) -> String? {
         guard sessions.count >= 2 else { return nil }
@@ -399,87 +453,11 @@ public final class SleepDetailScreenViewModel: ObservableObject {
         )
     }
 
-    /// One stacked bar per day (week/month) or per calendar month (year,
-    /// 12 bars with the sessions aggregated per month).
-    func sleepBars(sessions: [MyDayStatsSnapshot.SleepSession]) -> [SleepBar] {
-        if selectedRange == .year {
-            return monthlyBars(sessions: sessions)
-        }
-        let calendar = Calendar.current
-        return sessions.map { session in
-            SleepBar(
-                id: calendar.startOfDay(for: session.startDate),
-                label: DateFormatters.weekdayLabel(session.startDate),
-                deep: session.deepDuration,
-                light: session.lightDuration,
-                rem: session.remDuration,
-                awake: session.awakeDuration
-            )
-        }
-    }
-
-    /// Aggregates the sessions per calendar month for the year range.
-    func monthlyBars(sessions: [MyDayStatsSnapshot.SleepSession]) -> [SleepBar] {
-        let calendar = Calendar.current
-        var deep: [Date: TimeInterval] = [:]
-        var light: [Date: TimeInterval] = [:]
-        var rem: [Date: TimeInterval] = [:]
-        var awake: [Date: TimeInterval] = [:]
-        for session in sessions {
-            let components = calendar.dateComponents([.year, .month], from: session.startDate)
-            guard let month = calendar.date(from: components) else { continue }
-            deep[month, default: 0] += session.deepDuration
-            light[month, default: 0] += session.lightDuration
-            rem[month, default: 0] += session.remDuration
-            awake[month, default: 0] += session.awakeDuration
-        }
-        return deep.keys.sorted().map { month in
-            SleepBar(
-                id: month,
-                label: DateFormatters.monthLabel(month),
-                deep: deep[month] ?? 0,
-                light: light[month] ?? 0,
-                rem: rem[month] ?? 0,
-                awake: awake[month] ?? 0
-            )
-        }
-    }
-
-    /// Caption of a tapped stacked bar: the day or month and its stage
-    /// durations.
-    func barCaption(_ bar: SleepBar) -> String {
-        let dateText = selectedRange == .year
-            ? DateFormatters.barCaptionMonth(bar.id)
-            : DateFormatters.barCaptionDay(bar.id)
-        let parts = [
-            "\(String(localized: "deep")) \(DurationFormatters.detailed(bar.deep))",
-            "\(String(localized: "light")) \(DurationFormatters.detailed(bar.light))",
-            "\(String(localized: "rem")) \(DurationFormatters.detailed(bar.rem))",
-            "\(String(localized: "awake")) \(DurationFormatters.detailed(bar.awake))",
-        ]
-        return "\(dateText) · \(parts.joined(separator: " · "))"
-    }
-
     // MARK: - Averages
-
-    func averageInBed(sessions: [MyDayStatsSnapshot.SleepSession]) -> TimeInterval {
-        let count = Double(max(sessions.count, 1))
-        return sessions.reduce(0.0) { $0 + inBedDuration($1) } / count
-    }
 
     func averageAsleep(sessions: [MyDayStatsSnapshot.SleepSession]) -> TimeInterval {
         let count = Double(max(sessions.count, 1))
         return sessions.reduce(0.0) { $0 + asleepDuration($1) } / count
-    }
-
-    func stageAverages(sessions: [MyDayStatsSnapshot.SleepSession]) -> SleepStageAverages {
-        let count = Double(max(sessions.count, 1))
-        return SleepStageAverages(
-            awake: sessions.reduce(0.0) { $0 + $1.awakeDuration } / count,
-            rem: sessions.reduce(0.0) { $0 + $1.remDuration } / count,
-            core: sessions.reduce(0.0) { $0 + $1.lightDuration } / count,
-            deep: sessions.reduce(0.0) { $0 + $1.deepDuration } / count
-        )
     }
 
     // MARK: - Shared
@@ -493,18 +471,5 @@ public final class SleepDetailScreenViewModel: ObservableObject {
 
     func asleepDuration(_ session: MyDayStatsSnapshot.SleepSession) -> TimeInterval {
         session.deepDuration + session.lightDuration + session.remDuration
-    }
-
-    func totalAsleep(of session: MyDayStatsSnapshot.SleepSession) -> TimeInterval {
-        asleepDuration(session)
-    }
-
-    func nightDateRange(session: MyDayStatsSnapshot.SleepSession) -> String {
-        DateFormatters.nightRange(start: session.startDate, end: session.endDate)
-    }
-
-    func dateRangeText(sessions: [MyDayStatsSnapshot.SleepSession]) -> String? {
-        guard let first = sessions.first, let last = sessions.last else { return nil }
-        return DateFormatters.rangeLabel(first: first.startDate, last: last.startDate)
     }
 }

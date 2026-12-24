@@ -1,10 +1,12 @@
-/// Maps a Bluetooth RSSI value to the status pill tint of a scanned
-/// device. The tint carries the Field Instrument palette colors through
-/// `StatusPill.Tint`, so the badge stays readable in both appearances.
+import Foundation
+
+/// Maps a Bluetooth RSSI value to the status badge tint of a scanned
+/// device: a strong signal reads as good, a fair signal as info, and a
+/// weak signal as a warning.
 enum SignalStrengthMapper {
-    static func pillTint(for rssi: Int) -> StatusPill.Tint {
-        if rssi >= -60 { return .green }
-        if rssi >= -75 { return .orange }
-        return .red
+    static func pillTint(for rssi: Int) -> StatusBadge.Tint {
+        if rssi >= -60 { return .good }
+        if rssi >= -75 { return .info }
+        return .warn
     }
 }

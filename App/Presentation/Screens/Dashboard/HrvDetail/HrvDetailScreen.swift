@@ -1,4 +1,3 @@
-import Domain
 import SwiftUI
 
 /// HRV detail per the Vital redesign (plan section 5.6): the day
@@ -47,7 +46,7 @@ struct HrvDetailScreen: View {
                 if let message = viewModel.insightMessage {
                     InsightCard(
                         accent: VitalPalette.hrv,
-                        leadIn: String(localized: "What this means"),
+                        leadIn: String(localized: "What this means:"),
                         message: message
                     )
                 }

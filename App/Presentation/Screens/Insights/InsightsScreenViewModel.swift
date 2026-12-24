@@ -84,6 +84,12 @@ public final class InsightsScreenViewModel: ObservableObject {
         )
     }
 
+    /// The baseline progress bar's fraction, clamped to a zero denominator
+    /// — the progress is never fabricated when the target is unknown.
+    func baselineProgressFraction(days: Int, target: Int) -> Double {
+        target > 0 ? Double(days) / Double(target) : 0
+    }
+
     /// A1 Training Load row value, e.g. "ACWR 1.24".
     func trainingLoadValue(for result: TrainingLoadResult) -> String {
         String(format: NSLocalizedString("ACWR %.2f", comment: "ACWR value"), result.acwr)

@@ -50,7 +50,7 @@ struct ReadinessWidgetViewModel {
         )
     }
 
-    /// Combined accessibility label in the same format as `ReadinessRingView`
+    /// Combined accessibility label summarizing the score and its band
     /// (R2.5); the placeholder title and hint when there is no computable
     /// readiness.
     var accessibilityLabel: String {

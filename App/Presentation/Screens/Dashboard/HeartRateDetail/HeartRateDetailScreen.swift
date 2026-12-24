@@ -1,127 +1,78 @@
 import Foundation
 import SwiftUI
 
-/// Heart Rate detail per the Vital redesign (plan section 5.3): the
-/// live-style chip with the latest persisted sample (A3, today-gated),
-/// the resting hero card (derived resting bpm of the selected date, delta
-/// badge, takeaway vs the 30-day average, Min/Average/Max StatRow of the
-/// day's series), the day navigation row above the minute-by-minute card
-/// (HrDayCurveChart with Garmin-style zone coloring, zone band, min/max
-/// annotations and the shared selection overlay — AC-D10/AC-D11), the
-/// 30-day resting trend card with visible axes, inspection and window
-/// paging (AC-D12/AC-D13), and the heart-accent insight card. Missing
-/// data renders the empty states — never a fabricated value. The page
-/// mounts the heart-rate mesh through `cardPageBackground` (AC-M1).
+/// Heart Rate detail per the Vital redesign and the HTML parity revision
+/// (plan section 6): the custom `DetailNavRow` (native bar hidden) with
+/// the plain live chip in its right slot, the resting hero card (derived
+/// resting bpm of the selected date, delta badge, takeaway vs the 30-day
+/// average, and the Min/Average/Max stat row INSIDE the card), the
+/// restyled `DateNavRow` below the hero and above the minute card, the
+/// "Today, minute by minute" card (title only, zone-colored curve on the
+/// fixed 44-150 domain), the "Resting trend" card with axes, average
+/// rule, end dot and window paging, and the heart-accent insight card.
+/// There is no range switcher and no range cards. Missing data renders
+/// the empty states — never a fabricated value. The page mounts the
+/// heart-rate mesh through `cardPageBackground` (AC-M1).
 struct HeartRateDetailScreen: View {
     @ObservedObject var viewModel: HeartRateDetailScreenViewModel
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
-                VitalRangeSwitcher(selection: $viewModel.selectedRange)
-                if viewModel.selectedRange == .day {
-                    dayContent
-                } else {
-                    rangeContent
+                DetailNavRow(title: String(localized: "Heart Rate")) {
+                    liveChip
+                }
+                restingSection
+                DateNavRow(
+                    date: viewModel.selectedDate,
+                    canGoPrevious: viewModel.canGoPrevious,
+                    canGoNext: viewModel.canGoNext,
+                    onPrevious: { Task { await viewModel.shiftDay(by: -1) } },
+                    onNext: { Task { await viewModel.shiftDay(by: 1) } }
+                )
+                minuteCard
+                trendCard
+                if let message = viewModel.insightMessage {
+                    InsightCard(
+                        accent: VitalPalette.heart,
+                        leadIn: String(localized: "What this means:"),
+                        message: message
+                    )
                 }
             }
             .padding(VitalLayout.screenInset)
         }
         .cardPageBackground(.heartRate)
         .navigationTitle(String(localized: "Heart Rate"))
-        .task(id: viewModel.selectedRange) {
+        .navigationBarHidden(true)
+        .task {
             await viewModel.load()
         }
     }
 
-    // MARK: - Day
-
+    /// The plain live chip (the HTML `.live-chip`): a 7 pt `heart` pulse
+    /// dot plus the view model's "N now" text in 12 pt bold `heartText` —
+    /// no capsule, no border — gated to today's latest persisted sample
+    /// (A3); omitted when none exists.
     @ViewBuilder
-    private var dayContent: some View {
-        liveChipRow
-        restingSection
-        DateNavRow(
-            date: viewModel.selectedDate,
-            canGoPrevious: viewModel.canGoPrevious,
-            canGoNext: viewModel.canGoNext,
-            onPrevious: { Task { await viewModel.shiftDay(by: -1) } },
-            onNext: { Task { await viewModel.shiftDay(by: 1) } }
-        )
-        minuteCard
-        trendCard
-        if let message = viewModel.insightMessage {
-            InsightCard(
-                accent: VitalPalette.heart,
-                leadIn: String(localized: "What this means"),
-                message: message
-            )
-        }
-    }
-
-    // MARK: - WEEK / MONTH / YEAR (F1)
-
-    /// The range cards (F1): the bucketed range series as a trend chart
-    /// with the same card grammar and a StatRow of min/average/max.
-    private var rangeContent: some View {
-        VStack(alignment: .leading, spacing: VitalLayout.cardGap) {
-            MetricCard(
-                label: viewModel.rangeLabel,
-                value: viewModel.rangeValue,
-                unit: String(localized: "bpm"),
-                chart: {
-                    TrendLineChart(
-                        title: viewModel.rangeLabel,
-                        unit: String(localized: "bpm"),
-                        accent: VitalPalette.heart,
-                        points: viewModel.rangePoints,
-                        showsEndDot: true
-                    )
-                }
-            )
-            StatRow(
-                .init(label: String(localized: "Min"), value: viewModel.rangeMinValue, unit: String(localized: "bpm")),
-                .init(
-                    label: String(localized: "Average"),
-                    value: viewModel.rangeAverageValue,
-                    unit: String(localized: "bpm")
-                ),
-                .init(label: String(localized: "Max"), value: viewModel.rangeMaxValue, unit: String(localized: "bpm"))
-            )
-        }
-    }
-
-    /// The live-style chip (A3): the latest persisted heart-rate sample,
-    /// gated to today; omitted otherwise.
-    @ViewBuilder
-    private var liveChipRow: some View {
-        if let bpm = viewModel.latestHeartRate {
-            HStack {
-                Spacer()
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(VitalPalette.heart)
-                        .frame(width: 7, height: 7)
-                    Text(
-                        String(
-                            format: NSLocalizedString("%d now", comment: "Heart rate live chip"),
-                            bpm
-                        )
-                    )
+    private var liveChip: some View {
+        if let chipText = viewModel.liveChipText {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(VitalPalette.heart)
+                    .frame(width: 7, height: 7)
+                Text(chipText)
                     .font(VitalType.pill)
                     .monospacedDigit()
                     .foregroundStyle(VitalPalette.heartText)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 5)
-                .background(VitalPalette.card)
-                .clipShape(Capsule())
-                .overlay(Capsule().strokeBorder(VitalPalette.hairline))
             }
         }
     }
 
-    /// The resting hero card (AC-D4): hidden with a placeholder when the
-    /// selected date has no derived resting value.
+    /// The resting hero card (AC-D4): label "Resting", value with unit
+    /// "bpm", the delta badge, the takeaway vs the 30-day average, and
+    /// the Min/Average/Max stat row inside the card. Hidden with a
+    /// placeholder when the selected date has no derived resting value.
     @ViewBuilder
     private var restingSection: some View {
         if let restingValue = viewModel.restingValueForSelectedDate {
@@ -131,31 +82,39 @@ struct HeartRateDetailScreen: View {
                 unit: String(localized: "bpm"),
                 badge: viewModel.restingDeltaBadge,
                 chart: { EmptyView() },
-                takeaway: viewModel.restingTakeaway
-            )
-            StatRow(
-                .init(label: String(localized: "Min"), value: viewModel.dayMinValue, unit: String(localized: "bpm")),
-                .init(
-                    label: String(localized: "Average"),
-                    value: viewModel.dayAverageValue,
-                    unit: String(localized: "bpm")
-                ),
-                .init(label: String(localized: "Max"), value: viewModel.dayMaxValue, unit: String(localized: "bpm"))
+                takeaway: viewModel.restingTakeaway,
+                statRow: StatRow(
+                    .init(
+                        label: String(localized: "Min"),
+                        value: viewModel.dayMinValue,
+                        unit: String(localized: "bpm")
+                    ),
+                    .init(
+                        label: String(localized: "Average"),
+                        value: viewModel.dayAverageValue,
+                        unit: String(localized: "bpm")
+                    ),
+                    .init(
+                        label: String(localized: "Max"),
+                        value: viewModel.dayMaxValue,
+                        unit: String(localized: "bpm")
+                    )
+                )
             )
         } else {
             placeholderCard
         }
     }
 
-    /// The minute-by-minute card: the selected day's zone-colored curve
-    /// with the fixed zone band, min/max annotations, the shared
-    /// selection overlay (value + zone + time) and super-threshold drag
-    /// day navigation (AC-D10/AC-D11).
+    /// The minute-by-minute card: the title only ("Today, minute by
+    /// minute", or the selected day's title when navigated — no big
+    /// value, per the HTML), the zone-colored curve with the fixed zone
+    /// band, min/max annotations, time labels, the shared selection
+    /// overlay and super-threshold drag day navigation (AC-D10/AC-D11),
+    /// and the day's peak takeaway.
     private var minuteCard: some View {
         MetricCard(
-            label: String(localized: "Minute by minute"),
-            value: viewModel.dayAverageValue,
-            unit: String(localized: "bpm"),
+            label: viewModel.minuteCardTitle,
             chart: {
                 HrDayCurveChart(
                     title: String(localized: "Heart Rate"),
@@ -170,8 +129,8 @@ struct HeartRateDetailScreen: View {
     }
 
     /// The 30-day resting trend card: visible axes, the dashed average
-    /// rule, touch inspection and window paging (AC-D12/AC-D13). The
-    /// value line shows the current window.
+    /// rule, the end dot, touch inspection and window paging
+    /// (AC-D12/AC-D13). The value line shows the current window.
     private var trendCard: some View {
         MetricCard(
             label: String(localized: "Resting trend"),
@@ -183,6 +142,7 @@ struct HeartRateDetailScreen: View {
                     accent: VitalPalette.heart,
                     points: viewModel.restingTrendPoints,
                     showsAverageRule: true,
+                    showsEndDot: true,
                     showsAxes: true,
                     onNavigate: { direction in
                         Task { await viewModel.pageTrend(direction: direction) }

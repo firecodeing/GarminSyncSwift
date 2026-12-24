@@ -42,7 +42,7 @@ struct DeepSleepDetailScreen: View {
                 )
                 InsightCard(
                     accent: VitalPalette.sleepDeep,
-                    leadIn: String(localized: "What this means"),
+                    leadIn: String(localized: "What this means:"),
                     message: InsightsCardContent.deepSleepDebtInsightMessage(for: result)
                 )
             }

@@ -36,7 +36,7 @@ struct IntensityDetailScreen: View {
                 )
                 InsightCard(
                     accent: MetricAccent.activity.color,
-                    leadIn: String(localized: "What this means"),
+                    leadIn: String(localized: "What this means:"),
                     message: InsightsCardContent.intensityInsightMessage(for: result)
                 )
             }

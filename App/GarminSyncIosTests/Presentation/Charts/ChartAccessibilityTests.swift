@@ -88,10 +88,14 @@ struct ChartAccessibilityTests {
 
     @Test
     func zoneBoundariesMapToTheCorrectName() {
+        // The HTML `zoneFor` mapping: Low < 80, Moderate 80-99,
+        // Elevated 100-129, High >= 130.
         #expect(HeartRateZone.name(forBpm: 79) == String(localized: "Low"))
         #expect(HeartRateZone.name(forBpm: 80) == String(localized: "Moderate"))
+        #expect(HeartRateZone.name(forBpm: 99) == String(localized: "Moderate"))
         #expect(HeartRateZone.name(forBpm: 100) == String(localized: "Elevated"))
-        #expect(HeartRateZone.name(forBpm: 130) == String(localized: "Elevated"))
+        #expect(HeartRateZone.name(forBpm: 129) == String(localized: "Elevated"))
+        #expect(HeartRateZone.name(forBpm: 130) == String(localized: "High"))
         #expect(HeartRateZone.name(forBpm: 131) == String(localized: "High"))
     }
 
@@ -103,14 +107,18 @@ struct ChartAccessibilityTests {
         let red = try #require(rgba(VitalPalette.stressBand4))
         let lowColor = try #require(rgba(HeartRateZone.color(forBpm: 79)))
         let moderateColor = try #require(rgba(HeartRateZone.color(forBpm: 80)))
+        let moderateUpperColor = try #require(rgba(HeartRateZone.color(forBpm: 99)))
         let elevatedColor = try #require(rgba(HeartRateZone.color(forBpm: 100)))
-        let elevatedUpperColor = try #require(rgba(HeartRateZone.color(forBpm: 130)))
-        let highColor = try #require(rgba(HeartRateZone.color(forBpm: 131)))
+        let elevatedUpperColor = try #require(rgba(HeartRateZone.color(forBpm: 129)))
+        let highColor = try #require(rgba(HeartRateZone.color(forBpm: 130)))
+        let highUpperColor = try #require(rgba(HeartRateZone.color(forBpm: 131)))
         #expect(lowColor == blue)
         #expect(moderateColor == green)
+        #expect(moderateUpperColor == green)
         #expect(elevatedColor == yellow)
         #expect(elevatedUpperColor == yellow)
         #expect(highColor == red)
+        #expect(highUpperColor == red)
     }
 
     @Test

@@ -165,9 +165,8 @@ struct DashboardScreenViewModelTests {
         // No device is ever connected: the fallback data device id drives
         // the load and populates the persisted stats.
         fixture.dataDeviceId.yield(deviceId)
-        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
+        #expect(await waitUntil { fixture.sut.myDayStats == myDaySnapshot })
 
-        #expect(fixture.sut.lastHeartRate == point)
         #expect(fixture.sut.dailyActivity.count == 1)
         #expect(fixture.sut.myDayStats == myDaySnapshot)
         let calls = fixture.healthStatsUseCase
@@ -190,45 +189,7 @@ struct DashboardScreenViewModelTests {
             }
         )
 
-        #expect(fixture.sut.lastHeartRate == nil)
         #expect(fixture.sut.dailyActivity.isEmpty)
-    }
-
-    @Test
-    func lastHeartRateFromPreviousDayIsNotShown() async {
-        let fixture = await makeViewModel()
-        let deviceId = UUID().uuidString
-        let calendar = Calendar.current
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) ?? Date()
-        let point = HeartRatePoint(timestamp: yesterday, heartRate: 132)
-        fixture.healthStatsUseCase
-            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
-            DashboardHealthStatsSnapshot(lastHeartRate: point, heartRateHistory: [point], dailyActivity: [])
-        let myDaySnapshot = MyDayStatsSnapshot(lastSyncDate: Date())
-        fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
-
-        fixture.dataDeviceId.yield(deviceId)
-
-        // myDayStats is assigned after lastHeartRate in the same Main-actor
-        // block, so awaiting it guarantees the filtered value has landed.
-        #expect(await waitUntil { fixture.sut.myDayStats == myDaySnapshot })
-        #expect(fixture.sut.lastHeartRate == nil)
-        #expect(fixture.sut.heartRateValue == "—")
-    }
-
-    @Test
-    func lastHeartRateFromTodayIsShown() async {
-        let fixture = await makeViewModel()
-        let deviceId = UUID().uuidString
-        let point = HeartRatePoint(timestamp: Date(), heartRate: 132)
-        fixture.healthStatsUseCase
-            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
-            DashboardHealthStatsSnapshot(lastHeartRate: point, heartRateHistory: [point], dailyActivity: [])
-
-        fixture.dataDeviceId.yield(deviceId)
-
-        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
-        #expect(fixture.sut.heartRateValue == "132 bpm")
     }
 
     @Test
@@ -242,14 +203,13 @@ struct DashboardScreenViewModelTests {
         let myDaySnapshot = MyDayStatsSnapshot(lastSyncDate: Date())
         fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
         fixture.dataDeviceId.yield(deviceId)
-        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
+        #expect(await waitUntil { fixture.sut.myDayStats == myDaySnapshot })
 
         // The watch drops: the connection clears, but the data device — and
         // with it the persisted stats — stays.
         fixture.connectedDevice.yield(nil)
         #expect(await waitUntil { fixture.sut.connectedDevice == nil })
 
-        #expect(fixture.sut.lastHeartRate == point)
         #expect(fixture.sut.myDayStats == myDaySnapshot)
         #expect(
             fixture.healthStatsUseCase
@@ -267,13 +227,12 @@ struct DashboardScreenViewModelTests {
         let myDaySnapshot = MyDayStatsSnapshot(lastSyncDate: Date())
         fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
         fixture.dataDeviceId.yield(UUID().uuidString)
-        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
+        #expect(await waitUntil { fixture.sut.myDayStats == myDaySnapshot })
 
         fixture.dataDeviceId.yield(nil)
 
-        #expect(await waitUntil { fixture.sut.lastHeartRate == nil })
+        #expect(await waitUntil { fixture.sut.myDayStats == MyDayStatsSnapshot() })
         #expect(fixture.sut.dailyActivity.isEmpty)
-        #expect(fixture.sut.myDayStats == MyDayStatsSnapshot())
     }
 
     @Test
@@ -489,32 +448,28 @@ struct DashboardScreenViewModelTests {
     }
 
     @Test
-    func readinessBandLabelAndTintFollowScoreBand() async {
+    func readinessBandLabelFollowsScoreBand() async {
         let fixture = await makeViewModel()
 
         #expect(fixture.sut.readinessBandLabel == nil)
-        #expect(fixture.sut.readinessBandTint == nil)
 
         fixture.sut.readiness = ReadinessScore(
             score: 86, hrvSubScore: 90, rhrSubScore: 70,
             sleepSubScore: 80, loadSubScore: 100, recoverySubScore: 100
         )
         #expect(fixture.sut.readinessBandLabel == "Ready")
-        #expect(fixture.sut.readinessBandTint == .green)
 
         fixture.sut.readiness = ReadinessScore(
             score: 70, hrvSubScore: 70, rhrSubScore: 70,
             sleepSubScore: 70, loadSubScore: 70, recoverySubScore: 70
         )
         #expect(fixture.sut.readinessBandLabel == "Moderate")
-        #expect(fixture.sut.readinessBandTint == .amber)
 
         fixture.sut.readiness = ReadinessScore(
             score: 50, hrvSubScore: 50, rhrSubScore: 50,
             sleepSubScore: 50, loadSubScore: 50, recoverySubScore: 50
         )
         #expect(fixture.sut.readinessBandLabel == "Recover")
-        #expect(fixture.sut.readinessBandTint == .red)
     }
 
     @Test
@@ -523,7 +478,6 @@ struct DashboardScreenViewModelTests {
 
         #expect(fixture.sut.stepsValue == "—")
         #expect(fixture.sut.activeCaloriesValue == "—")
-        #expect(fixture.sut.heartRateValue == "—")
         #expect(fixture.sut.bodyBatteryValue == "—")
         #expect(fixture.sut.bodyBatterySymbol == nil)
         #expect(fixture.sut.sleepRowValue == "—")
@@ -537,7 +491,6 @@ struct DashboardScreenViewModelTests {
         fixture.sut.dailyActivity = [
             DailyActivityTotal(date: Date(), steps: 100, calories: 50, activeCalories: 30.5),
         ]
-        fixture.sut.lastHeartRate = HeartRatePoint(timestamp: Date(), heartRate: 132)
         fixture.sut.myDayStats = MyDayStatsSnapshot(
             sleep: MyDayStatsSnapshot.SleepStats(
                 session: MyDayStatsSnapshot.SleepSession(
@@ -563,7 +516,6 @@ struct DashboardScreenViewModelTests {
 
         #expect(fixture.sut.stepsValue == "100")
         #expect(fixture.sut.activeCaloriesValue == NumberFormatters.decimal1(30.5))
-        #expect(fixture.sut.heartRateValue == "132 bpm")
         #expect(fixture.sut.bodyBatteryValue == "80")
         #expect(fixture.sut.bodyBatterySymbol == "battery.100")
         #expect(fixture.sut.sleepRowValue == "Score 85")
@@ -654,24 +606,6 @@ struct DashboardScreenViewModelTests {
             fixture.sut.stepsLegend
                 == String(format: "%@ of %@ steps", "—", NumberFormatters.integer(10_000))
         )
-    }
-
-    @Test
-    func heartRateHistoryLoadsWithTheStats() async {
-        let fixture = await makeViewModel()
-        let deviceId = UUID().uuidString
-        let point = HeartRatePoint(timestamp: Date(), heartRate: 132)
-        fixture.healthStatsUseCase
-            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
-            DashboardHealthStatsSnapshot(
-                lastHeartRate: point,
-                heartRateHistory: [point],
-                dailyActivity: []
-            )
-
-        fixture.dataDeviceId.yield(deviceId)
-
-        #expect(await waitUntil { fixture.sut.heartRateHistory == [point] })
     }
 
     @Test
@@ -780,15 +714,10 @@ struct DashboardScreenViewModelTests {
                 ]
             )
         )
-        fixture.sut.heartRateHistory = [
-            HeartRatePoint(timestamp: yesterday, heartRate: 120),
-            HeartRatePoint(timestamp: now, heartRate: 60),
-        ]
 
         // AC-R1b: no dashboard-exposed series contains non-today data.
         #expect(fixture.sut.todaysBodyBatteryPoints.map(\.value) == [70])
         #expect(fixture.sut.todaysStressPoints.map(\.value) == [30])
-        #expect(fixture.sut.todaysHeartRatePoints.map(\.value) == [60])
     }
 
     @Test
@@ -840,9 +769,12 @@ struct DashboardScreenViewModelTests {
                 )
             )
         )
+        // Every variant ends with the HTML's static trend-pointer
+        // sentence.
         #expect(
             fixture.sut.hrvTakeaway
-                == "Last night's average sits inside your baseline zone — recovery is on track."
+                == "Last night's average sits inside your baseline zone — recovery is on track. "
+                + "The 30-day trend lives on the HRV page."
         )
 
         fixture.sut.myDayStats = MyDayStatsSnapshot(
@@ -856,7 +788,8 @@ struct DashboardScreenViewModelTests {
         )
         #expect(
             fixture.sut.hrvTakeaway
-                == "Last night's average sits below your baseline — recovery may be lagging."
+                == "Last night's average sits below your baseline — recovery may be lagging. "
+                + "The 30-day trend lives on the HRV page."
         )
 
         fixture.sut.myDayStats = MyDayStatsSnapshot(
@@ -868,7 +801,10 @@ struct DashboardScreenViewModelTests {
                 )
             )
         )
-        #expect(fixture.sut.hrvTakeaway == "Last night's average sits above your baseline.")
+        #expect(
+            fixture.sut.hrvTakeaway
+                == "Last night's average sits above your baseline. The 30-day trend lives on the HRV page."
+        )
 
         // No baseline → the line is hidden, never a generic sentence.
         fixture.sut.myDayStats = MyDayStatsSnapshot(
@@ -1041,7 +977,9 @@ struct DashboardScreenViewModelTests {
             )
         )
 
-        #expect(fixture.sut.sleepBadge?.text == "Good")
+        // The badge text carries the score plus its band word (the HTML
+        // "84 good" pill grammar), tinted by the band.
+        #expect(fixture.sut.sleepBadge?.text == "85 good")
         #expect(fixture.sut.sleepBadge?.tint == .good)
         #expect(fixture.sut.stressBadge?.text == "low")
         #expect(fixture.sut.stressBadge?.tint == .info)

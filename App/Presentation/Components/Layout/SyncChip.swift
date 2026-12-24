@@ -34,6 +34,7 @@ struct SyncChip: View {
             .background(VitalPalette.card)
             .clipShape(Capsule())
             .overlay(Capsule().strokeBorder(VitalPalette.hairline))
+            .vitalCardShadow()
         }
     }
 

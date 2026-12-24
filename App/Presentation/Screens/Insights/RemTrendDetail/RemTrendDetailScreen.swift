@@ -42,7 +42,7 @@ struct RemTrendDetailScreen: View {
                 )
                 InsightCard(
                     accent: VitalPalette.sleepRem,
-                    leadIn: String(localized: "What this means"),
+                    leadIn: String(localized: "What this means:"),
                     message: InsightsCardContent.remTrendInsightMessage(for: result)
                 )
             }

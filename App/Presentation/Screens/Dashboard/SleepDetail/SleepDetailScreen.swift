@@ -1,85 +1,87 @@
-import Domain
 import SwiftUI
 
-/// Sleep detail per the Vital redesign (plan section 5.2): a D/W/M/Y
-/// range switcher; the DAY view carries the day navigation row, the hero
-/// card (last night / selected night, asleep duration, score badge, night
-/// window caption), the StatRow (Score / vs-average / bedtime variation),
-/// the stages card (full-width stage strip with time ticks and tap
-/// inspection, distribution rows) and the insight card; the WEEK card
-/// shows the stacked stage bars with their average rule and the weakest
-/// night takeaway; MONTH and YEAR show the same grammar over the existing
-/// aggregations with a StatRow of averages. Missing data renders the
-/// empty states — never a fabricated value. The page mounts the sleep
-/// mesh through `cardPageBackground` (AC-M1).
+/// Sleep detail per the Vital redesign and the HTML parity revision
+/// (plan section 5): the custom `DetailNavRow` (native bar hidden), the
+/// restyled `DateNavRow` above the hero card, the hero card (last night /
+/// selected night, asleep duration, score badge, night window caption,
+/// and the Score / Vs your average / Bedtime variation stat row INSIDE
+/// the card), the stages card (full-width 44 pt stage strip with time
+/// ticks and tap inspection, distribution rows), the permanent "This
+/// week" card (average asleep, stacked stage bars with their average
+/// rule and day letters, weakest-night takeaway) and the insight card.
+/// There is no range switcher and no month/year content. Missing data
+/// renders the empty states — never a fabricated value (the bedtime
+/// variation cell keeps the honest value, never the mockup's unsourced
+/// consistency percentage). The page mounts the sleep mesh through
+/// `cardPageBackground` (AC-M1).
 struct SleepDetailScreen: View {
     @ObservedObject var viewModel: SleepDetailScreenViewModel
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
-                VitalRangeSwitcher(selection: $viewModel.selectedRange)
-                if viewModel.selectedRange == .day {
-                    dayContent
+                DetailNavRow(title: String(localized: "Sleep")) {
+                    EmptyView()
+                }
+                DateNavRow(
+                    date: viewModel.selectedDate,
+                    canGoPrevious: viewModel.canGoPrevious,
+                    canGoNext: viewModel.canGoNext,
+                    onPrevious: { Task { await viewModel.shiftDay(by: -1) } },
+                    onNext: { Task { await viewModel.shiftDay(by: 1) } }
+                )
+                if viewModel.nightSession != nil {
+                    heroCard
+                    stagesCard
                 } else {
-                    historyContent
+                    placeholderCard
+                }
+                weekCard
+                if let message = viewModel.sleepInsight {
+                    InsightCard(
+                        accent: VitalPalette.sleepRem,
+                        leadIn: String(localized: "What this means:"),
+                        message: message
+                    )
                 }
             }
             .padding(VitalLayout.screenInset)
         }
         .cardPageBackground(.sleep)
         .navigationTitle(String(localized: "Sleep"))
-        .task(id: viewModel.selectedRange) {
+        .navigationBarHidden(true)
+        .task {
             await viewModel.load()
         }
     }
 
-    // MARK: - Day
-
-    @ViewBuilder
-    private var dayContent: some View {
-        DateNavRow(
-            date: viewModel.selectedDate,
-            canGoPrevious: viewModel.canGoPrevious,
-            canGoNext: viewModel.canGoNext,
-            onPrevious: { Task { await viewModel.shiftDay(by: -1) } },
-            onNext: { Task { await viewModel.shiftDay(by: 1) } }
-        )
-        if viewModel.nightSession != nil {
-            heroCard
-            StatRow(
+    /// The hero card: the selected night's asleep duration as h/m value
+    /// parts followed by the full-size "asleep" word (the HTML `7h 42m
+    /// asleep` grammar), the score-plus-band badge, the night window
+    /// caption, and the stat row inside the card (Score / Vs your
+    /// average / Bedtime variation — the honest value, an em dash when
+    /// nil).
+    private var heroCard: some View {
+        MetricCard(
+            label: viewModel.heroLabel,
+            value: viewModel.asleepValueParts == nil ? viewModel.asleepValue : nil,
+            valueParts: viewModel.asleepValueParts,
+            valueSuffix: viewModel.asleepValueParts == nil ? nil : String(localized: "asleep"),
+            badge: viewModel.scoreBadge,
+            chart: { EmptyView() },
+            takeaway: viewModel.nightWindowCaption,
+            statRow: StatRow(
                 .init(label: String(localized: "Score"), value: viewModel.scoreValue),
                 .init(label: String(localized: "Vs your average"), value: viewModel.vsAverageValue ?? "—"),
                 .init(label: String(localized: "Bedtime variation"), value: viewModel.bedtimeVariationValue)
             )
-            stagesCard
-            if let message = viewModel.sleepInsight {
-                InsightCard(
-                    accent: VitalPalette.sleepRem,
-                    leadIn: String(localized: "What this means"),
-                    message: message
-                )
-            }
-        } else {
-            placeholderCard
-        }
-    }
-
-    /// The hero card: the selected night's asleep duration with the score
-    /// badge and the night window caption beneath the value.
-    private var heroCard: some View {
-        MetricCard(
-            label: viewModel.heroLabel,
-            value: viewModel.asleepValue,
-            unit: String(localized: "asleep"),
-            secondaryLine: viewModel.nightWindowCaption,
-            badge: viewModel.scoreBadge,
-            chart: { EmptyView() }
         )
     }
 
-    /// The stages card: the full-width stage strip with time ticks, the
-    /// tap-inspection caption (AC-D5) and the distribution rows.
+    /// The stages card: the full-width 44 pt stage strip with time ticks
+    /// and drag-to-navigate nights, the always-present strip caption row
+    /// (the HTML `.strip-caption`: the drag hint, swapped to the tapped
+    /// segment's detail), and the distribution rows at the HTML 9 pt gap.
     private var stagesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(String(localized: "Stages through the night"))
@@ -88,20 +90,22 @@ struct SleepDetailScreen: View {
             SleepStageStripView(
                 segments: viewModel.stripSegments,
                 showsTimeTicks: true,
-                onInspect: { viewModel.selectedStripSegment = $0 }
+                onInspect: { viewModel.selectedStripSegment = $0 },
+                onNavigate: { direction in
+                    Task { await viewModel.shiftDay(by: direction == .next ? 1 : -1) }
+                },
+                segmentHeight: 44
             )
-            if let segment = viewModel.selectedStripSegment {
-                Text(viewModel.stripCaption(for: segment))
-                    .font(VitalType.caption)
-                    .foregroundStyle(VitalPalette.ink3)
-            }
-            ForEach(viewModel.stageDistribution, id: \.stage) { row in
-                DistributionRow(
-                    name: row.stage.localizedName,
-                    color: row.stage.color,
-                    duration: row.duration > 0 ? DurationFormatters.detailed(row.duration) : "—",
-                    share: row.share
-                )
+            stripCaptionRow
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(viewModel.stageDistribution, id: \.stage) { row in
+                    DistributionRow(
+                        name: row.stage.localizedName,
+                        color: row.stage.color,
+                        duration: row.durationText,
+                        share: row.share
+                    )
+                }
             }
         }
         .padding(VitalLayout.cardPadding)
@@ -113,107 +117,38 @@ struct SleepDetailScreen: View {
         )
     }
 
-    // MARK: - WEEK / MONTH / YEAR
-
-    @ViewBuilder
-    private var historyContent: some View {
-        let sessions = viewModel.series?.sleepSessions ?? []
-        if sessions.isEmpty {
-            placeholderText
-        } else {
-            switch viewModel.selectedRange {
-            case .week:
-                weekCard(sessions: sessions)
-            case .month:
-                monthCard(sessions: sessions)
-            case .year:
-                yearCard(sessions: sessions)
-            case .day:
-                EmptyView()
-            }
-        }
+    /// The always-present strip caption row (the HTML `.strip-caption`:
+    /// 12 pt semibold `ink2`, min-height 15, 8 pt margin-top): the
+    /// localized drag hint, swapped to the tapped segment's detail
+    /// (AC-D5).
+    private var stripCaptionRow: some View {
+        Text(viewModel.stripCaptionText)
+            .font(VitalType.caption)
+            .monospacedDigit()
+            .foregroundStyle(VitalPalette.ink2)
+            .frame(minHeight: 15, alignment: .leading)
+            .padding(.top, 8)
     }
 
-    /// The week card: average-asleep value, the stacked stage bars with
-    /// their dashed average rule, and the weakest-night takeaway.
-    private func weekCard(sessions: [MyDayStatsSnapshot.SleepSession]) -> some View {
+    /// The permanent "This week" card: the average-asleep value as h/m
+    /// parts followed by the full-size "average" word (the HTML `7h 21m
+    /// average` grammar), the stacked stage bars with their dashed
+    /// average rule and day letters, and the weakest-night takeaway.
+    private var weekCard: some View {
         MetricCard(
             label: String(localized: "This week"),
-            value: DurationFormatters.detailed(viewModel.averageAsleep(sessions: sessions)),
-            unit: String(localized: "asleep"),
+            value: viewModel.weekAverageValueParts == nil ? "—" : nil,
+            valueParts: viewModel.weekAverageValueParts,
+            valueSuffix: viewModel.weekAverageValueParts == nil ? nil : String(localized: "average"),
             chart: {
                 StackedStageBars(
                     title: String(localized: "This week"),
-                    sessions: sessions
+                    sessions: viewModel.weekSessions
                 )
             },
-            takeaway: viewModel.weekTakeaway(sessions: sessions)
+            takeaway: viewModel.weekCardTakeaway
         )
     }
-
-    /// The month card: the same grammar over the month's sessions plus a
-    /// StatRow of averages.
-    private func monthCard(sessions: [MyDayStatsSnapshot.SleepSession]) -> some View {
-        VStack(alignment: .leading, spacing: VitalLayout.cardGap) {
-            MetricCard(
-                label: String(localized: "This month"),
-                value: DurationFormatters.detailed(viewModel.averageAsleep(sessions: sessions)),
-                unit: String(localized: "asleep"),
-                chart: {
-                    StackedStageBars(
-                        title: String(localized: "This month"),
-                        sessions: sessions
-                    )
-                }
-            )
-            averagesStatRow(sessions: sessions)
-        }
-    }
-
-    /// The year card: monthly asleep totals as a bar chart plus a StatRow
-    /// of averages.
-    private func yearCard(sessions: [MyDayStatsSnapshot.SleepSession]) -> some View {
-        let points = viewModel.monthlyBars(sessions: sessions).map { bar in
-            ChartPoint(date: bar.id, value: (bar.deep + bar.light + bar.rem) / 60)
-        }
-        return VStack(alignment: .leading, spacing: VitalLayout.cardGap) {
-            MetricCard(
-                label: String(localized: "This year"),
-                value: DurationFormatters.detailed(viewModel.averageAsleep(sessions: sessions)),
-                unit: String(localized: "asleep"),
-                chart: {
-                    MetricBarChart(
-                        title: String(localized: "This year"),
-                        unit: String(localized: "min"),
-                        accent: VitalPalette.sleepDeep,
-                        points: points
-                    )
-                }
-            )
-            averagesStatRow(sessions: sessions)
-        }
-    }
-
-    /// The StatRow of averages shared by the month and year cards.
-    private func averagesStatRow(sessions: [MyDayStatsSnapshot.SleepSession]) -> some View {
-        let averages = viewModel.stageAverages(sessions: sessions)
-        return StatRow(
-            .init(
-                label: String(localized: "Avg asleep"),
-                value: DurationFormatters.detailed(viewModel.averageAsleep(sessions: sessions))
-            ),
-            .init(
-                label: String(localized: "Avg in bed"),
-                value: DurationFormatters.detailed(viewModel.averageInBed(sessions: sessions))
-            ),
-            .init(
-                label: String(localized: "Avg deep"),
-                value: DurationFormatters.detailed(averages.deep)
-            )
-        )
-    }
-
-    // MARK: - Shared
 
     /// The empty-data card: "No synced data yet" inside a card surface.
     private var placeholderCard: some View {
@@ -228,11 +163,5 @@ struct SleepDetailScreen: View {
                 RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
                     .strokeBorder(VitalPalette.hairline)
             )
-    }
-
-    private var placeholderText: some View {
-        Text(String(localized: "No synced data for this period"))
-            .font(VitalType.bodyText)
-            .foregroundStyle(VitalPalette.ink2)
     }
 }

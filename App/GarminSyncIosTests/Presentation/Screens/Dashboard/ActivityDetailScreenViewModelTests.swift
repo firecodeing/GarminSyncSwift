@@ -7,7 +7,7 @@ import Testing
 struct ActivityDetailScreenViewModelTests {
     private struct Fixture {
         let sut: ActivityDetailScreenViewModel
-        let healthStatsRepository: HealthStatsRepositoryMock
+        let activityDetailUseCase: ActivityDetailUseCaseProtocolMock
         let graphSeriesUseCase: GraphSeriesUseCaseProtocolMock
         let dataDeviceId: TestStreamSource<String?>
     }
@@ -17,7 +17,7 @@ struct ActivityDetailScreenViewModelTests {
         let fixture = await makeViewModel()
         let deviceId = UUID().uuidString
         let total = DailyActivityTotal(date: Date(), steps: 100, calories: 50)
-        fixture.healthStatsRepository
+        fixture.activityDetailUseCase
             .dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = [total]
         fixture.graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
@@ -236,8 +236,8 @@ struct ActivityDetailScreenViewModelTests {
             batteryLevel: AsyncStream { _ in },
             lastSyncDate: AsyncStream { _ in }
         )
-        let healthStatsRepository = HealthStatsRepositoryMock()
-        healthStatsRepository.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = []
+        let activityDetailUseCase = ActivityDetailUseCaseProtocolMock()
+        activityDetailUseCase.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = []
         let graphSeriesUseCase = GraphSeriesUseCaseProtocolMock()
         graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
@@ -245,12 +245,12 @@ struct ActivityDetailScreenViewModelTests {
         let sut = ActivityDetailScreenViewModel(
             stateUseCase: stateUseCase,
             graphSeriesUseCase: graphSeriesUseCase,
-            healthStatsRepository: healthStatsRepository
+            activityDetailUseCase: activityDetailUseCase
         )
         #expect(await dataDeviceId.waitForSubscription())
         return Fixture(
             sut: sut,
-            healthStatsRepository: healthStatsRepository,
+            activityDetailUseCase: activityDetailUseCase,
             graphSeriesUseCase: graphSeriesUseCase,
             dataDeviceId: dataDeviceId
         )

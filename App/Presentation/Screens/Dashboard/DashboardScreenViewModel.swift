@@ -15,10 +15,6 @@ public final class DashboardScreenViewModel: ObservableObject {
         overallFraction: 0
     )
     @Published var errorMessage: String?
-    @Published var lastHeartRate: HeartRatePoint?
-    /// The last-24-hour heart-rate history of the data device; the
-    /// dashboard's heart-rate card renders only its today slice.
-    @Published var heartRateHistory: [HeartRatePoint] = []
     @Published var dailyActivity: [DailyActivityTotal] = []
     @Published var myDayStats = MyDayStatsSnapshot()
     /// The Training Readiness Score for the data device, computed by the
@@ -103,8 +99,6 @@ public final class DashboardScreenViewModel: ObservableObject {
     public func loadHealthStats() {
         healthStatsTask?.cancel()
         guard let deviceId = dataDeviceId else {
-            lastHeartRate = nil
-            heartRateHistory = []
             dailyActivity = []
             myDayStats = MyDayStatsSnapshot()
             readiness = nil
@@ -119,15 +113,6 @@ public final class DashboardScreenViewModel: ObservableObject {
             let insightsSnapshot = await insights.execute(deviceId: deviceId, now: Date())
             await MainActor.run { [weak self] in
                 guard let self, !Task.isCancelled else { return }
-                // Only a reading from today counts for the dashboard; a
-                // latest sample from a previous day renders as an em dash.
-                let today = Calendar.current.startOfDay(for: Date())
-                if let point = snapshot.lastHeartRate, point.timestamp >= today {
-                    self.lastHeartRate = point
-                } else {
-                    self.lastHeartRate = nil
-                }
-                self.heartRateHistory = snapshot.heartRateHistory
                 self.dailyActivity = snapshot.dailyActivity
                 self.myDayStats = myDaySnapshot
                 self.readiness = insightsSnapshot.readiness
@@ -229,12 +214,6 @@ public final class DashboardScreenViewModel: ObservableObject {
         readiness.map { bandLabel(for: $0.band) }
     }
 
-    /// Pill tint of the readiness band, or nil while no readiness score
-    /// is computable — the pill renders only alongside a score.
-    var readinessBandTint: StatusPill.Tint? {
-        readiness.map { bandTint(for: $0.band) }
-    }
-
     /// Readiness band mapping: the pill label of each band.
     private func bandLabel(for band: ReadinessBand) -> String {
         switch band {
@@ -247,18 +226,6 @@ public final class DashboardScreenViewModel: ObservableObject {
         }
     }
 
-    /// Readiness band mapping: the pill tint of each band.
-    private func bandTint(for band: ReadinessBand) -> StatusPill.Tint {
-        switch band {
-        case .ready:
-            return .green
-        case .moderate:
-            return .amber
-        case .recover:
-            return .red
-        }
-    }
-
     /// Missing metric data renders as an em dash, never a fabricated value.
     var stepsValue: String {
         guard let steps = latestActivityTotal?.steps else { return "—" }
@@ -268,14 +235,6 @@ public final class DashboardScreenViewModel: ObservableObject {
     var activeCaloriesValue: String {
         guard let activeCalories = latestActivityTotal?.activeCalories else { return "—" }
         return NumberFormatters.decimal1(activeCalories)
-    }
-
-    var heartRateValue: String {
-        guard let point = lastHeartRate else { return "—" }
-        return String(
-            format: NSLocalizedString("%d bpm", comment: "Heart rate in beats per minute"),
-            point.heartRate
-        )
     }
 
     var bodyBatteryValue: String {
@@ -378,6 +337,32 @@ public final class DashboardScreenViewModel: ObservableObject {
         return DurationFormatters.compact(asleep)
     }
 
+    /// The sleep card's value as parts with small unit spans (the HTML
+    /// `7<span class="unit">h</span> 42<span class="unit">m</span>`
+    /// grammar): the asleep hours and minutes; nil when there is no
+    /// sleep data.
+    var sleepValueParts: [MetricCardValuePart]? {
+        guard let session = myDayStats.sleep.session else { return nil }
+        let asleep = session.deepDuration + session.lightDuration + session.remDuration
+        guard asleep > 0 else { return nil }
+        let totalMinutes = Int((asleep / 60).rounded())
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if hours > 0 {
+            return [
+                MetricCardValuePart(value: "\(hours)", unit: String(localized: "h")),
+                MetricCardValuePart(value: String(format: "%02d", minutes), unit: String(localized: "m")),
+            ]
+        }
+        return [MetricCardValuePart(value: "\(minutes)", unit: String(localized: "m"))]
+    }
+
+    /// The sleep card's stage-strip segments for the axis-free mini
+    /// chart slot (unknown stage strings skipped, ascending).
+    var sleepStripSegments: [SleepStageStripView.Segment] {
+        SleepStageStripView.segments(from: myDayStats.sleep.stageEvents)
+    }
+
     /// The night's deep-sleep total derived from the same stage events
     /// the stage strip renders: the sum of deep-stage durations, unknown
     /// stage strings skipped; nil when no deep segment exists — never a
@@ -405,8 +390,9 @@ public final class DashboardScreenViewModel: ObservableObject {
     }
 
     /// The sleep card's status badge from the night's score (the
-    /// session score, falling back to the assessment score); nil
-    /// without a score.
+    /// session score, falling back to the assessment score): the score
+    /// plus its band word, e.g. "84 good" (the HTML `#sleep-score-pill`
+    /// text), tinted by the band. Nil without a score.
     var sleepBadge: StatusBadge? {
         guard
             let score = myDayStats.sleep.session?.overallScore
@@ -416,11 +402,20 @@ public final class DashboardScreenViewModel: ObservableObject {
         }
         switch score {
         case 80...:
-            return StatusBadge(text: String(localized: "Good"), tint: .good)
+            return StatusBadge(
+                text: String(format: NSLocalizedString("%d good", comment: "Sleep score badge: good band"), score),
+                tint: .good
+            )
         case 60..<80:
-            return StatusBadge(text: String(localized: "Fair"), tint: .info)
+            return StatusBadge(
+                text: String(format: NSLocalizedString("%d fair", comment: "Sleep score badge: fair band"), score),
+                tint: .info
+            )
         default:
-            return StatusBadge(text: String(localized: "Poor"), tint: .warn)
+            return StatusBadge(
+                text: String(format: NSLocalizedString("%d poor", comment: "Sleep score badge: poor band"), score),
+                tint: .warn
+            )
         }
     }
 
@@ -513,6 +508,18 @@ public final class DashboardScreenViewModel: ObservableObject {
         return "\(Int(lastNight.rounded()))"
     }
 
+    /// The persisted HRV baseline for the balance gauge in the card's
+    /// chart slot; nil when no baseline exists — the gauge is omitted
+    /// rather than filled with a fabricated band.
+    var hrvBaseline: (lower: Double, upper: Double)? {
+        HrvBalanceGauge.baseline(from: myDayStats.hrv.summary)
+    }
+
+    /// Last night's HRV average for the gauge's marker; nil without data.
+    var hrvLastNightAverage: Double? {
+        myDayStats.hrv.summary?.lastNightAverage
+    }
+
     /// The HRV card's status badge from `HrvStatusMapper`, tinted by the
     /// balance gauge's zone mapping (balanced good, low/high warn, no
     /// baseline info); nil without a last-night value.
@@ -548,17 +555,22 @@ public final class DashboardScreenViewModel: ObservableObject {
         {
             return nil
         }
+        // The HTML takeaway ends with the same static pointer sentence
+        // on every variant: "The 30-day trend lives on the HRV page."
+        let trendPointer = String(
+            localized: "The 30-day trend lives on the HRV page."
+        )
         switch HrvBalanceGauge.Zone.containing(lastNight, baseline: (lower, upper)) {
         case .below:
             return String(
                 localized: "Last night's average sits below your baseline — recovery may be lagging."
-            )
+            ) + " " + trendPointer
         case .balanced:
             return String(
                 localized: "Last night's average sits inside your baseline zone — recovery is on track."
-            )
+            ) + " " + trendPointer
         case .above:
-            return String(localized: "Last night's average sits above your baseline.")
+            return String(localized: "Last night's average sits above your baseline.") + " " + trendPointer
         }
     }
 
@@ -613,15 +625,6 @@ public final class DashboardScreenViewModel: ObservableObject {
             ),
             high
         )
-    }
-
-    /// Today's heart-rate samples as chart points — today-only per Q14,
-    /// the history covers the last 24 hours.
-    var todaysHeartRatePoints: [ChartPoint] {
-        let calendar = Calendar.current
-        return heartRateHistory
-            .filter { calendar.isDate($0.timestamp, inSameDayAs: Date()) }
-            .map { ChartPoint(date: $0.timestamp, value: Double($0.heartRate)) }
     }
 
     /// The readiness banner's takeaway naming the strongest of the five

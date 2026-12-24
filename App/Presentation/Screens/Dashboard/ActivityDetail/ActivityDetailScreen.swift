@@ -7,9 +7,9 @@ import SwiftUI
 /// the day navigation row, the steps hero card (the selected day's steps
 /// with the A8-goal takeaway and the day's steps chart) and the StatRow
 /// (active calories / distance / floors per A5 / intensive minutes — the
-/// ActivityRingsView information moved into the StatRow). The
-/// Calories, Active Calories and Intensive Minutes cards each render
-/// their range series as a `MetricBarChart` in the activity accent.
+/// activity-rings information moved into the StatRow). The Calories, Active
+/// Calories and Intensive Minutes cards each render their range series as a
+/// `MetricBarChart` in the activity accent.
 /// The page mounts the activity mesh through `cardPageBackground`
 /// (AC-M1). Missing data renders em-dash paths — never a fabricated
 /// value.

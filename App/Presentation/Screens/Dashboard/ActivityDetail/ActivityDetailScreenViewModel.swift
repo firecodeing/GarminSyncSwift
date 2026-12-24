@@ -24,11 +24,10 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
-    /// Direct repository access for the 30-day daily totals: the day
-    /// navigation and the hero StatRow need every day's totals (the
-    /// graph series loader buckets them per metric). Existing repository
-    /// signature — no domain change.
-    private let healthStatsRepository: any HealthStatsRepository
+    /// Daily totals for the 30-day window: the day navigation and the
+    /// hero StatRow need every day's totals (the graph series loader
+    /// buckets them per metric).
+    private let activityDetailUseCase: any ActivityDetailUseCaseProtocol
     /// Structured subscriptions to the state streams; cancelled with the
     /// view model.
     private var stateTasks: [Task<Void, Never>] = []
@@ -40,11 +39,11 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
     public init(
         stateUseCase: DashboardStateUseCaseProtocol,
         graphSeriesUseCase: any GraphSeriesUseCaseProtocol,
-        healthStatsRepository: any HealthStatsRepository
+        activityDetailUseCase: any ActivityDetailUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
-        self.healthStatsRepository = healthStatsRepository
+        self.activityDetailUseCase = activityDetailUseCase
         let state = stateUseCase.execute()
         stateTasks.append(Task { [weak self] in
             for await value in state.dataDeviceId {
@@ -84,11 +83,11 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
             ? day.addingTimeInterval(12 * 3_600)
             : Date()
         let range = selectedRange
-        let repository = healthStatsRepository
+        let useCase = activityDetailUseCase
         let graphSeries = graphSeriesUseCase
         let chartMetrics = Self.chartMetrics
         let (totals, loaded) = await Task { @concurrent in
-            let totals = await repository.dailyActivityTotals(deviceId: deviceId, since: windowStart)
+            let totals = await useCase.dailyActivityTotals(deviceId: deviceId, since: windowStart)
                 .filter { $0.date >= windowStart }
                 .sorted { $0.date < $1.date }
             var loaded: [GraphSeriesSnapshot.Metric: GraphSeriesSnapshot] = [:]
@@ -209,7 +208,7 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
     }
 
     /// The StatRow intensive-minutes cell of the selected day (the
-    /// ActivityRingsView Exercise information), or an em dash when the
+    /// activity-rings Exercise information), or an em dash when the
     /// day carries neither moderate nor vigorous minutes.
     var intensiveMinutesValue: String {
         guard let minutes = selectedTotal.flatMap(intensiveMinutes(for:)) else { return "—" }

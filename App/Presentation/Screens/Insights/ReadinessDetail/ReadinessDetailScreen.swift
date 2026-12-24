@@ -25,7 +25,7 @@ struct ReadinessDetailScreen: View {
                 componentsCard(rows: rows)
                 InsightCard(
                     accent: VitalPalette.ready,
-                    leadIn: String(localized: "What this means"),
+                    leadIn: String(localized: "What this means:"),
                     message: InsightsCardContent.readinessInsightMessage(for: readiness)
                 )
             }

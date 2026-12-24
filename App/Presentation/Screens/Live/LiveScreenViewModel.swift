@@ -8,26 +8,27 @@ public final class LiveScreenViewModel: ObservableObject {
     @Published var isActive = false
     @Published var unsupportedMetrics: Set<LiveMetric> = []
 
-    private let repository: LiveMetricsRepository
-    /// Structured subscriptions to the repository streams; cancelled with
+    private let useCase: any LiveMetricsUseCaseProtocol
+    /// Structured subscriptions to the use case streams; cancelled with
     /// the view model. Each loop body writes `@Published` state, so the
     /// tasks keep the inherited Main-actor entry.
     private var stateTasks: [Task<Void, Never>] = []
 
-    public init(repository: LiveMetricsRepository) {
-        self.repository = repository
+    public init(useCase: any LiveMetricsUseCaseProtocol) {
+        self.useCase = useCase
+        let state = useCase.execute()
         stateTasks.append(Task { [weak self] in
-            for await value in repository.snapshot {
+            for await value in state.snapshot {
                 self?.snapshot = value
             }
         })
         stateTasks.append(Task { [weak self] in
-            for await value in repository.isActive {
+            for await value in state.isActive {
                 self?.isActive = value
             }
         })
         stateTasks.append(Task { [weak self] in
-            for await value in repository.unsupportedMetrics {
+            for await value in state.unsupportedMetrics {
                 self?.unsupportedMetrics = value
             }
         })
@@ -45,7 +46,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Heart Rate"),
                     value: heartRateText,
                     systemImage: "heart.fill",
-                    tint: FieldPalette.red
+                    tint: VitalPalette.heart
                 )
             ),
             (
@@ -54,7 +55,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Steps"),
                     value: stepsText,
                     systemImage: "figure.walk",
-                    tint: FieldPalette.green
+                    tint: VitalPalette.energy
                 )
             ),
             (
@@ -63,7 +64,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Total Calories"),
                     value: caloriesText,
                     systemImage: "flame.fill",
-                    tint: FieldPalette.orange
+                    tint: VitalPalette.stress
                 )
             ),
             (
@@ -72,7 +73,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Active Calories"),
                     value: activeCaloriesText,
                     systemImage: "flame",
-                    tint: FieldPalette.orange
+                    tint: VitalPalette.stress
                 )
             ),
             (
@@ -81,7 +82,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Passive Calories"),
                     value: passiveCaloriesText,
                     systemImage: "flame.circle.fill",
-                    tint: FieldPalette.orange
+                    tint: VitalPalette.stress
                 )
             ),
             (
@@ -90,7 +91,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Floors"),
                     value: floorsText,
                     systemImage: "figure.stairs",
-                    tint: FieldPalette.indigo
+                    tint: VitalPalette.sleepDeep
                 )
             ),
             (
@@ -99,23 +100,23 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Body Battery"),
                     value: bodyBatteryText,
                     systemImage: "battery.75",
-                    tint: FieldPalette.green
+                    tint: VitalPalette.energy
                 )
             ),
         ]
     }
 
     func start() {
-        let repository = repository
+        let useCase = useCase
         Task { @concurrent in
-            await repository.start()
+            await useCase.start()
         }
     }
 
     func stop() {
-        let repository = repository
+        let useCase = useCase
         Task { @concurrent in
-            await repository.stop()
+            await useCase.stop()
         }
     }
 

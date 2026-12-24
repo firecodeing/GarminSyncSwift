@@ -16,7 +16,7 @@ struct DashboardScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
-                dateRow
+                greetingBlock
                 connectionWarningContent
                 goalGaugeSection
                 readinessBannerSection
@@ -24,18 +24,17 @@ struct DashboardScreen: View {
                 stressCard
                 hrvCard
                 bodyBatteryCard
-                heartRateCard
-                liveMetricsCard
+                heartRateEntryRow
+                liveMetricsEntryRow
             }
             .padding(VitalLayout.screenInset)
         }
         // AC-M1: porcelain base, the dashboard mesh on top of it, content
         // above — the mesh stays beneath all content and out of VoiceOver.
         .cardPageBackground(.dashboard)
-        // AC-R1d (Q13): the native iOS large-title header carries the
-        // greeting; the date and sync chip live in the first content row.
-        .navigationTitle(viewModel.greeting)
-        .navigationBarTitleDisplayMode(.large)
+        // The dashboard renders the HTML-composed in-content greeting
+        // block (AC-P1); no native large-title header. The sync toolbar
+        // button is retained functionality.
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Sync", systemImage: "arrow.triangle.2.circlepath") {
@@ -50,16 +49,22 @@ struct DashboardScreen: View {
         }
     }
 
-    /// The first content row above the gauge (Q13 fallback — iOS 18 has
-    /// no large-title subtitle API): the date line on the leading edge
-    /// and the sync chip beside it, both scrolling away with the content.
-    private var dateRow: some View {
-        HStack {
+    /// The composed greeting block at the top of the scroll content (the
+    /// HTML `.greet`): the 28 pt greeting, the 15 pt date beneath it,
+    /// and the sync chip below — one in-content block, no native
+    /// navigation title.
+    private var greetingBlock: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(viewModel.greeting)
+                .font(VitalType.hero)
+                .tracking(VitalType.displayTracking(forSize: 28))
+                .foregroundStyle(VitalPalette.ink)
             Text(viewModel.todayTitle)
                 .font(VitalType.bodyText)
                 .foregroundStyle(VitalPalette.ink2)
-            Spacer()
+                .padding(.top, 2)
             SyncChip(lastSync: viewModel.myDayStats.lastSyncDate)
+                .padding(.top, 10)
         }
     }
 
@@ -104,7 +109,7 @@ struct DashboardScreen: View {
         NavigationLink {
             ActivityDetailScreen(viewModel: activityDetailViewModel)
         } label: {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 GoalGaugeView(
                     activeEnergy: viewModel.todaysActiveEnergy,
                     activeEnergyGoal: ActivityGoals.activeEnergyCalories,
@@ -122,12 +127,13 @@ struct DashboardScreen: View {
         .buttonStyle(.plain)
     }
 
-    /// One legend item: a colored dot plus the value-vs-goal text.
+    /// One legend item (the HTML `.goal-legend`): a 9 × 9 pt rounded-square
+    /// dot (radius 3) plus the 12 pt semibold `ink2` value-vs-goal text.
     private func legendItem(dot: Color, text: String) -> some View {
-        HStack(spacing: 5) {
-            Circle()
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 3)
                 .fill(dot)
-                .frame(width: 7, height: 7)
+                .frame(width: 9, height: 9)
             Text(text)
                 .font(VitalType.caption)
                 .monospacedDigit()
@@ -157,18 +163,20 @@ struct DashboardScreen: View {
         }
     }
 
-    /// Sleep card: last night's asleep duration with the deep-sleep
-    /// secondary line, the score badge, the stage strip mini and the
+    /// Sleep card: last night's asleep duration as h/m value parts (the
+    /// HTML `7h 42m` grammar) with the deep-sleep secondary line, the
+    /// score-plus-band badge, the stage strip mini and the
     /// deep-sleep-position takeaway.
     private var sleepCard: some View {
         MetricCard(
             label: String(localized: "Sleep"),
-            value: viewModel.sleepValue,
+            value: viewModel.sleepValueParts == nil ? viewModel.sleepValue : nil,
+            valueParts: viewModel.sleepValueParts,
             secondaryLine: viewModel.deepSleepLine,
             badge: viewModel.sleepBadge,
             chart: {
                 SleepStageStripView(
-                    segments: SleepStageStripView.segments(from: viewModel.myDayStats.sleep.stageEvents),
+                    segments: viewModel.sleepStripSegments,
                     showsTimeTicks: false
                 )
             },
@@ -178,16 +186,19 @@ struct DashboardScreen: View {
     }
 
     /// Stress card: today's average with the category badge, the banded
-    /// bar chart of today's samples and the spike-bucket takeaway.
+    /// axis-free bar chart of today's samples and the spike-bucket
+    /// takeaway.
     private var stressCard: some View {
         MetricCard(
             label: String(localized: "Stress"),
             value: viewModel.stressValue,
+            unit: String(localized: "avg"),
             badge: viewModel.stressBadge,
             chart: {
                 StressLevelBarChart(
                     title: String(localized: "Stress"),
-                    points: viewModel.todaysStressPoints
+                    points: viewModel.todaysStressPoints,
+                    isCompact: true
                 )
             },
             takeaway: viewModel.stressTakeaway,
@@ -200,15 +211,15 @@ struct DashboardScreen: View {
     /// is never fabricated) and the takeaway vs the baseline.
     private var hrvCard: some View {
         MetricCard(
-            label: String(localized: "HRV"),
+            label: String(localized: "HRV balance"),
             value: viewModel.hrvValue,
             unit: String(localized: "ms"),
             badge: viewModel.hrvBadge,
             chart: {
-                if let baseline = HrvBalanceGauge.baseline(from: viewModel.myDayStats.hrv.summary) {
+                if let baseline = viewModel.hrvBaseline {
                     HrvBalanceGauge(
                         baseline: baseline,
-                        lastNightAverage: viewModel.myDayStats.hrv.summary?.lastNightAverage
+                        lastNightAverage: viewModel.hrvLastNightAverage
                     )
                 } else {
                     EmptyView()
@@ -220,8 +231,8 @@ struct DashboardScreen: View {
     }
 
     /// Body Battery card: the current level with the drain/charge badge,
-    /// the smoothed area chart of today's samples and the overnight-high
-    /// takeaway.
+    /// the smoothed axis-free area chart of today's samples and the
+    /// overnight-high takeaway.
     private var bodyBatteryCard: some View {
         MetricCard(
             label: String(localized: "Body Battery"),
@@ -234,7 +245,8 @@ struct DashboardScreen: View {
                     unit: String(localized: "%"),
                     accent: VitalPalette.battery,
                     points: viewModel.todaysBodyBatteryPoints,
-                    yDomain: 0...100
+                    yDomain: 0...100,
+                    isCompact: true
                 )
             },
             takeaway: viewModel.bodyBatteryTakeaway,
@@ -242,32 +254,19 @@ struct DashboardScreen: View {
         )
     }
 
-    /// Heart Rate card: today's current value with the smoothed curve of
-    /// today's samples. Keeps the heart-rate detail reachable from the
-    /// dashboard (navigation preservation) — today-only per Q14.
-    private var heartRateCard: some View {
-        MetricCard(
+    /// The minimal Heart Rate entry row (D-ENTRIES) — the only parity
+    /// deviation on this screen, keeping the detail reachable.
+    private var heartRateEntryRow: some View {
+        DashboardEntryRow(
             label: String(localized: "Heart Rate"),
-            value: viewModel.heartRateValue,
-            chart: {
-                SmoothAreaChart(
-                    title: String(localized: "Heart Rate"),
-                    unit: String(localized: "bpm"),
-                    accent: VitalPalette.heart,
-                    points: viewModel.todaysHeartRatePoints
-                )
-            },
             destination: HeartRateDetailScreen(viewModel: heartRateDetailViewModel)
         )
     }
 
-    /// The Live Metrics quiet card (A2) — the only chart-less card, kept
-    /// reachable at the end of the dashboard.
-    private var liveMetricsCard: some View {
-        MetricCard(
+    /// The minimal Live Metrics entry row (D-ENTRIES).
+    private var liveMetricsEntryRow: some View {
+        DashboardEntryRow(
             label: String(localized: "Live Metrics"),
-            value: String(localized: "Real-time"),
-            chart: { EmptyView() },
             destination: LiveScreen(viewModel: liveViewModel)
         )
     }

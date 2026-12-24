@@ -1,8 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// The dashboard readiness banner (option D, Q16): a rounded gradient
-/// hero running from a deepened `VitalPalette.ready` teal to
+/// The dashboard readiness banner (option D, Q16): the HTML
+/// `.opt-banner` gradient hero (16 pt corner radius, 14/16 padding, 12 pt
+/// bold top row, 40 pt score, 6 pt progress bar, 11 pt takeaway at 90%
+/// opacity) running from a deepened `VitalPalette.ready` teal to
 /// `VitalPalette.sleepDeep` indigo, with white text — the "Readiness"
 /// label and band word at the top, the score large, a slim progress bar
 /// filled to score/100, and the plain-language takeaway. The caller
@@ -38,10 +40,13 @@ struct ReadinessBanner: View {
 
     var body: some View {
         let stops = Self.gradientStops(for: colorScheme)
-        return VStack(alignment: .leading, spacing: 10) {
+        // The HTML `.opt-banner` margins: the score follows the 12 pt
+        // top row directly (line-height carries the gap), the progress
+        // bar sits 10 px below the score with 8 px to the takeaway.
+        return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(String(localized: "Readiness"))
-                    .font(VitalType.metric)
+                    .font(VitalType.pill)
                     .foregroundStyle(.white)
                 Spacer()
                 if let bandWord {
@@ -51,22 +56,26 @@ struct ReadinessBanner: View {
                 }
             }
             Text(score.map { "\($0)" } ?? "—")
-                .font(VitalType.hero.monospacedDigit())
+                .font(VitalType.bannerScore.monospacedDigit())
                 .foregroundStyle(.white)
                 .minimumScaleFactor(0.5)
             progressBar
+                .padding(.top, 10)
             if let takeaway {
                 Text(takeaway)
-                    .font(VitalType.takeaway)
-                    .foregroundStyle(.white)
+                    .font(VitalType.bannerTakeaway)
+                    .foregroundStyle(.white.opacity(0.9))
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
             } else if score == nil {
                 Text(String(localized: "Collecting baseline"))
-                    .font(VitalType.takeaway)
-                    .foregroundStyle(.white)
+                    .font(VitalType.bannerTakeaway)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(.top, 8)
             }
         }
-        .padding(VitalLayout.cardPadding)
+        .padding(.vertical, 14)
+        .padding(.horizontal, 16)
         .background(
             LinearGradient(
                 colors: stops.map { Color($0) },
@@ -74,7 +83,7 @@ struct ReadinessBanner: View {
                 endPoint: .bottomTrailing
             )
         )
-        .clipShape(RoundedRectangle(cornerRadius: VitalLayout.cardRadius))
+        .clipShape(RoundedRectangle(cornerRadius: VitalLayout.bannerRadius))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "Readiness"))
         .accessibilityValue(accessibilityValueText)
@@ -86,7 +95,7 @@ struct ReadinessBanner: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Rectangle()
-                    .fill(.white.opacity(0.3))
+                    .fill(.white.opacity(0.25))
                 if let score {
                     Rectangle()
                         .fill(.white)

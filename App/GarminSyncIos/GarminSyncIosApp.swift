@@ -104,7 +104,9 @@ struct GarminSyncIosApp: App {
             healthStatsRepository: healthStatsRepository,
             myDayStatsRepository: myDayStatsRepository
         )
-        liveScreenViewModel = LiveScreenViewModel(repository: liveMetricsService)
+        liveScreenViewModel = LiveScreenViewModel(
+            useCase: LiveMetricsUseCase(repository: liveMetricsService)
+        )
 
         let deviceRegistrationUseCase = DeviceRegistrationUseCase(store: registrationStore)
         let forgetDeviceUseCase = ForgetDeviceUseCase(store: registrationStore)
@@ -139,7 +141,7 @@ struct GarminSyncIosApp: App {
             forgetDeviceUseCase: forgetDeviceUseCase
         )
         fitImportViewModel = FitImportViewModel(
-            service: fitImportService,
+            useCase: FitImportUseCase(repository: fitImportService),
             reloadStats: { dashboardViewModel.loadHealthStats() }
         )
         #if DEBUG
@@ -151,12 +153,12 @@ struct GarminSyncIosApp: App {
         activityDetailScreenViewModel = ActivityDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
             graphSeriesUseCase: graphSeries,
-            healthStatsRepository: healthStatsRepository
+            activityDetailUseCase: ActivityDetailUseCase(repository: healthStatsRepository)
         )
         sleepDetailScreenViewModel = SleepDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
             graphSeriesUseCase: graphSeries,
-            myDayStatsRepository: myDayStatsRepository
+            sleepDetailUseCase: SleepDetailUseCase(repository: myDayStatsRepository)
         )
         stressDetailScreenViewModel = StressDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,

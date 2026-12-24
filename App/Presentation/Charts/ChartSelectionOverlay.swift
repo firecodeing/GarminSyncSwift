@@ -156,15 +156,14 @@ private struct ChartInspectionModifier: ViewModifier {
     private var tooltipView: some View {
         if let tooltip {
             Text(tooltip.text)
-                .font(VitalType.caption)
+                .font(VitalType.chartTooltip)
                 .monospacedDigit()
-                .foregroundStyle(VitalPalette.ink)
+                .foregroundStyle(VitalPalette.porcelain)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(VitalPalette.card, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8).strokeBorder(VitalPalette.hairline)
-                )
+                // The HTML `.chart-tip`: an ink pill on porcelain text
+                // with an 8 pt radius and no border.
+                .background(VitalPalette.ink, in: RoundedRectangle(cornerRadius: 8))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .offset(x: min(max(tooltip.x - 40, 0), max(frame.width - 110, 0)), y: -6)
                 .accessibilityHidden(true)

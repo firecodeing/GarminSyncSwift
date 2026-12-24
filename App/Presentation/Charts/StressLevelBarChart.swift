@@ -8,8 +8,24 @@ import UIKit
 /// within-band intensity rising monotonically with the value. Band
 /// edges follow `StressCategoryMapper` (0-25 / 26-50 / 51-75 / 76-100)
 /// so the bar color always agrees with the category label; out-of-range
-/// values clamp to the nearest band.
+/// values clamp to the nearest band. The low anchor of the within-band
+/// blend is derived per band and appearance so the band-bottom bars of
+/// bands 1, 2 and 4 hold the graphics-contrast floor on `card` in both
+/// appearances (plan section 3, AC-P14).
 enum StressBandColor {
+    /// The WCAG graphics-contrast floor of the band-bottom bars (plan
+    /// section 3, AC-P14): bands 1, 2 and 4 keep at least 3:1 against
+    /// the `card` surface in both appearances.
+    static let graphicsContrastFloor = 3.0
+
+    /// The HTML `#mini-stress` card blend of the pale anchor — kept
+    /// wherever it already holds the graphics-contrast floor.
+    private static let htmlPaleFraction = 0.45
+
+    /// The step of the pale-anchor floor search (the readiness-banner
+    /// precedent).
+    private static let anchorStep = 0.02
+
     /// The four stress bands, edges per `StressCategoryMapper`.
     enum Band {
         case one
@@ -74,8 +90,10 @@ enum StressBandColor {
             }
         }
 
-        /// The band's small-text-safe (darker in light mode) palette
-        /// token — the low anchor of the within-band blend.
+        /// The band's small-text-safe palette token — the deepening
+        /// target where the card direction cannot reach the
+        /// graphics-contrast floor (the user-fixed light-mode band-2
+        /// green, measured 2.79:1).
         var textColor: Color {
             switch self {
             case .one:
@@ -101,16 +119,89 @@ enum StressBandColor {
         return 0.55 + 0.45 * fraction
     }
 
-    /// The bar color of a stress value: the band color blended from its
-    /// text-safe variant (low anchor) toward the band color (full
-    /// intensity) by the within-band intensity — never toward gray or
-    /// another band's color. The blend is dynamic per color scheme; in
-    /// dark mode the text-safe variant equals the band color, so dark
-    /// bars render at the band color.
+    /// The low anchor of the within-band blend (the HTML `#mini-stress`
+    /// pale): the band color blended toward the `card` surface. The
+    /// HTML 45% blend is kept wherever the band-bottom bar already
+    /// holds the graphics-contrast floor; where it would drop below the
+    /// floor (light mode), the card fraction is reduced only as far as
+    /// needed — and where even the unblended band token sits below the
+    /// floor (the user-fixed light-mode band-2 green), the anchor
+    /// deepens toward the band's small-text token instead. Both targets
+    /// resolve from `VitalPalette` tokens — never a hardcoded hex — the
+    /// same token-derived floor-holding search as the readiness
+    /// banner's deepened teal stop. Band 3, exempt from the floor
+    /// behind its `ink3` mitigation stroke, keeps the HTML pale
+    /// unchanged.
+    static func paleColor(for band: Band) -> Color {
+        let light = resolvedAnchor(for: band, style: .light)
+        let dark = resolvedAnchor(for: band, style: .dark)
+        return Color(
+            red: light.red,
+            green: light.green,
+            blue: light.blue
+        )
+        .dynamicDark(red: dark.red, green: dark.green, blue: dark.blue)
+    }
+
+    /// The resolved low anchor of one band in one appearance, derived by
+    /// the floor search: the HTML 45% card blend while the band-bottom
+    /// bar holds the graphics floor, the card fraction stepped down
+    /// otherwise, and — when the unblended band token itself is below
+    /// the floor — the band color deepened toward its small-text token
+    /// until the floor holds.
+    private static func resolvedAnchor(
+        for band: Band,
+        style: UIUserInterfaceStyle
+    ) -> (red: Double, green: Double, blue: Double) {
+        let bandRGB = rgb(band.color, style: style)
+        let cardRGB = rgb(VitalPalette.card, style: style)
+
+        // The floor is measured on the band-bottom bar — the weakest
+        // blend the band renders.
+        func bottomContrast(of pale: (red: Double, green: Double, blue: Double)) -> Double {
+            contrastRatio(
+                luminance(of: mix(pale, bandRGB, intensity(for: band.lowerBound))),
+                luminance(of: cardRGB)
+            )
+        }
+
+        // Band 3 keeps the HTML pale behind its mitigation stroke.
+        guard band != .three else {
+            return mix(bandRGB, cardRGB, htmlPaleFraction)
+        }
+
+        var fraction = htmlPaleFraction
+        var pale = mix(bandRGB, cardRGB, fraction)
+        while bottomContrast(of: pale) < graphicsContrastFloor, fraction > 0 {
+            fraction = max(fraction - anchorStep, 0)
+            pale = mix(bandRGB, cardRGB, fraction)
+        }
+        if bottomContrast(of: pale) < graphicsContrastFloor {
+            // The band token itself is below the floor: deepen toward
+            // the band's small-text token until the floor holds.
+            let textRGB = rgb(band.textColor, style: style)
+            var deepening = anchorStep
+            pale = mix(bandRGB, textRGB, deepening)
+            while bottomContrast(of: pale) < graphicsContrastFloor, deepening < 1 {
+                deepening = min(deepening + anchorStep, 1)
+                pale = mix(bandRGB, textRGB, deepening)
+            }
+        }
+        return pale
+    }
+
+    /// The bar color of a stress value, following the HTML blend: the
+    /// pale anchor — the band color blended toward `card`, reduced or
+    /// deepened only as far as the graphics floor requires — rising
+    /// monotonically with the within-band intensity to the full band
+    /// color at the band top (`t = 0.55 + 0.45 x frac`). The blend is
+    /// dynamic per color scheme; in dark mode the card is dark, so the
+    /// anchor stays readable against it.
     static func color(for value: Int) -> Color {
-        blend(
-            from: Band.containing(value).textColor,
-            to: Band.containing(value).color,
+        let band = Band.containing(value)
+        return blend(
+            from: paleColor(for: band),
+            to: band.color,
             fraction: intensity(for: value)
         )
     }
@@ -162,6 +253,22 @@ enum StressBandColor {
             from.blue + (to.blue - from.blue) * fraction
         )
     }
+
+    /// WCAG 2.x relative luminance of sRGB components.
+    private static func luminance(of rgb: (red: Double, green: Double, blue: Double)) -> Double {
+        0.2126 * linearize(rgb.red) + 0.7152 * linearize(rgb.green) + 0.0722 * linearize(rgb.blue)
+    }
+
+    /// WCAG 2.x contrast ratio between two luminances.
+    private static func contrastRatio(_ first: Double, _ second: Double) -> Double {
+        let (high, low) = first > second ? (first, second) : (second, first)
+        return (high + 0.05) / (low + 0.05)
+    }
+
+    /// Linearizes one sRGB channel per the WCAG 2.x definition.
+    private static func linearize(_ channel: Double) -> Double {
+        channel <= 0.03928 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+    }
 }
 
 /// Builds a dynamic color from explicit light sRGB components resolving
@@ -192,33 +299,78 @@ struct StressLevelBarChart: View {
     var markers: [MyDayStatsSnapshot.ActivityMarker] = []
     /// Day-change callback of a super-threshold horizontal drag.
     var onNavigate: ((ChartNavigationDirection) -> Void)? = nil
+    /// Compact axis-free mode for the dashboard mini chart (the HTML
+    /// `#mini-stress`): bars plus a hairline baseline only, no axis
+    /// labels.
+    var isCompact = false
 
     /// The plain bar width; band-3 mitigation bars are 2 pt wider.
     static let barWidth: CGFloat = 3
+
+    /// The compact (dashboard mini) bar width — the HTML `#mini-stress`
+    /// geometry: ~8 pt bars over 31 samples with 2 pt effective gaps.
+    static let compactBarWidth: CGFloat = 8
+
+    /// The compact (dashboard mini) plot height (the HTML `#mini-stress`
+    /// mounts a 64 px viewBox).
+    static let compactPlotHeight: CGFloat = 64
+
+    /// The bar corner radius (the HTML `#mini-stress` bars `rx: 2`).
+    static let barCornerRadius: CGFloat = 2
+
+    /// The bar width of the current mode.
+    private var effectiveBarWidth: CGFloat {
+        isCompact ? Self.compactBarWidth : Self.barWidth
+    }
 
     var body: some View {
         if points.isEmpty {
             emptyPlaceholder
         } else {
-            chart
-                .chartInspection(
-                    points: points,
-                    label: { point in
-                        let value = Int(point.value.rounded())
-                        return "\(value) \(StressCategoryMapper.label(for: value)) · \(DateFormatters.timeOfDay(point.date))"
-                    },
-                    onNavigate: onNavigate
-                )
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(title)
-                .accessibilityValue(
-                    ChartAccessibility.chartValue(
-                        title: title,
-                        values: points.map(\.value),
-                        unit: String(localized: "stress")
-                    )
-                )
+            inspected(chartWithAxis)
         }
+    }
+
+    /// The chart with its x axis: hidden in compact (axis-free dashboard
+    /// mini) mode, hour labels otherwise. Compact mode pins the HTML
+    /// 64 pt plot height.
+    @ViewBuilder
+    private var chartWithAxis: some View {
+        if isCompact {
+            chart
+                .chartXAxis(.hidden)
+                .frame(height: Self.compactPlotHeight)
+        } else {
+            chart.chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisValueLabel(format: .dateTime.hour())
+                        .font(VitalType.caption)
+                        .foregroundStyle(VitalPalette.ink3)
+                }
+            }
+        }
+    }
+
+    /// The shared touch inspection and VoiceOver summary of the chart.
+    private func inspected(_ content: some View) -> some View {
+        content
+            .chartInspection(
+                points: points,
+                label: { point in
+                    let value = Int(point.value.rounded())
+                    return "\(value) \(StressCategoryMapper.label(for: value)) · \(DateFormatters.timeOfDay(point.date))"
+                },
+                onNavigate: onNavigate
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(
+                ChartAccessibility.chartValue(
+                    title: title,
+                    values: points.map(\.value),
+                    unit: String(localized: "stress")
+                )
+            )
     }
 
     private var chart: some View {
@@ -230,15 +382,17 @@ struct StressLevelBarChart: View {
                     BarMark(
                         x: .value("Time", point.date),
                         y: .value("Stress", point.value),
-                        width: .fixed(Self.barWidth + 2)
+                        width: .fixed(effectiveBarWidth + 2)
                     )
+                    .cornerRadius(Self.barCornerRadius)
                     .foregroundStyle(VitalPalette.ink3)
                 }
                 BarMark(
                     x: .value("Time", point.date),
                     y: .value("Stress", point.value),
-                    width: .fixed(Self.barWidth)
+                    width: .fixed(effectiveBarWidth)
                 )
+                .cornerRadius(Self.barCornerRadius)
                 .foregroundStyle(StressBandColor.color(for: value))
             }
             ForEach(markers, id: \.date) { marker in
@@ -247,16 +401,14 @@ struct StressLevelBarChart: View {
                     .symbolSize(12)
                     .accessibilityLabel(marker.title)
             }
+            if isCompact {
+                // The HTML mini chart's hairline baseline.
+                RuleMark(y: .value("Baseline", 0))
+                    .foregroundStyle(VitalPalette.hairline)
+            }
         }
         .chartYScale(domain: 0...100)
         .chartYAxis(.hidden)
-        .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel(format: .dateTime.hour())
-                    .font(VitalType.caption)
-                    .foregroundStyle(VitalPalette.ink3)
-            }
-        }
     }
 
     private var emptyPlaceholder: some View {

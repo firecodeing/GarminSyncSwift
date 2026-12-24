@@ -35,6 +35,16 @@ struct TrendLineChartTests {
     }
 
     @Test
+    func multiDayDomainExpandsByOneUnitAroundTheSeriesMinMax() {
+        // The HTML `#hr-trend` domain: min = data.min - 1,
+        // max = data.max + 1.
+        let domain = TrendLineChart.expandedDomain(min: 42, max: 62)
+        #expect(domain?.lowerBound == 41)
+        #expect(domain?.upperBound == 63)
+        #expect(TrendLineChart.expandedDomain(min: nil, max: nil) == nil)
+    }
+
+    @Test
     func xLabelsLandAtStartQuarterMarksAndEnd() {
         let dates = TrendLineChart.xLabelDates(from: start, to: start.addingTimeInterval(4 * day))
         #expect(dates.count == 5)

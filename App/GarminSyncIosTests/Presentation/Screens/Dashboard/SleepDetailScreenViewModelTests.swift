@@ -6,69 +6,6 @@ import Testing
 @MainActor
 struct SleepDetailScreenViewModelTests {
     @Test
-    func monthlyBarsAggregatesSessionsPerCalendarMonth() async throws {
-        let (sut, _, _, _) = await makeViewModel()
-        let calendar = Calendar.current
-        let march = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 10)))
-        let marchEnd = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 20)))
-        let april = try #require(calendar.date(from: DateComponents(year: 2026, month: 4, day: 5)))
-        let sessions = [
-            makeSession(startDate: march, endDate: marchEnd, deep: 3_600, light: 7_200, rem: 5_400, awake: 600),
-            makeSession(startDate: marchEnd, endDate: nil, deep: 1_800, light: 3_600, rem: 2_700, awake: 300),
-            makeSession(startDate: april, endDate: nil, deep: 900, light: 1_800, rem: 1_350, awake: 150),
-        ]
-
-        let bars = sut.monthlyBars(sessions: sessions)
-
-        #expect(bars.count == 2)
-        // Monthly bars use month-start ids (one bar per calendar month).
-        let marchMonth = try #require(calendar.date(from: DateComponents(year: 2026, month: 3)))
-        let aprilMonth = try #require(calendar.date(from: DateComponents(year: 2026, month: 4)))
-        let marchBar = try #require(bars.first { $0.id == marchMonth })
-        #expect(marchBar.deep == 5_400)
-        #expect(marchBar.light == 10_800)
-        #expect(marchBar.rem == 8_100)
-        #expect(marchBar.awake == 900)
-        let aprilBar = try #require(bars.first { $0.id == aprilMonth })
-        #expect(aprilBar.deep == 900)
-        #expect(aprilBar.total == 900 + 1_800 + 1_350 + 150)
-    }
-
-    @Test
-    func stageAveragesAveragesStageDurations() async {
-        let (sut, _, _, _) = await makeViewModel()
-        let sessions = [
-            makeSession(startDate: Date(), endDate: nil, deep: 3_600, light: 7_200, rem: 5_400, awake: 600),
-            makeSession(startDate: Date(), endDate: nil, deep: 1_800, light: 3_600, rem: 2_700, awake: 300),
-        ]
-
-        let averages = sut.stageAverages(sessions: sessions)
-
-        #expect(averages.deep == 2_700)
-        #expect(averages.core == 5_400)
-        #expect(averages.rem == 4_050)
-        #expect(averages.awake == 450)
-    }
-
-    @Test
-    func averageInBedUsesEndDateWhenPresent() async {
-        let (sut, _, _, _) = await makeViewModel()
-        let start = Date()
-        let end = start.addingTimeInterval(8 * 3_600)
-        let session = makeSession(startDate: start, endDate: end, deep: 1, light: 1, rem: 1, awake: 1)
-
-        #expect(sut.averageInBed(sessions: [session]) == 8 * 3_600)
-    }
-
-    @Test
-    func averageInBedFallsBackToStageSumWithoutEndDate() async {
-        let (sut, _, _, _) = await makeViewModel()
-        let session = makeSession(startDate: Date(), endDate: nil, deep: 3_600, light: 7_200, rem: 5_400, awake: 600)
-
-        #expect(sut.averageInBed(sessions: [session]) == 3_600 + 7_200 + 5_400 + 600)
-    }
-
-    @Test
     func averageAsleepExcludesAwakeTime() async {
         let (sut, _, _, _) = await makeViewModel()
         let session = makeSession(startDate: Date(), endDate: nil, deep: 3_600, light: 7_200, rem: 5_400, awake: 600)
@@ -76,64 +13,11 @@ struct SleepDetailScreenViewModelTests {
         #expect(sut.averageAsleep(sessions: [session]) == 3_600 + 7_200 + 5_400)
     }
 
-    @Test
-    func sleepBarsCreateOneBarPerSessionOutsideYearRange() async {
-        let (sut, _, _, _) = await makeViewModel()
-        sut.selectedRange = .week
-        let sessions = [
-            makeSession(startDate: Date(), endDate: nil, deep: 3_600, light: 7_200, rem: 5_400, awake: 600),
-            makeSession(startDate: Date(), endDate: nil, deep: 1_800, light: 3_600, rem: 2_700, awake: 300),
-        ]
-
-        let bars = sut.sleepBars(sessions: sessions)
-
-        #expect(bars.count == 2)
-        #expect(bars[0].deep == 3_600)
-        #expect(bars[1].deep == 1_800)
-    }
-
-    @Test
-    func sleepBarsUseMonthlyAggregationInYearRange() async throws {
-        let (sut, _, _, _) = await makeViewModel()
-        sut.selectedRange = .year
-        let calendar = Calendar.current
-        let march = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 10)))
-        let sessions = [
-            makeSession(startDate: march, endDate: nil, deep: 3_600, light: 7_200, rem: 5_400, awake: 600),
-        ]
-
-        let bars = sut.sleepBars(sessions: sessions)
-
-        #expect(bars.count == 1)
-        let marchMonth = try #require(calendar.date(from: DateComponents(year: 2026, month: 3)))
-        #expect(bars[0].id == marchMonth)
-    }
-
-    @Test
-    func barCaptionShowsDateAndStageDurations() async {
-        let (sut, _, _, _) = await makeViewModel()
-        sut.selectedRange = .week
-        let bar = SleepBar(
-            id: Date(),
-            label: "Mon",
-            deep: 3_600,
-            light: 7_200,
-            rem: 5_400,
-            awake: 600
-        )
-
-        let caption = sut.barCaption(bar)
-
-        #expect(
-            caption == "\(DateFormatters.barCaptionDay(bar.id)) · deep 1h 00m · light 2h 00m · rem 1h 30m · awake 10m"
-        )
-    }
-
     // MARK: - Day loading and navigation (AC-D3/AC-D11)
 
     @Test
     func loadDayLoadsTheSelectedNightsSessionAndStageEvents() async {
-        let (sut, _, repository, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, _, useCase, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
@@ -146,8 +30,8 @@ struct SleepDetailScreenViewModelTests {
             rem: 5_400,
             awake: 600
         )
-        repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = [night]
-        repository.latestSleepAssessmentDeviceIdStringMyDayStatsSnapshotSleepAssessmentReturnValue =
+        useCase.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = [night]
+        useCase.latestSleepAssessmentDeviceIdStringMyDayStatsSnapshotSleepAssessmentReturnValue =
             MyDayStatsSnapshot.SleepAssessment(
                 overallScore: 84,
                 deepScore: nil,
@@ -155,7 +39,7 @@ struct SleepDetailScreenViewModelTests {
                 remScore: nil,
                 awakeScore: nil
             )
-        repository
+        useCase
             .sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventReturnValue =
             [
                 makeStageEvent(startDate: nightStart, endDate: nightStart.addingTimeInterval(3_600), stage: "deep"),
@@ -173,31 +57,32 @@ struct SleepDetailScreenViewModelTests {
     }
 
     @Test
-    func loadRangeLoadsTheGraphSeriesForNonDayRanges() async {
+    func loadLoadsTheWeekAggregationTogetherWithTheNight() async {
         let (sut, graphSeriesUseCase, _, dataDeviceIdSubject) = await makeViewModel()
-        sut.selectedRange = .week
         let deviceId = UUID().uuidString
-        let snapshot = GraphSeriesSnapshot(metric: .sleep, range: .week)
+        let weekSessions = [
+            makeSession(startDate: Date(), endDate: nil, deep: 3_600, light: 7_200, rem: 5_400, awake: 600),
+        ]
         graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
-            snapshot
+            GraphSeriesSnapshot(metric: .sleep, range: .week, sleepSessions: weekSessions)
 
         dataDeviceIdSubject.yield(deviceId)
         #expect(await waitUntil { sut.dataDeviceId == deviceId })
         await sut.load()
 
-        #expect(sut.series == snapshot)
+        // The permanent "This week" card loads together with the night.
         let requests = graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         #expect(requests.count == 1)
-        #expect(requests[0].deviceId == deviceId)
         #expect(requests[0].metric == .sleep)
         #expect(requests[0].range == .week)
+        #expect(sut.weekSessions == weekSessions)
     }
 
     @Test
     func loadForSelectsTheNightsSessionOfTheNavigatedDate() async {
-        let (sut, _, repository, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, _, useCase, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
@@ -222,11 +107,11 @@ struct SleepDetailScreenViewModelTests {
             rem: 2_700,
             awake: 300
         )
-        repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = [
+        useCase.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = [
             otherNight,
             navigatedNight,
         ]
-        repository
+        useCase
             .sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventReturnValue =
             []
 
@@ -266,13 +151,13 @@ struct SleepDetailScreenViewModelTests {
 
     @Test
     func navigatedDayWithoutSessionRendersTheEmptyState() async {
-        let (sut, _, repository, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, _, useCase, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         // A session from a different night only — nothing spans the
         // selected day's midnight.
-        repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = [
+        useCase.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = [
             makeSession(
                 startDate: calendar.date(byAdding: .day, value: -10, to: today) ?? today,
                 endDate: calendar.date(byAdding: .day, value: -9, to: today) ?? today,
@@ -293,6 +178,43 @@ struct SleepDetailScreenViewModelTests {
         #expect(sut.scoreValue == "—")
         #expect(sut.stripSegments.isEmpty)
         #expect(sut.sleepInsight == nil)
+    }
+
+    @Test
+    func heroLabelShowsLastNightTodayAndTheFullDateWhenNavigated() {
+        let sut = makeViewModelForDerivedValues()
+        // Today → "Last night"; a navigated date → the full `dayTitle`
+        // (the HTML `renderSleep` behavior, e.g. "Tuesday, June 10").
+        sut.selectedDate = Date()
+        #expect(sut.heroLabel == "Last night")
+
+        let calendar = Calendar.current
+        let navigated = calendar.date(byAdding: .day, value: -2, to: Date()) ?? Date()
+        sut.selectedDate = navigated
+        #expect(sut.heroLabel == DateFormatters.dayTitle(navigated))
+    }
+
+    @Test
+    func asleepValuePartsSplitHoursAndMinutes() {
+        let sut = makeViewModelForDerivedValues()
+        sut.nightSession = makeSession(
+            startDate: Date(),
+            endDate: nil,
+            deep: 3_600,
+            light: 14_400,
+            rem: 10_800,
+            awake: 600
+        )
+        // 8 h asleep → [("8", "h"), ("00", "m")]; no session → nil.
+        let parts = sut.asleepValueParts
+        #expect(parts?.count == 2)
+        #expect(parts?[0].value == "8")
+        #expect(parts?[0].unit == "h")
+        #expect(parts?[1].value == "00")
+        #expect(parts?[1].unit == "m")
+
+        sut.nightSession = nil
+        #expect(sut.asleepValueParts == nil)
     }
 
     @Test
@@ -362,7 +284,7 @@ struct SleepDetailScreenViewModelTests {
 
     @Test
     func bedtimeVariationValueFollowsTheRegularityComputation() async {
-        let (sut, _, repository, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, _, useCase, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
@@ -380,7 +302,7 @@ struct SleepDetailScreenViewModelTests {
                 awake: 600
             )
         }
-        repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = sessions
+        useCase.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = sessions
 
         dataDeviceIdSubject.yield(deviceId)
         #expect(await waitUntil { sut.dataDeviceId == deviceId })
@@ -392,12 +314,12 @@ struct SleepDetailScreenViewModelTests {
 
     @Test
     func bedtimeVariationValueIsEmDashBelowTheNightRequirement() async {
-        let (sut, _, repository, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, _, useCase, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         // Five nights is below the ten-night requirement.
-        repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = (0..<5)
+        useCase.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = (0..<5)
             .map { index in
                 let night = calendar.date(byAdding: .day, value: -index, to: today) ?? today
                 return makeSession(
@@ -458,6 +380,32 @@ struct SleepDetailScreenViewModelTests {
         #expect(distribution[1].share == 7_200.0 / 15_000.0)
         let shareSum = distribution.reduce(0.0) { $0 + $1.share }
         #expect(abs(shareSum - 1) < 0.0001)
+    }
+
+    @Test
+    func distributionDurationTextFormatsPositiveDurationsAndEmDashesZero() async {
+        let (sut, _, _, _) = await makeViewModel()
+        let start = Date()
+        sut.nightStageEvents = [
+            makeStageEvent(startDate: start, endDate: start.addingTimeInterval(3_600), stage: "deep"),
+        ]
+
+        let rows = sut.stageDistribution
+
+        // A stage that occurred renders its detailed duration; a stage
+        // with no events renders the em dash, never a fabricated zero.
+        #expect(rows.first { $0.stage == .deep }?.durationText == DurationFormatters.detailed(3_600))
+        #expect(rows.first { $0.stage == .light }?.durationText == "—")
+    }
+
+    @Test
+    func weekAverageDerivationsAreNilWithoutSessions() async {
+        let (sut, _, _, _) = await makeViewModel()
+
+        #expect(sut.weekSessions.isEmpty)
+        #expect(sut.weekAverageAsleep == nil)
+        #expect(sut.weekAverageValueParts == nil)
+        #expect(sut.weekCardTakeaway == nil)
     }
 
     @Test
@@ -592,16 +540,18 @@ struct SleepDetailScreenViewModelTests {
             )
         }
 
+        // The badge text carries the score plus its band word (the HTML
+        // "84 good" pill grammar), tinted by the band.
         sut.nightSession = session(score: 85)
-        #expect(sut.scoreBadge?.text == "Good")
+        #expect(sut.scoreBadge?.text == "85 good")
         #expect(sut.scoreBadge?.tint == .good)
 
         sut.nightSession = session(score: 70)
-        #expect(sut.scoreBadge?.text == "Fair")
+        #expect(sut.scoreBadge?.text == "70 fair")
         #expect(sut.scoreBadge?.tint == .info)
 
         sut.nightSession = session(score: 50)
-        #expect(sut.scoreBadge?.text == "Poor")
+        #expect(sut.scoreBadge?.text == "50 poor")
         #expect(sut.scoreBadge?.tint == .warn)
 
         sut.nightSession = nil
@@ -627,6 +577,29 @@ struct SleepDetailScreenViewModelTests {
         #expect(sut.nightStageEvents.isEmpty)
         #expect(sut.recentSessions.isEmpty)
         #expect(sut.sleepRegularity == nil)
+    }
+
+    /// A view model with no device wiring, for the pure derived-value
+    /// tests (no async stream subscription to await).
+    private func makeViewModelForDerivedValues() -> SleepDetailScreenViewModel {
+        let stateUseCase = DashboardStateUseCaseProtocolMock()
+        stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
+            connectionState: AsyncStream { _ in },
+            connectedDevice: AsyncStream { _ in },
+            bluetoothState: AsyncStream { _ in },
+            dataDeviceId: AsyncStream { _ in },
+            error: AsyncStream { _ in },
+            syncState: AsyncStream { _ in },
+            discoveredFiles: AsyncStream { _ in },
+            downloadProgress: AsyncStream { _ in },
+            batteryLevel: AsyncStream { _ in },
+            lastSyncDate: AsyncStream { _ in }
+        )
+        return SleepDetailScreenViewModel(
+            stateUseCase: stateUseCase,
+            graphSeriesUseCase: GraphSeriesUseCaseProtocolMock(),
+            sleepDetailUseCase: SleepDetailUseCaseProtocolMock()
+        )
     }
 
     private func makeStageEvent(
@@ -659,7 +632,7 @@ struct SleepDetailScreenViewModelTests {
     private func makeViewModel() async -> (
         SleepDetailScreenViewModel,
         GraphSeriesUseCaseProtocolMock,
-        MyDayStatsRepositoryMock,
+        SleepDetailUseCaseProtocolMock,
         TestStreamSource<String?>
     ) {
         let dataDeviceIdSubject = TestStreamSource<String?>()
@@ -680,18 +653,18 @@ struct SleepDetailScreenViewModelTests {
         graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
             GraphSeriesSnapshot(metric: .sleep, range: .day)
-        let repository = MyDayStatsRepositoryMock()
-        repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = []
-        repository.latestSleepAssessmentDeviceIdStringMyDayStatsSnapshotSleepAssessmentReturnValue = nil
-        repository
+        let useCase = SleepDetailUseCaseProtocolMock()
+        useCase.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = []
+        useCase.latestSleepAssessmentDeviceIdStringMyDayStatsSnapshotSleepAssessmentReturnValue = nil
+        useCase
             .sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventReturnValue =
             []
         let sut = SleepDetailScreenViewModel(
             stateUseCase: stateUseCase,
             graphSeriesUseCase: graphSeriesUseCase,
-            myDayStatsRepository: repository
+            sleepDetailUseCase: useCase
         )
         #expect(await dataDeviceIdSubject.waitForSubscription())
-        return (sut, graphSeriesUseCase, repository, dataDeviceIdSubject)
+        return (sut, graphSeriesUseCase, useCase, dataDeviceIdSubject)
     }
 }

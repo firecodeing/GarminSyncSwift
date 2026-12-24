@@ -21,8 +21,13 @@ public enum VitalLayout {
     /// Quick-stat tile corner radius.
     public static let tileRadius: CGFloat = 22
 
-    /// Vertical gap between page sections.
-    public static let sectionGap: CGFloat = 24
+    /// Vertical gap between page sections (HTML `.card { margin-bottom:
+    /// 14px }` — cards sit 14 pt apart).
+    public static let sectionGap: CGFloat = 14
+
+    /// Readiness banner corner radius (HTML `.opt-banner {
+    /// border-radius: 16px }`).
+    public static let bannerRadius: CGFloat = 16
 
     /// Minimum status pill / chip height.
     public static let pillHeight: CGFloat = 24
@@ -42,4 +47,29 @@ public enum VitalLayout {
 
     /// Sparkline drawing height.
     public static let sparkHeight: CGFloat = 30
+}
+
+extension View {
+    /// The HTML card shadow (`--shadow: 0 1px 2px rgba(13, 24, 22,
+    /// 0.05)`): a 1 pt-down, 2 pt-radius 5 % ink wash in light mode and
+    /// no shadow in dark mode (the HTML dark theme sets `--shadow:
+    /// none`). Shared by the card surfaces, the sync chip and the
+    /// date-nav buttons.
+    func vitalCardShadow() -> some View {
+        modifier(VitalCardShadowModifier())
+    }
+}
+
+/// The color-scheme-aware body of `vitalCardShadow`.
+private struct VitalCardShadowModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content.shadow(
+            color: colorScheme == .dark ? .clear : VitalPalette.ink.opacity(0.05),
+            radius: 2,
+            x: 0,
+            y: 1
+        )
+    }
 }

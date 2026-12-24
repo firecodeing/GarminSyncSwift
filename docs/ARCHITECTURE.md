@@ -48,7 +48,7 @@ Detailed architecture topics are split into focused documents:
 | [Persistence](architecture/persistence.md) | SQLiteData models and local storage |
 | [Localization](architecture/localization.md) | String translatability requirements and String Catalog usage |
 | [Testing](architecture/testing.md) | Test strategy, frameworks, and coverage |
-| [Design System](architecture/design-system.md) | Field Instrument palette roles, typography principles, and the unboxed-content principle |
+| [Design System](architecture/design-system.md) | Vital palette roles, system typography, the card grammar, the HTML-parity principle, and its recorded deviations |
 | [Phases](architecture/phases.md) | Development roadmap and milestones |
 
 ## App architecture (clean architecture)
@@ -156,22 +156,23 @@ and `UseCases/` subfolders. Shared types that multiple features depend on
 stay in the top-level `Entities/`, `UseCases/`, and `Repositories/`
 directories.
 
-**Presentation** groups screens by feature (`Screens/<Feature>/`), keeps
-view models in a flat `ViewModels/` folder, and holds shared concerns in
-top-level folders:
+**Presentation** groups each feature — its screens and their view models —
+under `Screens/<Feature>/`, and holds shared concerns in top-level folders:
 
 ```
 Presentation/
-  Screens/<Feature>/   — SwiftUI views, one folder per feature area
-  ViewModels/          — one view model per screen
+  Screens/<Feature>/   — SwiftUI views and their view models, one folder
+                          per feature area
+  Theme/               — design-system tokens (colors, typography, layout
+                          metrics) shared by every screen
   Formatters/          — display formatting (dates, durations, numbers)
   Mapping/             — domain values mapped to display-ready labels
   Components/, Common/ — reusable UI components and shared helpers
 ```
 
-View models live apart from their screens so each state holder is easy to
-find. Views stay pure layout: they render the view model's display state and
-contain no display logic of their own.
+Each view model sits next to the screen it serves. Views stay pure layout:
+they render the view model's display state and contain no display logic of
+their own.
 
 The app has Dashboard, Insights, and Settings tabs — Scan appears only when no
 device is registered, for pairing a watch. The dashboard visualizes synced

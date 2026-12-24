@@ -26,6 +26,14 @@ struct VitalTypeTests {
         ("unit", VitalType.unit, 13, .semibold),
         ("pill", VitalType.pill, 12, .bold),
         ("caption", VitalType.caption, 12, .semibold),
+        ("bannerScore", VitalType.bannerScore, 40, .bold),
+        ("bannerTakeaway", VitalType.bannerTakeaway, 11, .regular),
+        ("navDate", VitalType.navDate, 15, .bold),
+        ("statLabel", VitalType.statLabel, 11, .semibold),
+        ("annotationLabel", VitalType.annotationLabel, 10, .bold),
+        ("chartTick", VitalType.chartTick, 10, .semibold),
+        ("axisTick", VitalType.axisTick, 9, .semibold),
+        ("chartTooltip", VitalType.chartTooltip, 11, .semibold),
     ]
 
     @Test
@@ -44,7 +52,13 @@ struct VitalTypeTests {
 
     @Test
     func sizesScaleRelativeToTheirTextStyle() throws {
-        for (size, textStyle) in [(28.0, UIFont.TextStyle.title1), (18.0, UIFont.TextStyle.body)] {
+        for (size, textStyle) in [
+            (28.0, UIFont.TextStyle.title1),
+            (18.0, UIFont.TextStyle.body),
+            (40.0, UIFont.TextStyle.largeTitle),
+            (11.0, UIFont.TextStyle.caption2),
+            (15.0, UIFont.TextStyle.subheadline),
+        ] {
             let defaultSize = VitalType.scaledValue(
                 for: size,
                 style: textStyle,

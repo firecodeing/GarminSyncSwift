@@ -30,8 +30,10 @@ struct StatusBadge: View, Equatable {
         Text(text)
             .font(VitalType.pill)
             .foregroundStyle(labelColor)
+            // The HTML `.pill` sizing: a 3 x 10 pt padding-based capsule
+            // (no fixed height) — roughly 20 pt tall at the 12 pt size.
+            .padding(.vertical, 3)
             .padding(.horizontal, 10)
-            .frame(minHeight: VitalLayout.pillHeight)
             .background(accent.opacity(Self.washOpacity), in: Capsule())
     }
 

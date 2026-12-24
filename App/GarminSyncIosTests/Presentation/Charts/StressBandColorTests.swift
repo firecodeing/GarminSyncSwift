@@ -4,13 +4,19 @@ import UIKit
 @testable import Domain
 @testable import Presentation
 
-/// Locks the stress band mapping (AC-T5, Q9): boundary values map to
-/// the correct band token per the `StressCategoryMapper` ranges, the
+/// Locks the stress band mapping (AC-T5, Q9, AC-P14): boundary values map
+/// to the correct band token per the `StressCategoryMapper` ranges, the
 /// four band colors are pairwise distinct, within-band intensity is
-/// monotonic, the weakest within-band blend of bands 1, 2 and 4 keeps
-/// the >= 3:1 graphics contrast on `card` in both appearances, band-3
-/// bars render with their 1 pt `ink3` mitigation stroke (the
-/// user-mandated vivid-yellow exception), and out-of-range values clamp.
+/// monotonic, the within-band blend follows the HTML `#mini-stress`
+/// grammar — the band color blended toward the `card` surface as the low
+/// anchor (kept at the HTML 45% wherever it holds the graphics floor,
+/// the card fraction reduced only as far as needed otherwise, deepened
+/// toward the band's small-text token where the band token itself is
+/// user-fixed below the floor) rising monotonically to the full band
+/// color at the band top — bands 1, 2 and 4 keep the >= 3:1 graphics
+/// contrast on `card` in both appearances, band-3 bars render with their
+/// 1 pt `ink3` mitigation stroke (the user-mandated vivid-yellow
+/// exception), and out-of-range values clamp.
 struct StressBandColorTests {
     // MARK: Band boundaries
 
@@ -106,20 +112,95 @@ struct StressBandColorTests {
 
     // MARK: Contrast floor
 
+    // MARK: Within-band blend toward the card
+
     @Test
-    func weakestBlendOfBandsOneTwoAndFourKeepsGraphicsContrast() throws {
+    func paleAnchorsStayTokenDerivedAndHoldTheFloor() throws {
+        // The pale-anchor derivation (the readiness-banner precedent):
+        // band 3 keeps the HTML 45% card pale behind its mitigation
+        // stroke in both appearances, and every floor band keeps the
+        // HTML pale wherever it already holds the graphics floor (all
+        // bands in dark mode); in light mode bands 1 and 4 reduce the
+        // card fraction only as far as needed, and band 2 — whose full
+        // token is user-fixed below the floor — deepens toward its
+        // small-text token. Every anchor stays a blend of palette
+        // tokens, never another color.
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for band in [StressBandColor.Band.one, .two, .three, .four] {
+                let pale = try #require(rgba(StressBandColor.paleColor(for: band), style: style))
+                let bandRGB = try #require(rgba(band.color, style: style))
+                let cardRGB = try #require(rgba(VitalPalette.card, style: style))
+
+                if band == .three || style == .dark {
+                    // The HTML pale holds the graphics floor here (band
+                    // 3 is exempt), so the anchor is the untouched 45%
+                    // card blend — never reduced more than needed.
+                    assertMix(pale, from: bandRGB, to: cardRGB, fraction: 0.45)
+                } else if band == .two {
+                    // The band-2 token itself is below the floor in
+                    // light mode: the anchor deepens toward the band's
+                    // small-text token.
+                    let textRGB = try #require(rgba(VitalPalette.stressBand2Text, style: style))
+                    let fraction = try #require(
+                        blendFraction(of: pale, from: bandRGB, to: textRGB)
+                    )
+                    #expect(
+                        fraction > 0 && fraction <= 1,
+                        "band 2 light anchor is not a blend toward its small-text token"
+                    )
+                } else {
+                    // Bands 1 and 4 keep the card direction with the
+                    // fraction reduced below the HTML pale — the 45%
+                    // blend drops their light-mode bottoms below the
+                    // floor.
+                    let fraction = try #require(
+                        blendFraction(of: pale, from: bandRGB, to: cardRGB)
+                    )
+                    #expect(
+                        fraction > 0 && fraction < 0.45,
+                        "band \(band) light anchor is not a reduced card blend"
+                    )
+                }
+
+                // The within-band grammar: the band-bottom bar blends
+                // the anchor toward the band color by the within-band
+                // intensity, and the band-top bar is the full band
+                // token.
+                let bottom = try #require(
+                    rgba(StressBandColor.color(for: band.lowerBound), style: style)
+                )
+                assertMix(
+                    bottom,
+                    from: pale,
+                    to: bandRGB,
+                    fraction: StressBandColor.intensity(for: band.lowerBound)
+                )
+                let top = try #require(
+                    rgba(StressBandColor.color(for: band.upperBound), style: style)
+                )
+                assertMix(top, from: bandRGB, to: bandRGB, fraction: 1.0)
+            }
+        }
+    }
+
+    @Test
+    func bandBottomBarsKeepTheGraphicsContrastFloor() throws {
+        // AC-P14: the band-bottom bar — the weakest blend a floor band
+        // renders — keeps at least 3:1 against the card in both
+        // appearances. The HTML 45% card pale drops the light-mode
+        // bottoms to ≈ 2.91 / 2.29 / 2.93, so the derivation reduces
+        // the card fraction (bands 1 and 4) and deepens band 2 toward
+        // its small-text token (its full token is user-fixed at
+        // 2.79:1) — never below the floor.
         for style in [UIUserInterfaceStyle.light, .dark] {
             let cardLuminance = try #require(luminance(VitalPalette.card, style: style))
             for band in [StressBandColor.Band.one, .two, .four] {
-                // The weakest blend is the lowest value in the band; it
-                // blends toward the darker text-safe variant, so it is
-                // the contrast floor of the band.
-                let weakest = StressBandColor.color(for: band.lowerBound)
-                let colorLuminance = try #require(luminance(weakest, style: style))
+                let bottom = StressBandColor.color(for: band.lowerBound)
+                let colorLuminance = try #require(luminance(bottom, style: style))
                 let ratio = contrast(colorLuminance, cardLuminance)
                 #expect(
-                    ratio >= 3.0,
-                    "band \(band) weakest blend contrast \(ratio) < 3.0 in \(style == .dark ? "dark" : "light")"
+                    ratio >= StressBandColor.graphicsContrastFloor,
+                    "band \(band) band-bottom contrast \(ratio) < 3.0 in \(style == .dark ? "dark" : "light")"
                 )
             }
         }
@@ -172,6 +253,51 @@ struct StressBandColorTests {
     }
 
     // MARK: Helpers
+
+    /// Asserts `actual` is the component-wise mix of `from` and `to` at
+    /// `fraction`.
+    private func assertMix(
+        _ actual: (red: Double, green: Double, blue: Double),
+        from: (red: Double, green: Double, blue: Double),
+        to: (red: Double, green: Double, blue: Double),
+        fraction: Double
+    ) {
+        let expected = [
+            from.red + (to.red - from.red) * fraction,
+            from.green + (to.green - from.green) * fraction,
+            from.blue + (to.blue - from.blue) * fraction,
+        ]
+        let actualRGB = [actual.red, actual.green, actual.blue]
+        for index in 0..<3 {
+            #expect(abs(actualRGB[index] - expected[index]) < 0.001)
+        }
+    }
+
+    /// The blend fraction of `actual` on the line from `from` to `to`,
+    /// or nil when the color is not collinear with the two targets
+    /// (channels where the target equals the source are skipped).
+    private func blendFraction(
+        of actual: (red: Double, green: Double, blue: Double),
+        from: (red: Double, green: Double, blue: Double),
+        to: (red: Double, green: Double, blue: Double)
+    ) -> Double? {
+        let channels = [
+            (actual.red, from.red, to.red),
+            (actual.green, from.green, to.green),
+            (actual.blue, from.blue, to.blue),
+        ]
+        var fractions: [Double] = []
+        for (value, start, end) in channels {
+            let delta = end - start
+            if abs(delta) < 0.01 { continue }
+            fractions.append((value - start) / delta)
+        }
+        guard let first = fractions.first else { return nil }
+        for fraction in fractions {
+            if abs(fraction - first) > 0.01 { return nil }
+        }
+        return first
+    }
 
     /// Resolves a palette color for an appearance to its sRGB components;
     /// nil when the color fails to resolve.

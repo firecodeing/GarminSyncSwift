@@ -16,7 +16,7 @@ signing-settings: ## Render signing.env into the git-ignored App/signing.yml inc
 		{ \
 			echo '# Generated from signing.env by `make configure` - do not commit.'; \
 			echo 'targets:'; \
-			for target in GarminSyncIos GarminSyncIosWidget; do \
+			for target in GarminSyncIos GarminSyncIosWidget GarminSyncIosTests; do \
 				echo "  $$target:"; \
 				echo '    settings:'; \
 				echo '      base:'; \

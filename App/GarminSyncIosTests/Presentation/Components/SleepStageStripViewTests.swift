@@ -112,6 +112,61 @@ struct SleepStageStripViewTests {
         #expect(SleepStageStripView.hitSegment(atX: gapX, in: frames) == nil)
     }
 
+    // MARK: HTML corner radii
+
+    @Test
+    func endCapSegmentsUseTheConstantCapRadius() {
+        // The first and last segments get the 4 pt end-cap radius
+        // regardless of the strip height (the HTML `stageTimeline`
+        // constants, not height-derived values).
+        let first = SleepStageStripView.cornerRadii(index: 0, count: 3)
+        #expect(first.topLeading == SleepStageStripView.endCapRadius)
+        #expect(first.bottomLeading == SleepStageStripView.endCapRadius)
+        #expect(first.topTrailing == SleepStageStripView.innerSegmentRadius)
+        #expect(first.bottomTrailing == SleepStageStripView.innerSegmentRadius)
+
+        let last = SleepStageStripView.cornerRadii(index: 2, count: 3)
+        #expect(last.topTrailing == SleepStageStripView.endCapRadius)
+        #expect(last.bottomTrailing == SleepStageStripView.endCapRadius)
+        #expect(last.topLeading == SleepStageStripView.innerSegmentRadius)
+        #expect(last.bottomLeading == SleepStageStripView.innerSegmentRadius)
+
+        let single = SleepStageStripView.cornerRadii(index: 0, count: 1)
+        #expect(single.topLeading == SleepStageStripView.endCapRadius)
+        #expect(single.bottomTrailing == SleepStageStripView.endCapRadius)
+    }
+
+    @Test
+    func innerSegmentsUseTheConstantInnerRadius() {
+        let inner = SleepStageStripView.cornerRadii(index: 1, count: 3)
+        #expect(inner.topLeading == SleepStageStripView.innerSegmentRadius)
+        #expect(inner.bottomLeading == SleepStageStripView.innerSegmentRadius)
+        #expect(inner.topTrailing == SleepStageStripView.innerSegmentRadius)
+        #expect(inner.bottomTrailing == SleepStageStripView.innerSegmentRadius)
+    }
+
+    // MARK: Quarter time ticks
+
+    @Test
+    func tickDatesLandAtStartQuartersAndEnd() {
+        let start = Date(timeIntervalSince1970: 1_772_000_000)
+        let span = 8.0 * 3_600
+        let dates = SleepStageStripView.tickDates(from: start, to: start.addingTimeInterval(span))
+        #expect(dates.count == 5)
+        #expect(dates[0] == start)
+        #expect(abs(dates[1].timeIntervalSince(start) - 0.25 * span) < 0.001)
+        #expect(abs(dates[2].timeIntervalSince(start) - 0.5 * span) < 0.001)
+        #expect(abs(dates[3].timeIntervalSince(start) - 0.75 * span) < 0.001)
+        #expect(abs(dates[4].timeIntervalSince(start) - span) < 0.001)
+    }
+
+    @Test
+    func tickDatesAreEmptyWithoutASpan() {
+        #expect(SleepStageStripView.tickDates(from: nil, to: Date()).isEmpty)
+        let start = Date(timeIntervalSince1970: 1_772_000_000)
+        #expect(SleepStageStripView.tickDates(from: start, to: start).isEmpty)
+    }
+
     // MARK: Domain mapping
 
     @Test

@@ -97,6 +97,33 @@ struct ReadinessBannerContrastTests {
         #expect(image.size.height > 0)
     }
 
+    @Test
+    func bannerGeometryMatchesTheHtmlMockup() throws {
+        // The HTML `.opt-banner` geometry: 16 pt corner radius and the
+        // 40 pt banner score style.
+        #expect(VitalLayout.bannerRadius == 16)
+        let scoreWidth = try #require(renderedWidth(of: VitalType.bannerScore))
+        let referenceWidth = try #require(
+            renderedWidth(of: Font.system(size: 40, weight: .bold))
+        )
+        #expect(abs(scoreWidth - referenceWidth) < 0.5)
+    }
+
+    /// Renders a fixed string in the font and returns the drawn width in
+    /// points; nil when the font fails to draw.
+    private func renderedWidth(of font: Font) -> CGFloat? {
+        let renderer = ImageRenderer(
+            content: Text("Hamburgefonstiv 0123")
+                .font(font)
+                .fixedSize()
+        )
+        renderer.proposedSize = ProposedViewSize(width: 2000, height: 200)
+        guard let image = renderer.uiImage else {
+            return nil
+        }
+        return image.size.width
+    }
+
     // MARK: - Helpers
 
     /// WCAG 2.x contrast of pure white against a resolved color.

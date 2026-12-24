@@ -4,14 +4,12 @@ import SwiftUI
 
 @MainActor
 public final class HeartRateDetailScreenViewModel: ObservableObject {
-    @Published var selectedRange: GraphRange = .day
     /// The selected day, defaulting to today. Navigation clamps it to the
     /// 30-day window.
     @Published var selectedDate = Date()
     /// The selected day's heart-rate series (minute-by-minute), anchored
     /// at the end of the selected day so the day range covers exactly
-    /// that calendar day — or the selected range's series in the
-    /// WEEK/MONTH/YEAR views (F1).
+    /// that calendar day.
     @Published var series: GraphSeriesSnapshot?
     /// The derived 30-day resting heart rate series, ending at
     /// `trendWindowEnd` (paging re-anchors it).
@@ -67,12 +65,11 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
 
     // MARK: - Loading
 
-    /// Loads the content of the selected range. The DAY range loads the
-    /// latest sample (today-gated chip), the selected day's series
-    /// anchored at the end of the selected day, and the 30-day resting
-    /// series; the WEEK/MONTH/YEAR ranges (F1) load the bucketed range
-    /// series. The heavy aggregation runs in a `@concurrent` task so it
-    /// never occupies the Main actor.
+    /// Loads the content of the screen together: the latest sample
+    /// (today-gated chip), the selected day's series anchored at the end
+    /// of the selected day, and the 30-day resting series. The heavy
+    /// aggregation runs in a `@concurrent` task so it never occupies the
+    /// Main actor.
     func load() async {
         hasLoaded = true
         trendHitHistoryEdge = false
@@ -83,11 +80,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
             restingSnapshot = nil
             return
         }
-        if selectedRange == .day {
-            await loadDay(deviceId: deviceId)
-        } else {
-            await loadRange(deviceId: deviceId)
-        }
+        await loadDay(deviceId: deviceId)
     }
 
     private func loadDay(deviceId: String) async {
@@ -120,21 +113,6 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         }
         series = loaded
         restingSnapshot = restingLoaded
-    }
-
-    /// F1: the WEEK/MONTH/YEAR range series over the existing graph
-    /// series loader, as a rolling window ending today.
-    private func loadRange(deviceId: String) async {
-        let range = selectedRange
-        let graphSeries = graphSeriesUseCase
-        series = await Task { @concurrent in
-            await graphSeries.execute(
-                deviceId: deviceId,
-                metric: .heartRate,
-                range: range,
-                now: Date()
-            )
-        }.value
     }
 
     /// Navigates to `date`, clamped to the 30-day navigation window
@@ -218,6 +196,14 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     }
 
     // MARK: - Day view derivations
+
+    /// The live chip's text, "N now" from the latest persisted sample
+    /// (A3); nil when none exists — the chip is omitted then.
+    var liveChipText: String? {
+        latestHeartRate.map {
+            String(format: NSLocalizedString("%d now", comment: "Heart rate live chip"), $0)
+        }
+    }
 
     /// The selected day's series as chart points.
     var dayPoints: [ChartPoint] {
@@ -377,43 +363,22 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         )
     }
 
-    // MARK: - WEEK / MONTH / YEAR range cards (F1)
+    // MARK: - Minute card title
 
-    /// The selected range's series as chart points.
-    var rangePoints: [ChartPoint] {
-        (series?.points ?? []).map { ChartPoint(date: $0.date, value: $0.value) }
-    }
-
-    /// The range card's value: the range's average bpm, or an em dash.
-    var rangeValue: String {
-        rangeAverageValue
-    }
-
-    var rangeMinValue: String {
-        rangePoints.map(\.value).min().map { NumberFormatters.decimal0($0) } ?? "—"
-    }
-
-    var rangeAverageValue: String {
-        let values = rangePoints.map(\.value)
-        guard !values.isEmpty else { return "—" }
-        return NumberFormatters.decimal0(values.reduce(0, +) / Double(values.count))
-    }
-
-    var rangeMaxValue: String {
-        rangePoints.map(\.value).max().map { NumberFormatters.decimal0($0) } ?? "—"
-    }
-
-    /// The range card's label: "This week" / "This month" / "This year".
-    var rangeLabel: String {
-        switch selectedRange {
-        case .week:
-            return String(localized: "This week")
-        case .month:
-            return String(localized: "This month")
-        case .year:
-            return String(localized: "This year")
-        case .day:
-            return String(localized: "Today")
+    /// The minute-by-minute card's title (the HTML head shows the title
+    /// only): "Today, minute by minute", or the selected day's title
+    /// when navigated.
+    var minuteCardTitle: String {
+        let calendar = Calendar.current
+        guard !calendar.isDate(selectedDate, inSameDayAs: Date()) else {
+            return String(localized: "Today, minute by minute")
         }
+        return String(
+            format: NSLocalizedString(
+                "%@, minute by minute",
+                comment: "Heart rate detail minute card title for a navigated day"
+            ),
+            DateFormatters.dayTitle(selectedDate)
+        )
     }
 }

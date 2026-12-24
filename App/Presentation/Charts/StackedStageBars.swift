@@ -13,11 +13,25 @@ struct StackedStageBars: View {
     /// Night-change callback of a super-threshold horizontal drag.
     var onNavigate: ((ChartNavigationDirection) -> Void)? = nil
 
+    /// The stacked bar width (the HTML `#week-sleep` `colW = 26`).
+    static let barWidth: CGFloat = 26
+
+    /// The bar plot height and the day-letter label zone beneath it
+    /// (the HTML `#week-sleep` mounts `120 + 18` px).
+    static let plotHeight: CGFloat = 120
+    static let labelZoneHeight: CGFloat = 18
+
+    /// The dashed average rule's dash pattern and opacity (the HTML
+    /// `#week-sleep` rule: `stroke-dasharray: 3 4`, `opacity: 0.6`).
+    static let averageRuleDash: [CGFloat] = [3, 4]
+    static let averageRuleOpacity = 0.6
+
     var body: some View {
         if sessions.isEmpty {
             emptyPlaceholder
         } else {
             chart
+                .frame(height: Self.plotHeight + Self.labelZoneHeight)
                 .chartInspection(
                     points: sortedInspectionPoints,
                     label: { point in
@@ -37,41 +51,41 @@ struct StackedStageBars: View {
                 BarMark(
                     x: .value("Night", session.startDate),
                     y: .value("Deep", session.deepDuration / 60),
-                    width: .fixed(18)
+                    width: .fixed(Self.barWidth)
                 )
                 .cornerRadius(2)
                 .foregroundStyle(VitalPalette.sleepDeep)
                 BarMark(
                     x: .value("Night", session.startDate),
                     y: .value("Light", session.lightDuration / 60),
-                    width: .fixed(18)
+                    width: .fixed(Self.barWidth)
                 )
                 .cornerRadius(2)
                 .foregroundStyle(VitalPalette.sleepLight)
                 BarMark(
                     x: .value("Night", session.startDate),
                     y: .value("REM", session.remDuration / 60),
-                    width: .fixed(18)
+                    width: .fixed(Self.barWidth)
                 )
                 .cornerRadius(2)
                 .foregroundStyle(VitalPalette.sleepRem)
                 BarMark(
                     x: .value("Night", session.startDate),
                     y: .value("Awake", session.awakeDuration / 60),
-                    width: .fixed(18)
+                    width: .fixed(Self.barWidth)
                 )
                 .cornerRadius(2)
                 .foregroundStyle(VitalPalette.awake)
             }
             RuleMark(y: .value("Average", averageTotalMinutes))
-                .foregroundStyle(VitalPalette.ink3)
-                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .foregroundStyle(VitalPalette.ink3.opacity(Self.averageRuleOpacity))
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: Self.averageRuleDash))
         }
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks { _ in
                 AxisValueLabel(format: .dateTime.weekday(.narrow))
-                    .font(VitalType.caption)
+                    .font(VitalType.chartTick)
                     .foregroundStyle(VitalPalette.ink3)
             }
         }

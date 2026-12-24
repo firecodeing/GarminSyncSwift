@@ -5,7 +5,7 @@ import SwiftUI
 /// Smoothed metric curve with a soft vertical gradient fill under it —
 /// the graph-first shape of the stress and Body Battery cards. The line
 /// is a Catmull-Rom smoothed `LinePlot` (iOS 18 Charts plot API); the
-/// fill fades from the accent at 25 % opacity at the curve to fully
+/// fill fades from the accent at 22 % opacity at the curve to fully
 /// transparent at the baseline. Missing data shows the shared
 /// no-data placeholder — values are never fabricated.
 struct SmoothAreaChart: View {
@@ -18,29 +18,70 @@ struct SmoothAreaChart: View {
     var yDomain: ClosedRange<Double>? = nil
     /// Day-change callback of a super-threshold horizontal drag.
     var onNavigate: ((ChartNavigationDirection) -> Void)? = nil
+    /// Compact axis-free mode for the dashboard mini chart (the HTML
+    /// `#mini-battery`): smoothed line plus gradient fill, no axis
+    /// labels or gridlines.
+    var isCompact = false
+
+    /// The compact (dashboard mini) plot height (the HTML `#mini-battery`
+    /// mounts a 60 px viewBox).
+    static let compactPlotHeight: CGFloat = 60
+
+    /// The line stroke width (the HTML `#mini-battery` line,
+    /// `stroke-width: 2.4`).
+    static let lineWidth: CGFloat = 2.4
+
+    /// The gradient fill's top opacity at the curve (the HTML battery
+    /// gradient's top stop, `stop-opacity: 0.22`).
+    static let fillTopOpacity = 0.22
 
     var body: some View {
         if points.isEmpty {
             emptyPlaceholder
         } else {
-            chart
-                .chartInspection(
-                    points: points,
-                    label: { point in
-                        "\(NumberFormatters.decimal1(point.value)) \(unit) · \(DateFormatters.timeOfDay(point.date))"
-                    },
-                    onNavigate: onNavigate
-                )
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(title)
-                .accessibilityValue(
-                    ChartAccessibility.chartValue(
-                        title: title,
-                        values: points.map(\.value),
-                        unit: unit
-                    )
-                )
+            inspected(chartWithAxis)
         }
+    }
+
+    /// The chart with its x axis: hidden in compact (axis-free dashboard
+    /// mini) mode, hour labels otherwise. Compact mode pins the HTML
+    /// 60 pt plot height.
+    @ViewBuilder
+    private var chartWithAxis: some View {
+        if isCompact {
+            chart
+                .chartXAxis(.hidden)
+                .frame(height: Self.compactPlotHeight)
+        } else {
+            chart.chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisValueLabel(format: .dateTime.hour())
+                        .font(VitalType.caption)
+                        .foregroundStyle(VitalPalette.ink3)
+                }
+            }
+        }
+    }
+
+    /// The shared touch inspection and VoiceOver summary of the chart.
+    private func inspected(_ content: some View) -> some View {
+        content
+            .chartInspection(
+                points: points,
+                label: { point in
+                    "\(NumberFormatters.decimal1(point.value)) \(unit) · \(DateFormatters.timeOfDay(point.date))"
+                },
+                onNavigate: onNavigate
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(
+                ChartAccessibility.chartValue(
+                    title: title,
+                    values: points.map(\.value),
+                    unit: unit
+                )
+            )
     }
 
     private var chart: some View {
@@ -54,7 +95,7 @@ struct SmoothAreaChart: View {
             .interpolationMethod(.catmullRom)
             .foregroundStyle(
                 LinearGradient(
-                    colors: [accent.opacity(0.25), accent.opacity(0)],
+                    colors: [accent.opacity(Self.fillTopOpacity), accent.opacity(0)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -62,16 +103,10 @@ struct SmoothAreaChart: View {
             LinePlot(points, x: .value("Time", \.date), y: .value(unit, \.value))
                 .interpolationMethod(.catmullRom)
                 .foregroundStyle(accent)
+                .lineStyle(StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round))
         }
         .chartYScale(domain: yDomain ?? automaticDomain)
         .chartYAxis(.hidden)
-        .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel(format: .dateTime.hour())
-                    .font(VitalType.caption)
-                    .foregroundStyle(VitalPalette.ink3)
-            }
-        }
     }
 
     /// The floor the gradient fill fades into.

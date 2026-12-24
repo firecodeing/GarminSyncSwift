@@ -52,6 +52,19 @@ struct HeartRateDetailScreenViewModelTests {
         #expect(sut.restingSnapshot == nil)
     }
 
+    // MARK: - Live chip
+
+    @Test
+    func liveChipTextFormatsLatestSampleAndIsNilWithoutOne() async {
+        let (sut, _, _, _, _) = await makeViewModel()
+
+        sut.latestHeartRate = 132
+        #expect(sut.liveChipText == "132 now")
+
+        sut.latestHeartRate = nil
+        #expect(sut.liveChipText == nil)
+    }
+
     // MARK: - Resting hero (AC-D4)
 
     @Test
@@ -389,45 +402,27 @@ struct HeartRateDetailScreenViewModelTests {
         #expect(sut.insightMessage?.contains("trending down") == true)
     }
 
-    // MARK: - Range cards (F1)
+    // MARK: - Minute card title
 
     @Test
-    func loadRangeLoadsTheRangeSeries() async throws {
-        let (sut, _, graphSeriesUseCase, _, dataDeviceIdSubject) = await makeViewModel()
-        let deviceId = UUID().uuidString
-        dataDeviceIdSubject.yield(deviceId)
-        #expect(await waitUntil { sut.dataDeviceId == deviceId })
-        sut.selectedRange = .week
+    func minuteCardTitleIsTodayWhenSelectedDateIsToday() async {
+        let (sut, _, _, _, _) = await makeViewModel()
+        sut.selectedDate = Date()
 
-        await sut.load()
-
-        let requests = graphSeriesUseCase
-            .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
-        let request = try #require(requests.last)
-        #expect(request.metric == .heartRate)
-        #expect(request.range == .week)
-        #expect(sut.series != nil)
+        #expect(sut.minuteCardTitle == "Today, minute by minute")
     }
 
     @Test
-    func rangeDerivationsFollowTheRangeSeries() async {
+    func minuteCardTitleNamesTheNavigatedDay() async {
         let (sut, _, _, _, _) = await makeViewModel()
-        sut.selectedRange = .month
-        sut.series = GraphSeriesSnapshot(
-            metric: .heartRate,
-            range: .month,
-            points: [
-                GraphSeriesSnapshot.Point(date: Date(), value: 48),
-                GraphSeriesSnapshot.Point(date: Date(), value: 62),
-                GraphSeriesSnapshot.Point(date: Date(), value: 142),
-            ]
-        )
+        let calendar = Calendar.current
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) ?? Date()
+        sut.selectedDate = yesterday
 
-        #expect(sut.rangePoints.count == 3)
-        #expect(sut.rangeMinValue == "48")
-        #expect(sut.rangeAverageValue == "84")
-        #expect(sut.rangeMaxValue == "142")
-        #expect(sut.rangeLabel == "This month")
+        #expect(
+            sut.minuteCardTitle
+                == "\(DateFormatters.dayTitle(yesterday)), minute by minute"
+        )
     }
 
     private func makeViewModel() async -> (

@@ -4,14 +4,13 @@ import SwiftUI
 /// Insights list per the Vital redesign (plan section 5.8): while the
 /// baseline is incomplete, the baseline progress sits in card style; once
 /// complete, the readiness card (the stage-1 GaugeRingView with band and
-/// takeaway, pushing the readiness detail — replacing the Field
-/// ReadinessRingView), the training load card (ACWR value, band badge,
-/// workload chart, and the contested-ACWR caveat kept verbatim as an
-/// insight-card body), and the sleep and activity insight cards — each a
-/// MetricCard with value, badge, chart slot and takeaway, pushing its
-/// detail page where one exists. Empty-state and pull-to-refresh behavior
-/// unchanged. The page mounts the insights mesh through
-/// `cardPageBackground` (AC-M1).
+/// takeaway, pushing the readiness detail) and the training load card
+/// (ACWR value, band badge, workload chart, and the contested-ACWR caveat
+/// kept verbatim as an insight-card body), plus the sleep and activity
+/// insight cards — each a MetricCard with value, badge, chart slot and
+/// takeaway, pushing its detail page where one exists. Empty-state and
+/// pull-to-refresh behavior unchanged. The page mounts the insights mesh
+/// through `cardPageBackground` (AC-M1).
 @MainActor
 struct InsightsScreen: View {
     @ObservedObject var viewModel: InsightsScreenViewModel
@@ -122,7 +121,7 @@ struct InsightsScreen: View {
             Text(viewModel.baselineProgressText(days: days, target: target))
                 .font(VitalType.bodyText)
                 .foregroundStyle(VitalPalette.ink2)
-            ProgressView(value: target > 0 ? Double(days) / Double(target) : 0)
+            ProgressView(value: viewModel.baselineProgressFraction(days: days, target: target))
                 .tint(VitalPalette.ready)
         }
         .padding(VitalLayout.cardPadding)

@@ -97,11 +97,12 @@ struct GoalGaugeView: View {
             }
             VStack(spacing: 0) {
                 Text(Self.displayedValue(activeEnergy: activeEnergy, activeEnergyGoal: activeEnergyGoal))
-                    .font(VitalType.cardValue)
-                    .monospacedDigit()
+                    // HTML gauge center: 19 pt bold value with a 9 pt
+                    // ink3 unit caption.
+                    .font(.system(size: 19, weight: .bold).monospacedDigit())
                     .foregroundStyle(VitalPalette.ink)
                 Text("kcal")
-                    .font(VitalType.caption)
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(VitalPalette.ink3)
             }
         }

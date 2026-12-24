@@ -101,6 +101,7 @@ struct ScanScreen: View {
                 }
                 .padding(FieldLayout.screenInset)
                 .frame(minHeight: geometry.size.height)
+                .frame(maxWidth: .infinity)
             }
         }
     }
@@ -112,7 +113,7 @@ struct ScanScreen: View {
             stepRow(number: 2, text: String(localized: "Wear your watch"))
             stepRow(number: 3, text: String(localized: "Tap scan"))
         }
-        .frame(maxWidth: 280, alignment: .leading)
+        .frame(maxWidth: 280)
     }
 
     private func stepRow(number: Int, text: String) -> some View {

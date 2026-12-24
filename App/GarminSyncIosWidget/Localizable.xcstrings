@@ -1,0 +1,45 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld" : {
+
+    },
+    "HRV" : {
+
+    },
+    "Load" : {
+
+    },
+    "Moderate" : {
+
+    },
+    "Readiness" : {
+
+    },
+    "Ready" : {
+
+    },
+    "Recover" : {
+
+    },
+    "Recovery" : {
+
+    },
+    "Resting HR" : {
+
+    },
+    "Sleep" : {
+
+    },
+    "Sync your watch for readiness" : {
+
+    },
+    "Training readiness %d of 100, %@" : {
+      "comment" : "Readiness ring accessibility label"
+    },
+    "Training readiness score" : {
+
+    }
+  },
+  "version" : "1.0"
+}

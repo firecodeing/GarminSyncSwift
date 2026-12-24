@@ -13,8 +13,23 @@ import SQLiteData
 public enum PersistenceDatabase {
     /// Creates a database queue at `path`, or an independent in-memory queue
     /// when `path` is nil, and creates the store's tables.
+    ///
+    /// File-backed queues (the shared app/widget store) are opened in WAL
+    /// journal mode with a retry busy mode (A5): the app is the writer and
+    /// the widget extension reads from a separate process, so a widget read
+    /// during an app write transaction must succeed instead of failing with
+    /// an immediate `SQLITE_BUSY` (R3.6). WAL is a persistent property of the
+    /// database file. In-memory test queues keep the GRDB defaults.
     public static func makeQueue(path: String? = nil) throws -> DatabaseQueue {
-        let queue = try path.map { try DatabaseQueue(path: $0) } ?? DatabaseQueue(named: nil)
+        let queue: DatabaseQueue
+        if let path {
+            var configuration = Configuration()
+            configuration.journalMode = .wal
+            configuration.busyMode = .timeout(5)
+            queue = try DatabaseQueue(path: path, configuration: configuration)
+        } else {
+            queue = try DatabaseQueue(named: nil)
+        }
         var migrator = DatabaseMigrator()
         migrator.registerMigration("Create tables") { db in
             try #sql(

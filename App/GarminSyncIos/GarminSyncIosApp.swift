@@ -3,6 +3,7 @@ import Domain
 import Foundation
 import Presentation
 import SwiftUI
+import WidgetKit
 
 @MainActor
 @main
@@ -55,7 +56,12 @@ struct GarminSyncIosApp: App {
         let healthStatsRepository: any HealthStatsRepository
         let myDayStatsRepository: any MyDayStatsRepository
         let healthKitService = HealthKitExportService()
-        let service = SyncPersistenceService(healthKitRepository: healthKitService)
+        // Reloads the home-screen widget after every saved write, on every
+        // save path (BLE sync, FIT import, debug seed) (A8, R3.4).
+        let service = SyncPersistenceService(
+            healthKitRepository: healthKitService,
+            onDataSaved: { WidgetCenter.shared.reloadAllTimelines() }
+        )
         let fitImportService = FitFileImportService(
             persistence: service,
             registrationStore: registrationStore,
@@ -83,6 +89,9 @@ struct GarminSyncIosApp: App {
             registrationRepository: registrationStore
         )
         let syncPipeline = SyncPipelineUseCase(fileSyncRepository: fileSyncService)
+        // Reloads the home-screen widget when a sync completes (A8, R3.4).
+        // The subscription task keeps running for the app's lifetime.
+        WidgetReloadObserver().observe(progress: syncPipeline.progress)
         let resetSyncedFlagsUseCase = ResetSyncedFlagsUseCase(repository: fileSyncService)
         let dashboardHealthStats = DashboardHealthStats(repository: healthStatsRepository)
         let myDayStats = MyDayStats(repository: myDayStatsRepository)

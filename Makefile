@@ -16,10 +16,12 @@ signing-settings: ## Render signing.env into the git-ignored App/signing.yml inc
 		{ \
 			echo '# Generated from signing.env by `make configure` - do not commit.'; \
 			echo 'targets:'; \
-			echo '  GarminSyncIos:'; \
-			echo '    settings:'; \
-			echo '      base:'; \
-			sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=\(.*\)/        \1: "\2"/p' signing.env; \
+			for target in GarminSyncIos GarminSyncIosWidget; do \
+				echo "  $$target:"; \
+				echo '    settings:'; \
+				echo '      base:'; \
+				sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=\(.*\)/        \1: "\2"/p' signing.env; \
+			done; \
 		} > App/signing.yml; \
 		echo 'signing-settings: wrote App/signing.yml from signing.env'; \
 	else \

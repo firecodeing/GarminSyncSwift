@@ -18,16 +18,23 @@ import SQLiteData
 public actor SyncPersistenceService: GarminSyncPersistenceRepository {
     private var databaseStorage: DatabaseQueue?
     private let healthKitRepository: (any HealthKitRepository)?
+    /// Called after every successful database write so the app can reload
+    /// the home-screen widget whenever new data is saved, regardless of the
+    /// save path (BLE sync, FIT import, debug seed) (A8, R3.4). Set at
+    /// construction; nil in tests.
+    private let onDataSaved: (@Sendable () -> Void)?
 
     /// `database` injects a pre-configured queue (tests pass an in-memory
     /// one from `PersistenceDatabase.makeQueue()`); when nil, the store is
-    /// created lazily in the app's Application Support directory (D1).
+    /// created lazily in the shared App Group container (D1).
     public init(
         database: DatabaseQueue? = nil,
-        healthKitRepository: (any HealthKitRepository)? = nil
+        healthKitRepository: (any HealthKitRepository)? = nil,
+        onDataSaved: (@Sendable () -> Void)? = nil
     ) {
         databaseStorage = database
         self.healthKitRepository = healthKitRepository
+        self.onDataSaved = onDataSaved
     }
 
     /// The sole database queue, created lazily on this actor on first use.
@@ -52,21 +59,23 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
     }
 
     internal func write<T>(_ body: (Database) throws -> T) throws -> T {
-        try database.write(body)
+        let result = try database.write(body)
+        onDataSaved?()
+        return result
     }
 
-    /// The on-disk store location: Application Support (D1), local-only.
-    private static var defaultDatabasePath: String {
+    /// The on-disk store location: the App Group container shared with the
+    /// widget extension (D1, A4), local-only. Internal so tests can assert
+    /// the app and the widget resolve the same URL (R3.1).
+    static var defaultDatabasePath: String {
         guard
-            let directory = FileManager.default.urls(
-                for: .applicationSupportDirectory, in: .userDomainMask
-            ).first else
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: "group.com.garminsync.shared"
+            ) else
         {
-            fatalError("Application Support directory not found")
+            fatalError("App Group container not found")
         }
-        let appDirectory = directory.appendingPathComponent("GarminSync", isDirectory: true)
-        try? FileManager.default.createDirectory(at: appDirectory, withIntermediateDirectories: true)
-        return appDirectory.appendingPathComponent("persistence.sqlite").path
+        return container.appendingPathComponent("persistence.sqlite").path
     }
 
     /// Internal test hook: runs `body` against the confined database on this

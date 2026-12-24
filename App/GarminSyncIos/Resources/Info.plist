@@ -33,6 +33,17 @@
 		<string>IBMPlexSans-SemiBold.ttf</string>
 		<string>IBMPlexMono-Medium.ttf</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.garminsync.GarminSyncIos</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>garminsync</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>GarminSync uses Bluetooth to find, connect to, and sync with your Garmin watch.</string>
 	<key>NSHealthShareUsageDescription</key>

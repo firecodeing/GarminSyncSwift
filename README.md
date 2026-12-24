@@ -35,7 +35,15 @@ to come: background sync and a real-watch smoke test.
 - [x] HealthKit export of synced health data
 - [x] FIT file import from device storage (Settings → **Import FIT file**),
       with optional HealthKit export
+- [x] Home-screen widget: Training Readiness Score as a stat (small and
+      medium sizes), recomputed on device from the store shared with the app
+      and refreshed when a sync completes
 - [ ] Background sync (real-watch smoke test pending)
+
+The on-device database lives in a container shared with the home-screen
+widget extension so both can read the same store. There is no data
+migration: existing on-device history is not carried over, so re-sync after
+updating.
 
 See [ROADMAP.md](ROADMAP.md) for the migration roadmap and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the target architecture.

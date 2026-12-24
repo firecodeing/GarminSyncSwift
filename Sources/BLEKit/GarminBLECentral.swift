@@ -108,10 +108,14 @@ public final class GarminBLECentral: NSObject {
         let peripheral = connected.first { $0.identifier == identifier }
             ?? central.retrievePeripherals(withIdentifiers: [identifier]).first
         if let peripheral {
-            logger.log("connect request identifier=\(identifier) peripheral=retrieved state=\(peripheral.state)")
+            logger.log(
+                "connect request identifier=\(identifier.shortLogHash) peripheral=retrieved state=\(peripheral.state)"
+            )
             attach(peripheral)
         } else {
-            logger.log("connect request identifier=\(identifier) peripheral=not-retrieved fallback=scan")
+            logger.log(
+                "connect request identifier=\(identifier.shortLogHash) peripheral=not-retrieved fallback=scan"
+            )
             pendingIdentifierConnects.insert(identifier)
             scan()
         }
@@ -139,19 +143,19 @@ public final class GarminBLECentral: NSObject {
     private func attach(_ peripheral: CBPeripheral) {
         let identifier = peripheral.identifier
         guard connections[identifier] == nil, !connecting.contains(identifier) else {
-            logger.log("attach identifier=\(identifier) skipped (connection exists or already connecting)")
+            logger.log("attach identifier=\(identifier.shortLogHash) skipped (connection exists or already connecting)")
             return
         }
         peripherals[identifier] = peripheral
         if peripheral.state == .connected {
             // Already connected at the OS level: didConnect will not fire
             // again, so set up the connection directly.
-            logger.log("attach identifier=\(identifier) already-connected; starting connection directly")
+            logger.log("attach identifier=\(identifier.shortLogHash) already-connected; starting connection directly")
             startConnection(for: peripheral)
             return
         }
         connecting.insert(identifier)
-        logger.log("attach identifier=\(identifier) calling central.connect")
+        logger.log("attach identifier=\(identifier.shortLogHash) calling central.connect")
         central.connect(peripheral)
     }
 
@@ -248,7 +252,7 @@ extension GarminBLECentral: CBCentralManagerDelegate {
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         connecting.remove(peripheral.identifier)
-        logger.log("didConnect identifier=\(peripheral.identifier)")
+        logger.log("didConnect identifier=\(peripheral.identifier.shortLogHash)")
         startConnection(for: peripheral)
     }
 
@@ -261,7 +265,8 @@ extension GarminBLECentral: CBCentralManagerDelegate {
         peripherals.removeValue(forKey: peripheral.identifier)
         desiredConnections.remove(peripheral.identifier)
         logger.log(
-            "didFailToConnect identifier=\(peripheral.identifier) error=\(error?.localizedDescription ?? "none")"
+            "didFailToConnect identifier=\(peripheral.identifier.shortLogHash) " +
+                "error=\(error?.localizedDescription ?? "none")"
         )
         let device = DiscoveredGarminDevice(peripheral: peripheral, rssi: 0)
         delegate?.garminCentral(self, didFailToConnect: device, error: error)
@@ -273,7 +278,7 @@ extension GarminBLECentral: CBCentralManagerDelegate {
         error: Error?
     ) {
         let identifier = peripheral.identifier
-        logger.log("didDisconnect identifier=\(identifier) error=\(error?.localizedDescription ?? "none")")
+        logger.log("didDisconnect identifier=\(identifier.shortLogHash) error=\(error?.localizedDescription ?? "none")")
         peripherals.removeValue(forKey: identifier)
         guard let connection = connections.removeValue(forKey: identifier) else { return }
         desiredConnections.remove(identifier)

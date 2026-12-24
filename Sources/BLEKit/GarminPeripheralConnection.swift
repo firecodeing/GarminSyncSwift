@@ -49,7 +49,7 @@ public final class GarminPeripheralConnection: NSObject {
     }
 
     public func start() {
-        logger.log("start identifier=\(identifier) discovering GFDI services")
+        logger.log("start identifier=\(identifier.shortLogHash) discovering GFDI services")
         peripheral.discoverServices([CBUUIDBridge.cbUUID(GarminML.service)])
     }
 
@@ -84,12 +84,14 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         let serviceCBUUID = CBUUIDBridge.cbUUID(GarminML.service)
         guard let service = peripheral.services?.first(where: { $0.uuid == serviceCBUUID }) else {
             logger.log(
-                "didDiscoverServices identifier=\(peripheral.identifier) gfdiService=missing error=\(describe(error))"
+                "didDiscoverServices identifier=\(peripheral.identifier.shortLogHash) gfdiService=missing " +
+                    "error=\(describe(error))"
             )
             return
         }
         logger.log(
-            "didDiscoverServices identifier=\(peripheral.identifier) gfdiService=found error=\(describe(error))"
+            "didDiscoverServices identifier=\(peripheral.identifier.shortLogHash) gfdiService=found " +
+                "error=\(describe(error))"
         )
         peripheral.discoverCharacteristics(nil, for: service)
     }
@@ -121,20 +123,20 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         let discovered = DiscoveredMLCharacteristics(notifiable: notifiable, writable: writable)
         guard let pair = discovered.selectPair() else {
             logger.log(
-                "didDiscoverCharacteristics identifier=\(peripheral.identifier) " +
+                "didDiscoverCharacteristics identifier=\(peripheral.identifier.shortLogHash) " +
                     "count=\(characteristics.count) pair=none error=\(describe(error))"
             )
             return
         }
         logger.log(
-            "didDiscoverCharacteristics identifier=\(peripheral.identifier) count=\(characteristics.count) " +
-                "pair=selected receive=\(pair.receive) transmit=\(pair.transmit)"
+            "didDiscoverCharacteristics identifier=\(peripheral.identifier.shortLogHash) " +
+                "count=\(characteristics.count) pair=selected receive=\(pair.receive) transmit=\(pair.transmit)"
         )
         let receive = characteristics.first { $0.uuid == CBUUIDBridge.cbUUID(pair.receive) }
         let transmit = characteristics.first { $0.uuid == CBUUIDBridge.cbUUID(pair.transmit) }
         guard let receive, let transmit else {
             logger.log(
-                "didDiscoverCharacteristics identifier=\(peripheral.identifier) " +
+                "didDiscoverCharacteristics identifier=\(peripheral.identifier.shortLogHash) " +
                     "pair=selected but receive/transmit characteristic missing"
             )
             return
@@ -159,7 +161,7 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         self.transport = transport
         self.communicator = communicator
         communicator.start(discovered: discovered)
-        logger.log("onReady identifier=\(identifier)")
+        logger.log("onReady identifier=\(identifier.shortLogHash)")
         onReady(self)
     }
 
@@ -186,7 +188,7 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         // on the initial setup write: an ack proves the watch received the
         // frame even when it never answers with a handle-management response.
         logger.log(
-            "didWriteValueFor identifier=\(peripheral.identifier) " +
+            "didWriteValueFor identifier=\(peripheral.identifier.shortLogHash) " +
                 "transmit=\(CBUUIDBridge.uuid(characteristic.uuid)) " +
                 "result=\(error == nil ? "ack" : describe(error)) " +
                 "gfdiRegistered=\(communicator?.hasGFDIHandle == true)"

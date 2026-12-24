@@ -34,13 +34,23 @@ public final class BackgroundSyncManager {
             self.handleBackgroundTask(task)
         }
         // Replaces the Combine sink: only a real connection updates the
-        // persisted identity and the registration flag; disconnects and app
-        // launches (the stream's initial nil) must not erase the stored id.
-        // The subscription task captures only `Sendable` values.
+        // persisted identity; disconnects and app launches (the stream's
+        // initial nil) must not erase the stored id. The registration flag,
+        // however, flips only once the connection is fully established
+        // (`connectionState == .connected`, the GFDI-ready transition): the
+        // first `connectedDevice` yield fires at BLE `didConnect`, while the
+        // link is still pairing — registering then would eject the scan
+        // screen mid-pairing. The subscription tasks capture only `Sendable`
+        // values.
         Task { @concurrent in
             for await device in repository.connectedDevice {
                 guard let device else { continue }
                 await store.updateLastConnectedDevice(device)
+            }
+        }
+        Task { @concurrent in
+            for await state in repository.connectionState {
+                guard state == .connected else { continue }
                 await store.markDeviceRegistered()
             }
         }

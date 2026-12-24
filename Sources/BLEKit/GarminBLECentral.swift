@@ -157,6 +157,10 @@ public final class GarminBLECentral: NSObject {
                 guard let self else { return }
                 self.connections[ready.identifier] = ready
                 self.delegate?.garminCentral(self, didConnect: ready)
+            },
+            onPairingError: { [weak self] connection, error in
+                guard let self, let registered = self.connections[connection.identifier] else { return }
+                self.delegate?.garminCentral(self, didReportPairingError: registered, error: error)
             }
         )
         connections[peripheral.identifier] = connection

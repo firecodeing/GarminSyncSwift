@@ -8,6 +8,7 @@ public struct ScanStateSnapshot {
     public let connectionState: AsyncStream<GarminConnectionState>
     public let error: AsyncStream<GarminSyncError?>
     public let hasLastKnownDevice: AsyncStream<Bool>
+    public let pairingState: AsyncStream<GarminPairingState>
 }
 
 // sourcery: AutoMockable
@@ -31,7 +32,8 @@ public struct ScanStateUseCase: ScanStateUseCaseProtocol {
             connectedDevice: repository.connectedDevice,
             connectionState: repository.connectionState,
             error: repository.error,
-            hasLastKnownDevice: repository.hasLastKnownDevice
+            hasLastKnownDevice: repository.hasLastKnownDevice,
+            pairingState: repository.pairingState
         )
     }
 }

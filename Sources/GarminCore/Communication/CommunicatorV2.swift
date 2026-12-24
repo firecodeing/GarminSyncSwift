@@ -24,6 +24,11 @@ public final class CommunicatorV2 {
     public private(set) var transmitCharacteristic: UUID?
     /// Called when the GFDI service handle is (re)registered and messages can be sent.
     public var onGFDIReady: (() -> Void)?
+    /// Called when the watch rejects the GFDI service registration (a
+    /// registerResponse with a non-zero status). Invoked on the BLE delegate
+    /// queue before the rejection is otherwise handled, so the pairing flow
+    /// can fail fast instead of only being caught by the pairing timeout.
+    public var onGFDIRegistrationFailed: ((UInt8) -> Void)?
 
     /// Whether the GFDI service currently has an allocated handle.
     public var hasGFDIHandle: Bool {
@@ -164,6 +169,12 @@ public final class CommunicatorV2 {
             break
         case .registerResponse(let service, let status, let handle, let reliable):
             if status != 0 {
+                if service == .gfdi {
+                    // The GFDI registration was rejected: surface it so the
+                    // pairing flow can fail immediately instead of waiting
+                    // out the timeout.
+                    onGFDIRegistrationFailed?(status)
+                }
                 // The watch rejected the registration. A parked callback is
                 // unparked and told about the failure so it can react (for
                 // example mark the metric unsupported) instead of waiting

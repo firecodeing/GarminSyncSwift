@@ -301,6 +301,9 @@
     "Body Battery" : {
 
     },
+    "Bond" : {
+
+    },
     "COM Act" : {
 
     },
@@ -364,7 +367,7 @@
     "Confirm the pair request" : {
 
     },
-    "Confirm the pair request on your iPhone and on the watch screen." : {
+    "Confirm the pair request on your iPhone and the watch screen." : {
 
     },
     "Connect" : {
@@ -392,6 +395,9 @@
           }
         }
       }
+    },
+    "Connecting to your watch" : {
+
     },
     "Connecting…" : {
       "localizations" : {
@@ -675,6 +681,9 @@
     "Importing…" : {
 
     },
+    "Initialize" : {
+
+    },
     "Insights" : {
 
     },
@@ -862,7 +871,16 @@
     "Pace Bands" : {
 
     },
+    "Pair" : {
+
+    },
+    "Pair with your watch?" : {
+
+    },
     "Pair your Garmin watch to sync workouts, health, and sleep data." : {
+
+    },
+    "Pairing is required to sync with this watch. iOS shows a system pair request on your iPhone when the connection is secured." : {
 
     },
     "Pairing timed out. Confirm the pair request on your iPhone and the watch, then try again." : {
@@ -1188,6 +1206,9 @@
     "The imported data could not be saved." : {
 
     },
+    "The pair request was not confirmed on your iPhone or the watch. Try selecting the watch again." : {
+
+    },
     "The selected file could not be accessed." : {
 
     },
@@ -1195,6 +1216,9 @@
 
     },
     "The selected file is not a valid FIT file." : {
+
+    },
+    "The watch rejected the connection setup. Try pairing again." : {
 
     },
     "This file type isn't supported for import. Supported kinds: activity, monitoring, sleep, heart rate variability, weight and blood pressure." : {

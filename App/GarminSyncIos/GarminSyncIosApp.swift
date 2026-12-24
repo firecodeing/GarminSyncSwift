@@ -84,7 +84,8 @@ struct GarminSyncIosApp: App {
 
         let startScanningUseCase = StartScanningUseCase(repository: bleRepository)
         let stopScanningUseCase = StopScanningUseCase(repository: bleRepository)
-        let connectUseCase = ConnectGarminDeviceUseCase(repository: bleRepository)
+        let startPairingUseCase = StartGarminPairingUseCase(repository: bleRepository)
+        let confirmPairingUseCase = ConfirmGarminPairingUseCase(repository: bleRepository)
         let disconnectUseCase = DisconnectGarminDeviceUseCase(repository: bleRepository)
         let reconnectLastDeviceUseCase = ReconnectLastDeviceUseCase(repository: bleRepository)
 
@@ -119,7 +120,8 @@ struct GarminSyncIosApp: App {
             stateUseCase: scanStateUseCase,
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
-            connectUseCase: connectUseCase,
+            startPairingUseCase: startPairingUseCase,
+            confirmPairingUseCase: confirmPairingUseCase,
             disconnectUseCase: disconnectUseCase,
             reconnectLastDeviceUseCase: reconnectLastDeviceUseCase
         )

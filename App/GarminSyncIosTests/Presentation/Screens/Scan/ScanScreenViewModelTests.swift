@@ -9,7 +9,8 @@ struct ScanScreenViewModelTests {
         let sut: ScanScreenViewModel
         let startScanningUseCase: StartScanningUseCaseProtocolMock
         let stopScanningUseCase: StopScanningUseCaseProtocolMock
-        let connectUseCase: ConnectGarminDeviceUseCaseProtocolMock
+        let startPairingUseCase: StartGarminPairingUseCaseProtocolMock
+        let confirmPairingUseCase: ConfirmGarminPairingUseCaseProtocolMock
         let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocolMock
         let reconnectUseCase: ReconnectLastDeviceUseCaseProtocolMock
         let bluetoothState: TestStreamSource<BluetoothState>
@@ -19,6 +20,7 @@ struct ScanScreenViewModelTests {
         let connectionState: TestStreamSource<GarminConnectionState>
         let error: TestStreamSource<GarminSyncError?>
         let hasLastKnownDevice: TestStreamSource<Bool>
+        let pairingState: TestStreamSource<GarminPairingState>
     }
 
     @Test
@@ -40,14 +42,23 @@ struct ScanScreenViewModelTests {
     }
 
     @Test
-    func connectForwardsToUseCase() async {
+    func connectForwardsToStartPairingUseCase() async {
         let fixture = await makeViewModel()
         let device = GarminDevice(id: UUID(), name: "Test Device", rssi: -50)
 
         fixture.sut.connect(to: device)
 
-        #expect(await waitUntil { fixture.connectUseCase.executeToDeviceGarminDeviceVoidCallsCount == 1 })
-        #expect(fixture.connectUseCase.executeToDeviceGarminDeviceVoidReceivedDevice == device)
+        #expect(await waitUntil { fixture.startPairingUseCase.executeToDeviceGarminDeviceVoidCallsCount == 1 })
+        #expect(fixture.startPairingUseCase.executeToDeviceGarminDeviceVoidReceivedDevice == device)
+    }
+
+    @Test
+    func confirmPairingForwardsToUseCase() async {
+        let fixture = await makeViewModel()
+
+        fixture.sut.confirmPairing()
+
+        #expect(await waitUntil { fixture.confirmPairingUseCase.executeVoidCallsCount == 1 })
     }
 
     @Test
@@ -336,6 +347,63 @@ struct ScanScreenViewModelTests {
         #expect(await waitUntil { fixture.sut.scanState == .bluetoothOff })
     }
 
+    @Test
+    func scanStateIsPairingDuringActivePairingPhasesEvenWithDevices() async {
+        let fixture = await makeViewModel()
+        let devices = [GarminDevice(id: UUID(), name: "Test Device", rssi: -50)]
+
+        fixture.bluetoothState.yield(.poweredOn)
+        fixture.discoveredDevices.yield(devices)
+        #expect(await waitUntil { fixture.sut.scanState == .deviceList })
+
+        // The device list must not show during an active pairing flow.
+        for phase: GarminPairingPhase in [.askBond, .connecting, .initializing] {
+            fixture.pairingState.yield(GarminPairingState().withPhase(phase))
+            #expect(await waitUntil { fixture.sut.scanState == .pairing })
+        }
+    }
+
+    @Test
+    func scanStateRestoresDeviceListAfterPairingFailure() async {
+        let fixture = await makeViewModel()
+        let devices = [GarminDevice(id: UUID(), name: "Test Device", rssi: -50)]
+
+        fixture.bluetoothState.yield(.poweredOn)
+        fixture.discoveredDevices.yield(devices)
+        fixture.pairingState.yield(GarminPairingState().withPhase(.initializing))
+        #expect(await waitUntil { fixture.sut.scanState == .pairing })
+
+        // A retained failed phase does not show the pairing UI.
+        fixture.pairingState.yield(GarminPairingState().withPhase(.failed(message: nil)))
+
+        #expect(await waitUntil { fixture.sut.scanState == .deviceList })
+    }
+
+    @Test
+    func disappearDuringActivePairingPhaseForwardsDisconnect() async {
+        let fixture = await makeViewModel()
+
+        fixture.sut.appear()
+        fixture.pairingState.yield(GarminPairingState().withPhase(.connecting))
+        #expect(await waitUntil { fixture.sut.pairingState.phase == .connecting })
+        fixture.sut.disappear()
+
+        #expect(await waitUntil { fixture.disconnectUseCase.executeVoidCallsCount == 1 })
+    }
+
+    @Test
+    func disappearAfterInitializedDoesNotDisconnect() async {
+        let fixture = await makeViewModel()
+
+        fixture.sut.appear()
+        fixture.pairingState.yield(GarminPairingState().withPhase(.initialized))
+        #expect(await waitUntil { fixture.sut.pairingState.phase == .initialized })
+        fixture.sut.disappear()
+
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(fixture.disconnectUseCase.executeVoidCallsCount == 0)
+    }
+
     private func makeViewModel() async -> Fixture {
         let bluetoothState = TestStreamSource<BluetoothState>()
         let isScanning = TestStreamSource<Bool>()
@@ -344,6 +412,7 @@ struct ScanScreenViewModelTests {
         let connectionState = TestStreamSource<GarminConnectionState>()
         let error = TestStreamSource<GarminSyncError?>()
         let hasLastKnownDevice = TestStreamSource<Bool>()
+        let pairingState = TestStreamSource<GarminPairingState>()
         let stateUseCase = ScanStateUseCaseProtocolMock()
         stateUseCase.executeScanStateSnapshotReturnValue = ScanStateSnapshot(
             bluetoothState: bluetoothState.stream,
@@ -352,18 +421,21 @@ struct ScanScreenViewModelTests {
             connectedDevice: connectedDevice.stream,
             connectionState: connectionState.stream,
             error: error.stream,
-            hasLastKnownDevice: hasLastKnownDevice.stream
+            hasLastKnownDevice: hasLastKnownDevice.stream,
+            pairingState: pairingState.stream
         )
         let startScanningUseCase = StartScanningUseCaseProtocolMock()
         let stopScanningUseCase = StopScanningUseCaseProtocolMock()
-        let connectUseCase = ConnectGarminDeviceUseCaseProtocolMock()
+        let startPairingUseCase = StartGarminPairingUseCaseProtocolMock()
+        let confirmPairingUseCase = ConfirmGarminPairingUseCaseProtocolMock()
         let disconnectUseCase = DisconnectGarminDeviceUseCaseProtocolMock()
         let reconnectUseCase = ReconnectLastDeviceUseCaseProtocolMock()
         let sut = ScanScreenViewModel(
             stateUseCase: stateUseCase,
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
-            connectUseCase: connectUseCase,
+            startPairingUseCase: startPairingUseCase,
+            confirmPairingUseCase: confirmPairingUseCase,
             disconnectUseCase: disconnectUseCase,
             reconnectLastDeviceUseCase: reconnectUseCase
         )
@@ -374,11 +446,13 @@ struct ScanScreenViewModelTests {
         #expect(await connectionState.waitForSubscription())
         #expect(await error.waitForSubscription())
         #expect(await hasLastKnownDevice.waitForSubscription())
+        #expect(await pairingState.waitForSubscription())
         return Fixture(
             sut: sut,
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
-            connectUseCase: connectUseCase,
+            startPairingUseCase: startPairingUseCase,
+            confirmPairingUseCase: confirmPairingUseCase,
             disconnectUseCase: disconnectUseCase,
             reconnectUseCase: reconnectUseCase,
             bluetoothState: bluetoothState,
@@ -387,7 +461,8 @@ struct ScanScreenViewModelTests {
             connectedDevice: connectedDevice,
             connectionState: connectionState,
             error: error,
-            hasLastKnownDevice: hasLastKnownDevice
+            hasLastKnownDevice: hasLastKnownDevice,
+            pairingState: pairingState
         )
     }
 }

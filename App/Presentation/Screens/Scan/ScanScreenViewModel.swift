@@ -28,13 +28,15 @@ public final class ScanScreenViewModel: ObservableObject {
     @Published var discoveredDevices: [GarminDevice] = []
     @Published var connectedDevice: GarminDevice?
     @Published var connectionState: GarminConnectionState = .disconnected
+    @Published var pairingState = GarminPairingState()
     @Published var errorMessage: String?
     @Published var hasLastKnownDevice = false
 
     private let stateUseCase: ScanStateUseCaseProtocol
     private let startScanningUseCase: StartScanningUseCaseProtocol
     private let stopScanningUseCase: StopScanningUseCaseProtocol
-    private let connectUseCase: ConnectGarminDeviceUseCaseProtocol
+    private let startPairingUseCase: StartGarminPairingUseCaseProtocol
+    private let confirmPairingUseCase: ConfirmGarminPairingUseCaseProtocol
     private let disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol
     private let reconnectLastDeviceUseCase: ReconnectLastDeviceUseCaseProtocol
     /// Structured subscriptions to the state streams; cancelled with the
@@ -50,14 +52,16 @@ public final class ScanScreenViewModel: ObservableObject {
         stateUseCase: ScanStateUseCaseProtocol,
         startScanningUseCase: StartScanningUseCaseProtocol,
         stopScanningUseCase: StopScanningUseCaseProtocol,
-        connectUseCase: ConnectGarminDeviceUseCaseProtocol,
+        startPairingUseCase: StartGarminPairingUseCaseProtocol,
+        confirmPairingUseCase: ConfirmGarminPairingUseCaseProtocol,
         disconnectUseCase: DisconnectGarminDeviceUseCaseProtocol,
         reconnectLastDeviceUseCase: ReconnectLastDeviceUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.startScanningUseCase = startScanningUseCase
         self.stopScanningUseCase = stopScanningUseCase
-        self.connectUseCase = connectUseCase
+        self.startPairingUseCase = startPairingUseCase
+        self.confirmPairingUseCase = confirmPairingUseCase
         self.disconnectUseCase = disconnectUseCase
         self.reconnectLastDeviceUseCase = reconnectLastDeviceUseCase
         let state = stateUseCase.execute()
@@ -99,6 +103,11 @@ public final class ScanScreenViewModel: ObservableObject {
             }
         })
         stateTasks.append(Task { [weak self] in
+            for await value in state.pairingState {
+                self?.pairingState = value
+            }
+        })
+        stateTasks.append(Task { [weak self] in
             for await value in state.error {
                 self?.errorMessage = value.map { $0.localizedMessage }
             }
@@ -115,23 +124,31 @@ public final class ScanScreenViewModel: ObservableObject {
         isScreenActive = true
     }
 
-    /// The current scan state, derived from Bluetooth, connection, scanning,
-    /// and discovery state. Bluetooth-off wins over every other state; a
-    /// connecting or pairing connection wins over the device list, scanning,
-    /// and idle.
+    /// The current scan state, derived from Bluetooth, connection, pairing,
+    /// scanning, and discovery state. Bluetooth-off wins over every other
+    /// state; an active pairing flow (or a connecting/pairing connection, as
+    /// a defensive fallback) wins over the device list, scanning, and idle.
     var scanState: ScanState {
         guard bluetoothState == .poweredOn else { return .bluetoothOff }
-        if connectionState == .connecting || connectionState == .pairing { return .pairing }
+        if pairingState.phase.showsPairingUI || connectionState == .connecting || connectionState == .pairing {
+            return .pairing
+        }
         if !discoveredDevices.isEmpty { return .deviceList }
         if isScanning { return .scanning }
         return .welcome
     }
 
-    /// Called when the scan screen disappears: stops scanning and
+    /// Called when the scan screen disappears: cancels an active pairing
+    /// flow first (it disconnects when a connection was requested and resets
+    /// a stale askBond flow; dismissing after `.connected` — phase
+    /// `initialized` — must not disconnect), then stops scanning and
     /// reconnects to the last known device when a scan was running without
     /// a connection.
     func disappear() {
         isScreenActive = false
+        if pairingState.phase.showsPairingUI {
+            cancelPairing()
+        }
         let wasScanning = isScanning
         stopScanning()
         if connectedDevice == nil && wasScanning && hasLastKnownDevice {
@@ -153,10 +170,21 @@ public final class ScanScreenViewModel: ObservableObject {
         }
     }
 
+    /// Device-list tap: enters the bond-ask phase of the stepped pairing
+    /// flow (pairing is mandatory on explicit selection).
     func connect(to device: GarminDevice) {
-        let useCase = connectUseCase
+        let useCase = startPairingUseCase
         Task { @concurrent in
             await useCase.execute(to: device)
+        }
+    }
+
+    /// The single "Pair" action of the bond-ask phase: proceeds to
+    /// connecting.
+    func confirmPairing() {
+        let useCase = confirmPairingUseCase
+        Task { @concurrent in
+            await useCase.execute()
         }
     }
 

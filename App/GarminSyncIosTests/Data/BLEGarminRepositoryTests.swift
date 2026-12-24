@@ -84,6 +84,17 @@ struct BLEGarminRepositoryTests {
         return [0x00] + writer.bytes
     }
 
+    /// The GFDI registration rejection the watch answers after
+    /// `communicator.start`: a register response with a non-zero status,
+    /// which fires the `onGFDIRegistrationFailed` hook.
+    private func rejectGFDIRegistration(_ communicator: CommunicatorV2) {
+        _ = communicator.start(discovered: DiscoveredMLCharacteristics(
+            notifiable: [receiveUUID],
+            writable: [transmitUUID]
+        ))
+        _ = communicator.didReceive(from: receiveUUID, registerResponsePacket(.gfdi, status: 5, handle: 5))
+    }
+
     // MARK: - Tests
 
     @Test
@@ -416,5 +427,274 @@ struct BLEGarminRepositoryTests {
             repository.currentConnectedDevice
                 == GarminDevice(id: device.identifier, name: device.name, rssi: device.rssi)
         )
+    }
+
+    // MARK: - Stepped pairing flow
+
+    /// Drives Bluetooth power-on through the delegate callback (the central's
+    /// delegate is silenced in the fixture, so the state must be driven
+    /// explicitly).
+    private func powerOn(_ repository: BLEGarminRepository) async {
+        guard let central = repository.central else {
+            Issue.record("Expected a BLE central")
+            return
+        }
+        await onBLEQueue(repository) {
+            repository.garminCentral(central, didUpdateState: .poweredOn)
+        }
+    }
+
+    /// Drives the explicit device-list flow up to the GFDI-ready wait:
+    /// tap → askBond → Pair → connecting → didConnect → initializing.
+    private func startExplicitPairing(fixture: Fixture) async {
+        let repository = fixture.repository
+        await powerOn(repository)
+        await repository.startPairing(to: fixture.device)
+        await repository.confirmPairing()
+        await onBLEQueue(repository) {
+            repository.connectionEstablished(device: fixture.device, communicator: fixture.communicator)
+        }
+    }
+
+    @Test
+    func startPairingRequiresBluetoothOn() async {
+        let fixture = makeFixture()
+        // The fixture's central delegate is silenced, so the Bluetooth state
+        // stays `.unknown` and the flow must not start.
+        await fixture.repository.startPairing(to: fixture.device)
+
+        #expect(await currentValue(of: fixture.repository.pairingState)?.phase == .idle)
+        #expect(await currentValue(of: fixture.repository.connectionState) == .disconnected)
+    }
+
+    @Test
+    func startPairingEntersAskBondWithoutConnecting() async {
+        let fixture = makeFixture()
+        let repository = fixture.repository
+        await powerOn(repository)
+
+        await repository.startPairing(to: fixture.device)
+
+        let state = await currentValue(of: repository.pairingState)
+        #expect(state?.phase == .askBond)
+        #expect(state?.steps[.bond] == .active)
+        #expect(state?.steps[.connect] == .pending)
+        #expect(state?.steps[.initialize] == .pending)
+        // No connection requested yet: the coarse state is untouched.
+        #expect(await currentValue(of: repository.connectionState) == .disconnected)
+    }
+
+    @Test
+    func startPairingIsIgnoredWhileFlowIsActive() async {
+        let fixture = makeFixture()
+        let repository = fixture.repository
+        await powerOn(repository)
+        await repository.startPairing(to: fixture.device)
+        #expect(await currentValue(of: repository.pairingState)?.phase == .askBond)
+
+        // A second tap while the flow is active must not restart it.
+        await repository.startPairing(to: GarminDevice(id: UUID(), name: "Other Watch", rssi: -60))
+
+        let state = await currentValue(of: repository.pairingState)
+        #expect(state?.phase == .askBond)
+        #expect(state?.steps[.bond] == .active)
+    }
+
+    @Test
+    func confirmPairingProceedsToConnectingWithBondActive() async {
+        let fixture = makeFixture()
+        let repository = fixture.repository
+        await powerOn(repository)
+        await repository.startPairing(to: fixture.device)
+
+        await repository.confirmPairing()
+
+        let state = await currentValue(of: repository.pairingState)
+        // The Bond step stays active on the explicit flow — it is never
+        // skipped; there is no skip path.
+        #expect(state?.phase == .connecting)
+        #expect(state?.steps[.bond] == .active)
+        #expect(state?.steps[.connect] == .active)
+        #expect(state?.steps[.initialize] == .pending)
+        #expect(await currentValue(of: repository.connectionState) == .connecting)
+    }
+
+    @Test
+    func explicitFlowReachesInitializedAtGFDIReady() async {
+        let fixture = makeFixture()
+        let repository = fixture.repository
+        let states = StreamCollector<GarminConnectionState>()
+        _ = startCollecting(repository.connectionState, into: states)
+        let passthrough = StreamCollector<Int>()
+        repository.onGFDIReady = { passthrough.append(1) }
+        #expect(await waitUntil { states.count >= 1 })
+
+        await startExplicitPairing(fixture: fixture)
+
+        // didConnect: Connect done, Initialize active, Bond still active.
+        let initializing = await currentValue(of: repository.pairingState)
+        #expect(initializing?.phase == .initializing)
+        #expect(initializing?.steps[.bond] == .active)
+        #expect(initializing?.steps[.connect] == .done)
+        #expect(initializing?.steps[.initialize] == .active)
+        #expect(await currentValue(of: repository.connectionState) == .pairing)
+
+        // The GFDI handshake completes the flow: Initialize and Bond done.
+        await onBLEQueue(repository) { completeGFDIHandshake(fixture.communicator) }
+
+        #expect(await waitUntil { states.values.last == .connected })
+        let initialized = await currentValue(of: repository.pairingState)
+        #expect(initialized?.phase == .initialized)
+        #expect(initialized?.steps[.bond] == .done)
+        #expect(initialized?.steps[.connect] == .done)
+        #expect(initialized?.steps[.initialize] == .done)
+        #expect(passthrough.count == 1)
+    }
+
+    @Test
+    func gfdiRegistrationRejectionFailsPairingFlow() async {
+        let fixture = makeFixture()
+        let repository = fixture.repository
+        await startExplicitPairing(fixture: fixture)
+        #expect(await currentValue(of: repository.pairingState)?.phase == .initializing)
+
+        // The watch rejects the GFDI service registration.
+        await onBLEQueue(repository) { rejectGFDIRegistration(fixture.communicator) }
+
+        #expect(await currentValue(of: repository.error) == .some(.pairingRegistrationRejected))
+        let state = await currentValue(of: repository.pairingState)
+        #expect(state?.phase == .failed(message: nil))
+        #expect(state?.steps[.bond] == .failed)
+        #expect(state?.steps[.initialize] == .failed)
+        #expect(await currentValue(of: repository.connectionState) == .disconnected)
+    }
+
+    @Test
+    func pairingWriteFailureBeforeGFDIReadyPublishesConfirmationError() async {
+        let fixture = makeFixture()
+        let repository = fixture.repository
+        await startExplicitPairing(fixture: fixture)
+        #expect(await currentValue(of: repository.pairingState)?.phase == .initializing)
+
+        // The initial setup write fails before the GFDI handle was
+        // registered — simulating the user declining the iOS system pair
+        // prompt. There is no fallback to an unpaired connection.
+        await onBLEQueue(repository) {
+            repository.pairingErrorReported(connectionIdentifier: fixture.device.id)
+        }
+
+        #expect(await currentValue(of: repository.error) == .some(.pairingConfirmationFailed))
+        let state = await currentValue(of: repository.pairingState)
+        #expect(state?.phase == .failed(message: nil))
+        #expect(state?.steps[.bond] == .failed)
+        #expect(state?.steps[.initialize] == .failed)
+        #expect(await currentValue(of: repository.connectionState) == .disconnected)
+
+        // Retry: re-selecting the watch re-enters askBond cleanly.
+        await repository.startPairing(to: fixture.device)
+        let retry = await currentValue(of: repository.pairingState)
+        #expect(retry?.phase == .askBond)
+        #expect(retry?.steps[.bond] == .active)
+    }
+
+    @Test
+    func pairingTimeoutFailsActiveSteps() async {
+        let fixture = makeFixture()
+        let repository = fixture.repository
+        await startExplicitPairing(fixture: fixture)
+        #expect(await currentValue(of: repository.pairingState)?.phase == .initializing)
+
+        await onBLEQueue(repository) { repository.handlePairingTimeout() }
+
+        #expect(await currentValue(of: repository.error) == .some(.pairingTimedOut))
+        let state = await currentValue(of: repository.pairingState)
+        #expect(state?.phase == .failed(message: nil))
+        #expect(state?.steps[.bond] == .failed)
+        #expect(state?.steps[.initialize] == .failed)
+        #expect(await currentValue(of: repository.connectionState) == .disconnected)
+    }
+
+    @Test
+    func didFailToConnectWhileConnectingFailsConnectStep() async {
+        let fixture = makeFixture()
+        let repository = fixture.repository
+        await powerOn(repository)
+        await repository.startPairing(to: fixture.device)
+        await repository.confirmPairing()
+        #expect(await currentValue(of: repository.pairingState)?.phase == .connecting)
+
+        guard let central = repository.central else {
+            Issue.record("Expected a BLE central")
+            return
+        }
+        await onBLEQueue(repository) {
+            repository.garminCentral(
+                central,
+                didFailToConnect: DiscoveredGarminDevice(
+                    identifier: fixture.device.id,
+                    name: fixture.device.name,
+                    rssi: fixture.device.rssi
+                ),
+                error: nil
+            )
+        }
+
+        #expect(await currentValue(of: repository.error) == .some(.connectionFailed(deviceName: "Test Watch")))
+        let state = await currentValue(of: repository.pairingState)
+        #expect(state?.phase == .failed(message: nil))
+        #expect(state?.steps[.connect] == .failed)
+        #expect(await currentValue(of: repository.connectionState) == .disconnected)
+    }
+
+    @Test
+    func disconnectDuringInitializingResetsPairingState() async {
+        let fixture = makeFixture()
+        let repository = fixture.repository
+        await startExplicitPairing(fixture: fixture)
+        #expect(await currentValue(of: repository.pairingState)?.phase == .initializing)
+
+        // User cancel: the pairing flow resets immediately...
+        await repository.disconnect()
+        #expect(await currentValue(of: repository.pairingState)?.phase == .idle)
+
+        // ...and the central's disconnect confirmation completes the
+        // transition to .disconnected.
+        await onBLEQueue(repository) { repository.handleDidDisconnectOnQueue() }
+        #expect(await currentValue(of: repository.pairingState)?.phase == .idle)
+        #expect(await currentValue(of: repository.connectionState) == .disconnected)
+    }
+
+    @Test
+    func disconnectDuringAskBondResetsWithoutError() async {
+        let fixture = makeFixture()
+        let repository = fixture.repository
+        await powerOn(repository)
+        await repository.startPairing(to: fixture.device)
+        #expect(await currentValue(of: repository.pairingState)?.phase == .askBond)
+
+        // Leaving during askBond (no connection requested) resets the
+        // pairing state without an error.
+        await repository.disconnect()
+
+        #expect(await currentValue(of: repository.pairingState)?.phase == .idle)
+        #expect(await currentValue(of: repository.connectionState) == .disconnected)
+        #expect(await currentValue(of: repository.error) == .some(nil))
+    }
+
+    @Test
+    func directConnectSeedsSkippedBondStep() async {
+        let fixture = makeFixture()
+        let repository = fixture.repository
+
+        // The background-sync/reconnect path connects directly: bond
+        // skipped, no UI, straight to connecting.
+        await repository.connect(to: fixture.device)
+
+        let state = await currentValue(of: repository.pairingState)
+        #expect(state?.phase == .connecting)
+        #expect(state?.steps[.bond] == .skipped)
+        #expect(state?.steps[.connect] == .active)
+        #expect(state?.steps[.initialize] == .pending)
+        #expect(await currentValue(of: repository.connectionState) == .connecting)
     }
 }

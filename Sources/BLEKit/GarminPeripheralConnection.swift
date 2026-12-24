@@ -18,16 +18,23 @@ public final class GarminPeripheralConnection: NSObject {
     public private(set) var communicator: CommunicatorV2?
     private let onGFDIPacket: ([UInt8]) -> Void
     private let onReady: (GarminPeripheralConnection) -> Void
+    /// Invoked when the initial setup write fails before the GFDI handle was
+    /// registered (typically the user declined the iOS system pair prompt).
+    /// Set at init by ``GarminBLECentral``; invoked on the delegate queue
+    /// before the write failure is handed to the transport.
+    private let onPairingError: (GarminPeripheralConnection, (any Error)?) -> Void
     private var transport: GarminPeripheralTransport?
 
     init(
         peripheral: CBPeripheral,
         onGFDIPacket: @escaping ([UInt8]) -> Void,
-        onReady: @escaping (GarminPeripheralConnection) -> Void
+        onReady: @escaping (GarminPeripheralConnection) -> Void,
+        onPairingError: @escaping (GarminPeripheralConnection, (any Error)?) -> Void
     ) {
         self.peripheral = peripheral
         self.onGFDIPacket = onGFDIPacket
         self.onReady = onReady
+        self.onPairingError = onPairingError
         super.init()
         peripheral.delegate = self
     }
@@ -119,6 +126,15 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         if error == nil {
             transport.handleWriteCompleted()
         } else {
+            // The initial setup write (the communicator's close-all-services
+            // write) fails when the system pair request was declined or
+            // encryption cannot be established; no GFDI handle exists yet at
+            // that point. Report it so the pairing flow surfaces the failure
+            // instead of waiting out the timeout. Writes after GFDI ready
+            // are unaffected.
+            if communicator?.hasGFDIHandle == false {
+                onPairingError(self, error)
+            }
             transport.handleWriteFailed()
         }
     }

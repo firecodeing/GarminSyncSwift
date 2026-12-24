@@ -16,10 +16,20 @@ public protocol GarminDeviceRepository: AnyObject, Sendable {
     var currentConnectedDevice: GarminDevice? { get }
     var error: AsyncStream<GarminSyncError?> { get }
     var hasLastKnownDevice: AsyncStream<Bool> { get }
+    /// The stepped pairing flow state, published alongside the coarse
+    /// `connectionState` stream by the same queue-confined transitions.
+    var pairingState: AsyncStream<GarminPairingState> { get }
 
     func startScanning() async
     func stopScanning() async
     func connect(to device: GarminDevice) async
+    /// Device-list tap: enters the bond-ask phase of the stepped pairing
+    /// flow without connecting. Pairing is mandatory on this explicit
+    /// selection — there is no skip path.
+    func startPairing(to device: GarminDevice) async
+    /// The single "Pair" action of the bond-ask phase: proceeds to
+    /// connecting and requests the BLE connection.
+    func confirmPairing() async
     func disconnect() async
     func reconnectToLastDevice() async
 }

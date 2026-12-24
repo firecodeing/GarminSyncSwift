@@ -166,26 +166,114 @@ struct ScanScreen: View {
 
     // MARK: - Pairing
 
-    /// The BLE link is up but the GFDI service is not ready yet: the watch
-    /// pair request is pending on both devices. The screen stays up with
-    /// guidance until GFDI ready reports the connection connected.
+    /// The stepped pairing flow (Bond → Connect → Initialize). Renders the
+    /// phase-aware content — the bond-ask prompt with a single "Pair"
+    /// action (pairing is mandatory on explicit selection; there is no skip
+    /// action), the connecting heading, or the GFDI-ready guidance — plus
+    /// the step list with a status icon per step. The screen stays up until
+    /// GFDI ready reports the connection connected.
     private var pairingContent: some View {
         ScrollView {
             VStack(spacing: FieldLayout.sectionGap) {
-                heroIcon(systemName: "applewatch", tint: FieldPalette.garminBlue)
-                heading(
-                    title: String(localized: "Confirm the pair request"),
-                    subtitle: String(
-                        localized: "Confirm the pair request on your iPhone and on the watch screen."
+                switch viewModel.pairingState.phase {
+                case .askBond:
+                    heading(
+                        title: String(localized: "Pair with your watch?"),
+                        subtitle: String(
+                            localized: "Pairing is required to sync with this watch. iOS shows a system pair request on your iPhone when the connection is secured."
+                        )
                     )
-                )
-                Button(String(localized: "Cancel")) {
-                    viewModel.cancelPairing()
+                    pairingStepList
+                    Button(String(localized: "Pair")) {
+                        viewModel.confirmPairing()
+                    }
+                    .prominentGlassButtonStyle()
+                    Button(String(localized: "Cancel")) {
+                        viewModel.cancelPairing()
+                    }
+                case .connecting:
+                    heading(
+                        title: String(localized: "Connecting to your watch"),
+                        subtitle: String(localized: "Keep your Garmin watch nearby")
+                    )
+                    pairingStepList
+                    Button(String(localized: "Cancel")) {
+                        viewModel.cancelPairing()
+                    }
+                case .initializing:
+                    heading(
+                        title: String(localized: "Confirm the pair request"),
+                        subtitle: String(
+                            localized: "Confirm the pair request on your iPhone and the watch screen."
+                        )
+                    )
+                    pairingStepList
+                    Button(String(localized: "Cancel")) {
+                        viewModel.cancelPairing()
+                    }
+                case .idle, .initialized, .failed:
+                    // The pairing UI only shows for active phases; keep the
+                    // step list as a defensive fallback.
+                    pairingStepList
                 }
-                .prominentGlassButtonStyle()
             }
             .padding(FieldLayout.screenInset)
             .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// The three pairing steps with a status icon per row.
+    private var pairingStepList: some View {
+        VStack(alignment: .leading, spacing: FieldLayout.spacing12) {
+            ForEach([GarminPairingStep.bond, .connect, .initialize], id: \.self) { step in
+                pairingStepRow(step)
+            }
+        }
+        .frame(maxWidth: 280, alignment: .leading)
+    }
+
+    private func pairingStepRow(_ step: GarminPairingStep) -> some View {
+        HStack(spacing: FieldLayout.spacing12) {
+            pairingStepIcon(step)
+            Text(pairingStepTitle(step))
+                .font(FieldType.body)
+                .foregroundStyle(FieldPalette.labelPrimary)
+        }
+    }
+
+    private func pairingStepTitle(_ step: GarminPairingStep) -> String {
+        switch step {
+        case .bond:
+            return String(localized: "Bond")
+        case .connect:
+            return String(localized: "Connect")
+        case .initialize:
+            return String(localized: "Initialize")
+        }
+    }
+
+    /// Status icon per step: pending = gray circle, active = progress
+    /// indicator, done = green checkmark, skipped = gray minus, failed =
+    /// red xmark.
+    @ViewBuilder
+    private func pairingStepIcon(_ step: GarminPairingStep) -> some View {
+        switch viewModel.pairingState.steps[step] ?? .pending {
+        case .pending:
+            Circle()
+                .stroke(FieldPalette.labelSecondary, lineWidth: 1)
+                .frame(width: 16, height: 16)
+        case .active:
+            ProgressView()
+                .frame(width: 16, height: 16)
+        case .done:
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(FieldPalette.green)
+        case .skipped:
+            Image(systemName: "minus.circle")
+                .foregroundStyle(FieldPalette.labelSecondary)
+        case .failed:
+            Image(systemName: "xmark.circle.fill")
+                .foregroundStyle(FieldPalette.red)
         }
     }
 

@@ -1,6 +1,7 @@
 import SwiftUI
 import Testing
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Locks the readiness ring gauge's empty and clamped states (AC-T3):
 /// a nil score renders the empty hairline track with an em-dash value —

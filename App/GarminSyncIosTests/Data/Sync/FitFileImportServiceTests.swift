@@ -200,7 +200,7 @@ struct FitFileImportServiceTests {
 
     @Test
     func validateImportAcceptsParsableBytes() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
 
         let result = await fixture.service.validateImport(
             data: [UInt8](activityFitData()),
@@ -212,15 +212,15 @@ struct FitFileImportServiceTests {
             return
         }
         // Validation parses only: nothing is persisted.
-        let sampleCount = try await fixture.persistence.withModelContext { context in
-            try context.fetch(FetchDescriptor<ActivitySample>()).count
+        let sampleCount = try await fixture.persistence.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).count
         }
         #expect(sampleCount == 0)
     }
 
     @Test
     func validateImportReportsParseFailure() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
 
         let result = await fixture.service.validateImport(data: [0, 1, 2, 3], fileType: .activity)
 
@@ -229,15 +229,15 @@ struct FitFileImportServiceTests {
             return
         }
         #expect(error == .parseFailed)
-        let sampleCount = try await fixture.persistence.withModelContext { context in
-            try context.fetch(FetchDescriptor<ActivitySample>()).count
+        let sampleCount = try await fixture.persistence.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).count
         }
         #expect(sampleCount == 0)
     }
 
     @Test
     func validateImportRejectsTypeWithoutTypedParser() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
 
         let result = await fixture.service.validateImport(
             data: [UInt8](activityFitData()),

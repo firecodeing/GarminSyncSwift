@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
 import Testing
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Locks the multi-day `TrendLineChart` axis derivation, selection
 /// mapping and window paging (AC-D12/AC-D13 capability, AC-A2): the 3

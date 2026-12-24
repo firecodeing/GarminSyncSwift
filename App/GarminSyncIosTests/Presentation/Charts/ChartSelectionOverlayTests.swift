@@ -1,6 +1,7 @@
 import SwiftUI
 import Testing
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Locks the shared touch-inspection overlay's mapping and threshold
 /// behavior (AC-A2): the 40 pt horizontal-drag threshold separates

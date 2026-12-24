@@ -1,7 +1,8 @@
 import SwiftUI
 import Testing
 import UIKit
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Locks the readiness banner's white-on-gradient contrast (plan
 /// section 5.1 item 3, section 9): the gradient endpoints resolve from

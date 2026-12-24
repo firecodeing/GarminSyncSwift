@@ -557,6 +557,7 @@
 
     },
     "Could not sync %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1044,9 +1045,6 @@
 
     },
     "Nocturnal HRV" : {
-
-    },
-    "Not available" : {
 
     },
     "Note" : {

@@ -1,3 +1,4 @@
+import Domain
 import Foundation
 
 /// Pure functions producing the VoiceOver label and value strings for

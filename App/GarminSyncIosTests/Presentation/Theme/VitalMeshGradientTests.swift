@@ -1,7 +1,8 @@
 import SwiftUI
 import Testing
 import UIKit
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Locks the `VitalMeshGradient` atmospheric page layer (AC-T4): every
 /// screen-area color set resolves distinct light and dark variants from

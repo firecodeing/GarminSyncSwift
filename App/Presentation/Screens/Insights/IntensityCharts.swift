@@ -1,3 +1,4 @@
+import Domain
 import SwiftUI
 
 /// The moderate and vigorous minute bar charts of the intensity series,

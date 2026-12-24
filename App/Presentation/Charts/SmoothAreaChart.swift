@@ -1,4 +1,5 @@
 import Charts
+import Domain
 import SwiftUI
 
 /// Smoothed metric curve with a soft vertical gradient fill under it —

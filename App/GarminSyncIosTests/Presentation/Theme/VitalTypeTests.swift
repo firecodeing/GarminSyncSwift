@@ -1,7 +1,8 @@
 import SwiftUI
 import Testing
 import UIKit
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Verifies every `VitalType` style resolves to the system font at the
 /// mockup's size and weight (AC-T2): each style must render text with

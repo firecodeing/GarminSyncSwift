@@ -1,3 +1,4 @@
+import Domain
 import SwiftUI
 
 /// The dashboard HRV card's graph (user amendment: "ad a graph to the

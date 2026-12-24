@@ -1,4 +1,5 @@
 import Charts
+import Domain
 import SwiftUI
 
 /// The direction of a navigation-triggering horizontal drag.

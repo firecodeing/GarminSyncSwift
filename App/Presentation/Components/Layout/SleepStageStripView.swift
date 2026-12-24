@@ -1,3 +1,4 @@
+import Domain
 import SwiftUI
 
 /// The proportional sleep-stage timeline strip of the sleep detail

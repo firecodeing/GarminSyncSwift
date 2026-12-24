@@ -1,3 +1,4 @@
+import Domain
 import SwiftUI
 
 /// The Vital-styled D/W/M/Y range switcher shared by the detail screens

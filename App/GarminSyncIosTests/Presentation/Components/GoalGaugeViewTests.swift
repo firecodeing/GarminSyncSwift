@@ -1,7 +1,8 @@
 import SwiftUI
 import Testing
 import UIKit
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Locks the merged goal gauge (AC-T6, AC-T3): both arcs clamp their
 /// trim fractions to 0...1, a nil value or a zero goal renders empty

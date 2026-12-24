@@ -1,3 +1,4 @@
+import Domain
 import SwiftUI
 
 /// The sleep and activity insight card lists of the insights page (plan

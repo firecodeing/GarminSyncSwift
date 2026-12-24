@@ -1,7 +1,8 @@
 import SwiftUI
 import Testing
 import UIKit
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Locks the sleep stage strip micro-chart (AC-T3): an empty segment
 /// list renders nothing, segment proportions always sum to the strip

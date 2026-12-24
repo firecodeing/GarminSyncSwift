@@ -8,7 +8,6 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     /// The selected day, defaulting to today. Navigation clamps it to the
     /// 30-day window.
     @Published var selectedDate = Date()
-    @Published var selectedRange: GraphRange = .day
     /// The selected day's heart-rate series (minute-by-minute), anchored
     /// at the end of the selected day so the day range covers exactly
     /// that calendar day — or the selected range's series in the

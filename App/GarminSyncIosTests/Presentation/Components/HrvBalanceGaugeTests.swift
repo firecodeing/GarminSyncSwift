@@ -1,7 +1,8 @@
 import SwiftUI
 import Testing
 import UIKit
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Locks the HRV balance gauge's zone and marker mapping (AC-R1e
 /// foundation, AC-T3): a value below the balanced range lands in the

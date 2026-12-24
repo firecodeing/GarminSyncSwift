@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GarminSyncIos
+@testable import Domain
 
 /// Locks the derived resting heart rate use case (AC-D1, plan section
 /// 4.1, assumption A4): per calendar day, the mean of HR samples inside

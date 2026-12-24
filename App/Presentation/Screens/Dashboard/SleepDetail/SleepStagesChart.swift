@@ -1,4 +1,5 @@
 import Charts
+import Domain
 import SwiftUI
 
 /// One connected hypnogram segment: a stage event positioned at its stage

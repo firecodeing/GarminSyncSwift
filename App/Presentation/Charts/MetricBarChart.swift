@@ -1,4 +1,5 @@
 import Charts
+import Domain
 import SwiftUI
 
 /// Plain accent bar chart with day or month x-axis labels — the activity

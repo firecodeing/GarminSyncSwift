@@ -87,7 +87,7 @@ public struct SleepInsightComputer {
     /// minutes. Used by the insights pipeline and by `MyDayStats` for
     /// the sleep detail's "Bedtime variation" cell. When several
     /// sessions share a night, the latest-starting one counts.
-    static func regularity(
+    public static func regularity(
         sessionStartDates: [Date],
         calendar: Calendar,
         today: Date
@@ -113,7 +113,6 @@ public struct SleepInsightComputer {
         guard stdDev >= 90 else { return nil }
         return SleepRegularityResult(startTimeStdDevMinutes: stdDev, nightCount: nights.count)
     }
-
 
     // MARK: - Chart series
 

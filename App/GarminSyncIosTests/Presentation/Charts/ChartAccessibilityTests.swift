@@ -2,7 +2,8 @@ import Foundation
 import SwiftUI
 import Testing
 import UIKit
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Locks the VoiceOver summary strings every Vital chart shares
 /// (AC-A1 foundation): min/average/max formatting from the same series

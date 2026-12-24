@@ -1,7 +1,7 @@
 import Foundation
 
 // sourcery: AutoMockable
-protocol RestingHeartRateUseCaseProtocol: Sendable {
+public protocol RestingHeartRateUseCaseProtocol: Sendable {
     func execute(deviceId: String, now: Date) async -> RestingHeartRateSnapshot
 }
 
@@ -15,11 +15,11 @@ protocol RestingHeartRateUseCaseProtocol: Sendable {
 /// executor — presentation invokes it from a `Task { @concurrent }`
 /// scope so the 30-day series is never aggregated on the Main actor,
 /// the same pattern as `DashboardHealthStats`.
-struct RestingHeartRateStats: RestingHeartRateUseCaseProtocol {
+public struct RestingHeartRateStats: RestingHeartRateUseCaseProtocol {
     private let healthStatsRepository: any HealthStatsRepository
     private let myDayStatsRepository: any MyDayStatsRepository
 
-    init(
+    public init(
         healthStatsRepository: any HealthStatsRepository,
         myDayStatsRepository: any MyDayStatsRepository
     ) {
@@ -27,7 +27,7 @@ struct RestingHeartRateStats: RestingHeartRateUseCaseProtocol {
         self.myDayStatsRepository = myDayStatsRepository
     }
 
-    func execute(deviceId: String, now: Date) async -> RestingHeartRateSnapshot {
+    public func execute(deviceId: String, now: Date) async -> RestingHeartRateSnapshot {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
         // The 30-day series covers today-29 ... today; the night session

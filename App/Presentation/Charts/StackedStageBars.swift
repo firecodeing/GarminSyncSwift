@@ -1,4 +1,5 @@
 import Charts
+import Domain
 import SwiftUI
 
 /// Weekly sleep as stacked stage bars — awake, REM, light and deep

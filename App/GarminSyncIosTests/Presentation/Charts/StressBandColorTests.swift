@@ -1,7 +1,8 @@
 import SwiftUI
 import Testing
 import UIKit
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Locks the stress band mapping (AC-T5, Q9): boundary values map to
 /// the correct band token per the `StressCategoryMapper` ranges, the

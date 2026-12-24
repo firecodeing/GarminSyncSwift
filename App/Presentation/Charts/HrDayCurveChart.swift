@@ -1,4 +1,5 @@
 import Charts
+import Domain
 import SwiftUI
 
 /// The value-zone mapping of the day heart-rate curve (user amendment:

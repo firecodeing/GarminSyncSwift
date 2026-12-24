@@ -1,6 +1,7 @@
 import Foundation
 import Testing
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// Derivation tests for the shared insights card content (plan sections
 /// 5.8–5.9 and 6, AC-D8): every badge, takeaway, insight message and

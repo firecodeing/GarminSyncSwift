@@ -1,7 +1,8 @@
 import SwiftUI
 import Testing
 import UIKit
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 /// WCAG 2.x contrast audit locking the Vital palette values (AC-T1),
 /// including the Q11 neutral dark bases, the Q12 bright-teal `ready`

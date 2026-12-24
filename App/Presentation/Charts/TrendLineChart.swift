@@ -1,4 +1,5 @@
 import Charts
+import Domain
 import SwiftUI
 
 /// Smoothed trend line for long-range series (the 30-day HRV and resting

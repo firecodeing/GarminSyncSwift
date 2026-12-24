@@ -24,6 +24,7 @@ public final class GarminPeripheralConnection: NSObject {
     /// before the write failure is handed to the transport.
     private let onPairingError: (GarminPeripheralConnection, (any Error)?) -> Void
     private var transport: GarminPeripheralTransport?
+    private let logger = SyncLogger(category: "ble")
 
     init(
         peripheral: CBPeripheral,
@@ -48,14 +49,27 @@ public final class GarminPeripheralConnection: NSObject {
     }
 
     public func start() {
+        logger.log("start identifier=\(identifier) discovering GFDI services")
         peripheral.discoverServices([CBUUIDBridge.cbUUID(GarminML.service)])
+    }
+
+    private func describe(_ error: Error?) -> String {
+        error?.localizedDescription ?? "none"
     }
 }
 
 extension GarminPeripheralConnection: CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         let serviceCBUUID = CBUUIDBridge.cbUUID(GarminML.service)
-        guard let service = peripheral.services?.first(where: { $0.uuid == serviceCBUUID }) else { return }
+        guard let service = peripheral.services?.first(where: { $0.uuid == serviceCBUUID }) else {
+            logger.log(
+                "didDiscoverServices identifier=\(peripheral.identifier) gfdiService=missing error=\(describe(error))"
+            )
+            return
+        }
+        logger.log(
+            "didDiscoverServices identifier=\(peripheral.identifier) gfdiService=found error=\(describe(error))"
+        )
         peripheral.discoverCharacteristics(nil, for: service)
     }
 
@@ -77,10 +91,26 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
             }
         }
         let discovered = DiscoveredMLCharacteristics(notifiable: notifiable, writable: writable)
-        guard let pair = discovered.selectPair() else { return }
+        guard let pair = discovered.selectPair() else {
+            logger.log(
+                "didDiscoverCharacteristics identifier=\(peripheral.identifier) " +
+                    "count=\(characteristics.count) pair=none error=\(describe(error))"
+            )
+            return
+        }
+        logger.log(
+            "didDiscoverCharacteristics identifier=\(peripheral.identifier) count=\(characteristics.count) " +
+                "pair=selected receive=\(pair.receive) transmit=\(pair.transmit)"
+        )
         let receive = characteristics.first { $0.uuid == CBUUIDBridge.cbUUID(pair.receive) }
         let transmit = characteristics.first { $0.uuid == CBUUIDBridge.cbUUID(pair.transmit) }
-        guard let receive, let transmit else { return }
+        guard let receive, let transmit else {
+            logger.log(
+                "didDiscoverCharacteristics identifier=\(peripheral.identifier) " +
+                    "pair=selected but receive/transmit characteristic missing"
+            )
+            return
+        }
         // Gadgetbridge writes the data channel with GATT response (the default
         // write type). Without-response flow control starves against the
         // watch's small buffer: canSendWriteWithoutResponse clears roughly one
@@ -101,6 +131,7 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         self.transport = transport
         self.communicator = communicator
         communicator.start(discovered: discovered)
+        logger.log("onReady identifier=\(identifier)")
         onReady(self)
     }
 

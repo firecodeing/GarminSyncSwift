@@ -32,6 +32,7 @@ import Synchronization
 /// is only ever touched on that queue. Removal plan: once the communicator
 /// and central types are `Sendable`, the annotation can be dropped.
 public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Sendable {
+    private let logger = SyncLogger(category: "ble")
     private let bluetoothStateStorage = StreamState<BluetoothState>(.unknown)
     private let connectionStateStorage = StreamState<GarminConnectionState>(.disconnected)
     private let isScanningStorage = StreamState<Bool>(false)
@@ -318,6 +319,7 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
     /// connected-device list instead of a real CoreBluetooth central.
     func startScanningOnQueue(connectedDevices: [DiscoveredGarminDevice]) {
         guard bluetoothStateStorage.value == .poweredOn, connectedDeviceStorage.value == nil else { return }
+        logger.log("startScanningOnQueue: clearing discovered list (\(discoveredDevicesStorage.value.count) devices)")
         discoveredDevicesStorage.value = []
         // A watch already connected at the OS level does not appear in BLE
         // scan results, so re-merge the connected devices after clearing:
@@ -333,6 +335,9 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
         var devices = discoveredDevicesStorage.value
         for device in connectedDevices {
             guard !devices.contains(where: { $0.id == device.identifier }) else { continue }
+            logger.log(
+                "mergeConnectedDevices: adding OS-connected device id=\(device.identifier) name=\(device.name ?? "nil")"
+            )
             devices.append(GarminDevice(id: device.identifier, name: device.name, rssi: device.rssi))
         }
         discoveredDevicesStorage.value = devices

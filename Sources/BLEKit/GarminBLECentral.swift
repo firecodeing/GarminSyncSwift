@@ -108,8 +108,10 @@ public final class GarminBLECentral: NSObject {
         let peripheral = connected.first { $0.identifier == identifier }
             ?? central.retrievePeripherals(withIdentifiers: [identifier]).first
         if let peripheral {
+            logger.log("connect request identifier=\(identifier) peripheral=retrieved state=\(peripheral.state)")
             attach(peripheral)
         } else {
+            logger.log("connect request identifier=\(identifier) peripheral=not-retrieved fallback=scan")
             pendingIdentifierConnects.insert(identifier)
             scan()
         }
@@ -136,15 +138,20 @@ public final class GarminBLECentral: NSObject {
 
     private func attach(_ peripheral: CBPeripheral) {
         let identifier = peripheral.identifier
-        guard connections[identifier] == nil, !connecting.contains(identifier) else { return }
+        guard connections[identifier] == nil, !connecting.contains(identifier) else {
+            logger.log("attach identifier=\(identifier) skipped (connection exists or already connecting)")
+            return
+        }
         peripherals[identifier] = peripheral
         if peripheral.state == .connected {
             // Already connected at the OS level: didConnect will not fire
             // again, so set up the connection directly.
+            logger.log("attach identifier=\(identifier) already-connected; starting connection directly")
             startConnection(for: peripheral)
             return
         }
         connecting.insert(identifier)
+        logger.log("attach identifier=\(identifier) calling central.connect")
         central.connect(peripheral)
     }
 
@@ -219,9 +226,11 @@ extension GarminBLECentral: CBCentralManagerDelegate {
         let companyID = GarminAdvertisementFilter.companyIdentifier(manufacturerData: manufacturerData)
             .map { String(format: "0x%04X", $0) } ?? "none"
         let manufacturerHex = manufacturerData.map { HexEncoding.encodeSpaced($0) } ?? "none"
+        let serviceUUIDs = (advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID])?
+            .map(\.uuidString) ?? []
         logger.log(
             "didDiscover name=\(name ?? "nil") companyID=\(companyID) manufacturer=\(manufacturerHex) " +
-                "garmin=\(isGarmin) rssi=\(RSSI.intValue)"
+                "garmin=\(isGarmin) rssi=\(RSSI.intValue) services=\(serviceUUIDs)"
         )
         if isGarmin {
             delegate?.garminCentral(
@@ -239,6 +248,7 @@ extension GarminBLECentral: CBCentralManagerDelegate {
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         connecting.remove(peripheral.identifier)
+        logger.log("didConnect identifier=\(peripheral.identifier)")
         startConnection(for: peripheral)
     }
 
@@ -250,6 +260,9 @@ extension GarminBLECentral: CBCentralManagerDelegate {
         connecting.remove(peripheral.identifier)
         peripherals.removeValue(forKey: peripheral.identifier)
         desiredConnections.remove(peripheral.identifier)
+        logger.log(
+            "didFailToConnect identifier=\(peripheral.identifier) error=\(error?.localizedDescription ?? "none")"
+        )
         let device = DiscoveredGarminDevice(peripheral: peripheral, rssi: 0)
         delegate?.garminCentral(self, didFailToConnect: device, error: error)
     }
@@ -260,6 +273,7 @@ extension GarminBLECentral: CBCentralManagerDelegate {
         error: Error?
     ) {
         let identifier = peripheral.identifier
+        logger.log("didDisconnect identifier=\(identifier) error=\(error?.localizedDescription ?? "none")")
         peripherals.removeValue(forKey: identifier)
         guard let connection = connections.removeValue(forKey: identifier) else { return }
         desiredConnections.remove(identifier)

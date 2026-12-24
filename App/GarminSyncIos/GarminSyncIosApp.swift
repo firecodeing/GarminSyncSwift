@@ -28,6 +28,7 @@ struct GarminSyncIosApp: App {
     private let fitImportViewModel: FitImportViewModel
     private let backgroundSyncManager: BackgroundSyncManager
     private let alertPresenter: TransientAlertRepository
+    private let alertsUseCase: TransientAlertsUseCaseProtocol
 
     init() {
         // The registration store is created first: the BLE repository
@@ -49,6 +50,7 @@ struct GarminSyncIosApp: App {
         fileSyncService.fileExportRepository = FileExportDirectoryStore()
         let alertPresenter = TransientAlertPresenter()
         self.alertPresenter = alertPresenter
+        alertsUseCase = TransientAlertsUseCase(repository: alertPresenter)
         // Forward the sync service's FLAG-9 transient alerts into the
         // UI-facing presenter. The forward needs no Main-actor access (the
         // presenter multicasts thread-safely), so the long-lived
@@ -107,7 +109,8 @@ struct GarminSyncIosApp: App {
             healthStatsRepository: healthStatsRepository,
             myDayStatsRepository: myDayStatsRepository
         )
-        liveScreenViewModel = LiveScreenViewModel(repository: liveMetricsService)
+        let liveMetricsUseCase = LiveMetricsUseCase(repository: liveMetricsService)
+        liveScreenViewModel = LiveScreenViewModel(useCase: liveMetricsUseCase)
 
         let deviceRegistrationUseCase = DeviceRegistrationUseCase(store: registrationStore)
         let forgetDeviceUseCase = ForgetDeviceUseCase(store: registrationStore)
@@ -140,11 +143,14 @@ struct GarminSyncIosApp: App {
         )
         deviceSettingsScreenViewModel = DeviceSettingsScreenViewModel(
             stateUseCase: dashboardStateUseCase,
+            scanStateUseCase: scanStateUseCase,
             disconnectUseCase: disconnectUseCase,
-            forgetDeviceUseCase: forgetDeviceUseCase
+            forgetDeviceUseCase: forgetDeviceUseCase,
+            reconnectLastDeviceUseCase: reconnectLastDeviceUseCase
         )
+        let fitFileImportUseCase = FitFileImportUseCase(repository: fitImportService)
         fitImportViewModel = FitImportViewModel(
-            service: fitImportService,
+            useCase: fitFileImportUseCase,
             reloadStats: { dashboardViewModel.loadHealthStats() }
         )
         #if DEBUG
@@ -218,7 +224,7 @@ struct GarminSyncIosApp: App {
                 liveScreenViewModel: liveScreenViewModel,
                 insightsScreenViewModel: insightsScreenViewModel,
                 registrationViewModel: registrationViewModel,
-                alertPresenter: alertPresenter
+                alertsUseCase: alertsUseCase
             )
             #else
             ContentView(
@@ -236,7 +242,7 @@ struct GarminSyncIosApp: App {
                 liveScreenViewModel: liveScreenViewModel,
                 insightsScreenViewModel: insightsScreenViewModel,
                 registrationViewModel: registrationViewModel,
-                alertPresenter: alertPresenter
+                alertsUseCase: alertsUseCase
             )
             #endif
         }

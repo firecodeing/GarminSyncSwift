@@ -1,4 +1,3 @@
-import Domain
 import Foundation
 import SwiftUI
 
@@ -16,13 +15,14 @@ struct ScanScreen: View {
             FieldMeshGradient()
                 .ignoresSafeArea()
             stateContent
+                .padding(.top, FieldLayout.screenTopInset)
         }
         .fieldPageBackground()
         .transparentNavigationBar()
-        .onChange(of: viewModel.connectionState) { _, state in
+        .onChange(of: viewModel.isConnectionReady) { _, ready in
             // Dismiss only once GFDI is ready (.connected): the screen stays
             // up through the pairing step.
-            if state == .connected {
+            if ready {
                 dismiss()
             }
         }
@@ -35,7 +35,7 @@ struct ScanScreen: View {
         .alert(String(localized: "Connection Error"), isPresented: errorBinding) {
             Button(String(localized: "OK")) { viewModel.dismissError() }
         } message: {
-            Text(viewModel.errorMessage ?? "")
+            Text(viewModel.errorAlertMessage)
         }
     }
 
@@ -166,114 +166,45 @@ struct ScanScreen: View {
 
     // MARK: - Pairing
 
-    /// The stepped pairing flow (Bond → Connect → Initialize). Renders the
-    /// phase-aware content — the bond-ask prompt with a single "Pair"
-    /// action (pairing is mandatory on explicit selection; there is no skip
-    /// action), the connecting heading, or the GFDI-ready guidance — plus
-    /// the step list with a status icon per step. The screen stays up until
-    /// GFDI ready reports the connection connected.
+    /// The pairing flow presentation, derived by the view model from the
+    /// pairing phase and the connection state: the bond-ask prompt with a
+    /// single "Pair" action (pairing is mandatory on explicit selection;
+    /// there is no skip action), the connecting/initializing/reconnecting
+    /// progress, the connected confirmation, or the failure. Each phase
+    /// renders one step line; the screen stays up until GFDI ready reports
+    /// the connection connected.
     private var pairingContent: some View {
         ScrollView {
             VStack(spacing: FieldLayout.sectionGap) {
-                switch viewModel.pairingState.phase {
-                case .askBond:
+                // Guaranteed non-nil when scanState is .pairing.
+                if let presentation = viewModel.pairingPresentation {
                     heading(
-                        title: String(localized: "Pair with your watch?"),
-                        subtitle: String(
-                            localized: "Pairing is required to sync with this watch. iOS shows a system pair request on your iPhone when the connection is secured."
-                        )
+                        title: presentation.title,
+                        subtitle: presentation.subtitle
                     )
-                    pairingStepList
-                    Button(String(localized: "Pair")) {
-                        viewModel.confirmPairing()
+                    if let stepText = presentation.stepText {
+                        Text(stepText)
+                            .font(FieldType.body)
+                            .foregroundStyle(FieldPalette.labelSecondary)
+                            .multilineTextAlignment(.center)
                     }
-                    .prominentGlassButtonStyle()
-                    Button(String(localized: "Cancel")) {
-                        viewModel.cancelPairing()
+                    if presentation.showsPairButton {
+                        Button(String(localized: "Pair")) {
+                            viewModel.confirmPairing()
+                        }
+                        .font(FieldType.title)
+                        .frame(minHeight: FieldLayout.rowMinHeight)
+                        .prominentGlassButtonStyle()
                     }
-                case .connecting:
-                    heading(
-                        title: String(localized: "Connecting to your watch"),
-                        subtitle: String(localized: "Keep your Garmin watch nearby")
-                    )
-                    pairingStepList
-                    Button(String(localized: "Cancel")) {
-                        viewModel.cancelPairing()
+                    if presentation.showsCancelButton {
+                        Button(String(localized: "Cancel")) {
+                            viewModel.cancelPairing()
+                        }
                     }
-                case .initializing:
-                    heading(
-                        title: String(localized: "Confirm the pair request"),
-                        subtitle: String(
-                            localized: "Confirm the pair request on your iPhone and the watch screen."
-                        )
-                    )
-                    pairingStepList
-                    Button(String(localized: "Cancel")) {
-                        viewModel.cancelPairing()
-                    }
-                case .idle, .initialized, .failed:
-                    // The pairing UI only shows for active phases; keep the
-                    // step list as a defensive fallback.
-                    pairingStepList
                 }
             }
             .padding(FieldLayout.screenInset)
             .frame(maxWidth: .infinity)
-        }
-    }
-
-    /// The three pairing steps with a status icon per row.
-    private var pairingStepList: some View {
-        VStack(alignment: .leading, spacing: FieldLayout.spacing12) {
-            ForEach([GarminPairingStep.bond, .connect, .initialize], id: \.self) { step in
-                pairingStepRow(step)
-            }
-        }
-        .frame(maxWidth: 280, alignment: .leading)
-    }
-
-    private func pairingStepRow(_ step: GarminPairingStep) -> some View {
-        HStack(spacing: FieldLayout.spacing12) {
-            pairingStepIcon(step)
-            Text(pairingStepTitle(step))
-                .font(FieldType.body)
-                .foregroundStyle(FieldPalette.labelPrimary)
-        }
-    }
-
-    private func pairingStepTitle(_ step: GarminPairingStep) -> String {
-        switch step {
-        case .bond:
-            return String(localized: "Bond")
-        case .connect:
-            return String(localized: "Connect")
-        case .initialize:
-            return String(localized: "Initialize")
-        }
-    }
-
-    /// Status icon per step: pending = gray circle, active = progress
-    /// indicator, done = green checkmark, skipped = gray minus, failed =
-    /// red xmark.
-    @ViewBuilder
-    private func pairingStepIcon(_ step: GarminPairingStep) -> some View {
-        switch viewModel.pairingState.steps[step] ?? .pending {
-        case .pending:
-            Circle()
-                .stroke(FieldPalette.labelSecondary, lineWidth: 1)
-                .frame(width: 16, height: 16)
-        case .active:
-            ProgressView()
-                .frame(width: 16, height: 16)
-        case .done:
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(FieldPalette.green)
-        case .skipped:
-            Image(systemName: "minus.circle")
-                .foregroundStyle(FieldPalette.labelSecondary)
-        case .failed:
-            Image(systemName: "xmark.circle.fill")
-                .foregroundStyle(FieldPalette.red)
         }
     }
 
@@ -288,14 +219,14 @@ struct ScanScreen: View {
                     Text(String(localized: "Select your watch"))
                         .font(FieldType.display)
                         .foregroundStyle(FieldPalette.labelPrimary)
-                    Text("\(viewModel.discoveredDevices.count) devices found")
+                    Text("\(viewModel.deviceRows.count) devices found")
                         .font(FieldType.body)
                         .foregroundStyle(FieldPalette.labelSecondary)
                 }
                 VStack(spacing: 0) {
-                    ForEach(Array(viewModel.discoveredDevices.enumerated()), id: \.offset) { index, device in
-                        deviceRow(for: device)
-                        if index + 1 < viewModel.discoveredDevices.count {
+                    ForEach(Array(viewModel.deviceRows.enumerated()), id: \.offset) { index, row in
+                        deviceRow(for: row)
+                        if index + 1 < viewModel.deviceRows.count {
                             hairlineDivider
                         }
                     }
@@ -310,19 +241,19 @@ struct ScanScreen: View {
 
     /// A discovered device row: watch icon, name, mono address, and a
     /// color-coded signal strength pill. Tapping connects to the device.
-    private func deviceRow(for device: GarminDevice) -> some View {
+    private func deviceRow(for row: ScannedDeviceRow) -> some View {
         Button {
-            viewModel.connect(to: device)
+            viewModel.connect(toRow: row)
         } label: {
             HStack(spacing: FieldLayout.spacing12) {
                 Image(systemName: "applewatch")
                     .font(.system(size: 24, weight: .medium))
                     .foregroundStyle(FieldPalette.garminBlue)
                 VStack(alignment: .leading, spacing: FieldLayout.spacing4) {
-                    Text(device.name ?? String(localized: "Unknown Device"))
+                    Text(row.name)
                         .font(FieldType.body)
                         .foregroundStyle(FieldPalette.labelPrimary)
-                    Text(device.id.uuidString)
+                    Text(row.idText)
                         .font(FieldType.numeric)
                         .minimumScaleFactor(0.5)
                         .lineLimit(1)
@@ -330,8 +261,8 @@ struct ScanScreen: View {
                 }
                 Spacer(minLength: FieldLayout.spacing8)
                 StatusPill(
-                    label: String(format: NSLocalizedString("%d dBm", comment: ""), device.rssi),
-                    tint: SignalStrengthMapper.pillTint(for: device.rssi)
+                    label: row.signalText,
+                    tint: SignalStrengthMapper.pillTint(for: row.rssi)
                 )
             }
             .frame(minHeight: FieldLayout.rowMinHeight)

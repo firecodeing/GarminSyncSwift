@@ -13,7 +13,7 @@ struct DeviceSettingsScreen: View {
                 deviceCard
             }
             Section {
-                if viewModel.connectedDevice == nil {
+                if viewModel.showsScanForDevicesAction {
                     NavigationLink {
                         ScanScreen(viewModel: scanViewModel)
                     } label: {
@@ -21,7 +21,8 @@ struct DeviceSettingsScreen: View {
                             .frame(maxWidth: .infinity)
                     }
                     .prominentGlassButtonStyle()
-                } else {
+                }
+                if viewModel.showsChangeDeviceAction {
                     Button {
                         viewModel.disconnect()
                         isChangeDeviceSheetPresented = true
@@ -32,16 +33,17 @@ struct DeviceSettingsScreen: View {
                     .prominentGlassButtonStyle()
                 }
             }
-            if hasKnownDevice {
+            if viewModel.hasKnownDevice {
                 Section {
-                    if viewModel.connectedDevice != nil {
+                    if viewModel.showsDisconnectAction {
                         Button("Disconnect", role: .destructive) {
                             viewModel.disconnect()
                         }
                         .prominentGlassButtonStyle()
-                    } else {
+                    }
+                    if viewModel.showsConnectAction {
                         Button("Connect") {
-                            scanViewModel.reconnectToLastDevice()
+                            viewModel.reconnect()
                         }
                         .prominentGlassButtonStyle()
                     }
@@ -55,13 +57,6 @@ struct DeviceSettingsScreen: View {
         .sheet(isPresented: $isChangeDeviceSheetPresented) {
             ScanScreen(viewModel: scanViewModel)
         }
-    }
-
-    /// Whether any device is known: connected right now or remembered from
-    /// a previous connection. Gates the connection-action section so it
-    /// never renders empty.
-    private var hasKnownDevice: Bool {
-        viewModel.connectedDevice != nil || scanViewModel.hasLastKnownDevice
     }
 
     private var deviceCard: some View {
@@ -81,7 +76,7 @@ struct DeviceSettingsScreen: View {
                 statusBadge
             }
             HStack(spacing: 8) {
-                Image(systemName: batterySymbol)
+                Image(systemName: viewModel.batterySymbolName)
                     .foregroundStyle(Color.accentColor)
                 Text("Battery")
                 Spacer()
@@ -102,10 +97,5 @@ struct DeviceSettingsScreen: View {
 
     private var statusColor: Color {
         ConnectionStateMapper.badgeColor(for: viewModel.connectionState)
-    }
-
-    private var batterySymbol: String {
-        guard let level = viewModel.batteryLevel else { return "battery.100" }
-        return BatterySymbolMapper.batterySymbol(for: level)
     }
 }

@@ -21,6 +21,28 @@ enum ScanState: Equatable {
     case pairing
 }
 
+/// Everything the pairing UI needs to render, derived from the pairing
+/// phase and the connection state. `nil` means no pairing UI; `scanState`
+/// is `.pairing` exactly when this is non-`nil`, so the pairing state can
+/// never render blank. All strings are localized here, in the view model.
+struct PairingPresentation: Equatable {
+    let title: String
+    let subtitle: String
+    /// One step line, or `nil` for terminal phases.
+    let stepText: String?
+    let showsPairButton: Bool
+    let showsCancelButton: Bool
+}
+
+/// One discovered-device row, fully formatted for rendering: the view
+/// keeps only the render-time signal tint.
+struct ScannedDeviceRow: Equatable {
+    let name: String
+    let idText: String
+    let signalText: String
+    let rssi: Int
+}
+
 @MainActor
 public final class ScanScreenViewModel: ObservableObject {
     @Published var bluetoothState: BluetoothState = .unknown
@@ -126,16 +148,150 @@ public final class ScanScreenViewModel: ObservableObject {
 
     /// The current scan state, derived from Bluetooth, connection, pairing,
     /// scanning, and discovery state. Bluetooth-off wins over every other
-    /// state; an active pairing flow (or a connecting/pairing connection, as
-    /// a defensive fallback) wins over the device list, scanning, and idle.
+    /// state; a pairing presentation (see ``pairingPresentation``) wins
+    /// over the device list, scanning, and idle. `.pairing` iff
+    /// `pairingPresentation != nil`, so the pairing state never renders
+    /// blank.
     var scanState: ScanState {
         guard bluetoothState == .poweredOn else { return .bluetoothOff }
-        if pairingState.phase.showsPairingUI || connectionState == .connecting || connectionState == .pairing {
-            return .pairing
-        }
+        if pairingPresentation != nil { return .pairing }
         if !discoveredDevices.isEmpty { return .deviceList }
         if isScanning { return .scanning }
         return .welcome
+    }
+
+    /// The pairing UI presentation for the current phase and connection
+    /// state, per the state-to-screen mapping (first match wins): the
+    /// bond-ask prompt, the connecting/initializing progress, the
+    /// reconnect progress (phase idle while the connection is
+    /// reconnecting), the connected confirmation (phase initialized **or**
+    /// connection connected), or the failure while the connection still
+    /// lags (phase failed while the link is down — or not lagging — falls
+    /// through to the discovery state so there is no stuck pairing
+    /// screen). `nil` when no pairing UI applies, including while
+    /// Bluetooth is off.
+    var pairingPresentation: PairingPresentation? {
+        guard bluetoothState == .poweredOn else { return nil }
+        switch pairingState.phase {
+        case .askBond:
+            return PairingPresentation(
+                title: String(localized: "Pair with your watch?"),
+                subtitle: String(
+                    localized: "Pairing is required to sync with this watch. iOS shows a system pair request on your iPhone when the connection is secured."
+                ),
+                stepText: String(localized: "Waiting for pairing confirmation"),
+                showsPairButton: true,
+                showsCancelButton: true
+            )
+        case .connecting:
+            return PairingPresentation(
+                title: String(localized: "Connecting to your watch"),
+                subtitle: String(localized: "Keep your Garmin watch nearby"),
+                stepText: String(localized: "Connecting to watch"),
+                showsPairButton: false,
+                showsCancelButton: true
+            )
+        case .initializing:
+            return PairingPresentation(
+                title: String(localized: "Confirm the pair request"),
+                subtitle: String(
+                    localized: "Confirm the pair request on your iPhone and the watch screen."
+                ),
+                stepText: String(localized: "Initializing connection"),
+                showsPairButton: false,
+                showsCancelButton: true
+            )
+        case .idle:
+            // The phase is idle while the connection is still being
+            // established (connecting/pairing) or reconnecting: show the
+            // matching progress instead of the welcome or device list.
+            switch connectionState {
+            case .connecting, .pairing:
+                return PairingPresentation(
+                    title: String(localized: "Connecting to your watch"),
+                    subtitle: String(localized: "Keep your Garmin watch nearby"),
+                    stepText: String(localized: "Connecting to watch"),
+                    showsPairButton: false,
+                    showsCancelButton: true
+                )
+            case .reconnecting:
+                return PairingPresentation(
+                    title: String(localized: "Connecting to your watch"),
+                    subtitle: String(localized: "Keep your Garmin watch nearby"),
+                    stepText: String(localized: "Reconnecting to watch"),
+                    showsPairButton: false,
+                    showsCancelButton: true
+                )
+            case .connected:
+                return connectedPresentation
+            case .disconnected:
+                return nil
+            }
+        case .initialized:
+            // GFDI ready: the connected confirmation. Transient — the
+            // screen exits via the auto-dismiss on `.connected` or the
+            // registration flip to the tabs.
+            return connectedPresentation
+        case .failed(let message):
+            switch connectionState {
+            case .connected:
+                // First match: a connected link shows the connected
+                // confirmation even while the phase still reads failed.
+                return connectedPresentation
+            case .connecting, .pairing:
+                // The flow failed while the connection still lags: show
+                // the failure; the error alert also presents via the
+                // error stream.
+                return PairingPresentation(
+                    title: String(localized: "Pairing failed"),
+                    subtitle: message
+                        ?? String(
+                            localized: "The pair request was not confirmed on your iPhone or the watch. Try selecting the watch again."
+                        ),
+                    stepText: nil,
+                    showsPairButton: false,
+                    showsCancelButton: true
+                )
+            case .disconnected, .reconnecting:
+                // The flow failed and the link is down (or a reconnect is
+                // running): fall through to the discovery state; the error
+                // alert presents the failure, so there is no stuck pairing
+                // screen.
+                return nil
+            }
+        }
+    }
+
+    /// The connected confirmation shared by the `.initialized` phase and
+    /// the `.connected` link state.
+    private var connectedPresentation: PairingPresentation {
+        PairingPresentation(
+            title: String(localized: "Connected"),
+            subtitle: String(localized: "Your watch is ready to sync"),
+            stepText: nil,
+            showsPairButton: false,
+            showsCancelButton: false
+        )
+    }
+
+    /// Whether the BLE link is up: the view observes this instead of
+    /// deciding `connectionState == .connected` itself (drives the
+    /// auto-dismiss of the scan screen).
+    var isConnectionReady: Bool {
+        connectionState == .connected
+    }
+
+    /// The discovered devices as fully formatted rows; the view renders
+    /// these instead of reading `GarminDevice` fields itself.
+    var deviceRows: [ScannedDeviceRow] {
+        discoveredDevices.map { device in
+            ScannedDeviceRow(
+                name: device.name ?? String(localized: "Unknown Device"),
+                idText: device.id.uuidString,
+                signalText: String(format: NSLocalizedString("%d dBm", comment: ""), device.rssi),
+                rssi: device.rssi
+            )
+        }
     }
 
     /// Called when the scan screen disappears: cancels an active pairing
@@ -171,8 +327,10 @@ public final class ScanScreenViewModel: ObservableObject {
     }
 
     /// Device-list tap: enters the bond-ask phase of the stepped pairing
-    /// flow (pairing is mandatory on explicit selection).
-    func connect(to device: GarminDevice) {
+    /// flow (pairing is mandatory on explicit selection). Resolves the
+    /// tapped row back to the discovered device.
+    func connect(toRow row: ScannedDeviceRow) {
+        guard let device = discoveredDevices.first(where: { $0.id.uuidString == row.idText }) else { return }
         let useCase = startPairingUseCase
         Task { @concurrent in
             await useCase.execute(to: device)
@@ -206,6 +364,12 @@ public final class ScanScreenViewModel: ObservableObject {
 
     func dismissError() {
         errorMessage = nil
+    }
+
+    /// The error alert message; the alert only presents while a message
+    /// is set, so the empty fallback lives here, out of the view.
+    var errorAlertMessage: String {
+        errorMessage ?? ""
     }
 
     /// Opens the Settings app to this app's page. iOS does not expose a

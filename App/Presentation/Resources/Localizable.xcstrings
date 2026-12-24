@@ -301,9 +301,6 @@
     "Body Battery" : {
 
     },
-    "Bond" : {
-
-    },
     "COM Act" : {
 
     },
@@ -392,6 +389,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connected"
+          }
+        }
+      }
+    },
+    "Connecting to watch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting to watch"
           }
         }
       }
@@ -681,8 +688,15 @@
     "Importing…" : {
 
     },
-    "Initialize" : {
-
+    "Initializing connection" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Initializing connection"
+          }
+        }
+      }
     },
     "Insights" : {
 
@@ -880,6 +894,16 @@
     "Pair your Garmin watch to sync workouts, health, and sleep data." : {
 
     },
+    "Pairing failed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pairing failed"
+          }
+        }
+      }
+    },
     "Pairing is required to sync with this watch. iOS shows a system pair request on your iPhone when the connection is secured." : {
 
     },
@@ -938,6 +962,16 @@
     },
     "Reconnect" : {
 
+    },
+    "Reconnecting to watch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Reconnecting to watch"
+          }
+        }
+      }
     },
     "Reconnecting…" : {
       "localizations" : {
@@ -1417,6 +1451,16 @@
     "Waiting for data…" : {
 
     },
+    "Waiting for pairing confirmation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Waiting for pairing confirmation"
+          }
+        }
+      }
+    },
     "Watch Not Connected" : {
 
     },
@@ -1449,6 +1493,16 @@
     },
     "You had some restful moments on this day." : {
 
+    },
+    "Your watch is ready to sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your watch is ready to sync"
+          }
+        }
+      }
     },
     "awake" : {
 

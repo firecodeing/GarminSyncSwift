@@ -1,6 +1,5 @@
 import Foundation
 import Synchronization
-@testable import GarminSyncIos
 
 /// Reads the current value of a replaying state stream: every subscription
 /// immediately receives the current value, so this returns it

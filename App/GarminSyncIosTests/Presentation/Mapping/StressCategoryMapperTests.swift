@@ -1,6 +1,6 @@
 import SwiftUI
 import Testing
-@testable import GarminSyncIos
+@testable import Presentation
 
 struct StressCategoryMapperTests {
     @Test

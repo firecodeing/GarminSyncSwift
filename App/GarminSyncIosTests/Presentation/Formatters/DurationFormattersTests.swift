@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GarminSyncIos
+@testable import Presentation
 
 struct DurationFormattersTests {
     @Test

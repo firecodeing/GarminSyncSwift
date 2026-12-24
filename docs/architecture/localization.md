@@ -4,10 +4,12 @@ All user-facing strings in the app must be translatable. This is a hard
 requirement — no hardcoded strings in views, view models, or anywhere in
 the presentation layer.
 
-**The Domain layer (including `Entities/`) contains no user-facing strings
-at all.** Entities are pure data types — no localized strings, no string
-literals, no `String(localized:)` calls. If a domain type needs display
-text, format it in the Presentation layer instead.
+**Presentation is the only layer that localizes.** The Domain and Data
+layers contain no localized-string APIs at all — no `String(localized:)`,
+no `NSLocalizedString`, no `.localized`. Domain entities are pure data
+types (enum values and non-localized raw data), and Data works purely with
+Domain values — it never constructs user-facing display text. If a lower
+layer needs display text, format it in the Presentation layer instead.
 
 ## Rules
 
@@ -18,7 +20,7 @@ text, format it in the Presentation layer instead.
   passed to alerts).
 - **String Catalog** (`.xcstrings`) is the source of truth for
   translations. Strings are extracted automatically at build time when
-  `SWIFT_EMIT_LOC_STRINGS` is enabled (already set in `App/project.yml`).
+  `SWIFT_EMIT_LOC_STRINGS` is enabled (set on the Presentation target).
 - **No string concatenation** for localized text. Use `String(format:)`
   with format specifiers instead of building strings by appending
   variables.
@@ -43,8 +45,9 @@ Text("\(value)% complete")
 ## String Catalog
 
 The app uses Xcode's String Catalog (`.xcstrings`) for managing
-translations. The catalog is generated automatically from source code
-annotations. To add a new language:
+translations. The catalog lives in the Presentation target — the only
+layer that localizes — and that target sets `SWIFT_EMIT_LOC_STRINGS=YES`
+so builds keep the catalog in sync. To add a new language:
 
 1. Open the `.xcstrings` file in Xcode
 2. Add the target language
@@ -53,7 +56,7 @@ annotations. To add a new language:
 The String Catalog handles pluralization, gender, and other locale-specific
 rules automatically.
 
-Building may update `App/GarminSyncIos/Resources/Localizable.xcstrings`
+Building may update `App/Presentation/Resources/Localizable.xcstrings`
 automatically (via `SWIFT_EMIT_LOC_STRINGS` extraction). These updates are
 expected and okay — you do not need to revert them. Keep new-string
 additions; unrelated extraction churn may be dropped.

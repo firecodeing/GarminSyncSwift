@@ -1,8 +1,9 @@
 import Foundation
 import Testing
 import UIKit
+@testable import Data
+@testable import Domain
 @testable import GarminCore
-@testable import GarminSyncIos
 
 struct LiveMetricsServiceTests {
     private let receive = UUID(uuidString: "6A4E2810-667B-11E3-949A-0800200C9A66")!

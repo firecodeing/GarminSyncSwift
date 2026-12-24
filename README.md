@@ -10,7 +10,7 @@ sleep, HRV, vitals), and exports health data to HealthKit.
 ## Status
 
 The protocol core, BLE transport, communicator v2, file sync, FIT parsing
-(activities, monitoring, sleep, HRV, vitals), and SwiftData persistence
+(activities, monitoring, sleep, HRV, vitals), and SQLite persistence
 models are implemented and unit-tested. Synced sleep
 stages are persisted too, so sleep history renders in the app. The SwiftUI app
 shell with scan, a My Day–style summary dashboard, live metrics, insights, and
@@ -25,7 +25,7 @@ to come: background sync and a real-watch smoke test.
 - [x] Auth negotiation, file sync (chunked V2 transfers with resume,
       following the Gadetbridge flow — see [Sync flow](#sync-flow)), FIT
       parsing (activities, monitoring, sleep, HRV, vitals)
-- [x] SwiftData persistence models (`Persistence`)
+- [x] SQLite persistence models (`Persistence`, via SQLiteData)
 - [~] App UI: SwiftUI shell with scan, summary dashboard, live metrics,
       insights, and settings screens
 - [x] Live metrics: on-demand realtime streams from the watch during

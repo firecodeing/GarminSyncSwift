@@ -17,9 +17,15 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 | FIT encoding (planned) | FIT file encoding via the official Garmin FIT Swift SDK (parsing is implemented in `GarminCore`) | `service/devices/garmin/fit/` |
 | `GarminDevice` (planned) | Session, auth negotiation, file sync engine (communicator v2 core already in `GarminCore`) | `GarminSupport.java`, `FileTransferHandler` |
 | `BLEKit` | CoreBluetooth central + ML transport (scan, connect, state restoration, reconnect backoff) | `service/btle/` |
-| `Persistence` | SwiftData models (device, activity samples and records, workouts and laps, sleep sessions and assessments, vitals such as stress, HRV, weight and blood pressure, PAI) | GreenDAO schema, `devices/garmin/*SampleProvider` |
+| `Persistence` | SQLiteData `@Table` models (device, activity samples and records, workouts and laps, sleep sessions and assessments, vitals such as stress, HRV, weight and blood pressure, PAI) | GreenDAO schema, `devices/garmin/*SampleProvider` |
 | `HealthKitExport` | HealthKit export of synced data to Apple Health (workouts, heart rate, steps, energy, distance, HRV, weight, body composition, sleep); iOS 18+, depends on `GarminCore` and `Persistence` | None — iOS HealthKit only |
-| App | SwiftUI UI, scan/pair/dashboard/live metrics/settings, clean architecture (Presentation/Domain/Data) | Android app UI |
+| `Domain` (app framework) | Innermost app layer: entities, use cases, repository protocols. Pure business logic, no dependencies | Android app module |
+| `Data` (app framework) | Repository and service implementations; depends on `Domain` plus the infrastructure packages | Android app module |
+| `Presentation` (app framework) | SwiftUI UI: scan/pair/dashboard/live metrics/settings; depends only on `Domain`; the only layer that localizes | Android app UI |
+| `GarminSyncIos` (app) | Thin app target: DI composition root and resources; wires the three frameworks together | Android app UI |
+
+The four app targets are Xcode targets generated from `App/project.yml`;
+the packages above are products of the root SPM package (`Package.swift`).
 
 ## Dependencies
 
@@ -38,7 +44,7 @@ Detailed architecture topics are split into focused documents:
 | [Protocol Layers](architecture/protocol-layers.md) | BLE transport, COBS framing, GFDI messages, encryption, auth negotiation, GDI protobuf, communicator v2, file transfer, file sync service |
 | [BLE Transport](architecture/ble-transport.md) | CoreBluetooth wrapper (`BLEKit`), central management, peripheral connections, reconnection |
 | [FIT Parsing](architecture/fit-parsing.md) | FIT file decoding via the Garmin FIT Swift SDK, typed parsers for activity, monitoring, sleep, HRV and vitals files |
-| [Persistence](architecture/persistence.md) | SwiftData models and local storage |
+| [Persistence](architecture/persistence.md) | SQLiteData models and local storage |
 | [Localization](architecture/localization.md) | String translatability requirements and String Catalog usage |
 | [Testing](architecture/testing.md) | Test strategy, frameworks, and coverage |
 | [Design System](architecture/design-system.md) | Field Instrument palette roles, typography principles, and the unboxed-content principle |
@@ -46,24 +52,31 @@ Detailed architecture topics are split into focused documents:
 
 ## App architecture (clean architecture)
 
-The iOS app follows clean architecture with three layers:
+The iOS app follows clean architecture with three layers, each an Xcode
+framework target, plus a thin app target:
 
 ```
-Presentation (SwiftUI Views + ViewModels)
-        ↓
-Domain (Use Cases + Repository Protocols)
-        ↓
-Data (Repository + Service Implementations)
+Domain (Entities + Use Cases + Repository Protocols)   — no dependencies
+   ↑
+   ├── Data (Repository + Service Implementations)     — Domain + infrastructure packages
+   └── Presentation (SwiftUI Views + ViewModels)       — Domain only
 ```
 
-- **Presentation** — SwiftUI views and view models. View models depend only
-  on use cases, never on repositories directly.
-- **Domain** — use cases and repository protocols. Pure business logic, no
-  framework dependencies.
-- **Data** — repository and service implementations.
+- **Domain** — entities, use cases, and repository protocols. Pure business
+  logic; the target declares no dependencies, so no Domain file can import an
+  infrastructure package or another app framework.
+- **Presentation** — SwiftUI views and view models. Depends only on `Domain`;
+  view models depend only on use cases, never on repositories directly. It is
+  the only layer that localizes.
+- **Data** — repository and service implementations. Depends on `Domain` plus
+  the infrastructure packages (`GarminCore`, `BLEKit`, `Persistence`, …).
 
-Dependencies flow inward only: `Presentation → Domain → Data`. The Data layer
-is wired at the app entry point (`GarminSyncIosApp.swift`).
+The target dependencies in `App/project.yml` are the enforcement mechanism
+for the strict layer boundaries: a forbidden import (e.g. `Presentation`
+importing `Data`, or any layer importing a package its target does not
+declare) is a compile error. The thin `GarminSyncIos` app target wires all
+three frameworks together at the composition root
+(`GarminSyncIosApp.swift`).
 
 ### Concurrency model
 
@@ -74,9 +87,8 @@ work:
 |---|---|
 | Presentation (views and view models) | Main actor — the UI thread |
 | Bluetooth and the watch packet pipeline | A dedicated serial delegate queue (CoreBluetooth requires serial delegate callbacks); packets are processed one at a time, in arrival order |
-| Persistence (SwiftData) | A dedicated persistence actor with async APIs |
+| Persistence (SQLiteData) | A dedicated persistence actor with async APIs |
 | Heavy computation (parsing, insights, charts) | Background executors, off the main actor |
-| Debug logging | Buffered in memory, then flushed on a background executor — never on the calling thread |
 
 State reaches the UI through async streams that view models consume in
 structured tasks; commands to lower layers are async functions, and small
@@ -100,9 +112,9 @@ implementation** — never a collection of unrelated types. Specifically:
   one shared type (e.g. a generic `ChartPoint` for date/value series)
   rather than keeping per-feature copies. Do not copy types into `Entities/`
   per feature.
-- **No localization in the Domain layer.** Entities and use cases contain
-  no user-facing strings — no `String(localized:)`, no string literals.
-  Format display text in the Presentation layer. See
+- **No localization outside the Presentation layer.** Domain and Data
+  contain no user-facing strings — no `String(localized:)`, no
+  `NSLocalizedString`. Format display text in the Presentation layer. See
   [Localization](architecture/localization.md).
 - Extensions go in the file of the type they extend, or in a
   `TypeName+Extension.swift` file when they add behavior across files.
@@ -202,7 +214,7 @@ Two Sourcery configs exist:
 | Config | Sources | Output |
 |---|---|---|
 | `.sourcery.yml` | `Sources/GarminCore` | `Tests/GarminCoreTests/Generated` |
-| `.sourcery-app.yml` | `Sources/GarminCore`, `App/GarminSyncIos/Domain`, `App/GarminSyncIos/Data` | `App/GarminSyncIosTests/Generated` |
+| `.sourcery-app.yml` | `Sources/GarminCore`, `App/Domain`, `App/Data` | `App/GarminSyncIosTests/Generated` |
 
 Both use the `Templates/AutoMockable.stencil` template.
 

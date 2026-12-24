@@ -1,5 +1,5 @@
 import Testing
-@testable import GarminSyncIos
+@testable import Presentation
 
 struct AppTabTests {
     @Test

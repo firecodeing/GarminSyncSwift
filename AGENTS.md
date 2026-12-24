@@ -29,7 +29,8 @@ next task.
 The iOS app Xcode project is generated, not hand-edited. The source of truth
 is `App/project.yml`; the generated `App/GarminSyncIos.xcodeproj` should not
 be committed. After changing `project.yml` or adding source files under
-`App/GarminSyncIos/`, regenerate with:
+`App/Domain/`, `App/Data/`, `App/Presentation/`, or `App/GarminSyncIos/`,
+regenerate with:
 
 ```bash
 cd App && xcodegen
@@ -37,9 +38,13 @@ cd App && xcodegen
 
 Use `make configure` to regenerate.
 
-The app target `GarminSyncIos` (iOS, SwiftUI) depends on the local package
-products `GarminCore`, `GarminProtobuf`, `BLEKit`, `Persistence`, and
-`HealthKitExport`.
+The app is split into four Xcode targets: the `Domain`, `Data`, and
+`Presentation` frameworks plus the thin `GarminSyncIos` app target (DI
+composition root and resources). `Domain` has no dependencies; `Presentation`
+depends on `Domain` only and is the only layer that localizes; `Data` depends
+on `Domain` plus the local package products `GarminCore`, `GarminProtobuf`,
+`BLEKit`, `Persistence`, and `HealthKitExport`; the app target depends on the
+three frameworks and no package products.
 
 ## Building and testing the iOS app
 

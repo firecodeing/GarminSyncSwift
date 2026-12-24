@@ -39,6 +39,10 @@ let package = Package(
             url: "https://github.com/garmin/fit-swift-sdk.git",
             from: "21.223.0"
         ),
+        .package(
+            url: "https://github.com/pointfreeco/sqlite-data",
+            from: "1.9.0"
+        ),
     ],
     targets: [
         .target(
@@ -62,7 +66,10 @@ let package = Package(
             ]
         ),
         .target(
-            name: "Persistence"
+            name: "Persistence",
+            dependencies: [
+                .product(name: "SQLiteData", package: "sqlite-data"),
+            ]
         ),
         .target(
             name: "HealthKitExport",
@@ -77,7 +84,10 @@ let package = Package(
         ),
         .testTarget(
             name: "PersistenceTests",
-            dependencies: ["Persistence"]
+            dependencies: [
+                "Persistence",
+                .product(name: "SQLiteData", package: "sqlite-data"),
+            ]
         ),
         .testTarget(
             name: "HealthKitExportTests",

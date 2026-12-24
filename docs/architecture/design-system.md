@@ -3,7 +3,7 @@
 Concept-level overview of the Field Instrument design system used by the
 SwiftUI app's Field screens (Dashboard, Insights, Live Metrics, Scan, and
 their detail pages). Design tokens live in
-`App/GarminSyncIos/Presentation/Common/` (`FieldPalette`, `FieldType`,
+`App/Presentation/Common/` (`FieldPalette`, `FieldType`,
 `FieldLayout`); shared components live in `Presentation/Components/`.
 
 The goal is a clinical-instrument aesthetic: precise typography, a locked

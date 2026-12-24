@@ -10,14 +10,33 @@ options:
 packages:
   GarminSync:
     path: ..
+  sqlite-data:
+    url: https://github.com/pointfreeco/sqlite-data
+    version: "1.13.0"
 
 targets:
-  GarminSyncIos:
-    type: application
+  Domain:
+    type: framework
     platform: iOS
     sources:
-      - path: GarminSyncIos
+      - path: Domain
+    # NO dependencies — Domain is the pure innermost layer (system modules only)
+    settings:
+      base:
+        SWIFT_VERSION: 6.0
+        GENERATE_INFOPLIST_FILE: YES
+      configs:
+        Debug:
+          ENABLE_TESTABILITY: YES
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+
+  Data:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Data
     dependencies:
+      - target: Domain
       - package: GarminSync
         product: GarminCore
       - package: GarminSync
@@ -28,6 +47,43 @@ targets:
         product: Persistence
       - package: GarminSync
         product: HealthKitExport
+      - package: sqlite-data
+        product: SQLiteData
+    settings:
+      base:
+        SWIFT_VERSION: 6.0
+        GENERATE_INFOPLIST_FILE: YES
+      configs:
+        Debug:
+          ENABLE_TESTABILITY: YES
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+
+  Presentation:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Presentation
+    dependencies:
+      - target: Domain   # Domain only — no SPM products, no Data (strict CA)
+    settings:
+      base:
+        SWIFT_VERSION: 6.0
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+      configs:
+        Debug:
+          ENABLE_TESTABILITY: YES
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+
+  GarminSyncIos:
+    type: application
+    platform: iOS
+    sources:
+      - path: GarminSyncIos
+    dependencies:
+      - target: Domain
+      - target: Data
+      - target: Presentation
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.garminsync.GarminSyncIos
@@ -50,7 +106,12 @@ targets:
     sources:
       - path: GarminSyncIosTests
     dependencies:
+      # target: GarminSyncIos stays — XcodeGen wires TEST_HOST (app as test host)
+      # from it; FieldTypeTests resolve UIAppFonts registered in the app's Info.plist
       - target: GarminSyncIos
+      - target: Domain
+      - target: Data
+      - target: Presentation
       - package: GarminSync
         product: GarminCore
       - package: GarminSync
@@ -59,8 +120,8 @@ targets:
         product: BLEKit
       - package: GarminSync
         product: Persistence
-      - package: GarminSync
-        product: HealthKitExport
+      - package: sqlite-data
+        product: SQLiteData
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

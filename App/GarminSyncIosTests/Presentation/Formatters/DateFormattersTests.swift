@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GarminSyncIos
+@testable import Presentation
 
 struct DateFormattersTests {
     private let date = Date(timeIntervalSince1970: 1_772_000_000)

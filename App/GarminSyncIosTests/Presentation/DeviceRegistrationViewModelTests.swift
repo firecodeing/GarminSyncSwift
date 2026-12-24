@@ -1,5 +1,6 @@
 import Testing
-@testable import GarminSyncIos
+@testable import Domain
+@testable import Presentation
 
 @MainActor
 struct DeviceRegistrationViewModelTests {

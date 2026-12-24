@@ -1,0 +1,9 @@
+sources:
+  - App/Domain
+templates:
+  - Templates
+output: App/TestSupport/Generated/Domain/DomainMocks.generated.swift
+args:
+  autoMockableImports: []
+  autoMockableTestableImports:
+    - Domain

@@ -50,4 +50,7 @@ jobs:
           fi
           echo "UDID=$UDID" >> "$GITHUB_ENV"
       - name: Test
-        run: xcodebuild test -project App/GarminSyncIos.xcodeproj -scheme GarminSyncIos -destination "platform=iOS Simulator,id=$UDID"
+        run: |
+          for scheme in Domain Data Presentation GarminSyncIos; do
+            xcodebuild test -project App/GarminSyncIos.xcodeproj -scheme "$scheme" -destination "platform=iOS Simulator,id=$UDID"
+          done

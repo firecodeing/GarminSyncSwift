@@ -1,10 +1,9 @@
 sources:
   - Sources/GarminCore
-  - App/Domain
   - App/Data
 templates:
   - Templates
-output: App/GarminSyncIosTests/Generated
+output: App/TestSupport/Generated/Data/DataMocks.generated.swift
 args:
   autoMockableImports:
     - GarminCore

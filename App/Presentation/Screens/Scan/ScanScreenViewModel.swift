@@ -153,7 +153,13 @@ public final class ScanScreenViewModel: ObservableObject {
     /// `pairingPresentation != nil`, so the pairing state never renders
     /// blank.
     var scanState: ScanState {
+        // The simulator has no Bluetooth hardware: CoreBluetooth never
+        // reports .poweredOn there, which would pin the screen on
+        // .bluetoothOff. The guard is skipped on simulator only so the
+        // scan/pairing UI stays explorable; scanning finds no devices.
+        #if !targetEnvironment(simulator)
         guard bluetoothState == .poweredOn else { return .bluetoothOff }
+        #endif
         if pairingPresentation != nil { return .pairing }
         if !discoveredDevices.isEmpty { return .deviceList }
         if isScanning { return .scanning }
@@ -171,7 +177,12 @@ public final class ScanScreenViewModel: ObservableObject {
     /// screen). `nil` when no pairing UI applies, including while
     /// Bluetooth is off.
     var pairingPresentation: PairingPresentation? {
+        // Identical simulator bypass as ``scanState``: both guards must stay
+        // in sync so `scanState == .pairing` iff `pairingPresentation != nil`
+        // on every platform.
+        #if !targetEnvironment(simulator)
         guard bluetoothState == .poweredOn else { return nil }
+        #endif
         switch pairingState.phase {
         case .askBond:
             return PairingPresentation(

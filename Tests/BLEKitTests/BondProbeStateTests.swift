@@ -29,20 +29,20 @@ struct BondProbeStateTests {
     @Test
     func successfulReadAdvancesToNextCharacteristic() {
         var state = BondProbeState(characteristics: [characteristicA, characteristicB, characteristicC])
-        let first = state.record(event: .readSucceeded(characteristic: characteristicA, value: [0x01]))
+        let first = state.record(event: .readSucceeded(characteristic: characteristicA))
         #expect(first == .readNext(characteristic: characteristicB))
-        let second = state.record(event: .readSucceeded(characteristic: characteristicB, value: [0x02]))
+        let second = state.record(event: .readSucceeded(characteristic: characteristicB))
         #expect(second == .readNext(characteristic: characteristicC))
     }
 
     @Test
     func allReadsSucceedFallsBackToHandshake() {
         var state = BondProbeState(characteristics: [characteristicA, characteristicB])
-        _ = state.record(event: .readSucceeded(characteristic: characteristicA, value: []))
-        let last = state.record(event: .readSucceeded(characteristic: characteristicB, value: []))
+        _ = state.record(event: .readSucceeded(characteristic: characteristicA))
+        let last = state.record(event: .readSucceeded(characteristic: characteristicB))
         #expect(last == .fallbackNoProtectedCharacteristic)
         // The probe is settled: later callbacks are ignored.
-        let late = state.record(event: .readSucceeded(characteristic: characteristicB, value: []))
+        let late = state.record(event: .readSucceeded(characteristic: characteristicB))
         #expect(late == .ignored)
     }
 
@@ -60,7 +60,7 @@ struct BondProbeStateTests {
     func bondTargetSuccessEstablishesBond() {
         var state = BondProbeState(characteristics: [characteristicA, characteristicB])
         _ = state.record(event: .readFailedInsufficientSecurity(characteristic: characteristicA))
-        let established = state.record(event: .readSucceeded(characteristic: characteristicA, value: [0xFF]))
+        let established = state.record(event: .readSucceeded(characteristic: characteristicA))
         #expect(established == .bondEstablished(characteristic: characteristicA))
         // The probe is settled: later callbacks are ignored.
         let late = state.record(event: .readFailedInsufficientSecurity(characteristic: characteristicA))
@@ -103,7 +103,7 @@ struct BondProbeStateTests {
         #expect(reason.contains("deadline"))
         // The probe is settled now: later callbacks are ignored.
         let late = state.record(
-            event: .readSucceeded(characteristic: characteristicA, value: []),
+            event: .readSucceeded(characteristic: characteristicA),
             at: start.addingTimeInterval(62)
         )
         #expect(late == .ignored)
@@ -129,7 +129,7 @@ struct BondProbeStateTests {
         let advanced = state.record(event: .readFailedOther(characteristic: characteristicA, detail: "timeout"))
         #expect(advanced == .readNext(characteristic: characteristicB))
         // The probe continues with the next characteristic.
-        let next = state.record(event: .readSucceeded(characteristic: characteristicB, value: []))
+        let next = state.record(event: .readSucceeded(characteristic: characteristicB))
         #expect(next == .readNext(characteristic: characteristicC))
     }
 

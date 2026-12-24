@@ -18,11 +18,11 @@ public final class GarminPeripheralConnection: NSObject {
     public private(set) var communicator: CommunicatorV2?
     private let onGFDIPacket: ([UInt8]) -> Void
     private let onReady: (GarminPeripheralConnection) -> Void
-    /// Invoked when the initial setup write fails before the GFDI handle was
-    /// registered (the user declined the iOS system pair prompt, or the
-    /// pairing retry budget/deadline was exhausted). Set at init by
-    /// ``GarminBLECentral``; invoked on the delegate queue before the write
-    /// failure is handed to the transport.
+    /// Invoked when the initial setup write or the handshake notify-enable
+    /// fails before the GFDI handle was registered (the user declined the
+    /// iOS system pair prompt, or the link could not be encrypted). Set at
+    /// init by ``GarminBLECentral``; invoked on the delegate queue before the
+    /// write failure is handed to the transport.
     private let onPairingError: (GarminPeripheralConnection, (any Error)?) -> Void
     /// Invoked when the bond probe asks for a reconnect (the in-place bond
     /// wait ran past its bound while the pairing dialog was still open).
@@ -32,28 +32,14 @@ public final class GarminPeripheralConnection: NSObject {
     private let onBondReconnectRequested: (GarminPeripheralConnection) -> Bool
     private var transport: GarminPeripheralTransport?
     private let logger = SyncLogger(category: "ble")
-    /// Serial delegate queue injected by ``GarminBLECentral``. Every retry or
-    /// backoff timer is scheduled on it via `asyncAfter`, so all pairing-retry
-    /// state below keeps the single-writer confinement documented on
+    /// Serial delegate queue injected by ``GarminBLECentral``. Every bond-wait
+    /// retry timer is scheduled on it via `asyncAfter`, so the probe state
+    /// below keeps the single-writer confinement documented on
     /// ``GarminBLECentral``.
     private let delegateQueue: DispatchQueue
-    /// Whether notifications are enabled on the receive characteristic.
-    private var notificationsReady = false
-    /// The receive characteristic selected at discovery, for notify retries.
-    private weak var receiveCharacteristic: CBCharacteristic?
+    /// The receive characteristic UUID selected at discovery; notify-state
+    /// callbacks feed pairing failure reporting only for this characteristic.
     private var receiveCharacteristicUUID: UUID?
-    /// Whether a close-all-services write issued by ``maybeIssueCloseAllWrite()``
-    /// is outstanding (the GFDI handle is not registered yet). Single-flight
-    /// guard against duplicate close-all-services writes.
-    private var closeAllWriteInFlight = false
-    /// Whether a close-all-services write retry is scheduled or deferred
-    /// because notifications are not ready yet.
-    private var closeAllWriteRetryPending = false
-    /// Invalidates stale close-all-services retry timers: bumped whenever a
-    /// write is issued or the write operation settles.
-    private var closeAllWriteRetryGeneration = 0
-    /// Per-operation retry budgets for the pairing handshake.
-    private var pairingRetryState = PairingRetryState()
     /// The bond-trigger probe state machine, active from characteristic
     /// discovery until the probe resolves (bond established, no protected
     /// characteristic found, or failure).
@@ -61,8 +47,7 @@ public final class GarminPeripheralConnection: NSObject {
     /// The characteristic the current probe read targets.
     private weak var probeTarget: CBCharacteristic?
     /// Invalidates stale bond-wait retry timers: bumped whenever a probe
-    /// read is issued or the probe settles. Mirrors
-    /// ``closeAllWriteRetryGeneration``.
+    /// read is issued or the probe settles.
     private var probeRetryGeneration = 0
     /// The characteristic pair selected at discovery, held so the
     /// handshake can start after the bond probe resolves.
@@ -103,10 +88,9 @@ public final class GarminPeripheralConnection: NSObject {
 
     public func start() {
         logger.log("start identifier=\(identifier.shortLogHash) discovering GFDI services")
-        // Discover every service the watch exposes, not just GFDI: the
-        // on-device probe needs the full GATT map to identify characteristics
-        // outside GFDI (e.g. pairing-trigger characteristics).
-        peripheral.discoverServices(nil)
+        // Discover only the GFDI service: the bond probe and the handshake
+        // operate exclusively on its characteristics.
+        peripheral.discoverServices([CBUUIDBridge.cbUUID(GarminML.service)])
     }
 
     /// Whether the bond probe is waiting on a frozen bond target: the pairing
@@ -140,27 +124,6 @@ public final class GarminPeripheralConnection: NSObject {
         return hex + suffix
     }
 
-    /// Full property set of a GATT characteristic, as a stable
-    /// comma-separated string. The encryption-required flags matter most:
-    /// they identify the characteristic whose access forces the iOS bond.
-    private func describe(_ properties: CBCharacteristicProperties) -> String {
-        [
-            (CBCharacteristicProperties.broadcast, "broadcast"),
-            (CBCharacteristicProperties.read, "read"),
-            (CBCharacteristicProperties.writeWithoutResponse, "writeWithoutResponse"),
-            (CBCharacteristicProperties.write, "write"),
-            (CBCharacteristicProperties.notify, "notify"),
-            (CBCharacteristicProperties.indicate, "indicate"),
-            (CBCharacteristicProperties.authenticatedSignedWrites, "authenticatedSignedWrites"),
-            (CBCharacteristicProperties.extendedProperties, "extendedProperties"),
-            (CBCharacteristicProperties.notifyEncryptionRequired, "notifyEncryptionRequired"),
-            (CBCharacteristicProperties.indicateEncryptionRequired, "indicateEncryptionRequired"),
-        ]
-        .filter { properties.contains($0.0) }
-        .map(\.1)
-        .joined(separator: ",")
-    }
-
     /// Whether the error is a CoreBluetooth ATT insufficient-authentication or
     /// insufficient-encryption failure — the signal that iOS is (or should be)
     /// pairing the watch.
@@ -173,94 +136,6 @@ public final class GarminPeripheralConnection: NSObject {
         guard nsError.domain == CBATTErrorDomain else { return false }
         return nsError.code == CBATTError.Code.insufficientAuthentication.rawValue
             || nsError.code == CBATTError.Code.insufficientEncryption.rawValue
-    }
-
-    /// Re-issues the notify-enable on the receive characteristic (retry timer).
-    /// Must run on ``delegateQueue``.
-    private func retryNotifications() {
-        guard let receive = receiveCharacteristic else { return }
-        logger.log(
-            "pairing-retry identifier=\(identifier.shortLogHash) " +
-                "operation=notifications event=retrying-setNotifyValue"
-        )
-        peripheral.setNotifyValue(true, for: receive)
-    }
-
-    /// Issues the close-all-services write once, single-flight.
-    ///
-    /// Guards: no GFDI handle yet, no close-all-services write outstanding,
-    /// and notifications ready — a write issued while notifications are down
-    /// would have its closeAllResponse lost. When notifications are not ready
-    /// the retry stays pending; the notify-ready nudge re-issues it.
-    /// Must run on ``delegateQueue``.
-    private func maybeIssueCloseAllWrite() {
-        guard communicator?.hasGFDIHandle == false else { return }
-        guard !closeAllWriteInFlight else { return }
-        guard notificationsReady else {
-            logger.log(
-                "pairing-retry identifier=\(identifier.shortLogHash) operation=closeAllServicesWrite " +
-                    "event=deferred reason=notifications-not-ready"
-            )
-            return
-        }
-        guard let transport else { return }
-        closeAllWriteInFlight = true
-        closeAllWriteRetryPending = false
-        // The issued write supersedes any pending retry timer.
-        closeAllWriteRetryGeneration += 1
-        logger.log(
-            "pairing-retry identifier=\(identifier.shortLogHash) operation=closeAllServicesWrite " +
-                "event=write-issued attempts=\(pairingRetryState.attempts(for: .closeAllServicesWrite))"
-        )
-        transport.write(HandleManagementMessage.closeAllServices())
-    }
-
-    /// Handles a ``PairingRetryAction`` from the retry state machine: schedules
-    /// the retry on ``delegateQueue`` (preserving single-writer confinement) or
-    /// reports the failure through ``onPairingError``. Must run on
-    /// ``delegateQueue``.
-    private func handlePairingRetryAction(
-        _ action: PairingRetryAction,
-        operation: PairingRetryOperation,
-        error: (any Error)?
-    ) {
-        switch action {
-        case .retry(_, let delay):
-            logger.log(
-                "pairing-retry identifier=\(identifier.shortLogHash) operation=\(Self.describe(operation)) " +
-                    "event=retry-scheduled delay=\(delay)s " +
-                    "attempts=\(pairingRetryState.attempts(for: operation))"
-            )
-            let generation = closeAllWriteRetryGeneration
-            delegateQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self else { return }
-                switch operation {
-                case .notifications:
-                    self.retryNotifications()
-                case .closeAllServicesWrite:
-                    // A stale timer (superseded by an issued write or a
-                    // settled operation) must not issue another write.
-                    guard generation == self.closeAllWriteRetryGeneration else { return }
-                    self.maybeIssueCloseAllWrite()
-                }
-            }
-        case .failed(let reason):
-            logger.log(
-                "pairing-retry identifier=\(identifier.shortLogHash) operation=\(Self.describe(operation)) " +
-                    "event=failed reason=\(reason) " +
-                    "attempts=\(pairingRetryState.attempts(for: operation))"
-            )
-            onPairingError(self, error)
-        case .deadlineExceeded:
-            logger.log(
-                "pairing-retry identifier=\(identifier.shortLogHash) operation=\(Self.describe(operation)) " +
-                    "event=deadline-exceeded " +
-                    "attempts=\(pairingRetryState.attempts(for: operation))"
-            )
-            onPairingError(self, error)
-        case .completed, .ignored:
-            break
-        }
     }
 
     /// Builds the bond probe list and issues the first protected read.
@@ -284,8 +159,9 @@ public final class GarminPeripheralConnection: NSObject {
             let first = characteristics.first(where: { CBUUIDBridge.uuid($0.uuid) == firstUUID }) else
         {
             // No readable probe characteristic: no read can trigger the
-            // bond, so the handshake starts directly. The PairingRetryState
-            // safety net covers a watch that protects its writes only.
+            // bond, so the handshake starts directly. A watch that protects
+            // its writes only fails the first handshake write immediately
+            // through ``onPairingError``.
             logger.log(
                 "bondProbe start identifier=\(identifier.shortLogHash) characteristics=\(probeUUIDs.count) " +
                     "outcome=noProtectedCharacteristic"
@@ -370,7 +246,7 @@ public final class GarminPeripheralConnection: NSObject {
             logger.log(
                 "bondProbe read characteristic=\(characteristicUUID) value=\(Self.hexPreview([UInt8](value)))"
             )
-            event = .readSucceeded(characteristic: characteristicUUID, value: [UInt8](value))
+            event = .readSucceeded(characteristic: characteristicUUID)
         } else if isInsufficientSecurity(error) {
             logger.log(
                 "bondProbe read characteristic=\(characteristicUUID) " +
@@ -454,43 +330,11 @@ public final class GarminPeripheralConnection: NSObject {
             break
         }
     }
-
-    private static func describe(_ operation: PairingRetryOperation) -> String {
-        switch operation {
-        case .notifications(let characteristic):
-            return "notifications(characteristic=\(characteristic))"
-        case .closeAllServicesWrite:
-            return "closeAllServicesWrite"
-        }
-    }
-
-    private static func describe(_ action: PairingRetryAction) -> String {
-        switch action {
-        case .retry(let operation, let delay):
-            return "retry(\(describe(operation)), delay=\(delay)s)"
-        case .completed:
-            return "completed"
-        case .failed(let reason):
-            return "failed(\(reason))"
-        case .deadlineExceeded:
-            return "deadlineExceeded"
-        case .ignored:
-            return "ignored"
-        }
-    }
 }
 
 extension GarminPeripheralConnection: CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         let serviceCBUUID = CBUUIDBridge.cbUUID(GarminML.service)
-        // Log every service the watch exposes so the on-device probe sees the
-        // full GATT map, not just the GFDI service we operate on.
-        for service in peripheral.services ?? [] {
-            logger.log(
-                "didDiscoverServices identifier=\(peripheral.identifier.shortLogHash) service=\(service.uuid) " +
-                    "gfdi=\(service.uuid == serviceCBUUID)"
-            )
-        }
         guard let service = peripheral.services?.first(where: { $0.uuid == serviceCBUUID }) else {
             logger.log(
                 "didDiscoverServices identifier=\(peripheral.identifier.shortLogHash) gfdiService=missing " +
@@ -502,12 +346,7 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
             "didDiscoverServices identifier=\(peripheral.identifier.shortLogHash) gfdiService=found " +
                 "error=\(describe(error))"
         )
-        // Discover characteristics for every service so non-GFDI services are
-        // logged too; CoreBluetooth does not populate characteristics without
-        // explicit discovery.
-        for discoveredService in peripheral.services ?? [] {
-            peripheral.discoverCharacteristics(nil, for: discoveredService)
-        }
+        peripheral.discoverCharacteristics(nil, for: service)
     }
 
     public func peripheral(
@@ -515,36 +354,11 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         didDiscoverCharacteristicsFor service: CBService,
         error: Error?
     ) {
-        // Non-GFDI services: log what they expose, then stay out of the
-        // pairing/handshake path entirely.
-        if service.uuid != CBUUIDBridge.cbUUID(GarminML.service) {
-            let characteristics = service.characteristics ?? []
-            for characteristic in characteristics {
-                logger.log(
-                    "didDiscoverCharacteristics identifier=\(peripheral.identifier.shortLogHash) " +
-                        "service=\(service.uuid) characteristic=\(CBUUIDBridge.uuid(characteristic.uuid)) " +
-                        "properties=\(describe(characteristic.properties)) error=\(describe(error))"
-                )
-            }
-            logger.log(
-                "didDiscoverCharacteristics identifier=\(peripheral.identifier.shortLogHash) " +
-                    "service=\(service.uuid) count=\(characteristics.count) gfdi=false " +
-                    "error=\(describe(error))"
-            )
-            return
-        }
         let characteristics = service.characteristics ?? []
         var notifiable: Set<UUID> = []
         var writable: Set<UUID> = []
         for characteristic in characteristics {
             let uuid = CBUUIDBridge.uuid(characteristic.uuid)
-            // Log every discovered characteristic with its full property set
-            // so an on-device probe can identify which characteristic
-            // requires an encrypted link (and thus triggers the bond).
-            logger.log(
-                "didDiscoverCharacteristics identifier=\(peripheral.identifier.shortLogHash) characteristic=\(uuid) " +
-                    "properties=\(describe(characteristic.properties))"
-            )
             if characteristic.properties.contains(.notify) || characteristic.properties.contains(.indicate) {
                 notifiable.insert(uuid)
             }
@@ -573,7 +387,6 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
             )
             return
         }
-        receiveCharacteristic = receive
         receiveCharacteristicUUID = pair.receive
         // Gadgetbridge writes the data channel with GATT response (the default
         // write type). Without-response flow control starves against the
@@ -644,35 +457,17 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
                 "isNotifying=\(characteristic.isNotifying) error=\(describe(error))"
         )
         guard characteristicUUID == receiveCharacteristicUUID else { return }
-        let operation = PairingRetryOperation.notifications(characteristic: characteristicUUID)
-        if error == nil {
-            notificationsReady = true
-            let action = pairingRetryState.record(operation: operation, outcome: .success)
+        if isInsufficientSecurity(error) {
+            // The handshake notify-enable cannot complete on a plaintext
+            // link: report the failure immediately so the pairing flow
+            // surfaces it instead of waiting out the timeout.
             logger.log(
-                "pairing-retry identifier=\(identifier.shortLogHash) operation=\(Self.describe(operation)) " +
-                    "event=notify-ready action=\(Self.describe(action)) " +
-                    "attempts=\(pairingRetryState.attempts(for: operation))"
+                "pairing-retry identifier=\(identifier.shortLogHash) " +
+                    "operation=notifications event=failed error=\(describe(error))"
             )
-            // Nudge rule: with notifications ready, a pending or outstanding
-            // close-all-services write is issued once (single-flight guarded),
-            // so a retry deferred while notifications were down is not lost.
-            if communicator?.hasGFDIHandle == false && (closeAllWriteInFlight || closeAllWriteRetryPending) {
-                logger.log(
-                    "pairing-retry identifier=\(identifier.shortLogHash) " +
-                        "operation=closeAllServicesWrite event=nudge"
-                )
-                maybeIssueCloseAllWrite()
-            }
-        } else if isInsufficientSecurity(error) {
-            logger.log(
-                "pairing-retry identifier=\(identifier.shortLogHash) operation=\(Self.describe(operation)) " +
-                    "event=insufficient-security error=\(describe(error)) " +
-                    "attempts=\(pairingRetryState.attempts(for: operation))"
-            )
-            let action = pairingRetryState.record(operation: operation, outcome: .insufficientSecurity)
-            handlePairingRetryAction(action, operation: operation, error: error)
+            onPairingError(self, error)
         }
-        // Other errors keep the existing log-only behavior.
+        // Success and other errors keep the log-only behavior.
     }
 
     public func peripheral(_ peripheral: CBPeripheral, peripheralIsReady toSendWriteWithoutResponse: Bool) {
@@ -696,49 +491,19 @@ extension GarminPeripheralConnection: CBPeripheralDelegate {
         )
         if error == nil {
             transport.handleWriteCompleted()
-            if communicator?.hasGFDIHandle == false {
-                // The close-all-services write was acked before the GFDI handle
-                // was registered. A registerService ack can land here too while
-                // the register response is in flight; the retry state absorbs
-                // it as a duplicate callback.
-                closeAllWriteInFlight = false
-                closeAllWriteRetryPending = false
-                closeAllWriteRetryGeneration += 1
-                let operation = PairingRetryOperation.closeAllServicesWrite
-                let action = pairingRetryState.record(operation: operation, outcome: .success)
-                logger.log(
-                    "pairing-retry identifier=\(identifier.shortLogHash) operation=closeAllServicesWrite " +
-                        "characteristic=\(CBUUIDBridge.uuid(characteristic.uuid)) event=write-acked " +
-                        "action=\(Self.describe(action)) attempts=\(pairingRetryState.attempts(for: operation))"
-                )
-            }
-        } else if communicator?.hasGFDIHandle == false, isInsufficientSecurity(error) {
-            // Insufficient authentication on the setup write: iOS is pairing
-            // (or finishes pairing) here. Clear the transport's write state
-            // FIRST so the retry can be enqueued, then feed the retry state.
-            transport.handleWriteFailed()
-            closeAllWriteInFlight = false
-            closeAllWriteRetryPending = false
-            closeAllWriteRetryGeneration += 1
-            let operation = PairingRetryOperation.closeAllServicesWrite
-            logger.log(
-                "pairing-retry identifier=\(identifier.shortLogHash) operation=closeAllServicesWrite " +
-                    "characteristic=\(CBUUIDBridge.uuid(characteristic.uuid)) event=insufficient-security " +
-                    "error=\(describe(error)) attempts=\(pairingRetryState.attempts(for: operation))"
-            )
-            let action = pairingRetryState.record(operation: operation, outcome: .insufficientSecurity)
-            if case .retry = action {
-                closeAllWriteRetryPending = true
-            }
-            handlePairingRetryAction(action, operation: operation, error: error)
         } else {
             // The initial setup write (the communicator's close-all-services
             // write) fails when the system pair request was declined or
             // encryption cannot be established; no GFDI handle exists yet at
             // that point. Report it so the pairing flow surfaces the failure
-            // instead of waiting out the timeout. Writes after GFDI ready
-            // are unaffected. Other errors keep this immediate behavior.
+            // instead of waiting out the timeout — an insufficient-security
+            // failure takes this same immediate path, with no retry. Writes
+            // after GFDI ready are unaffected.
             if communicator?.hasGFDIHandle == false {
+                logger.log(
+                    "pairing-retry identifier=\(identifier.shortLogHash) " +
+                        "operation=closeAllServicesWrite event=failed error=\(describe(error))"
+                )
                 onPairingError(self, error)
             }
             transport.handleWriteFailed()

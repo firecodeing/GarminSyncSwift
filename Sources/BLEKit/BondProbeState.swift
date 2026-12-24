@@ -6,8 +6,8 @@ import Foundation
 /// insufficient-security) happens in ``GarminPeripheralConnection``, not
 /// here, keeping this type Foundation-only and CoreBluetooth-free.
 public enum BondProbeEvent: Equatable, Sendable {
-    /// The probe read succeeded and returned `value`.
-    case readSucceeded(characteristic: UUID, value: [UInt8])
+    /// The probe read succeeded.
+    case readSucceeded(characteristic: UUID)
     /// The probe read failed with insufficient authentication or encryption:
     /// this is the signal that iOS initiated (or should initiate) pairing.
     case readFailedInsufficientSecurity(characteristic: UUID)
@@ -132,7 +132,7 @@ public struct BondProbeState: Sendable {
     public mutating func record(event: BondProbeEvent, at date: Date = Date()) -> BondProbeAction {
         guard !terminal else { return .ignored }
         switch event {
-        case .readSucceeded(let characteristic, _):
+        case .readSucceeded(let characteristic):
             if characteristic == bondTarget {
                 // The bond target read succeeded: pairing completed.
                 terminal = true

@@ -148,9 +148,15 @@ struct GarminSyncIosApp: App {
             reloadStats: { dashboardViewModel.loadHealthStats() }
         )
         #if DEBUG
+        // The controller's init performs the launch-time restore of the
+        // persisted debug-logging toggle; it is retained by the injected
+        // closure below for the lifetime of the debug view model.
+        let debugLoggingController = DebugLoggingController()
         debugSettingsScreenViewModel = DebugSettingsScreenViewModel(
             persistenceService: persistenceService,
-            reloadStats: { dashboardViewModel.loadHealthStats() }
+            reloadStats: { dashboardViewModel.loadHealthStats() },
+            debugLoggingEnabled: debugLoggingController.isEnabled,
+            onDebugLoggingChanged: { debugLoggingController.isEnabled = $0 }
         )
         #endif
         activityDetailScreenViewModel = ActivityDetailScreenViewModel(

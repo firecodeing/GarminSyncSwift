@@ -29,6 +29,7 @@ public final class GarminBLECentral: NSObject {
     public weak var delegate: GarminBLECentralDelegate?
     private let central: CBCentralManager
     private let onGFDIPacket: ([UInt8]) -> Void
+    private let logger = SyncLogger(category: "ble")
     private var connections: [UUID: GarminPeripheralConnection] = [:]
     private var peripherals: [UUID: CBPeripheral] = [:]
     private var connecting: Set<UUID> = []
@@ -61,6 +62,11 @@ public final class GarminBLECentral: NSObject {
     }
 
     /// Starts scanning. Must be called on ``delegateQueue``.
+    ///
+    /// Scans without a service UUID filter: Garmin watches do not include the
+    /// GFDI service in their advertisement packets, so a filtered scan would
+    /// never discover them. Only Garmin advertisements are forwarded to the
+    /// delegate (see ``GarminAdvertisementFilter``).
     public func scan() {
         guard central.state == .poweredOn else { return }
         for identifier in connecting {
@@ -70,12 +76,14 @@ public final class GarminBLECentral: NSObject {
         }
         connecting.removeAll()
         central.stopScan()
-        central.scanForPeripherals(withServices: [CBUUIDBridge.cbUUID(GarminML.service)])
+        logger.log("Starting unfiltered BLE scan (no service UUID filter)")
+        central.scanForPeripherals(withServices: nil)
     }
 
     /// Stops scanning. Must be called on ``delegateQueue``.
     public func stopScan() {
         guard central.state == .poweredOn else { return }
+        logger.log("Stopping BLE scan")
         central.stopScan()
     }
 
@@ -152,6 +160,7 @@ public final class GarminBLECentral: NSObject {
 
 extension GarminBLECentral: CBCentralManagerDelegate {
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        logger.log("Central state changed to \(central.state)")
         if central.state == .poweredOn {
             let restored = restoredPeripherals
             restoredPeripherals = []
@@ -192,10 +201,27 @@ extension GarminBLECentral: CBCentralManagerDelegate {
         rssi RSSI: NSNumber
     ) {
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
-        delegate?.garminCentral(
-            self,
-            didDiscover: DiscoveredGarminDevice(identifier: peripheral.identifier, name: name, rssi: RSSI.intValue)
+        let manufacturerData = (advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data).map { [UInt8]($0) }
+        let isGarmin = GarminAdvertisementFilter.isGarminAdvertisement(
+            manufacturerData: manufacturerData,
+            localName: name
         )
+        let companyID = GarminAdvertisementFilter.companyIdentifier(manufacturerData: manufacturerData)
+            .map { String(format: "0x%04X", $0) } ?? "none"
+        let manufacturerHex = manufacturerData.map { HexEncoding.encodeSpaced($0) } ?? "none"
+        logger.log(
+            "didDiscover name=\(name ?? "nil") companyID=\(companyID) manufacturer=\(manufacturerHex) " +
+                "garmin=\(isGarmin) rssi=\(RSSI.intValue)"
+        )
+        if isGarmin {
+            delegate?.garminCentral(
+                self,
+                didDiscover: DiscoveredGarminDevice(identifier: peripheral.identifier, name: name, rssi: RSSI.intValue)
+            )
+        }
+        // Connect-by-identifier runs for every discovered peripheral, Garmin or
+        // not: a pending identifier may belong to a device the filter did not
+        // match, and tapping a listed device must still connect.
         if pendingIdentifierConnects.remove(peripheral.identifier) != nil {
             attach(peripheral)
         }

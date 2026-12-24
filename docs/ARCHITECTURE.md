@@ -24,7 +24,8 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 | `Presentation` (app framework) | SwiftUI UI: scan/pair/dashboard/live metrics/settings; depends only on `Domain`; the only layer that localizes | Android app UI |
 | `GarminSyncIos` (app) | Thin app target: DI composition root and resources; wires the three frameworks together | Android app UI |
 
-The four app targets are Xcode targets generated from `App/project.yml`;
+The app's Xcode targets — the three layer frameworks, the app target, and
+the home-screen widget extension — are generated from `App/project.yml`;
 the packages above are products of the root SPM package (`Package.swift`).
 
 ## Dependencies
@@ -77,6 +78,18 @@ importing `Data`, or any layer importing a package its target does not
 declare) is a compile error. The thin `GarminSyncIos` app target wires all
 three frameworks together at the composition root
 (`GarminSyncIosApp.swift`).
+
+### Home-screen widget
+
+The app ships a widget extension that shows the Training Readiness Score as
+a stat on the Home Screen in small and medium sizes. The widget recomputes
+readiness on device through the same insights pipeline the app uses, and
+refreshes when a sync completes.
+
+The database file lives in an App Group container shared by the app and the
+widget extension instead of the app's private Application Support directory,
+so both targets open the same store. The move involved no data migration:
+existing on-device data is not carried over and users re-sync.
 
 ### Concurrency model
 

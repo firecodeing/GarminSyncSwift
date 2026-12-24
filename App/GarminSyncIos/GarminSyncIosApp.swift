@@ -83,6 +83,9 @@ struct GarminSyncIosApp: App {
             registrationRepository: registrationStore
         )
         let syncPipeline = SyncPipelineUseCase(fileSyncRepository: fileSyncService)
+        // Reloads the home-screen widget when a sync completes (A8, R3.4).
+        // The subscription task keeps running for the app's lifetime.
+        WidgetReloadObserver().observe(progress: syncPipeline.progress)
         let resetSyncedFlagsUseCase = ResetSyncedFlagsUseCase(repository: fileSyncService)
         let dashboardHealthStats = DashboardHealthStats(repository: healthStatsRepository)
         let myDayStats = MyDayStats(repository: myDayStatsRepository)

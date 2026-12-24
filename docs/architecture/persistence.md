@@ -21,3 +21,11 @@ of its child rows without deleting them. The models are plain storage types:
 mapping from the `FitMonitoring*` sample structs and the HealthKit export are
 the follow-up items. Tests use an in-memory database queue for round trips
 and exercise the unique and foreign-key constraints directly against SQLite.
+
+The store file lives in an App Group container shared between the app and
+its home-screen widget extension, so both read the same database — the
+widget recomputes readiness from it and refreshes after each sync. The
+container replaced the app's private Application Support location; the move
+involved no data migration, so existing on-device data is not carried over
+and users re-sync. Because the widget reads the file from a separate
+process while the app writes, the store is opened for concurrent access.

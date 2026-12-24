@@ -84,6 +84,8 @@ targets:
       - target: Domain
       - target: Data
       - target: Presentation
+      # Embeds the widget extension into the app's PlugIns.
+      - target: GarminSyncIosWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.garminsync.GarminSyncIos
@@ -99,6 +101,69 @@ targets:
     scheme:
       testTargets:
         - GarminSyncIosTests
+        - GarminSyncIosWidgetTests
+
+  GarminSyncIosWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: GarminSyncIosWidget
+    dependencies:
+      # App extensions need the layer frameworks embedded (XcodeGen does not
+      # embed for app-extension targets by default); without the embed the
+      # widget fails at runtime with a dyld "library not loaded" error.
+      - target: Domain
+        embed: true
+      - target: Presentation
+        embed: true
+      - package: GarminSync
+        product: Persistence
+      - package: sqlite-data
+        product: SQLiteData
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.garminsync.GarminSyncIosWidget
+        INFOPLIST_FILE: GarminSyncIosWidget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: GarminSyncIosWidget/GarminSyncIosWidget.entitlements
+        TARGETED_DEVICE_FAMILY: 1,2
+        SWIFT_EMIT_LOC_STRINGS: YES
+        SWIFT_VERSION: 6.0
+      configs:
+        Debug:
+          ENABLE_TESTABILITY: YES
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+
+  GarminSyncIosWidgetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: GarminSyncIosWidgetTests
+      # A12 fallback: an app extension is not linkable from a test bundle, so
+      # the widget's pure-logic files compile into this test target (test
+      # target only, never production). ReadinessWidget.swift (@main) is
+      # excluded; it is verified by building the extension target itself.
+      - path: GarminSyncIosWidget/ReadinessEntry.swift
+      - path: GarminSyncIosWidget/ReadinessTimelineProvider.swift
+      - path: GarminSyncIosWidget/ReadinessWidgetView.swift
+      - path: GarminSyncIosWidget/SharedStore.swift
+      - path: GarminSyncIosWidget/SharedStoreHealthStatsRepository.swift
+    dependencies:
+      # The app target stays as TEST_HOST so UIAppFonts and the App Group
+      # entitlement resolve in the test process (mirrors GarminSyncIosTests).
+      - target: GarminSyncIos
+      - target: Domain
+      - target: Data
+      - target: Presentation
+      - package: GarminSync
+        product: Persistence
+      - package: sqlite-data
+        product: SQLiteData
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
 
   GarminSyncIosTests:
     type: bundle.unit-test

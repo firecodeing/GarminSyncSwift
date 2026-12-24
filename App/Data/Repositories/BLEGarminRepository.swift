@@ -51,6 +51,15 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
 
     public var central: GarminBLECentral?
     private var lastKnownDeviceId: UUID?
+
+    /// Whether Bluetooth power-on may automatically adopt an OS-connected
+    /// watch. Wired to the registration state by the app: a fresh install
+    /// (no registered device) must show the setup flow and wait for the
+    /// user to explicitly select and pair the watch, so auto-connect is
+    /// disabled until a device is registered. Invoked on the BLE delegate
+    /// queue; the closure must be thread-safe.
+    private let shouldAutoConnect: @Sendable () -> Bool
+
     /// The pending pairing-timeout work item, armed when the repository
     /// enters `.pairing` and cancelled on every exit from it.
     /// BLE-queue-confined like the other delegate-callback state.
@@ -150,7 +159,8 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
         }
     }
 
-    public init(createCentral: Bool = true) {
+    public init(createCentral: Bool = true, shouldAutoConnect: @escaping @Sendable () -> Bool = { true }) {
+        self.shouldAutoConnect = shouldAutoConnect
         if createCentral {
             central = GarminBLECentral(delegate: self, onGFDIPacket: { [weak self] packet in
                 self?.onGFIDPacket?(packet)
@@ -175,7 +185,9 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
     }
 
     public func startScanning() async {
-        await hopToBLEQueue(startScanningOnQueue)
+        await hopToBLEQueue {
+            self.startScanningOnQueue(connectedDevices: self.central?.connectedDevices() ?? [])
+        }
     }
 
     public func stopScanning() async {
@@ -250,11 +262,28 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
     // Below: BLE-queue-confined state transitions. Delegate callbacks and
     // command bodies all run on the BLE delegate queue.
 
-    private func startScanningOnQueue() {
+    /// Internal so tests can drive scanning with a fabricated
+    /// connected-device list instead of a real CoreBluetooth central.
+    func startScanningOnQueue(connectedDevices: [DiscoveredGarminDevice]) {
         guard bluetoothStateStorage.value == .poweredOn, connectedDeviceStorage.value == nil else { return }
         discoveredDevicesStorage.value = []
+        // A watch already connected at the OS level does not appear in BLE
+        // scan results, so re-merge the connected devices after clearing:
+        // the setup list must keep showing them for an explicit user tap.
+        mergeConnectedDevicesIntoDiscovered(connectedDevices)
         central?.scan()
         isScanningStorage.value = true
+    }
+
+    /// Adds OS-connected devices to the discovered list, deduped by
+    /// device identifier. BLE-queue-confined.
+    private func mergeConnectedDevicesIntoDiscovered(_ connectedDevices: [DiscoveredGarminDevice]) {
+        var devices = discoveredDevicesStorage.value
+        for device in connectedDevices {
+            guard !devices.contains(where: { $0.id == device.identifier }) else { continue }
+            devices.append(GarminDevice(id: device.identifier, name: device.name, rssi: device.rssi))
+        }
+        discoveredDevicesStorage.value = devices
     }
 
     private func stopScanningOnQueue() {
@@ -338,16 +367,33 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
         setConnectionState(.disconnected)
     }
 
-    private func adoptConnectedDevice(from central: GarminBLECentral) {
+    /// Power-on handling, BLE-queue-confined. Internal so tests can drive
+    /// it with a fabricated connected-device list instead of a real
+    /// CoreBluetooth central.
+    ///
+    /// With auto-connect enabled (a registered, returning user) the first
+    /// OS-connected watch is adopted exactly as before. With auto-connect
+    /// disabled (a fresh install, no registered device) nothing is
+    /// connected: the OS-connected watches are surfaced in the discovered
+    /// list so the user can explicitly tap one to start the pairing flow.
+    func handleBluetoothPoweredOn(connectedDevices: [DiscoveredGarminDevice]) {
         guard connectedDeviceStorage.value == nil else { return }
-        guard let device = central.connectedDevices().first else { return }
-        central.stopScan()
+        if shouldAutoConnect() {
+            adoptConnectedDevice(connectedDevices)
+        } else {
+            mergeConnectedDevicesIntoDiscovered(connectedDevices)
+        }
+    }
+
+    private func adoptConnectedDevice(_ connectedDevices: [DiscoveredGarminDevice]) {
+        guard let device = connectedDevices.first else { return }
+        central?.stopScan()
         isScanningStorage.value = false
         connectedDeviceStorage.value = GarminDevice(id: device.identifier, name: device.name, rssi: device.rssi)
         pendingConnectIdentifier = device.identifier
         cancelledConnectIdentifiers.remove(device.identifier)
         setConnectionState(.connecting)
-        central.connect(device)
+        central?.connect(device)
     }
 }
 
@@ -355,7 +401,7 @@ extension BLEGarminRepository: GarminBLECentralDelegate {
     public func garminCentral(_ central: GarminBLECentral, didUpdateState state: CBManagerState) {
         bluetoothStateStorage.value = Self.bluetoothState(from: state)
         if state == .poweredOn {
-            adoptConnectedDevice(from: central)
+            handleBluetoothPoweredOn(connectedDevices: central.connectedDevices())
         } else {
             isScanningStorage.value = false
             discoveredDevicesStorage.value = []

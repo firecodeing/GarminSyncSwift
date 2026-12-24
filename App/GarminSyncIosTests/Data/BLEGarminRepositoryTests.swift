@@ -309,4 +309,112 @@ struct BLEGarminRepositoryTests {
         #expect(await waitUntil { states.values.last == .disconnected })
         #expect(await currentValue(of: repository.connectionState) == .disconnected)
     }
+
+    // MARK: - Fresh-install power-on handling
+
+    /// Builds a repository with the central's delegate silenced (same
+    /// simulator pattern as `makeFixture`) and a configurable auto-connect
+    /// predicate.
+    private func makePowerOnRepository(shouldAutoConnect: @escaping @Sendable () -> Bool) -> BLEGarminRepository {
+        let repository = BLEGarminRepository(shouldAutoConnect: shouldAutoConnect)
+        repository.central?.delegate = nil
+        return repository
+    }
+
+    @Test
+    func powerOnWithAutoConnectDisabledSurfacesConnectedDevicesWithoutConnecting() async {
+        let repository = makePowerOnRepository(shouldAutoConnect: { false })
+        let device = DiscoveredGarminDevice(identifier: UUID(), name: "Test Watch", rssi: 0)
+
+        await onBLEQueue(repository) {
+            repository.handleBluetoothPoweredOn(connectedDevices: [device])
+        }
+
+        // No automatic connect: the state machine stays disconnected and
+        // no device becomes the connected device.
+        #expect(await currentValue(of: repository.connectionState) == .disconnected)
+        #expect(await currentValue(of: repository.connectedDevice) == .some(nil))
+        // The OS-connected watch is surfaced in the discovered list so the
+        // user can explicitly tap it.
+        #expect(await currentValue(of: repository.discoveredDevices)?.map(\.id) == [device.identifier])
+    }
+
+    @Test
+    func connectedDevicesRemainListedWhenScanningStarts() async {
+        let repository = makePowerOnRepository(shouldAutoConnect: { false })
+        guard let central = repository.central else {
+            Issue.record("Expected a BLE central")
+            return
+        }
+        let device = DiscoveredGarminDevice(identifier: UUID(), name: "Test Watch", rssi: 0)
+
+        // Bluetooth reports powered on (the simulator central yields no
+        // connected devices of its own).
+        await onBLEQueue(repository) {
+            repository.garminCentral(central, didUpdateState: .poweredOn)
+        }
+        // The OS-connected watch is surfaced for the setup list.
+        await onBLEQueue(repository) {
+            repository.handleBluetoothPoweredOn(connectedDevices: [device])
+        }
+        #expect(await currentValue(of: repository.discoveredDevices)?.map(\.id) == [device.identifier])
+
+        // Starting a scan clears the discovered list; the connected device
+        // must be re-merged and remain listed.
+        await onBLEQueue(repository) {
+            repository.startScanningOnQueue(connectedDevices: [device])
+        }
+        #expect(await currentValue(of: repository.discoveredDevices)?.map(\.id) == [device.identifier])
+        #expect(await currentValue(of: repository.isScanning) == .some(true))
+    }
+
+    @Test
+    func connectedDevicesAreDedupedByIdentifier() async {
+        let repository = makePowerOnRepository(shouldAutoConnect: { false })
+        guard let central = repository.central else {
+            Issue.record("Expected a BLE central")
+            return
+        }
+        let identifier = UUID()
+        let device = DiscoveredGarminDevice(identifier: identifier, name: "Test Watch", rssi: -50)
+
+        await onBLEQueue(repository) {
+            repository.garminCentral(central, didUpdateState: .poweredOn)
+        }
+        // The watch was already discovered by a scan advertisement...
+        await onBLEQueue(repository) {
+            repository.garminCentral(central, didDiscover: device)
+        }
+        // ...and is also OS-connected: power-on surfacing must not list it
+        // twice.
+        await onBLEQueue(repository) {
+            repository.handleBluetoothPoweredOn(connectedDevices: [device])
+        }
+        #expect(await currentValue(of: repository.discoveredDevices)?.count == 1)
+
+        // The scan-start re-merge keeps a single entry as well.
+        await onBLEQueue(repository) {
+            repository.startScanningOnQueue(connectedDevices: [device])
+        }
+        #expect(await currentValue(of: repository.discoveredDevices)?.count == 1)
+        #expect(await currentValue(of: repository.discoveredDevices)?.first?.id == identifier)
+    }
+
+    @Test
+    func powerOnWithAutoConnectEnabledAdoptsConnectedDevice() async {
+        let repository = makePowerOnRepository(shouldAutoConnect: { true })
+        let device = DiscoveredGarminDevice(identifier: UUID(), name: "Test Watch", rssi: 0)
+
+        await onBLEQueue(repository) {
+            repository.handleBluetoothPoweredOn(connectedDevices: [device])
+        }
+
+        // The existing adopt behavior is unchanged: the OS-connected watch
+        // becomes the connecting device.
+        #expect(await currentValue(of: repository.connectionState) == .connecting)
+        #expect(
+            repository.currentConnectedDevice
+                == GarminDevice(id: device.identifier, name: device.name, rssi: device.rssi)
+        )
+    }
 }

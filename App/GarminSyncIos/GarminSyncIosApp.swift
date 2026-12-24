@@ -30,8 +30,14 @@ struct GarminSyncIosApp: App {
     private let alertPresenter: TransientAlertRepository
 
     init() {
-        let bleRepository = BLEGarminRepository()
+        // The registration store is created first: the BLE repository
+        // reads it to decide whether Bluetooth power-on may auto-connect
+        // an OS-connected watch. A fresh install (no registered device)
+        // must show the setup flow and wait for the user to explicitly
+        // select and pair the watch; a returning registered user keeps
+        // the automatic reconnect behavior.
         let registrationStore = DeviceRegistrationStore()
+        let bleRepository = BLEGarminRepository(shouldAutoConnect: { registrationStore.isDeviceRegistered })
         let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)
         // The device-information identity is read on the Main actor (UIDevice
         // is Main-actor-isolated) and cached behind a mutex for the

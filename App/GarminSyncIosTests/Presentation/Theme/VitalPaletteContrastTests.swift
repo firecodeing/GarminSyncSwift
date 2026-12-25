@@ -17,8 +17,8 @@ import UIKit
 /// - the user- or mockup-fixed accents measured below 3:1 in light mode
 ///   (`ready` at 2.95, `stressBand2` at 2.79, `stress` 2.66,
 ///   `sleepRem` 2.79, `battery` 2.58, `awake` 2.54, `sleepLight` 1.56,
-///   and the user-mandated vivid-yellow `stressBand3` at 1.41, whose
-///   bars carry the 1 pt `ink3` mitigation stroke) are categorical
+///   and the user-mandated vivid-yellow `stressBand3` at 1.41, which
+///   renders as one solid color) are categorical
 ///   stage fills or strokes whose values are always redundantly
 ///   summarized by stat rows and VoiceOver values, so WCAG 1.4.11 does
 ///   not bind them; their exact ratios are locked here so changing any

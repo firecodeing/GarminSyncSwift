@@ -14,9 +14,9 @@ import UIKit
 /// toward the band's small-text token where the band token itself is
 /// user-fixed below the floor) rising monotonically to the full band
 /// color at the band top — bands 1, 2 and 4 keep the >= 3:1 graphics
-/// contrast on `card` in both appearances, band-3 bars render with their
-/// 1 pt `ink3` mitigation stroke (the user-mandated vivid-yellow
-/// exception), and out-of-range values clamp.
+/// contrast on `card` in both appearances, band-3 bars render as one
+/// solid user-mandated vivid-yellow color (exempt from the floor), and
+/// out-of-range values clamp.
 struct StressBandColorTests {
     // MARK: Band boundaries
 
@@ -117,8 +117,9 @@ struct StressBandColorTests {
     @Test
     func paleAnchorsStayTokenDerivedAndHoldTheFloor() throws {
         // The pale-anchor derivation (the readiness-banner precedent):
-        // band 3 keeps the HTML 45% card pale behind its mitigation
-        // stroke in both appearances, and every floor band keeps the
+        // band 3 keeps the HTML 45% card pale in both appearances (the
+        // vivid yellow is user-mandated and renders as one solid
+        // color), and every floor band keeps the
         // HTML pale wherever it already holds the graphics floor (all
         // bands in dark mode); in light mode bands 1 and 4 reduce the
         // card fraction only as far as needed, and band 2 — whose full
@@ -239,17 +240,6 @@ struct StressBandColorTests {
             #expect(abs(resolved.green - token.green) < 0.001)
             #expect(abs(resolved.blue - token.blue) < 0.001)
         }
-    }
-
-    // MARK: Band-3 mitigation
-
-    @Test
-    func bandThreeBarsCarryTheMitigationStroke() {
-        #expect(StressBandColor.needsMitigationStroke(for: 51))
-        #expect(StressBandColor.needsMitigationStroke(for: 75))
-        #expect(!StressBandColor.needsMitigationStroke(for: 50))
-        #expect(!StressBandColor.needsMitigationStroke(for: 76))
-        #expect(!StressBandColor.needsMitigationStroke(for: 10))
     }
 
     // MARK: Helpers

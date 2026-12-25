@@ -129,9 +129,11 @@ enum StressBandColor {
     /// deepens toward the band's small-text token instead. Both targets
     /// resolve from `VitalPalette` tokens — never a hardcoded hex — the
     /// same token-derived floor-holding search as the readiness
-    /// banner's deepened teal stop. Band 3, exempt from the floor
-    /// behind its `ink3` mitigation stroke, keeps the HTML pale
-    /// unchanged.
+    /// banner's deepened teal stop. Band 3 — the user-mandated vivid
+    /// yellow, rendered as a single solid color per the user's
+    /// amendment — is exempt from the floor search and keeps the HTML
+    /// pale unchanged; its values are always redundantly summarized by
+    /// the category label, stat rows and VoiceOver value.
     static func paleColor(for band: Band) -> Color {
         let light = resolvedAnchor(for: band, style: .light)
         let dark = resolvedAnchor(for: band, style: .dark)
@@ -165,7 +167,8 @@ enum StressBandColor {
             )
         }
 
-        // Band 3 keeps the HTML pale behind its mitigation stroke.
+        // Band 3 keeps the HTML pale — the vivid yellow is user-mandated
+        // and renders as one solid color.
         guard band != .three else {
             return mix(bandRGB, cardRGB, htmlPaleFraction)
         }
@@ -194,9 +197,10 @@ enum StressBandColor {
     /// pale anchor — the band color blended toward `card`, reduced or
     /// deepened only as far as the graphics floor requires — rising
     /// monotonically with the within-band intensity to the full band
-    /// color at the band top (`t = 0.55 + 0.45 x frac`). The blend is
-    /// dynamic per color scheme; in dark mode the card is dark, so the
-    /// anchor stays readable against it.
+    /// color at the band top (`t = 0.55 + 0.45 x frac`). Every bar is a
+    /// single solid color; the blend is dynamic per color scheme; in
+    /// dark mode the card is dark, so the anchor stays readable against
+    /// it.
     static func color(for value: Int) -> Color {
         let band = Band.containing(value)
         return blend(
@@ -204,13 +208,6 @@ enum StressBandColor {
             to: band.color,
             fraction: intensity(for: value)
         )
-    }
-
-    /// Whether a value's bar carries the 1 pt `ink3` hairline
-    /// mitigation stroke (the vivid-yellow band-3 exception: the
-    /// user-mandated yellow cannot reach 3:1 on the light card).
-    static func needsMitigationStroke(for value: Int) -> Bool {
-        Band.containing(value) == .three
     }
 
     /// Blends two dynamic palette colors per color scheme: the
@@ -287,11 +284,10 @@ extension Color {
 /// The stress chart (Q9: "The stress should not a a line, but a bar
 /// chart. each bar should have a color based on how mutch stress."):
 /// a Swift Charts bar chart with one bar per stress sample or time
-/// bucket, each colored by its value through the four distinct band
-/// tokens with within-band intensity. Band-3 bars carry the 1 pt `ink3`
-/// mitigation stroke (the user-mandated vivid-yellow exception).
-/// Inspectable through the shared `ChartSelectionOverlay`; swipes
-/// beyond the 40 pt threshold navigate via `onNavigate`.
+/// bucket, each a single solid color of its value through the four
+/// distinct band tokens with within-band intensity — no underlays, no
+/// strokes. Inspectable through the shared `ChartSelectionOverlay`;
+/// swipes beyond the 40 pt threshold navigate via `onNavigate`.
 struct StressLevelBarChart: View {
     let title: String
     let points: [ChartPoint]
@@ -304,7 +300,7 @@ struct StressLevelBarChart: View {
     /// labels.
     var isCompact = false
 
-    /// The plain bar width; band-3 mitigation bars are 2 pt wider.
+    /// The bar width.
     static let barWidth: CGFloat = 3
 
     /// The compact (dashboard mini) bar width — the HTML `#mini-stress`
@@ -358,7 +354,8 @@ struct StressLevelBarChart: View {
                 points: points,
                 label: { point in
                     let value = Int(point.value.rounded())
-                    return "\(value) \(StressCategoryMapper.label(for: value)) · \(DateFormatters.timeOfDay(point.date))"
+                    let category = StressCategoryMapper.label(for: value)
+                    return "\(value) \(category) · \(DateFormatters.timeOfDay(point.date))"
                 },
                 onNavigate: onNavigate
             )
@@ -377,16 +374,6 @@ struct StressLevelBarChart: View {
         Chart {
             ForEach(points, id: \.date) { point in
                 let value = Int(point.value.rounded())
-                if StressBandColor.needsMitigationStroke(for: value) {
-                    // The 1 pt ink3 hairline ring around a band-3 bar.
-                    BarMark(
-                        x: .value("Time", point.date),
-                        y: .value("Stress", point.value),
-                        width: .fixed(effectiveBarWidth + 2)
-                    )
-                    .cornerRadius(Self.barCornerRadius)
-                    .foregroundStyle(VitalPalette.ink3)
-                }
                 BarMark(
                     x: .value("Time", point.date),
                     y: .value("Stress", point.value),

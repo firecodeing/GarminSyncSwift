@@ -16,9 +16,9 @@ import UIKit
 ///   reach >= 3:1 against `card` in both appearances;
 /// - the remaining light-mode accents are mockup- or user-fixed values
 ///   measured below 3:1 (`ready`, `stress`, `battery`, `sleepRem`,
-///   `sleepLight`, `awake`, and the vivid-yellow `stressBand3`, whose
-///   band-3 bars carry a 1 pt `ink3` mitigation stroke per the
-///   user-mandated exception); their exact ratios are regression-locked
+///   `sleepLight`, `awake`, and the vivid-yellow `stressBand3`, which
+///   renders as one solid user-mandated color); their exact ratios are
+///   regression-locked
 ///   by the audit so no hex changes without re-measuring.
 public enum VitalPalette {
     // MARK: Bases

@@ -139,7 +139,8 @@ struct GarminSyncIosApp: App {
         deviceSettingsScreenViewModel = DeviceSettingsScreenViewModel(
             stateUseCase: dashboardStateUseCase,
             disconnectUseCase: disconnectUseCase,
-            forgetDeviceUseCase: forgetDeviceUseCase
+            forgetDeviceUseCase: forgetDeviceUseCase,
+            batteryHistoryUseCase: BatteryHistoryUseCase(repository: persistenceService)
         )
         fitImportViewModel = FitImportViewModel(
             useCase: FitImportUseCase(repository: fitImportService),

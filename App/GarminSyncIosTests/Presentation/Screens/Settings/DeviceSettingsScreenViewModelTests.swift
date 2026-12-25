@@ -12,6 +12,8 @@ struct DeviceSettingsScreenViewModelTests {
         let connectionState: TestStreamSource<GarminConnectionState>
         let connectedDevice: TestStreamSource<GarminDevice?>
         let batteryLevel: TestStreamSource<Int?>
+        let dataDeviceId: TestStreamSource<String?>
+        let batteryHistoryUseCase: BatteryHistoryUseCaseProtocolMock
     }
 
     @Test
@@ -40,6 +42,29 @@ struct DeviceSettingsScreenViewModelTests {
         fixture.batteryLevel.yield(85)
 
         #expect(await waitUntil { fixture.sut.batteryLevel == 85 })
+    }
+
+    @Test
+    func batteryHistoryLoadsForTheDataDevice() async {
+        let fixture = await makeViewModel()
+        let samples = [
+            WatchBatterySample(timestamp: Date(), level: 80),
+            WatchBatterySample(timestamp: Date().addingTimeInterval(3_600), level: 78),
+        ]
+        fixture.batteryHistoryUseCase.executeDeviceIdStringSinceDateWatchBatterySampleReturnValue = samples
+
+        fixture.dataDeviceId.yield("device-1")
+
+        #expect(await waitUntil { fixture.sut.batteryHistory == samples })
+    }
+
+    @Test
+    func batteryHistoryClearsWithoutADataDevice() async {
+        let fixture = await makeViewModel()
+
+        fixture.dataDeviceId.yield(nil)
+
+        #expect(await waitUntil { fixture.sut.batteryHistory.isEmpty })
     }
 
     @Test
@@ -123,12 +148,13 @@ struct DeviceSettingsScreenViewModelTests {
         let connectionState = TestStreamSource<GarminConnectionState>()
         let connectedDevice = TestStreamSource<GarminDevice?>()
         let batteryLevel = TestStreamSource<Int?>()
+        let dataDeviceId = TestStreamSource<String?>()
         let stateUseCase = DashboardStateUseCaseProtocolMock()
         stateUseCase.executeDashboardStateSnapshotReturnValue = DashboardStateSnapshot(
             connectionState: connectionState.stream,
             connectedDevice: connectedDevice.stream,
             bluetoothState: AsyncStream { _ in },
-            dataDeviceId: AsyncStream { _ in },
+            dataDeviceId: dataDeviceId.stream,
             error: AsyncStream { _ in },
             syncState: AsyncStream { _ in },
             discoveredFiles: AsyncStream { _ in },
@@ -138,21 +164,27 @@ struct DeviceSettingsScreenViewModelTests {
         )
         let disconnectUseCase = DisconnectGarminDeviceUseCaseProtocolMock()
         let forgetDeviceUseCase = ForgetDeviceUseCaseProtocolMock()
+        let batteryHistoryUseCase = BatteryHistoryUseCaseProtocolMock()
+        batteryHistoryUseCase.executeDeviceIdStringSinceDateWatchBatterySampleReturnValue = []
         let sut = DeviceSettingsScreenViewModel(
             stateUseCase: stateUseCase,
             disconnectUseCase: disconnectUseCase,
-            forgetDeviceUseCase: forgetDeviceUseCase
+            forgetDeviceUseCase: forgetDeviceUseCase,
+            batteryHistoryUseCase: batteryHistoryUseCase
         )
         #expect(await connectionState.waitForSubscription())
         #expect(await connectedDevice.waitForSubscription())
         #expect(await batteryLevel.waitForSubscription())
+        #expect(await dataDeviceId.waitForSubscription())
         return Fixture(
             sut: sut,
             disconnectUseCase: disconnectUseCase,
             forgetDeviceUseCase: forgetDeviceUseCase,
             connectionState: connectionState,
             connectedDevice: connectedDevice,
-            batteryLevel: batteryLevel
+            batteryLevel: batteryLevel,
+            dataDeviceId: dataDeviceId,
+            batteryHistoryUseCase: batteryHistoryUseCase
         )
     }
 }

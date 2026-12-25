@@ -399,6 +399,9 @@
         }
       }
     },
+    "Battery History" : {
+
+    },
     "Bedtime variation" : {
 
     },
@@ -1039,6 +1042,9 @@
 
     },
     "Nocturnal HRV" : {
+
+    },
+    "Not available" : {
 
     },
     "Note" : {

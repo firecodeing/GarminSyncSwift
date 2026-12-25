@@ -12,6 +12,12 @@ struct DeviceSettingsScreen: View {
             Section("Device") {
                 deviceCard
             }
+            if !viewModel.batteryHistory.isEmpty {
+                Section("Battery History") {
+                    BatteryHistoryChart(samples: viewModel.batteryHistory)
+                        .frame(height: 160)
+                }
+            }
             Section {
                 if viewModel.connectedDevice == nil {
                     NavigationLink {

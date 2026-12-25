@@ -22,6 +22,8 @@ struct FitImportTypePicker: View {
         FitImportTypeOption(id: "sleep", label: "Sleep", fileType: .sleep),
         FitImportTypeOption(id: "hrv", label: "Heart rate variability", fileType: .hrvStatus),
         FitImportTypeOption(id: "vitals", label: "Weight & blood pressure", fileType: .weight),
+        FitImportTypeOption(id: "goals", label: "Goals", fileType: .goals),
+        FitImportTypeOption(id: "settings", label: "Settings / user profile", fileType: .settings),
     ]
 
     let onSelect: (GarminSyncFileType) -> Void

@@ -115,9 +115,9 @@ struct ReadinessWidgetView: View {
         HStack(spacing: 14) {
             GoalGaugeView(
                 activeEnergy: activeEnergy,
-                activeEnergyGoal: ActivityGoals.activeEnergyCalories,
+                activeEnergyGoal: entry.goals?.activeEnergyGoal ?? ActivityGoals.activeEnergyCalories,
                 steps: steps,
-                stepsGoal: ActivityGoals.steps
+                stepsGoal: entry.goals?.stepsGoal ?? ActivityGoals.steps
             )
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 8) {

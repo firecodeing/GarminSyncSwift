@@ -29,4 +29,7 @@ public protocol MyDayStatsRepository: Sendable {
     func latestHrvSummary(deviceId: String) async -> MyDayStatsSnapshot.HrvSummary?
     /// HRV samples at or after `since`, ascending by timestamp.
     func hrvSamples(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.HrvPoint]
+    /// The user's daily goals synced by the watch in its GOALS file, or
+    /// nil when none are persisted.
+    func latestGoals(deviceId: String) async -> MyDayStatsSnapshot.Goals?
 }

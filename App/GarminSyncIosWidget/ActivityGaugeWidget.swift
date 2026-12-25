@@ -67,9 +67,9 @@ struct ActivityGaugeWidgetView: View {
         VStack(spacing: 6) {
             GoalGaugeView(
                 activeEnergy: activeEnergy,
-                activeEnergyGoal: ActivityGoals.activeEnergyCalories,
+                activeEnergyGoal: entry.goals?.activeEnergyGoal ?? ActivityGoals.activeEnergyCalories,
                 steps: steps,
-                stepsGoal: ActivityGoals.steps
+                stepsGoal: entry.goals?.stepsGoal ?? ActivityGoals.steps
             )
             .scaleEffect(Self.gaugeScale)
             .frame(

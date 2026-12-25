@@ -126,9 +126,9 @@ struct DashboardScreen: View {
             VStack(spacing: 10) {
                 GoalGaugeView(
                     activeEnergy: viewModel.todaysActiveEnergy,
-                    activeEnergyGoal: ActivityGoals.activeEnergyCalories,
+                    activeEnergyGoal: viewModel.activeEnergyGoal,
                     steps: viewModel.todaysSteps,
-                    stepsGoal: ActivityGoals.steps
+                    stepsGoal: viewModel.stepsGoal
                 )
                 HStack(spacing: 16) {
                     legendItem(dot: VitalPalette.battery, text: viewModel.activeEnergyLegend)

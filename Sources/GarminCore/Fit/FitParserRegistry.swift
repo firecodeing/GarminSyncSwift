@@ -45,6 +45,14 @@ public enum FitParserRegistry {
             let parser = FitVitalsParser()
             try parser.parse(expanded)
             return .vitals(parser.data)
+        case .goals:
+            let parser = FitGoalsParser()
+            try parser.parse(expanded)
+            return .goals(parser.data)
+        case .settings:
+            let parser = FitSettingsParser()
+            try parser.parse(expanded)
+            return .settings(parser.data)
         default:
             return nil
         }

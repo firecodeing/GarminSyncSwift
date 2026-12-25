@@ -108,6 +108,22 @@ struct SharedStoreHealthStatsRepository: HealthStatsRepository {
 
     /// Mirrors `SyncPersistenceService.fetchRows`: every row of `type` linked
     /// to the device with the given `deviceId`.
+    /// The user's synced daily goals from the watch's goals file, or nil
+    /// when none are persisted (mirrors the app's MyDayStatsRepository).
+    func latestGoals(deviceId: String) async -> MyDayStatsSnapshot.Goals? {
+        let goals = fetchRows(GoalEntry.self, deviceId: deviceId, deviceIDKeyPath: \.deviceID)
+            .filter {
+                ($0.enabled ?? false)
+                    && ($0.recurrence ?? GoalEntry.dailyRecurrenceRawValue) == GoalEntry.dailyRecurrenceRawValue
+            }
+        let stepsGoal = goals
+            .first { $0.type == GoalEntry.stepsTypeRawValue }?.value.map { Int($0) }
+        let activeEnergyGoal = goals
+            .first { $0.type == GoalEntry.caloriesTypeRawValue }?.value.map { Int($0) }
+        guard stepsGoal != nil || activeEnergyGoal != nil else { return nil }
+        return MyDayStatsSnapshot.Goals(stepsGoal: stepsGoal, activeEnergyGoal: activeEnergyGoal)
+    }
+
     private func fetchRows<M: Table>(
         _ type: M.Type,
         deviceId: String,

@@ -43,6 +43,7 @@ public struct MyDayStats: MyDayStatsUseCaseProtocol {
         let markers = await repository.activityMarkers(deviceId: deviceId, from: navigationStart, to: now)
         let hrvSummary = await repository.latestHrvSummary(deviceId: deviceId)
         let hrvSamples = await repository.hrvSamples(deviceId: deviceId, since: navigationStart)
+        let goals = await repository.latestGoals(deviceId: deviceId)
 
         return MyDayStatsSnapshot(
             lastSyncDate: lastSyncDate,
@@ -62,7 +63,8 @@ public struct MyDayStats: MyDayStatsUseCaseProtocol {
                 samples: stressSamples,
                 markers: markers
             ),
-            hrv: MyDayStatsSnapshot.HrvStats(summary: hrvSummary, samples: hrvSamples)
+            hrv: MyDayStatsSnapshot.HrvStats(summary: hrvSummary, samples: hrvSamples),
+            goals: goals
         )
     }
 

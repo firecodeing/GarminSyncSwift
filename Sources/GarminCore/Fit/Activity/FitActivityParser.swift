@@ -75,7 +75,19 @@ public final class FitActivityParser {
             totalElapsedTime: mesg.getTotalElapsedTime(),
             averageHeartRate: mesg.getAvgHeartRate(),
             maxHeartRate: mesg.getMaxHeartRate(),
-            totalCalories: mesg.getTotalCalories()
+            totalCalories: mesg.getTotalCalories(),
+            subSport: mesg.getSubSport(),
+            averageSpeed: mesg.getAvgSpeed(),
+            maxSpeed: mesg.getMaxSpeed(),
+            averagePower: mesg.getAvgPower(),
+            maxPower: mesg.getMaxPower(),
+            normalizedPower: mesg.getNormalizedPower(),
+            averageCadence: mesg.getAvgCadence(),
+            totalAscent: mesg.getTotalAscent(),
+            totalDescent: mesg.getTotalDescent(),
+            totalTrainingEffect: mesg.getTotalTrainingEffect(),
+            trainingStressScore: mesg.getTrainingStressScore(),
+            intensityFactor: mesg.getIntensityFactor()
         ))
     }
 

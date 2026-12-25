@@ -325,6 +325,92 @@ public enum PersistenceDatabase {
             )
             .execute(db)
         }
+        migrator.registerMigration("Enrich data model") { db in
+            // Workout summary fields the activity parser extracts from the
+            // FIT session message: pace/power/elevation context for the
+            // workout detail.
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"subSport\" TEXT").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"averageSpeed\" REAL").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"maxSpeed\" REAL").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"averagePower\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"maxPower\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"normalizedPower\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"averageCadence\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"totalAscent\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"totalDescent\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"totalTrainingEffect\" REAL").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"trainingStressScore\" REAL").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"intensityFactor\" REAL").execute(db)
+            try #sql(
+                """
+                CREATE TABLE "workout_time_in_zones" (
+                  "id" TEXT NOT NULL PRIMARY KEY,
+                  "timestamp" TEXT,
+                  "zone1" REAL,
+                  "zone2" REAL,
+                  "zone3" REAL,
+                  "zone4" REAL,
+                  "zone5" REAL,
+                  "workoutID" TEXT REFERENCES "workouts"("id") ON DELETE SET NULL,
+                  "deviceID" TEXT REFERENCES "devices"("id") ON DELETE SET NULL
+                ) STRICT
+                """
+            )
+            .execute(db)
+            // The goals the user configured in Garmin Connect, synced by the
+            // watch in the GOALS file: the dashboard's goal gauge renders
+            // against the real step goal.
+            try #sql(
+                """
+                CREATE TABLE "goal_entries" (
+                  "id" TEXT NOT NULL PRIMARY KEY,
+                  "type" INTEGER NOT NULL,
+                  "value" REAL,
+                  "targetValue" REAL,
+                  "recurrence" INTEGER,
+                  "enabled" INTEGER,
+                  "startDate" TEXT,
+                  "endDate" TEXT,
+                  "sport" TEXT,
+                  "deviceID" TEXT REFERENCES "devices"("id") ON DELETE SET NULL
+                ) STRICT
+                """
+            )
+            .execute(db)
+            // The user profile from the SETTINGS file: heart-rate limits and
+            // physical characteristics.
+            try #sql(
+                """
+                CREATE TABLE "user_profile_entries" (
+                  "id" TEXT NOT NULL PRIMARY KEY,
+                  "date" TEXT,
+                  "gender" TEXT,
+                  "age" INTEGER,
+                  "height" REAL,
+                  "weight" REAL,
+                  "restingHeartRate" INTEGER,
+                  "maxHeartRate" INTEGER,
+                  "maxRunningHeartRate" INTEGER,
+                  "maxBikingHeartRate" INTEGER,
+                  "deviceID" TEXT REFERENCES "devices"("id") ON DELETE SET NULL
+                ) STRICT
+                """
+            )
+            .execute(db)
+            // Battery levels parsed from the monitoring files: the watch
+            // battery's history.
+            try #sql(
+                """
+                CREATE TABLE "battery_samples" (
+                  "id" TEXT NOT NULL PRIMARY KEY,
+                  "timestamp" TEXT NOT NULL,
+                  "level" INTEGER,
+                  "deviceID" TEXT REFERENCES "devices"("id") ON DELETE SET NULL
+                ) STRICT
+                """
+            )
+            .execute(db)
+        }
         try migrator.migrate(queue)
         return queue
     }

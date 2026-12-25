@@ -22,4 +22,6 @@ public enum FitParseResult: Equatable, Sendable {
     case sleep(FitSleepData)
     case hrv(FitHrvData)
     case vitals(FitVitalsData)
+    case goals(FitGoalsData)
+    case settings(FitSettingsData)
 }

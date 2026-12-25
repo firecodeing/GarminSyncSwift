@@ -16,6 +16,10 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
     /// The device whose persisted data this screen renders: the connected
     /// watch, or the last known device while disconnected.
     @Published var dataDeviceId: String?
+    /// The synced daily step goal from the watch's goals file, or nil when
+    /// the watch has not synced one (the takeaway then falls back to the
+    /// ActivityGoals design constant).
+    @Published var stepGoal: Int?
 
     /// The four chart metrics sharing the one range switcher.
     private static let chartMetrics: [GraphSeriesSnapshot.Metric] = [
@@ -28,6 +32,8 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
     /// hero StatRow need every day's totals (the graph series loader
     /// buckets them per metric).
     private let activityDetailUseCase: any ActivityDetailUseCaseProtocol
+    /// The user's synced daily goals, for the hero takeaway.
+    private let goalsUseCase: any UserGoalsUseCaseProtocol
     /// Structured subscriptions to the state streams; cancelled with the
     /// view model.
     private var stateTasks: [Task<Void, Never>] = []
@@ -39,11 +45,13 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
     public init(
         stateUseCase: DashboardStateUseCaseProtocol,
         graphSeriesUseCase: any GraphSeriesUseCaseProtocol,
-        activityDetailUseCase: any ActivityDetailUseCaseProtocol
+        activityDetailUseCase: any ActivityDetailUseCaseProtocol,
+        goalsUseCase: any UserGoalsUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
         self.activityDetailUseCase = activityDetailUseCase
+        self.goalsUseCase = goalsUseCase
         let state = stateUseCase.execute()
         stateTasks.append(Task { [weak self] in
             for await value in state.dataDeviceId {
@@ -73,6 +81,7 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
         guard let deviceId = dataDeviceId else {
             dailyActivity = []
             series = [:]
+            stepGoal = nil
             return
         }
         let calendar = Calendar.current
@@ -85,8 +94,9 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
         let range = selectedRange
         let useCase = activityDetailUseCase
         let graphSeries = graphSeriesUseCase
+        let goals = goalsUseCase
         let chartMetrics = Self.chartMetrics
-        let (totals, loaded) = await Task { @concurrent in
+        let (totals, loaded, goal) = await Task { @concurrent in
             let totals = await useCase.dailyActivityTotals(deviceId: deviceId, since: windowStart)
                 .filter { $0.date >= windowStart }
                 .sorted { $0.date < $1.date }
@@ -99,11 +109,12 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
                     now: anchor
                 )
             }
-            return (totals, loaded)
+            return (totals, loaded, await goals.stepGoal(deviceId: deviceId))
         }.value
         guard !Task.isCancelled else { return }
         dailyActivity = totals
         series = loaded
+        stepGoal = goal
     }
 
     /// Navigates to `date`, clamped to the 30-day navigation window
@@ -161,11 +172,12 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
         return NumberFormatters.integer(steps)
     }
 
-    /// The hero's takeaway against the A8 step goal, or nil without a
+    /// The hero's takeaway against the step goal — the watch's synced
+    /// goal when present, else the A8 design constant — or nil without a
     /// steps value (section 6).
     var stepsTakeaway: String? {
         guard let steps = selectedTotal?.steps else { return nil }
-        let goal = ActivityGoals.steps
+        let goal = stepGoal ?? ActivityGoals.steps
         if steps >= goal {
             return String(
                 format: NSLocalizedString(

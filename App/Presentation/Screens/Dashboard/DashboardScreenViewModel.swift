@@ -290,14 +290,25 @@ public final class DashboardScreenViewModel: ObservableObject {
         return min(Int((Double(value) / Double(goal) * 100).rounded()), 100)
     }
 
-    /// Active energy vs the A8 goal constant, as a capped percent.
+    /// Active energy vs the goal, as a capped percent.
     var activeEnergyGoalPercent: Int? {
-        Self.goalPercent(value: todaysActiveEnergy, goal: ActivityGoals.activeEnergyCalories)
+        Self.goalPercent(value: todaysActiveEnergy, goal: activeEnergyGoal)
     }
 
-    /// Steps vs the A8 goal constant, as a capped percent.
+    /// Steps vs the goal, as a capped percent.
     var stepsGoalPercent: Int? {
-        Self.goalPercent(value: todaysSteps, goal: ActivityGoals.steps)
+        Self.goalPercent(value: todaysSteps, goal: stepsGoal)
+    }
+
+    /// The synced daily step goal from the watch's goals file, or the A8
+    /// design constant when the watch has not synced one.
+    var stepsGoal: Int {
+        myDayStats.goals?.stepsGoal ?? ActivityGoals.steps
+    }
+
+    /// The synced daily active-energy goal, or the A8 design constant.
+    var activeEnergyGoal: Int {
+        myDayStats.goals?.activeEnergyGoal ?? ActivityGoals.activeEnergyCalories
     }
 
     /// The goal gauge's energy legend, e.g. "612 of 700 kcal"; the value
@@ -310,7 +321,7 @@ public final class DashboardScreenViewModel: ObservableObject {
                 comment: "Goal gauge legend: active energy of the goal"
             ),
             value,
-            NumberFormatters.integer(ActivityGoals.activeEnergyCalories)
+            NumberFormatters.integer(activeEnergyGoal)
         )
     }
 
@@ -323,7 +334,7 @@ public final class DashboardScreenViewModel: ObservableObject {
                 comment: "Goal gauge legend: steps of the goal"
             ),
             value,
-            NumberFormatters.integer(ActivityGoals.steps)
+            NumberFormatters.integer(stepsGoal)
         )
     }
 

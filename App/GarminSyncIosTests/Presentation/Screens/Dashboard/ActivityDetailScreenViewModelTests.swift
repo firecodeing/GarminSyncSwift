@@ -238,6 +238,8 @@ struct ActivityDetailScreenViewModelTests {
         )
         let activityDetailUseCase = ActivityDetailUseCaseProtocolMock()
         activityDetailUseCase.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = []
+        let goalsUseCase = UserGoalsUseCaseProtocolMock()
+        goalsUseCase.stepGoalDeviceIdStringIntReturnValue = nil
         let graphSeriesUseCase = GraphSeriesUseCaseProtocolMock()
         graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
@@ -245,7 +247,8 @@ struct ActivityDetailScreenViewModelTests {
         let sut = ActivityDetailScreenViewModel(
             stateUseCase: stateUseCase,
             graphSeriesUseCase: graphSeriesUseCase,
-            activityDetailUseCase: activityDetailUseCase
+            activityDetailUseCase: activityDetailUseCase,
+            goalsUseCase: goalsUseCase
         )
         #expect(await dataDeviceId.waitForSubscription())
         return Fixture(

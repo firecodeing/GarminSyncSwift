@@ -112,6 +112,22 @@ extension SyncPersistenceService: MyDayStatsRepository {
             }
     }
 
+    public func latestGoals(deviceId: String) async -> MyDayStatsSnapshot.Goals? {
+        // Enabled daily goals only: a disabled or weekly goal never drives
+        // the dashboard's daily gauges.
+        let goals = fetchRows(GoalEntry.self, deviceId: deviceId, deviceIDKeyPath: \.deviceID)
+            .filter {
+                ($0.enabled ?? false) && ($0.recurrence ?? GoalEntry.dailyRecurrenceRawValue) == GoalEntry
+                    .dailyRecurrenceRawValue
+            }
+        let stepsGoal = goals
+            .first { $0.type == GoalEntry.stepsTypeRawValue }?.value.map { Int($0) }
+        let activeEnergyGoal = goals
+            .first { $0.type == GoalEntry.caloriesTypeRawValue }?.value.map { Int($0) }
+        guard stepsGoal != nil || activeEnergyGoal != nil else { return nil }
+        return MyDayStatsSnapshot.Goals(stepsGoal: stepsGoal, activeEnergyGoal: activeEnergyGoal)
+    }
+
     private static func mapSleepSession(_ session: SleepSession) -> MyDayStatsSnapshot.SleepSession {
         MyDayStatsSnapshot.SleepSession(
             startDate: session.startDate,

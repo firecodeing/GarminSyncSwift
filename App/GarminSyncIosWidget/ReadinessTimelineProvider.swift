@@ -38,9 +38,16 @@ struct ReadinessTimelineProvider: TimelineProvider {
         from readiness: ReadinessScore?,
         placeholder: ReadinessPlaceholder = .collecting,
         now: Date,
-        activity: DailyActivityTotal? = nil
+        activity: DailyActivityTotal? = nil,
+        goals: MyDayStatsSnapshot.Goals? = nil
     ) -> ReadinessEntry {
-        ReadinessEntry(date: now, readiness: readiness, activity: activity, placeholder: placeholder)
+        ReadinessEntry(
+            date: now,
+            readiness: readiness,
+            activity: activity,
+            goals: goals,
+            placeholder: placeholder
+        )
     }
 
     /// Selects today's total from a day-keyed list: only the total whose day
@@ -73,6 +80,12 @@ struct ReadinessTimelineProvider: TimelineProvider {
         // so the gauge never renders a previous day's progress.
         let today = Calendar.current.startOfDay(for: now)
         let totals = await repository.dailyActivityTotals(deviceId: deviceId, since: today)
-        return entry(from: snapshot.readiness, now: now, activity: todaysActivity(in: totals, now: now))
+        let goals = await repository.latestGoals(deviceId: deviceId)
+        return entry(
+            from: snapshot.readiness,
+            now: now,
+            activity: todaysActivity(in: totals, now: now),
+            goals: goals
+        )
     }
 }

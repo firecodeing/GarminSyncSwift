@@ -132,6 +132,10 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             try persistHrv(data, in: db, deviceID: deviceID)
         case .vitals(let data):
             try persistVitals(data, in: db, deviceID: deviceID)
+        case .goals(let data):
+            try persistGoals(data, in: db, deviceID: deviceID)
+        case .settings(let data):
+            try persistSettings(data, in: db, deviceID: deviceID)
         }
     }
 
@@ -161,12 +165,24 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
                 title: session.sportName ?? "Workout",
                 startDate: startDate,
                 sport: session.sportName,
+                subSport: session.subSport.map { String(describing: $0) },
                 endDate: session.endTime,
                 distance: session.totalDistance,
                 duration: session.totalElapsedTime,
                 averageHeartRate: session.averageHeartRate.map { Int($0) },
                 maxHeartRate: session.maxHeartRate.map { Int($0) },
                 calories: session.totalCalories.map { Int($0) },
+                averageSpeed: session.averageSpeed,
+                maxSpeed: session.maxSpeed,
+                averagePower: session.averagePower.map { Int($0) },
+                maxPower: session.maxPower.map { Int($0) },
+                normalizedPower: session.normalizedPower.map { Int($0) },
+                averageCadence: session.averageCadence.map { Int($0) },
+                totalAscent: session.totalAscent.map { Int($0) },
+                totalDescent: session.totalDescent.map { Int($0) },
+                totalTrainingEffect: session.totalTrainingEffect,
+                trainingStressScore: session.trainingStressScore,
+                intensityFactor: session.intensityFactor,
                 deviceID: deviceID
             )
             try Workout.insert { workout }.execute(db)
@@ -215,6 +231,29 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             }
             .execute(db)
             recordKeys.insert(timestamp)
+        }
+        var timeInZoneKeys = existingKeys(
+            WorkoutTimeInZone.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: { $0.timestamp }, in: db
+        )
+        for timeInZone in data.timeInZones {
+            guard let timestamp = timeInZone.timestamp, !timeInZoneKeys.contains(timestamp) else { continue }
+            let zones = Array(timeInZone.timeInHrZone.prefix(5))
+            try WorkoutTimeInZone.insert {
+                WorkoutTimeInZone(
+                    timestamp: timestamp,
+                    zone1: zones.indices.contains(0) ? zones[0] : nil,
+                    zone2: zones.indices.contains(1) ? zones[1] : nil,
+                    zone3: zones.indices.contains(2) ? zones[2] : nil,
+                    zone4: zones.indices.contains(3) ? zones[3] : nil,
+                    zone5: zones.indices.contains(4) ? zones[4] : nil,
+                    workoutID: Self.matchingWorkoutID(
+                        date: timestamp, sessions: sessions, workoutIDs: workoutIDs
+                    ),
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            timeInZoneKeys.insert(timestamp)
         }
     }
 
@@ -358,8 +397,87 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             try HrvSample.insert { HrvSample(timestamp: timestamp, value: value, deviceID: deviceID) }.execute(db)
             hrvKeys.insert(timestamp)
         }
-        // Battery samples are parsed but not persisted: the plan defines no
-        // table for them.
+        var batteryKeys = existingKeys(
+            BatterySampleEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.timestamp, in: db
+        )
+        for sample in data.batterySamples {
+            guard let timestamp = sample.timestamp else { continue }
+            if batteryKeys.contains(timestamp) { continue }
+            try BatterySampleEntry.insert {
+                BatterySampleEntry(
+                    timestamp: timestamp,
+                    level: sample.capacity.map { Int($0) },
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            batteryKeys.insert(timestamp)
+        }
+    }
+
+    /// Persists the goals the watch synced: the user's current Garmin Connect
+    /// goals. Goals are state, not history — the device's rows are replaced
+    /// wholesale on every goals sync, so a changed goal value lands even
+    /// when its start date is unchanged.
+    private static func persistGoals(_ data: FitGoalsData, in db: Database, deviceID: Device.ID?) throws {
+        try deleteDomainRows(
+            GoalEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, in: db
+        )
+        for sample in data.samples {
+            guard let type = sample.type else { continue }
+            try GoalEntry.insert {
+                GoalEntry(
+                    type: Int(type.rawValue),
+                    value: sample.value.map { Double($0) },
+                    targetValue: sample.targetValue.map { Double($0) },
+                    recurrence: sample.recurrence.map { Int($0.rawValue) },
+                    enabled: sample.enabled,
+                    startDate: sample.startDate,
+                    endDate: sample.endDate,
+                    sport: sample.sport.map { String(describing: $0) },
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+        }
+    }
+
+    /// Persists the user profile from the watch's settings file. Like goals,
+    /// the profile is current state: the device's row is replaced wholesale
+    /// on every settings sync.
+    private static func persistSettings(_ data: FitSettingsData, in db: Database, deviceID: Device.ID?) throws {
+        guard let profile = data.profile else { return }
+        try deleteDomainRows(
+            UserProfileEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, in: db
+        )
+        try UserProfileEntry.insert {
+            UserProfileEntry(
+                date: profile.date,
+                gender: profile.gender.map { String(describing: $0) },
+                age: profile.age.map { Int($0) },
+                height: profile.height,
+                weight: profile.weight,
+                restingHeartRate: profile.restingHeartRate.map { Int($0) },
+                maxHeartRate: profile.maxHeartRate.map { Int($0) },
+                maxRunningHeartRate: profile.maxRunningHeartRate.map { Int($0) },
+                maxBikingHeartRate: profile.maxBikingHeartRate.map { Int($0) },
+                deviceID: deviceID
+            )
+        }
+        .execute(db)
+    }
+
+    /// Deletes every row of `type` in the dedup domain of `deviceID` (the
+    /// device's rows, or the standalone rows when nil).
+    private static func deleteDomainRows<M: PrimaryKeyedTable>(
+        _ type: M.Type,
+        deviceID: Device.ID?,
+        deviceIDKeyPath: KeyPath<M, Device.ID?>,
+        in db: Database
+    ) throws where M.QueryOutput == M {
+        for row in fetchForDevice(type, deviceID: deviceID, deviceIDKeyPath: deviceIDKeyPath, in: db) {
+            try type.delete(row).execute(db)
+        }
     }
 
     private static func persistSleep(_ data: FitSleepData, in db: Database, deviceID: Device.ID?) throws {

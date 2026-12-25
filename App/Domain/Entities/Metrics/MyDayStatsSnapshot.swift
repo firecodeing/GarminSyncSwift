@@ -207,24 +207,41 @@ public struct MyDayStatsSnapshot: Equatable, Sendable {
         }
     }
 
+    /// The user's daily goals synced by the watch in its GOALS file:
+    /// the targets configured in Garmin Connect, or nil fields when the
+    /// watch has not synced a goal of that kind.
+    public struct Goals: Equatable, Sendable {
+        public let stepsGoal: Int?
+        public let activeEnergyGoal: Int?
+
+        public init(stepsGoal: Int? = nil, activeEnergyGoal: Int? = nil) {
+            self.stepsGoal = stepsGoal
+            self.activeEnergyGoal = activeEnergyGoal
+        }
+    }
+
     /// Last sync date for the Summary header subtitle (D9), or nil.
     public let lastSyncDate: Date?
     public let sleep: SleepStats
     public let bodyBattery: BodyBatteryStats
     public let stress: StressStats
     public let hrv: HrvStats
+    /// The user's synced daily goals, or nil when none are persisted.
+    public let goals: Goals?
 
     public init(
         lastSyncDate: Date? = nil,
         sleep: SleepStats = SleepStats(),
         bodyBattery: BodyBatteryStats = BodyBatteryStats(),
         stress: StressStats = StressStats(),
-        hrv: HrvStats = HrvStats()
+        hrv: HrvStats = HrvStats(),
+        goals: Goals? = nil
     ) {
         self.lastSyncDate = lastSyncDate
         self.sleep = sleep
         self.bodyBattery = bodyBattery
         self.stress = stress
         self.hrv = hrv
+        self.goals = goals
     }
 }

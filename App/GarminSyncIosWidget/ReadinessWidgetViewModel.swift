@@ -145,7 +145,7 @@ struct ReadinessWidgetViewModel {
                 comment: "Goal gauge legend: active energy of the goal"
             ),
             value,
-            NumberFormatters.integer(ActivityGoals.activeEnergyCalories)
+            NumberFormatters.integer(entry.goals?.activeEnergyGoal ?? ActivityGoals.activeEnergyCalories)
         )
     }
 
@@ -159,7 +159,7 @@ struct ReadinessWidgetViewModel {
                 comment: "Goal gauge legend: steps of the goal"
             ),
             value,
-            NumberFormatters.integer(ActivityGoals.steps)
+            NumberFormatters.integer(entry.goals?.stepsGoal ?? ActivityGoals.steps)
         )
     }
 
@@ -173,9 +173,9 @@ struct ReadinessWidgetViewModel {
         }
         return GoalGaugeView.accessibilityValue(
             activeEnergy: todaysActiveEnergy,
-            activeEnergyGoal: ActivityGoals.activeEnergyCalories,
+            activeEnergyGoal: entry.goals?.activeEnergyGoal ?? ActivityGoals.activeEnergyCalories,
             steps: entry.activity?.steps,
-            stepsGoal: ActivityGoals.steps
+            stepsGoal: entry.goals?.stepsGoal ?? ActivityGoals.steps
         )
     }
 

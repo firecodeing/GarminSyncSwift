@@ -131,6 +131,17 @@
     "%d" : {
 
     },
+    "%d + %d min · %@" : {
+      "comment" : "Intensity chart tooltip: moderate and vigorous minutes and the day",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d + %2$d min · %3$@"
+          }
+        }
+      }
+    },
     "%d / %d bytes (%d%%)" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -352,16 +363,6 @@
     "Awake" : {
 
     },
-    "Back to Summary" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Back to Summary"
-          }
-        }
-      }
-    },
     "Balanced" : {
 
     },
@@ -425,6 +426,9 @@
 
     },
     "Body Battery" : {
+
+    },
+    "Bottom" : {
 
     },
     "COM Act" : {
@@ -957,9 +961,6 @@
 
     },
     "Moderate" : {
-
-    },
-    "Moderate minutes" : {
 
     },
     "Moderate readiness — keep today's intensity manageable." : {
@@ -1626,7 +1627,7 @@
         }
       }
     },
-    "Vigorous minutes" : {
+    "Vigorous" : {
 
     },
     "Vigorous minutes made up %d%% of your weekly movement." : {

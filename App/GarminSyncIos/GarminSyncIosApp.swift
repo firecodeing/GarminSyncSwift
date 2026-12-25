@@ -142,9 +142,20 @@ struct GarminSyncIosApp: App {
             forgetDeviceUseCase: forgetDeviceUseCase,
             batteryHistoryUseCase: BatteryHistoryUseCase(repository: service)
         )
+        // Created before the import wiring so its reload can be captured
+        // by the import's completion closure.
+        let insightsViewModel = InsightsScreenViewModel(
+            useCase: healthInsights,
+            stateUseCase: dashboardStateUseCase
+        )
         fitImportViewModel = FitImportViewModel(
             useCase: FitImportUseCase(repository: fitImportService),
-            reloadStats: { dashboardViewModel.loadHealthStats() }
+            reloadStats: {
+                dashboardViewModel.loadHealthStats()
+                // A manual import writes the same tables a sync writes:
+                // the insights recompute so the tab reflects the new data.
+                insightsViewModel.load()
+            }
         )
         #if DEBUG
         debugSettingsScreenViewModel = DebugSettingsScreenViewModel(
@@ -185,10 +196,7 @@ struct GarminSyncIosApp: App {
             myDayStatsUseCase: myDayStats,
             graphSeriesUseCase: graphSeries
         )
-        insightsScreenViewModel = InsightsScreenViewModel(
-            useCase: healthInsights,
-            stateUseCase: dashboardStateUseCase
-        )
+        insightsScreenViewModel = insightsViewModel
         backgroundSyncManager = BackgroundSyncManager(
             repository: bleRepository,
             store: registrationStore

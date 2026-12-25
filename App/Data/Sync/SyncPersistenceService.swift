@@ -506,24 +506,22 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             SleepSession.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.startDate, in: db
         )
         if let session = data.session {
-            // Persist each FIT stage event for the DAY hypnogram first. The
-            // session's duration aggregates are then recomputed from the
-            // merged event set — rows already persisted plus this file's new
-            // rows — so a re-sent or extended sleep file updates the hero
-            // "asleep" number together with the hypnogram instead of
-            // freezing it at the first import.
-            var stageEventKeys = existingKeys(
-                SleepStageEvent.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.startDate, in: db
-            )
-            var nightEvents: [(startDate: Date, endDate: Date, stage: String)] = fetchForDevice(
+            // The night's stage events are replaced wholesale: a re-sent
+            // sleep file carries the watch's authoritative whole-night
+            // stage picture, and the rows already stored may come from an
+            // older parse of the same file — merging the two by start
+            // date would mix stale and fresh blocks. The session's
+            // duration aggregates are then recomputed from the new event
+            // set, so the hero "asleep" number and the hypnogram always
+            // describe the same data.
+            let window = session.inBedStartDate...session.inBedEndDate
+            for row in fetchForDevice(
                 SleepStageEvent.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, in: db
-            )
-            .filter {
-                $0.startDate >= session.inBedStartDate && $0.startDate <= session.inBedEndDate
+            ) where window.contains(row.startDate) {
+                try SleepStageEvent.delete(row).execute(db)
             }
-            .map { (startDate: $0.startDate, endDate: $0.endDate, stage: $0.stage) }
+            var nightEvents: [(startDate: Date, endDate: Date, stage: String)] = []
             for event in session.events {
-                if stageEventKeys.contains(event.startDate) { continue }
                 try SleepStageEvent.insert {
                     SleepStageEvent(
                         startDate: event.startDate,
@@ -533,7 +531,6 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
                     )
                 }
                 .execute(db)
-                stageEventKeys.insert(event.startDate)
                 nightEvents.append(
                     (startDate: event.startDate, endDate: event.endDate, stage: event.stage.rawValue)
                 )

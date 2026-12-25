@@ -173,8 +173,9 @@ struct SyncPersistenceServiceTests {
         try await service.persist(sleepResult(), deviceId: deviceId, deviceName: deviceName)
 
         // A re-sent sleep file carrying the same night plus a trailing REM
-        // block: the deduped stage events stay single, and the session's
-        // duration aggregates are recomputed from the merged set.
+        // block: the night's stage events are replaced wholesale with the
+        // file's authoritative set, and the session's duration aggregates
+        // are recomputed from it.
         let refreshed = sleepResult(extraRemBlock: true)
         try await service.persist(refreshed, deviceId: deviceId, deviceName: deviceName)
 

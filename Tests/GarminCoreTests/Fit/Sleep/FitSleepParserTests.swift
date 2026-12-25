@@ -83,6 +83,50 @@ struct FitSleepParserTests {
     }
 
     @Test
+    func unmeasurablePeriodClosesThePrecedingStageBlock() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg())
+
+        let start = EventMesg()
+        try start.setTimestamp(DateTime(timestamp: 3_600))
+        try start.setEventType(.start)
+        encoder.write(mesg: start)
+
+        // Light sleep, an unmeasurable stretch, then REM: the light block
+        // must survive the unmeasurable period instead of being dropped.
+        for (offset, level) in [
+            (60, SleepLevel.light),
+            (120, SleepLevel.light),
+            (180, SleepLevel.unmeasurable),
+            (240, SleepLevel.rem),
+        ] as [(UInt32, SleepLevel)] {
+            let sleepLevel = SleepLevelMesg()
+            try sleepLevel.setTimestamp(DateTime(timestamp: 3_600 + offset))
+            try sleepLevel.setSleepLevel(level)
+            encoder.write(mesg: sleepLevel)
+        }
+
+        let stop = EventMesg()
+        try stop.setTimestamp(DateTime(timestamp: 7_200))
+        try stop.setEventType(.stop)
+        encoder.write(mesg: stop)
+
+        let parser = FitSleepParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        let session = try #require(parser.session)
+        #expect(session.events.count == 2)
+        #expect(session.events[0].stage == .light)
+        // The light block ends at the unmeasurable message, not at the
+        // next stage message.
+        #expect(session.events[0].startDate == Self.date(3_600 + 60))
+        #expect(session.events[0].endDate == Self.date(3_600 + 180))
+        #expect(session.events[1].stage == .rem)
+        #expect(session.events[1].startDate == Self.date(3_600 + 240))
+        #expect(session.events[1].endDate == Self.date(7_200))
+    }
+
+    @Test
     func persistsAssessmentSubScores() throws {
         let encoder = Encoder()
         encoder.write(mesg: try Self.fileIdMesg())

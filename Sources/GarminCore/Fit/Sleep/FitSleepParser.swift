@@ -55,26 +55,53 @@ public final class FitSleepParser {
         guard !sleepLevelMessages.isEmpty else { return }
 
         var events: [FitSleepEvent] = []
-        var lastDate: Date?
-        var lastStage: SleepStage?
+        // The current stage block: it opens at the FIRST message of the
+        // stage and closes at the next message that changes the picture —
+        // a different stage, an unmeasurable message, or the wake event.
+        // Keeping the block start separate from the previous message
+        // date means consecutive same-stage messages extend the block
+        // instead of restarting it (the whole block span stays counted).
+        var blockStart: Date?
+        var blockStage: SleepStage?
+
+        func closeBlock(at date: Date) {
+            if let blockStart, let blockStage {
+                events.append(FitSleepEvent(startDate: blockStart, endDate: date, stage: blockStage))
+            }
+        }
 
         for (date, level) in sleepLevelMessages {
             guard let stage = Self.sleepStage(from: level) else {
-                lastDate = date
-                lastStage = nil
+                // An unmeasurable message closes the running block here:
+                // without this close, the block before the unmeasurable
+                // period would be dropped entirely once the next stage
+                // opens, silently undercounting the night's stages.
+                closeBlock(at: date)
+                blockStart = nil
+                blockStage = nil
                 continue
             }
-            if let lastDate, let lastStage, stage != lastStage || lastStage == .awake {
-                events.append(FitSleepEvent(startDate: lastDate, endDate: date, stage: lastStage))
+            if let openStage = blockStage {
+                if stage != openStage {
+                    closeBlock(at: date)
+                    blockStart = date
+                    blockStage = stage
+                } else if openStage == .awake {
+                    // Consecutive awake messages each close their own
+                    // block, so awake periods stay message-by-message.
+                    closeBlock(at: date)
+                    blockStart = date
+                }
+            } else {
+                blockStart = date
+                blockStage = stage
             }
-            lastDate = date
-            lastStage = stage
         }
         // The final stage block has no successor message to close it: close
         // it at the wake event, so the bedtime-to-wake window is fully
         // covered by the stage events.
-        if let lastDate, let lastStage, lastDate < end {
-            events.append(FitSleepEvent(startDate: lastDate, endDate: end, stage: lastStage))
+        if let blockStart, let blockStage, blockStart < end {
+            events.append(FitSleepEvent(startDate: blockStart, endDate: end, stage: blockStage))
         }
 
         session = FitSleepSession(inBedStartDate: start, inBedEndDate: end, events: events)

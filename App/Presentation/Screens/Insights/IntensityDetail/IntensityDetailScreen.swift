@@ -2,11 +2,11 @@ import Domain
 import SwiftUI
 
 /// Intensity Distribution detail per the Vital redesign (plan section
-/// 5.9): the hero card (weekly vigorous share, badge, moderate and
-/// vigorous bar charts over the passed-in series, takeaway), the weekly
-/// totals StatRow, and an insight card restating the finding in plain
-/// language. The page mounts the activity mesh through
-/// `cardPageBackground` (AC-M1).
+/// 5.9): the hero card (weekly vigorous share, badge, the combined
+/// moderate-plus-vigorous stacked bar chart over the passed-in series,
+/// takeaway), the weekly totals StatRow, and an insight card restating
+/// the finding in plain language. The page mounts the activity mesh
+/// through `cardPageBackground` (AC-M1).
 struct IntensityDetailScreen: View {
     let series: [DailyIntensity]
     let result: IntensityResult

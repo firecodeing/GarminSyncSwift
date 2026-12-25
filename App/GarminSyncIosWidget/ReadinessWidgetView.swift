@@ -2,8 +2,11 @@ import Presentation
 import SwiftUI
 import WidgetKit
 
-/// Home-screen stat for the Training Readiness Score (R2). Pure layout:
-/// every text, color, and label decision lives in
+/// Home-screen stat for the Training Readiness Score (R2): the small family
+/// keeps the readiness score layout (D3); the medium family's readiness
+/// score is replaced by the app's double activity goal gauge (D2), with
+/// active energy on the outer arc and steps on the inner arc (D1). Pure
+/// layout: every text, color, and label decision lives in
 /// `ReadinessWidgetViewModel`, which maps the timeline entry to a display
 /// state this view renders.
 ///
@@ -24,22 +27,19 @@ struct ReadinessWidgetView: View {
     /// Shared widget palette, owned by the view model.
     private typealias Palette = ReadinessWidgetViewModel.WidgetPalette
 
+    /// Medium gauge accents, owned by the view model.
+    private typealias ActivityPalette = ReadinessWidgetViewModel.ActivityPalette
+
     private var viewModel: ReadinessWidgetViewModel {
         ReadinessWidgetViewModel(entry: entry)
     }
 
     var body: some View {
         Group {
-            switch viewModel.displayState {
-            case .score(let scoreText, let bandColor, let bandLabel, let components):
-                scoreContent(
-                    scoreText: scoreText,
-                    bandColor: bandColor,
-                    bandLabel: bandLabel,
-                    components: components
-                )
-            case .placeholder(let title, let hint):
-                placeholderContent(title: title, hint: hint)
+            if family == .systemMedium {
+                mediumBody
+            } else {
+                smallBody
             }
         }
         .padding(16)
@@ -52,26 +52,36 @@ struct ReadinessWidgetView: View {
         }
         .widgetURL(Self.appURL)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(viewModel.accessibilityLabel)
+        .accessibilityLabel(
+            family == .systemMedium ? viewModel.mediumAccessibilityLabel : viewModel.accessibilityLabel
+        )
     }
 
-    /// Chooses the small or medium layout (D3).
+    /// systemSmall (D3): the readiness score with its band label.
     @ViewBuilder
-    private func scoreContent(
-        scoreText: String,
-        bandColor: Color,
-        bandLabel: String,
-        components: [(label: String, value: Int)]
-    ) -> some View {
-        if family == .systemMedium {
-            mediumContent(
-                scoreText: scoreText,
-                bandColor: bandColor,
-                bandLabel: bandLabel,
-                components: components
-            )
-        } else {
+    private var smallBody: some View {
+        switch viewModel.displayState {
+        case .score(let scoreText, let bandColor, let bandLabel, _):
             smallContent(scoreText: scoreText, bandColor: bandColor, bandLabel: bandLabel)
+        case .placeholder(let title, let hint):
+            placeholderContent(title: title, hint: hint)
+        }
+    }
+
+    /// systemMedium (D2): the double goal gauge replaces the readiness
+    /// score; the placeholder still directs the user without readiness.
+    @ViewBuilder
+    private var mediumBody: some View {
+        switch viewModel.mediumDisplayState {
+        case .activityGauge(let activeEnergy, let steps, let activeEnergyLegend, let stepsLegend):
+            mediumContent(
+                activeEnergy: activeEnergy,
+                steps: steps,
+                activeEnergyLegend: activeEnergyLegend,
+                stepsLegend: stepsLegend
+            )
+        case .placeholder(let title, let hint):
+            placeholderContent(title: title, hint: hint)
         }
     }
 
@@ -91,42 +101,44 @@ struct ReadinessWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// systemMedium (D3): the score with its band label, plus the component
-    /// sub-score rows. The score steps down to the numeric style so the rows
-    /// fit the family.
+    /// systemMedium (D2): the app's `GoalGaugeView` with active energy on
+    /// the outer arc and steps on the inner arc (D1), plus the legend column.
+    /// Rendered in the dark color scheme so the app palette's dark variants
+    /// match the instrument face. Nil values render empty tracks and em-dash
+    /// legends — never fabricated numbers.
     private func mediumContent(
-        scoreText: String,
-        bandColor: Color,
-        bandLabel: String,
-        components: [(label: String, value: Int)]
+        activeEnergy: Int?,
+        steps: Int?,
+        activeEnergyLegend: String,
+        stepsLegend: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(scoreText)
-                    .font(VitalType.tileValue.monospacedDigit())
-                    .minimumScaleFactor(0.5)
-                    .foregroundStyle(bandColor)
-                Text(bandLabel)
-                    .font(VitalType.unit)
-                    .foregroundStyle(bandColor)
-            }
-            ForEach(components.indices, id: \.self) { index in
-                componentRow(label: components[index].label, value: components[index].value)
+        HStack(spacing: 14) {
+            GoalGaugeView(
+                activeEnergy: activeEnergy,
+                activeEnergyGoal: ActivityGoals.activeEnergyCalories,
+                steps: steps,
+                stepsGoal: ActivityGoals.steps
+            )
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 8) {
+                legendItem(dot: ActivityPalette.activeEnergy, text: activeEnergyLegend)
+                legendItem(dot: ActivityPalette.steps, text: stepsLegend)
             }
         }
+        .environment(\.colorScheme, .dark)
     }
 
-    /// One component sub-score row: the app's component label and the
-    /// sub-score of 100.
-    private func componentRow(label: String, value: Int) -> some View {
-        HStack {
-            Text(label)
+    /// One legend item: the gauge accent as a rounded-square dot with the
+    /// value-vs-goal text owned by the view model.
+    private func legendItem(dot: Color, text: String) -> some View {
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(dot)
+                .frame(width: 9, height: 9)
+            Text(text)
                 .font(VitalType.unit)
-                .foregroundStyle(Palette.labelSecondary)
-            Spacer(minLength: 8)
-            Text("\(value)")
-                .font(VitalType.unit)
-                .foregroundStyle(Palette.labelPrimary)
+                .monospacedDigit()
+                .foregroundStyle(ActivityPalette.legend)
         }
     }
 

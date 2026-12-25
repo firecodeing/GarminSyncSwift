@@ -19,21 +19,30 @@ import SwiftUI
 /// clamped to 0...1 (capped at 100 %); a nil value or a zero goal
 /// renders an empty hairline track with an em-dash value — never a
 /// fabricated percent. Static (no animation).
-struct GoalGaugeView: View {
+public struct GoalGaugeView: View {
     let activeEnergy: Int?
     let activeEnergyGoal: Int
     let steps: Int?
     let stepsGoal: Int
 
+    /// Public so the widget extension reuses the app's gauge (the medium
+    /// readiness widget renders it in place of the score).
+    public init(activeEnergy: Int?, activeEnergyGoal: Int, steps: Int?, stepsGoal: Int) {
+        self.activeEnergy = activeEnergy
+        self.activeEnergyGoal = activeEnergyGoal
+        self.steps = steps
+        self.stepsGoal = stepsGoal
+    }
+
     /// The inner (steps) ring diameter: concentric inside the outer arc
     /// with one stroke's clearance.
-    static var innerRingSize: CGFloat {
+    public static var innerRingSize: CGFloat {
         VitalLayout.gaugeSize - 2 * (VitalLayout.gaugeStroke + VitalLayout.goalGaugeInnerStroke / 2 + 5)
     }
 
     /// The trim fraction of an arc: value ÷ goal clamped to 0...1; nil
     /// for a nil value or a zero goal (an empty track).
-    static func fillFraction(value: Int?, goal: Int) -> Double? {
+    public static func fillFraction(value: Int?, goal: Int) -> Double? {
         guard let value, goal > 0 else {
             return nil
         }
@@ -43,7 +52,7 @@ struct GoalGaugeView: View {
     /// The value the gauge center displays: the active-energy value with
     /// a percent is never fabricated — nil or a zero goal renders an em
     /// dash.
-    static func displayedValue(activeEnergy: Int?, activeEnergyGoal: Int) -> String {
+    public static func displayedValue(activeEnergy: Int?, activeEnergyGoal: Int) -> String {
         guard let activeEnergy, activeEnergyGoal > 0 else {
             return "—"
         }
@@ -51,8 +60,10 @@ struct GoalGaugeView: View {
     }
 
     /// The single VoiceOver value announcing both goals, e.g.
-    /// "Active energy 612 of 700 kcal; steps 8,432 of 10,000".
-    static func accessibilityValue(
+    /// "Active energy 612 of 700 kcal; steps 8,432 of 10,000". Nonisolated:
+    /// a pure string builder, also called from non-UI contexts such as the
+    /// widget's view model.
+    public nonisolated static func accessibilityValue(
         activeEnergy: Int?,
         activeEnergyGoal: Int,
         steps: Int?,
@@ -72,7 +83,7 @@ struct GoalGaugeView: View {
         )
     }
 
-    var body: some View {
+    public var body: some View {
         ZStack {
             outerTracks
             if let energyFraction = Self.fillFraction(value: activeEnergy, goal: activeEnergyGoal) {

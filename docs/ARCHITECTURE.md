@@ -83,10 +83,15 @@ three frameworks together at the composition root
 
 ### Home-screen widget
 
-The app ships a widget extension that shows the Training Readiness Score as
-a stat on the Home Screen in small and medium sizes. The widget recomputes
-readiness on device through the same insights pipeline the app uses, and
-refreshes when a sync completes.
+The app ships a widget extension on the Home Screen in two sizes. The small
+widget shows the Training Readiness Score; the medium widget shows the app's
+double activity goal gauge — active energy on the outer arc and steps on the
+inner arc — reusing the app's gauge, goal constants, and number formatters.
+The widget reads only the current day's activity from the store shared with
+the app: it never falls back to a previous day and never shows a made-up
+value when today has no data yet. Readiness is recomputed on device through
+the same insights pipeline the app uses, and timelines refresh when a sync
+completes.
 
 The database file lives in an App Group container shared by the app and the
 widget extension instead of the app's private Application Support directory,

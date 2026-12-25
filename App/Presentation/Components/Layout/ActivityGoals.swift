@@ -6,10 +6,10 @@ import Foundation
 /// "of 700 goal" so they read as reference targets, NOT as fabricated
 /// device data. They are future roadmap candidates for user-configurable
 /// goals; these constants are the single seam to change when that lands.
-enum ActivityGoals {
+public enum ActivityGoals {
     /// The daily step goal.
-    static let steps = 10_000
+    public static let steps = 10_000
 
     /// The daily active-energy goal, in kilocalories.
-    static let activeEnergyCalories = 700
+    public static let activeEnergyCalories = 700
 }

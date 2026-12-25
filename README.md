@@ -36,9 +36,10 @@ to come: background sync and a real-watch smoke test.
 - [x] HealthKit export of synced health data
 - [x] FIT file import from device storage (Settings → **Import FIT file**),
       with optional HealthKit export
-- [x] Home-screen widget: Training Readiness Score as a stat (small and
-      medium sizes), recomputed on device from the store shared with the app
-      and refreshed when a sync completes
+- [x] Home-screen widget: the small size shows the Training Readiness Score;
+      the medium size shows the app's double activity goal gauge (active
+      energy and steps against today's goals). Recomputed on device from the
+      store shared with the app and refreshed when a sync completes
 - [ ] Background sync (real-watch smoke test pending)
 
 The on-device database lives in a container shared with the home-screen

@@ -48,7 +48,7 @@ struct TrainingLoadDetailScreen: View {
                     message: InsightsCardContent.acwrCaveat
                 )
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.activity)
         .navigationTitle(String(localized: "Training Load"))

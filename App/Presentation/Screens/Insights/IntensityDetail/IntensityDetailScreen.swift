@@ -40,7 +40,7 @@ struct IntensityDetailScreen: View {
                     message: InsightsCardContent.intensityInsightMessage(for: result)
                 )
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.activity)
         .navigationTitle(String(localized: "Intensity Distribution"))

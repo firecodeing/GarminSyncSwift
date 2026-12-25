@@ -25,23 +25,6 @@ struct HrvDetailScreen: View {
                     onNext: { Task { await viewModel.shiftDay(by: 1) } }
                 )
                 heroCard
-                StatRow(
-                    .init(
-                        label: String(localized: "Weekly average"),
-                        value: viewModel.weeklyAverageValue,
-                        unit: String(localized: "ms")
-                    ),
-                    .init(
-                        label: String(localized: "Baseline low"),
-                        value: viewModel.baselineLowValue,
-                        unit: String(localized: "ms")
-                    ),
-                    .init(
-                        label: String(localized: "Baseline high"),
-                        value: viewModel.baselineHighValue,
-                        unit: String(localized: "ms")
-                    )
-                )
                 trendCard
                 if let message = viewModel.insightMessage {
                     InsightCard(
@@ -51,7 +34,7 @@ struct HrvDetailScreen: View {
                     )
                 }
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.hrv)
         .navigationTitle(String(localized: "HRV"))
@@ -81,7 +64,24 @@ struct HrvDetailScreen: View {
                     }
                 )
             },
-            takeaway: viewModel.heroTakeaway
+            takeaway: viewModel.heroTakeaway,
+            statRow: StatRow(
+                .init(
+                    label: String(localized: "Weekly average"),
+                    value: viewModel.weeklyAverageValue,
+                    unit: String(localized: "ms")
+                ),
+                .init(
+                    label: String(localized: "Baseline low"),
+                    value: viewModel.baselineLowValue,
+                    unit: String(localized: "ms")
+                ),
+                .init(
+                    label: String(localized: "Baseline high"),
+                    value: viewModel.baselineHighValue,
+                    unit: String(localized: "ms")
+                )
+            )
         )
     }
 

@@ -22,7 +22,7 @@ struct BodyBatteryDetailScreen: View {
                     rangeContent
                 }
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.bodyBattery)
         .navigationTitle(String(localized: "Body Battery"))
@@ -62,16 +62,16 @@ struct BodyBatteryDetailScreen: View {
                         }
                     )
                 },
-                takeaway: viewModel.bodyBatteryTakeaway
-            )
-            StatRow(
-                .init(label: String(localized: "Min"), value: viewModel.dayMinValue, unit: String(localized: "%")),
-                .init(
-                    label: String(localized: "Average"),
-                    value: viewModel.dayAverageValue,
-                    unit: String(localized: "%")
-                ),
-                .init(label: String(localized: "Max"), value: viewModel.dayMaxValue, unit: String(localized: "%"))
+                takeaway: viewModel.bodyBatteryTakeaway,
+                statRow: StatRow(
+                    .init(label: String(localized: "Min"), value: viewModel.dayMinValue, unit: String(localized: "%")),
+                    .init(
+                        label: String(localized: "Average"),
+                        value: viewModel.dayAverageValue,
+                        unit: String(localized: "%")
+                    ),
+                    .init(label: String(localized: "Max"), value: viewModel.dayMaxValue, unit: String(localized: "%"))
+                )
             )
         }
     }
@@ -92,16 +92,20 @@ struct BodyBatteryDetailScreen: View {
                         points: viewModel.rangePoints,
                         yDomain: 0...100
                     )
-                }
-            )
-            StatRow(
-                .init(label: String(localized: "Min"), value: viewModel.rangeMinValue, unit: String(localized: "%")),
-                .init(
-                    label: String(localized: "Average"),
-                    value: viewModel.rangeAverageValue,
-                    unit: String(localized: "%")
-                ),
-                .init(label: String(localized: "Max"), value: viewModel.rangeMaxValue, unit: String(localized: "%"))
+                },
+                statRow: StatRow(
+                    .init(
+                        label: String(localized: "Min"),
+                        value: viewModel.rangeMinValue,
+                        unit: String(localized: "%")
+                    ),
+                    .init(
+                        label: String(localized: "Average"),
+                        value: viewModel.rangeAverageValue,
+                        unit: String(localized: "%")
+                    ),
+                    .init(label: String(localized: "Max"), value: viewModel.rangeMaxValue, unit: String(localized: "%"))
+                )
             )
         }
     }
@@ -121,5 +125,6 @@ struct BodyBatteryDetailScreen: View {
                 RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
                     .strokeBorder(VitalPalette.hairline)
             )
+            .vitalCardShadow()
     }
 }

@@ -46,7 +46,7 @@ struct DeepSleepDetailScreen: View {
                     message: InsightsCardContent.deepSleepDebtInsightMessage(for: result)
                 )
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.sleep)
         .navigationTitle(String(localized: "Deep Sleep Debt"))

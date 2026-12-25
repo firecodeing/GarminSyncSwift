@@ -29,7 +29,7 @@ struct ReadinessDetailScreen: View {
                     message: InsightsCardContent.readinessInsightMessage(for: readiness)
                 )
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.insights)
         .navigationTitle(String(localized: "Readiness"))
@@ -70,5 +70,6 @@ struct ReadinessDetailScreen: View {
             RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
                 .strokeBorder(VitalPalette.hairline)
         )
+        .vitalCardShadow()
     }
 }

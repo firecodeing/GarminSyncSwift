@@ -24,7 +24,7 @@ struct StressDetailScreen: View {
                     rangeContent
                 }
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.stress)
         .navigationTitle(String(localized: "Stress"))
@@ -61,13 +61,13 @@ struct StressDetailScreen: View {
                         }
                     )
                 },
-                takeaway: viewModel.spikeTakeaway
-            )
-            StatRow(
-                .init(label: String(localized: "Rest"), value: viewModel.restMinutesValue),
-                .init(label: String(localized: "Low"), value: viewModel.lowMinutesValue),
-                .init(label: String(localized: "Medium"), value: viewModel.mediumMinutesValue),
-                .init(label: String(localized: "High"), value: viewModel.highMinutesValue)
+                takeaway: viewModel.spikeTakeaway,
+                statRow: StatRow(
+                    .init(label: String(localized: "Rest"), value: viewModel.restMinutesValue),
+                    .init(label: String(localized: "Low"), value: viewModel.lowMinutesValue),
+                    .init(label: String(localized: "Medium"), value: viewModel.mediumMinutesValue),
+                    .init(label: String(localized: "High"), value: viewModel.highMinutesValue)
+                )
             )
         }
     }
@@ -86,12 +86,12 @@ struct StressDetailScreen: View {
                         accent: VitalPalette.stress,
                         points: viewModel.rangePoints
                     )
-                }
-            )
-            StatRow(
-                .init(label: String(localized: "Min"), value: viewModel.rangeMinValue),
-                .init(label: String(localized: "Average"), value: viewModel.rangeAverageValue),
-                .init(label: String(localized: "Max"), value: viewModel.rangeMaxValue)
+                },
+                statRow: StatRow(
+                    .init(label: String(localized: "Min"), value: viewModel.rangeMinValue),
+                    .init(label: String(localized: "Average"), value: viewModel.rangeAverageValue),
+                    .init(label: String(localized: "Max"), value: viewModel.rangeMaxValue)
+                )
             )
         }
     }
@@ -111,5 +111,6 @@ struct StressDetailScreen: View {
                 RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
                     .strokeBorder(VitalPalette.hairline)
             )
+            .vitalCardShadow()
     }
 }

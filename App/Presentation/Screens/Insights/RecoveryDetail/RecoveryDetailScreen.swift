@@ -41,7 +41,7 @@ struct RecoveryDetailScreen: View {
                     message: InsightsCardContent.recoveryGapInsightMessage(for: result)
                 )
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.hrv)
         .navigationTitle(String(localized: "Recovery Gap"))

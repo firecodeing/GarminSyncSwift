@@ -46,7 +46,7 @@ struct RemTrendDetailScreen: View {
                     message: InsightsCardContent.remTrendInsightMessage(for: result)
                 )
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.sleep)
         .navigationTitle(String(localized: "REM Trend"))

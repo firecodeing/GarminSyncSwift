@@ -30,22 +30,6 @@ struct ActivityDetailScreen: View {
                     )
                 }
                 stepsCard
-                if viewModel.selectedRange == .day {
-                    StatRow(
-                        .init(
-                            label: String(localized: "Active calories"),
-                            value: viewModel.activeCaloriesValue,
-                            unit: String(localized: "kcal")
-                        ),
-                        .init(label: String(localized: "Distance"), value: viewModel.distanceValue),
-                        .init(label: String(localized: "Floors"), value: viewModel.floorsValue),
-                        .init(
-                            label: String(localized: "Intensive minutes"),
-                            value: viewModel.intensiveMinutesValue,
-                            unit: String(localized: "min")
-                        )
-                    )
-                }
                 metricCard(for: .calories, label: String(localized: "Calories"), unit: String(localized: "kcal"))
                 metricCard(
                     for: .activeCalories,
@@ -58,7 +42,7 @@ struct ActivityDetailScreen: View {
                     unit: String(localized: "min")
                 )
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.activity)
         .navigationTitle(String(localized: "Activity"))
@@ -94,7 +78,23 @@ struct ActivityDetailScreen: View {
                     )
                 }
             },
-            takeaway: viewModel.selectedRange == .day ? viewModel.stepsTakeaway : nil
+            takeaway: viewModel.selectedRange == .day ? viewModel.stepsTakeaway : nil,
+            statRow: viewModel.selectedRange == .day
+                ? StatRow(
+                    .init(
+                        label: String(localized: "Active calories"),
+                        value: viewModel.activeCaloriesValue,
+                        unit: String(localized: "kcal")
+                    ),
+                    .init(label: String(localized: "Distance"), value: viewModel.distanceValue),
+                    .init(label: String(localized: "Floors"), value: viewModel.floorsValue),
+                    .init(
+                        label: String(localized: "Intensive minutes"),
+                        value: viewModel.intensiveMinutesValue,
+                        unit: String(localized: "min")
+                    )
+                )
+                : nil
         )
     }
 

@@ -57,7 +57,7 @@ struct InsightsScreen: View {
                     }
                 }
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .refreshable {
             viewModel.load()
@@ -79,7 +79,7 @@ struct InsightsScreen: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
     }
 
@@ -107,6 +107,7 @@ struct InsightsScreen: View {
                 RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
                     .strokeBorder(VitalPalette.hairline)
             )
+            .vitalCardShadow()
         }
         .buttonStyle(.plain)
     }
@@ -131,6 +132,7 @@ struct InsightsScreen: View {
             RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
                 .strokeBorder(VitalPalette.hairline)
         )
+        .vitalCardShadow()
     }
 
     /// The A1 training load card: ACWR value, band badge, the workload

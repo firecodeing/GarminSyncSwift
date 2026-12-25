@@ -276,36 +276,63 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         (series?.points ?? []).map { ChartPoint(date: $0.date, value: $0.value) }
     }
 
-    /// The StatRow min cell of the selected day's series, or an em dash.
+    /// The StatRow min cell of the selected day, or an em dash. The raw
+    /// sample statistics take precedence over the plotted series, whose
+    /// points degrade to hourly averages on heavy days.
     var dayMinValue: String {
-        dayPoints.map(\.value).min().map { NumberFormatters.decimal0($0) } ?? "—"
+        if let min = series?.rawStats?.min {
+            return NumberFormatters.decimal0(min)
+        }
+        return dayPoints.map(\.value).min().map { NumberFormatters.decimal0($0) } ?? "—"
     }
 
-    /// The StatRow average cell of the selected day's series, or an em
-    /// dash.
+    /// The StatRow average cell of the selected day, or an em dash.
     var dayAverageValue: String {
+        if let average = series?.rawStats?.average {
+            return NumberFormatters.decimal0(average)
+        }
         let values = dayPoints.map(\.value)
         guard !values.isEmpty else { return "—" }
         return NumberFormatters.decimal0(values.reduce(0, +) / Double(values.count))
     }
 
-    /// The StatRow max cell of the selected day's series, or an em dash.
+    /// The StatRow max cell of the selected day, or an em dash.
     var dayMaxValue: String {
-        dayPoints.map(\.value).max().map { NumberFormatters.decimal0($0) } ?? "—"
+        if let max = series?.rawStats?.max {
+            return NumberFormatters.decimal0(max)
+        }
+        return dayPoints.map(\.value).max().map { NumberFormatters.decimal0($0) } ?? "—"
     }
 
     /// The minute-by-minute card's takeaway naming the day's peak with
-    /// its time and zone, or nil without samples (section 6).
+    /// its time and zone, or nil without samples (section 6). The raw
+    /// sample statistics take precedence over the plotted series, whose
+    /// points degrade to hourly averages on heavy days.
     var peakTakeaway: String? {
+        if let rawStats = series?.rawStats {
+            return Self.peakTakeawayText(
+                value: rawStats.max,
+                date: rawStats.maxDate,
+                boundaries: zoneBoundaries
+            )
+        }
         guard let peak = dayPoints.max(by: { $0.value < $1.value }) else { return nil }
-        return String(
+        return Self.peakTakeawayText(value: peak.value, date: peak.date, boundaries: zoneBoundaries)
+    }
+
+    private static func peakTakeawayText(
+        value: Double,
+        date: Date?,
+        boundaries: HeartRateZone.Boundaries
+    ) -> String {
+        String(
             format: NSLocalizedString(
                 "Peak of %d bpm around %@ (%@).",
                 comment: "Heart rate detail: day peak takeaway with zone"
             ),
-            Int(peak.value.rounded()),
-            DateFormatters.timeOfDay(peak.date),
-            HeartRateZone.name(forBpm: peak.value, boundaries: zoneBoundaries)
+            Int(value.rounded()),
+            date.map { DateFormatters.timeOfDay($0) } ?? "—",
+            HeartRateZone.name(forBpm: value, boundaries: boundaries)
         )
     }
 
@@ -334,7 +361,8 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         let previousDate = calendar.date(byAdding: .day, value: -1, to: selectedDate) ?? selectedDate
         guard
             let current = restingValueForSelectedDate,
-            let previous = restingValue(on: previousDate) else {
+            let previous = restingValue(on: previousDate) else
+        {
             return nil
         }
         let delta = current - previous

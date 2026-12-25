@@ -70,6 +70,12 @@ public final class FitSleepParser {
             lastDate = date
             lastStage = stage
         }
+        // The final stage block has no successor message to close it: close
+        // it at the wake event, so the bedtime-to-wake window is fully
+        // covered by the stage events.
+        if let lastDate, let lastStage, lastDate < end {
+            events.append(FitSleepEvent(startDate: lastDate, endDate: end, stage: lastStage))
+        }
 
         session = FitSleepSession(inBedStartDate: start, inBedEndDate: end, events: events)
     }

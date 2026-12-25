@@ -95,7 +95,25 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
                 unit: lineUnit(for: range, rawCount: samples.count),
                 aggregation: .average
             ),
+            rawStats: Self.rawStats(of: samples),
             hrvSummary: hrvSummary
+        )
+    }
+
+    /// True sample statistics of the window, independent of the plotted
+    /// series' bucketing: min/average/max of the raw samples plus the dates
+    /// of the extremes, so a heavy day that plots hourly buckets still
+    /// reports its real peak and low. Nil without samples.
+    private static func rawStats(of samples: [GraphSample]) -> GraphSeriesSnapshot.RawStats? {
+        guard !samples.isEmpty else { return nil }
+        let values = samples.map(\.value)
+        guard let minValue = values.min(), let maxValue = values.max() else { return nil }
+        return GraphSeriesSnapshot.RawStats(
+            min: minValue,
+            average: values.reduce(0, +) / Double(values.count),
+            max: maxValue,
+            minDate: samples.first(where: { $0.value == minValue })?.date,
+            maxDate: samples.first(where: { $0.value == maxValue })?.date
         )
     }
 

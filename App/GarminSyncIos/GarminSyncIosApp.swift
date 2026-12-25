@@ -140,7 +140,7 @@ struct GarminSyncIosApp: App {
             stateUseCase: dashboardStateUseCase,
             disconnectUseCase: disconnectUseCase,
             forgetDeviceUseCase: forgetDeviceUseCase,
-            batteryHistoryUseCase: BatteryHistoryUseCase(repository: persistenceService)
+            batteryHistoryUseCase: BatteryHistoryUseCase(repository: service)
         )
         fitImportViewModel = FitImportViewModel(
             useCase: FitImportUseCase(repository: fitImportService),
@@ -178,7 +178,7 @@ struct GarminSyncIosApp: App {
             graphSeriesUseCase: graphSeries,
             restingHeartRateUseCase: restingHeartRateStats,
             liveMetricsUseCase: liveMetricsUseCase,
-            hrZonesUseCase: HrZonesUseCase(repository: persistenceService)
+            hrZonesUseCase: HrZonesUseCase(repository: service)
         )
         hrvDetailScreenViewModel = HrvDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,

@@ -506,40 +506,22 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             SleepSession.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.startDate, in: db
         )
         if let session = data.session {
-            var deepDuration = 0.0
-            var lightDuration = 0.0
-            var remDuration = 0.0
-            var awakeDuration = 0.0
-            for event in session.events {
-                let duration = event.endDate.timeIntervalSince(event.startDate)
-                switch event.stage {
-                case .deep: deepDuration += duration
-                case .light: lightDuration += duration
-                case .rem: remDuration += duration
-                case .awake: awakeDuration += duration
-                }
-            }
-            if !sessionKeys.contains(session.inBedStartDate) {
-                try SleepSession.insert {
-                    SleepSession(
-                        startDate: session.inBedStartDate,
-                        endDate: session.inBedEndDate,
-                        deepDuration: deepDuration,
-                        lightDuration: lightDuration,
-                        remDuration: remDuration,
-                        awakeDuration: awakeDuration,
-                        overallScore: data.assessments.last?.overallScore.map { Int($0) },
-                        deviceID: deviceID
-                    )
-                }
-                .execute(db)
-                sessionKeys.insert(session.inBedStartDate)
-            }
-            // Persist each FIT stage event for the DAY hypnogram, keeping the
-            // SleepSession duration aggregation above unchanged.
+            // Persist each FIT stage event for the DAY hypnogram first. The
+            // session's duration aggregates are then recomputed from the
+            // merged event set — rows already persisted plus this file's new
+            // rows — so a re-sent or extended sleep file updates the hero
+            // "asleep" number together with the hypnogram instead of
+            // freezing it at the first import.
             var stageEventKeys = existingKeys(
                 SleepStageEvent.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.startDate, in: db
             )
+            var nightEvents: [(startDate: Date, endDate: Date, stage: String)] = fetchForDevice(
+                SleepStageEvent.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, in: db
+            )
+            .filter {
+                $0.startDate >= session.inBedStartDate && $0.startDate <= session.inBedEndDate
+            }
+            .map { (startDate: $0.startDate, endDate: $0.endDate, stage: $0.stage) }
             for event in session.events {
                 if stageEventKeys.contains(event.startDate) { continue }
                 try SleepStageEvent.insert {
@@ -552,6 +534,55 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
                 }
                 .execute(db)
                 stageEventKeys.insert(event.startDate)
+                nightEvents.append(
+                    (startDate: event.startDate, endDate: event.endDate, stage: event.stage.rawValue)
+                )
+            }
+
+            var deepDuration = 0.0
+            var lightDuration = 0.0
+            var remDuration = 0.0
+            var awakeDuration = 0.0
+            for event in nightEvents {
+                let duration = max(event.endDate.timeIntervalSince(event.startDate), 0)
+                switch event.stage {
+                case SleepStage.deep.rawValue: deepDuration += duration
+                case SleepStage.light.rawValue: lightDuration += duration
+                case SleepStage.rem.rawValue: remDuration += duration
+                case SleepStage.awake.rawValue: awakeDuration += duration
+                default: break
+                }
+            }
+            let overallScore = data.assessments.last?.overallScore.map { Int($0) }
+            if sessionKeys.contains(session.inBedStartDate) {
+                if var existing = fetchForDevice(
+                    SleepSession.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, in: db
+                ).first(where: { $0.startDate == session.inBedStartDate }) {
+                    existing.endDate = session.inBedEndDate
+                    existing.deepDuration = deepDuration
+                    existing.lightDuration = lightDuration
+                    existing.remDuration = remDuration
+                    existing.awakeDuration = awakeDuration
+                    if let overallScore {
+                        existing.overallScore = overallScore
+                    }
+                    try? SleepSession.update(existing).execute(db)
+                }
+            } else {
+                try SleepSession.insert {
+                    SleepSession(
+                        startDate: session.inBedStartDate,
+                        endDate: session.inBedEndDate,
+                        deepDuration: deepDuration,
+                        lightDuration: lightDuration,
+                        remDuration: remDuration,
+                        awakeDuration: awakeDuration,
+                        overallScore: overallScore,
+                        deviceID: deviceID
+                    )
+                }
+                .execute(db)
+                sessionKeys.insert(session.inBedStartDate)
             }
         }
         var assessmentKeys = existingKeys(

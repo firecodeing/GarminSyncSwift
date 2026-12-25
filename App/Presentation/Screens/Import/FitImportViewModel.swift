@@ -24,6 +24,9 @@ public final class FitImportViewModel: ObservableObject {
     @Published var isDevicePickerPresented = false
     /// The stored devices listed by the device picker.
     @Published var knownDevices: [DeviceInfo] = []
+    /// The number of files in the running import batch; the batch view
+    /// model is per selection, so this is 0 outside an import.
+    @Published private(set) var batchTotal = 0
 
     /// Persisted HealthKit export toggle (A1, default on, matching the BLE
     /// sync path which always exports). The Data layer never touches
@@ -41,6 +44,14 @@ public final class FitImportViewModel: ObservableObject {
 
     private var pendingData: [UInt8]?
     private var pendingFileType: GarminSyncFileType?
+    /// The files remaining in the picked batch, in selection order. Each
+    /// file is imported on its own before the next one loads, so the type
+    /// and device pickers only ever describe one file at a time.
+    private var pendingURLs: [URL] = []
+    /// The device resolved once for the whole batch: `.some(.some(device))`
+    /// a chosen device, `.some(nil)` the explicit "No device" choice, `nil`
+    /// not resolved yet — later files of the batch reuse the choice.
+    private var batchDevice: DeviceInfo??
 
     public init(useCase: any FitImportUseCaseProtocol, reloadStats: @escaping () -> Void = {}) {
         importUseCase = useCase
@@ -55,16 +66,20 @@ public final class FitImportViewModel: ObservableObject {
     }
 
     /// Handles the `.fileImporter` `onCompletion` result. With
-    /// `allowsMultipleSelection: false` the picker delivers at most one URL.
+    /// `allowsMultipleSelection: true` the picker delivers the whole
+    /// selection; the files import one at a time, in selection order.
     func filePickerDidFinish(with result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            guard let url = urls.first else {
+            guard !urls.isEmpty else {
                 state = .failed(.filePickerFailed)
                 return
             }
+            pendingURLs = urls
+            batchTotal = urls.count
+            batchDevice = nil
             state = .detecting
-            Task { await startImport(url: url) }
+            processNextFile()
         case .failure:
             state = .failed(.filePickerFailed)
         }
@@ -76,6 +91,32 @@ public final class FitImportViewModel: ObservableObject {
         state = .idle
     }
 
+    /// The 1-based number of the file currently being imported; 0 outside
+    /// a batch, `batchTotal` once the last file finished.
+    var currentBatchIndex: Int {
+        batchTotal - pendingURLs.count
+    }
+
+    /// The status line of an import in progress: "Importing file 2 of
+    /// 5…" inside a multi-file batch, "Importing…" for a single file.
+    var importingStatusText: String {
+        guard batchTotal > 1 else { return String(localized: "Importing…") }
+        return String(
+            format: NSLocalizedString("Importing file %d of %d…", comment: "Batch import progress"),
+            currentBatchIndex,
+            batchTotal
+        )
+    }
+
+    /// The success alert's message: the singular form for one file, the
+    /// plural form for a multi-file batch.
+    var successMessage: String {
+        guard batchTotal > 1 else {
+            return String(localized: "The FIT file was imported.")
+        }
+        return String(localized: "The FIT files were imported.")
+    }
+
     // MARK: - Manual type picker (D2)
 
     func typePickerDidSelect(_ fileType: GarminSyncFileType) {
@@ -84,32 +125,34 @@ public final class FitImportViewModel: ObservableObject {
         Task { await resolveAndImport(data: data, fileType: fileType) }
     }
 
-    /// Cancelling the type picker performs no import.
+    /// Cancelling the type picker ends the batch without importing.
     func typePickerDidCancel() {
         guard state == .awaitingTypeSelection else { return }
         isTypePickerPresented = false
-        pendingData = nil
+        abandonBatch()
         state = .idle
     }
 
     // MARK: - Device picker (D3)
 
-    /// `device == nil` is the explicit "No device" (standalone) choice.
+    /// `device == nil` is the explicit "No device" (standalone) choice. The
+    /// choice applies to the rest of the batch: later files skip the
+    /// picker.
     func devicePickerDidSelect(_ device: DeviceInfo?) {
         guard
             state == .awaitingDeviceSelection,
             let data = pendingData,
             let fileType = pendingFileType else { return }
         isDevicePickerPresented = false
+        batchDevice = .some(device)
         Task { await performImport(data: data, fileType: fileType, device: device) }
     }
 
-    /// Cancelling the device picker performs no import.
+    /// Cancelling the device picker ends the batch without importing.
     func devicePickerDidCancel() {
         guard state == .awaitingDeviceSelection else { return }
         isDevicePickerPresented = false
-        pendingData = nil
-        pendingFileType = nil
+        abandonBatch()
         state = .idle
     }
 
@@ -118,12 +161,14 @@ public final class FitImportViewModel: ObservableObject {
     func dismissError() {
         if case .failed = state {
             state = .idle
+            batchTotal = 0
         }
     }
 
     func dismissSuccess() {
         if case .succeeded = state {
             state = .idle
+            batchTotal = 0
         }
     }
 
@@ -151,10 +196,30 @@ public final class FitImportViewModel: ObservableObject {
 
     // MARK: - Import flow
 
+    /// Starts the next file of the batch: loads and detects it, then
+    /// validates and imports. The batch ends when the queue empties.
+    private func processNextFile() {
+        guard let url = pendingURLs.first else { return }
+        pendingURLs.removeFirst()
+        state = .detecting
+        Task { await startImport(url: url) }
+    }
+
+    /// Drops the remaining batch and the per-file scratch state — the
+    /// failure and cancellation paths: one bad file or one cancelled
+    /// picker ends the whole batch, never silently skipping files.
+    private func abandonBatch() {
+        pendingURLs = []
+        pendingData = nil
+        pendingFileType = nil
+        batchDevice = nil
+    }
+
     private func startImport(url: URL) async {
         let loaded = await importUseCase.loadPickedFile(url: url)
         switch loaded {
         case .failure(let error):
+            abandonBatch()
             state = .failed(error)
         case .success(let file):
             if let fileType = file.detectedType {
@@ -171,18 +236,24 @@ public final class FitImportViewModel: ObservableObject {
     /// Validates the bytes first so a parse error surfaces before the
     /// device picker appears, then resolves the target device (D3) before
     /// the coarse import runs, so the parsed result never leaves the Data
-    /// layer. When no device is registered or connected, the user picks one
-    /// (or "No device").
+    /// layer. The device is resolved once for the whole batch: files
+    /// after the first reuse the choice instead of re-asking. When no
+    /// device is registered or connected, the user picks one (or "No
+    /// device").
     private func resolveAndImport(data: [UInt8], fileType: GarminSyncFileType) async {
         state = .parsing
         switch await importUseCase.validateImport(data: data, fileType: fileType) {
         case .failure(let error):
-            pendingData = nil
-            pendingFileType = nil
+            abandonBatch()
             state = .failed(error)
         case .success:
+            if let batchDevice {
+                await performImport(data: data, fileType: fileType, device: batchDevice)
+                return
+            }
             switch await importUseCase.resolveDevice() {
             case .device(let device):
+                batchDevice = .some(.some(device))
                 await performImport(data: data, fileType: fileType, device: device)
             case .chooseDevice:
                 knownDevices = await importUseCase.knownDevices()
@@ -206,10 +277,16 @@ public final class FitImportViewModel: ObservableObject {
         pendingFileType = nil
         switch outcome {
         case .failure(let error):
+            abandonBatch()
             state = .failed(error)
         case .success:
-            state = .succeeded
-            reloadStats()
+            if pendingURLs.isEmpty {
+                batchDevice = nil
+                state = .succeeded
+                reloadStats()
+            } else {
+                processNextFile()
+            }
         }
     }
 }

@@ -838,6 +838,17 @@
     "Import failed." : {
 
     },
+    "Importing file %d of %d…" : {
+      "comment" : "Batch import progress",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Importing file %1$d of %2$d…"
+          }
+        }
+      }
+    },
     "Importing…" : {
 
     },
@@ -1421,6 +1432,9 @@
 
     },
     "The FIT file was imported." : {
+
+    },
+    "The FIT files were imported." : {
 
     },
     "The file could not be selected." : {

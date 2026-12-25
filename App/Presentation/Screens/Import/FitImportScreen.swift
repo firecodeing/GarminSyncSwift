@@ -3,8 +3,9 @@ import UniformTypeIdentifiers
 
 /// Dedicated FIT file import screen (D1), reached from the Settings screen
 /// row. Hosts the `.fileImporter` document picker restricted to `.fit`
-/// files, the import flow status, the manual type and device picker sheets,
-/// and the persisted HealthKit export toggle.
+/// files with multi-selection — the picked files import one at a time, in
+/// selection order — plus the import flow status, the manual type and
+/// device picker sheets, and the persisted HealthKit export toggle.
 @MainActor
 struct FitImportScreen: View {
     @ObservedObject var viewModel: FitImportViewModel
@@ -28,7 +29,7 @@ struct FitImportScreen: View {
         .fileImporter(
             isPresented: $viewModel.isImportFilePickerPresented,
             allowedContentTypes: [UTType(filenameExtension: "fit")].compactMap { $0 },
-            allowsMultipleSelection: false
+            allowsMultipleSelection: true
         ) { result in
             viewModel.filePickerDidFinish(with: result)
         } onCancellation: {
@@ -59,7 +60,7 @@ struct FitImportScreen: View {
                 viewModel.dismissSuccess()
             }
         } message: {
-            Text(String(localized: "The FIT file was imported."))
+            Text(viewModel.successMessage)
         }
     }
 
@@ -71,7 +72,7 @@ struct FitImportScreen: View {
         case .pickingFile, .detecting, .parsing, .importing:
             HStack {
                 ProgressView()
-                Text(String(localized: "Importing…"))
+                Text(viewModel.importingStatusText)
             }
         case .awaitingTypeSelection:
             Text(String(localized: "Choose the file type to continue."))

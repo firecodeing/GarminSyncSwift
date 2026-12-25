@@ -21,6 +21,11 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     /// gated to today (assumption A3).
     @Published var sampleDate: Date?
     @Published var latestHeartRate: Int?
+    /// The latest LIVE heart rate from the watch's real-time stream,
+    /// published while a live session is active; nil when the watch
+    /// has not reported one. The chip prefers this over the persisted
+    /// sample while today is selected.
+    @Published var liveHeartRate: Int?
     /// The device whose persisted data this screen renders: the connected
     /// watch, or the last known device while disconnected.
     @Published var dataDeviceId: String?
@@ -29,9 +34,13 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
     private let restingHeartRateUseCase: any RestingHeartRateUseCaseProtocol
+    private let liveMetricsUseCase: (any LiveMetricsUseCaseProtocol)?
     /// Structured subscription to the data-device stream; cancelled with
     /// the view model.
     private var stateTask: Task<Void, Never>?
+    /// Structured subscription to the live snapshot stream; cancelled
+    /// with the view model.
+    private var liveTask: Task<Void, Never>?
     private var hasLoaded = false
     /// Set when a backward-paged window loads empty: the history edge —
     /// further backward paging does nothing (AC-D13).
@@ -44,12 +53,14 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         stateUseCase: DashboardStateUseCaseProtocol,
         healthStatsUseCase: DashboardHealthStatsUseCaseProtocol,
         graphSeriesUseCase: any GraphSeriesUseCaseProtocol,
-        restingHeartRateUseCase: any RestingHeartRateUseCaseProtocol
+        restingHeartRateUseCase: any RestingHeartRateUseCaseProtocol,
+        liveMetricsUseCase: (any LiveMetricsUseCaseProtocol)? = nil
     ) {
         self.stateUseCase = stateUseCase
         self.healthStatsUseCase = healthStatsUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
         self.restingHeartRateUseCase = restingHeartRateUseCase
+        self.liveMetricsUseCase = liveMetricsUseCase
         let state = stateUseCase.execute()
         stateTask = Task { [weak self] in
             for await value in state.dataDeviceId {
@@ -60,6 +71,36 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
                     await self.load()
                 }
             }
+        }
+        if let liveMetricsUseCase {
+            let liveState = liveMetricsUseCase.execute()
+            liveTask = Task { [weak self] in
+                for await snapshot in liveState.snapshot {
+                    self?.liveHeartRate = snapshot?.heartRate
+                }
+            }
+        }
+    }
+
+    // MARK: - Live session
+
+    /// Starts the watch's live metrics session so the top-right chip
+    /// reports the heart rate in real time while the screen is visible.
+    /// No-op without a live metrics use case.
+    func startLive() {
+        guard let liveMetricsUseCase else { return }
+        Task { @concurrent in
+            await liveMetricsUseCase.start()
+        }
+    }
+
+    /// Stops the live session when the screen leaves the hierarchy —
+    /// the same lifecycle the Live Metrics screen follows. No-op
+    /// without a live metrics use case.
+    func stopLive() {
+        guard let liveMetricsUseCase else { return }
+        Task { @concurrent in
+            await liveMetricsUseCase.stop()
         }
     }
 
@@ -197,12 +238,25 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
 
     // MARK: - Day view derivations
 
-    /// The live chip's text, "N now" from the latest persisted sample
-    /// (A3); nil when none exists — the chip is omitted then.
+    /// The live chip's text, "N now": the watch's real-time heart rate
+    /// while a live session reports one and today is selected, otherwise
+    /// the latest persisted sample (today-gated, A3); nil when neither
+    /// exists — the chip is omitted then.
     var liveChipText: String? {
-        latestHeartRate.map {
+        let chipValue = viewingTodayHeartRate
+        return chipValue.map {
             String(format: NSLocalizedString("%d now", comment: "Heart rate live chip"), $0)
         }
+    }
+
+    /// The heart rate the chip reports: the live value while today is
+    /// selected and the watch reports one, else the persisted sample.
+    private var viewingTodayHeartRate: Int? {
+        let isViewingToday = Calendar.current.isDate(selectedDate, inSameDayAs: Date())
+        if isViewingToday, let liveHeartRate {
+            return liveHeartRate
+        }
+        return latestHeartRate
     }
 
     /// The selected day's series as chart points.

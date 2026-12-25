@@ -47,6 +47,10 @@ struct HeartRateDetailScreen: View {
         .navigationBarHidden(true)
         .task {
             await viewModel.load()
+            viewModel.startLive()
+        }
+        .onDisappear {
+            viewModel.stopLive()
         }
     }
 

@@ -65,6 +65,31 @@ struct HeartRateDetailScreenViewModelTests {
         #expect(sut.liveChipText == nil)
     }
 
+    @Test
+    func liveChipPrefersLiveHeartRateWhileViewingToday() async {
+        let (sut, _, _, _, _) = await makeViewModel()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+
+        // While today is selected, the live value wins over the persisted
+        // sample.
+        sut.selectedDate = today
+        sut.latestHeartRate = 132
+        sut.liveHeartRate = 121
+        #expect(sut.liveChipText == "121 now")
+
+        // A live value alone is enough — no persisted sample needed.
+        sut.latestHeartRate = nil
+        #expect(sut.liveChipText == "121 now")
+
+        // While a previous day is selected, the live value must not leak
+        // into the chip; the persisted sample shows.
+        sut.selectedDate = yesterday
+        sut.latestHeartRate = 132
+        #expect(sut.liveChipText == "132 now")
+    }
+
     // MARK: - Resting hero (AC-D4)
 
     @Test

@@ -4,7 +4,11 @@ import SwiftUI
 
 /// Plain accent bar chart with day or month x-axis labels — the activity
 /// and insights series shape. Bar heights come straight from the series;
-/// an empty series shows the shared no-data placeholder.
+/// the bar width is the framework's automatic band width, so adjacent
+/// bars always keep their gaps no matter how many points the series
+/// carries (a fixed width would run dense series — the 28-day
+/// training-load workload — into a solid block). An empty series shows
+/// the shared no-data placeholder.
 struct MetricBarChart: View {
     let title: String
     let unit: String
@@ -41,8 +45,7 @@ struct MetricBarChart: View {
         Chart(points, id: \.date) { point in
             BarMark(
                 x: .value("Day", point.date),
-                y: .value(unit, point.value),
-                width: .fixed(18)
+                y: .value(unit, point.value)
             )
             .cornerRadius(2)
             .foregroundStyle(accent)

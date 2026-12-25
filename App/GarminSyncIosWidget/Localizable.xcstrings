@@ -7,6 +7,9 @@
     "%@ of %@ steps" : {
       "comment" : "Goal gauge legend: steps of the goal"
     },
+    "Activity Goals" : {
+
+    },
     "Connect your watch to see your readiness" : {
 
     },
@@ -44,6 +47,9 @@
 
     },
     "Sync your watch for readiness" : {
+
+    },
+    "Today's activity goal progress" : {
 
     },
     "Training readiness %d of 100, %@" : {

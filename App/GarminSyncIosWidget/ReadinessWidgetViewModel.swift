@@ -114,6 +114,20 @@ struct ReadinessWidgetViewModel {
         )
     }
 
+    /// What the small activity-gauge widget kind renders: the same gauge
+    /// state as the medium readiness family — today's double goal gauge
+    /// whenever activity data exists, otherwise the placeholder. The two
+    /// widget kinds differ only in layout.
+    var activityGaugeDisplayState: MediumDisplayState {
+        mediumDisplayState
+    }
+
+    /// Combined accessibility label for the small activity-gauge widget
+    /// kind: the same gauge reading as the medium family.
+    var activityGaugeAccessibilityLabel: String {
+        mediumAccessibilityLabel
+    }
+
     /// Today's active energy in whole kilocalories, or nil when today has no
     /// total — the same rounding as the app's dashboard gauge.
     private var todaysActiveEnergy: Int? {

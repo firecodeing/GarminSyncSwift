@@ -216,6 +216,51 @@ struct FitMonitoringParserTests {
     }
 
     @Test
+    func stressLevelBodyEnergyAcceptsScaledFloatingPointValues() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg())
+
+        let stress = StressLevelMesg()
+        try stress.setStressLevelValue(25)
+        try stress.setStressLevelTime(DateTime(timestamp: 3_600))
+        // A field definition with a scale/offset makes the SDK report the
+        // value as a Double; the body energy extraction must accept it.
+        try stress.setFieldValue(fieldNum: 3, value: Double(80))
+        encoder.write(mesg: stress)
+
+        let parser = FitMonitoringParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        #expect(parser.bodyBatterySamples.count == 1)
+        let parsedBodyBattery = try #require(parser.bodyBatterySamples.first)
+        #expect(parsedBodyBattery.level == 80)
+    }
+
+    @Test
+    func stressLevelWithoutTimeFieldFallsBackToTheMessageTimestamp() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg())
+
+        let stress = StressLevelMesg()
+        try stress.setStressLevelValue(25)
+        // No stress-level time field: the message's own timestamp field
+        // (253) carries the record time, as on real watches.
+        try stress.setFieldValue(fieldNum: 253, value: UInt32(3_600))
+        try stress.setFieldValue(fieldNum: 3, value: UInt8(80))
+        encoder.write(mesg: stress)
+
+        let parser = FitMonitoringParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        #expect(parser.stresses.count == 1)
+        let parsedStress = try #require(parser.stresses.first)
+        #expect(parsedStress.timestamp == Self.date(3_600))
+        #expect(parser.bodyBatterySamples.count == 1)
+        let parsedBodyBattery = try #require(parser.bodyBatterySamples.first)
+        #expect(parsedBodyBattery.timestamp == Self.date(3_600))
+    }
+
+    @Test
     func parsesSpo2RespirationHrvAndBatteryMessages() throws {
         let encoder = Encoder()
         encoder.write(mesg: try Self.fileIdMesg())

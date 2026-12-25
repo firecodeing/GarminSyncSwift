@@ -130,7 +130,7 @@ public final class FitMonitoringParser {
     }
 
     private func handleStressLevel(_ mesg: StressLevelMesg) {
-        let timestamp = mesg.getStressLevelTime()?.date
+        let timestamp = Self.stressTimestamp(mesg)
         if let value = mesg.getStressLevelValue() {
             stresses.append(FitStressSample(timestamp: timestamp, value: value))
         }
@@ -141,14 +141,40 @@ public final class FitMonitoringParser {
         }
     }
 
+    /// The stress message's timestamp: the typed stress-level time field,
+    /// falling back to the message's own timestamp field (253) — the
+    /// record-header time the decoder resolved — the same fallback
+    /// Gadgetbridge's `FitStressLevel.getComputedTimestamp` applies when
+    /// the watch omits the dedicated time field. Without both, the
+    /// message carries no usable time and is dropped.
+    private static func stressTimestamp(_ mesg: StressLevelMesg) -> Date? {
+        if let time = mesg.getStressLevelTime()?.date {
+            return time
+        }
+        if let raw = mesg.getFieldValue(fieldNum: 253), let seconds = raw as? UInt32 {
+            return DateTime(timestamp: seconds).date
+        }
+        return nil
+    }
+
+    /// The body energy (body battery percentage) of field 3, robust to
+    /// every base type a watch may declare for the field: the integer
+    /// base types directly, float/double values (the SDK applies a
+    /// field's scale/offset as a Double), and NSNumber as the catch-all.
+    /// Nil when the field is absent.
     private static func bodyEnergy(from mesg: StressLevelMesg) -> Int? {
         guard let raw = mesg.getFieldValue(fieldNum: 3) else { return nil }
-        if let value = raw as? Int16 { return Int(value) }
+        if let value = raw as? Int8 { return Int(value) }
         if let value = raw as? UInt8 { return Int(value) }
+        if let value = raw as? Int16 { return Int(value) }
         if let value = raw as? UInt16 { return Int(value) }
         if let value = raw as? Int32 { return Int(value) }
         if let value = raw as? UInt32 { return Int(value) }
-        if let value = raw as? Int8 { return Int(value) }
+        if let value = raw as? Int64 { return Int(value) }
+        if let value = raw as? UInt64 { return Int(value) }
+        if let value = raw as? Double { return Int(value.rounded()) }
+        if let value = raw as? Float { return Int(value.rounded()) }
+        if let value = raw as? NSNumber { return value.intValue }
         return nil
     }
 

@@ -32,9 +32,13 @@ struct DashboardScreen: View {
         // AC-M1: porcelain base, the dashboard mesh on top of it, content
         // above — the mesh stays beneath all content and out of VoiceOver.
         .cardPageBackground(.dashboard)
-        // The dashboard renders the HTML-composed in-content greeting
-        // block (AC-P1); no native large-title header. The sync toolbar
+        // The greeting renders as the NATIVE large title (user
+        // amendment: "'Good afternoon' should be the real native big
+        // title"); the date is its native navigation subtitle on iOS 26
+        // and an in-content line on older systems. The sync toolbar
         // button is retained functionality.
+        .navigationTitle(viewModel.greeting)
+        .modifier(DateNavigationSubtitle(text: viewModel.todayTitle))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Sync", systemImage: "arrow.triangle.2.circlepath") {
@@ -49,28 +53,32 @@ struct DashboardScreen: View {
         }
     }
 
-    /// The composed greeting block at the top of the scroll content (the
-    /// HTML `.greet`): the 28 pt greeting, the 15 pt date beneath it,
-    /// and the sync chip below — one in-content block, no native
-    /// navigation title. Padded to the HTML `.greet` rhythm: 8 pt top
-    /// padding, and a 22 pt gap to the gauge (the `.greet` 16 px
-    /// padding-bottom plus the `.goal-single` 6 px margin-top — the
-    /// stack's 14 pt spacing contributes, the remainder is padding).
+    /// The in-content header block below the native title: the sync
+    /// chip (the HTML `.greet` family), with the date line kept in
+    /// content on systems without native navigation subtitles.
+    @ViewBuilder
     private var greetingBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(viewModel.greeting)
-                .font(VitalType.hero)
-                .tracking(VitalType.displayTracking(forSize: 28))
-                .foregroundStyle(VitalPalette.ink)
-            Text(viewModel.todayTitle)
-                .font(VitalType.bodyText)
-                .foregroundStyle(VitalPalette.ink2)
-                .padding(.top, 2)
+            if !Self.showsNativeDateSubtitle {
+                Text(viewModel.todayTitle)
+                    .font(VitalType.bodyText)
+                    .foregroundStyle(VitalPalette.ink2)
+                    .padding(.top, 2)
+            }
             SyncChip(lastSync: viewModel.myDayStats.lastSyncDate)
                 .padding(.top, 10)
         }
         .padding(.top, 8)
         .padding(.bottom, 8)
+    }
+
+    /// Whether the system renders the date as the native navigation
+    /// subtitle beneath the large title.
+    private static var showsNativeDateSubtitle: Bool {
+        if #available(iOS 26.0, *) {
+            return true
+        }
+        return false
     }
 
     /// The disconnected state in card style; synced data below always
@@ -279,5 +287,19 @@ struct DashboardScreen: View {
             label: String(localized: "Live Metrics"),
             destination: LiveScreen(viewModel: liveViewModel)
         )
+    }
+}
+
+/// Applies the native navigation subtitle beneath the large title on
+/// iOS 26+; a no-op on older systems, where the date renders in content.
+private struct DateNavigationSubtitle: ViewModifier {
+    let text: String
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.navigationSubtitle(text)
+        } else {
+            content
+        }
     }
 }

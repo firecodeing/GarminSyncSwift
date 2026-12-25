@@ -17,6 +17,34 @@ public final class FitImportViewModel: ObservableObject {
         case failed(FitImportError)
     }
 
+    /// One picked file's progress through the batch, shown in the import
+    /// list.
+    enum FileProgress: Equatable {
+        case pending
+        case importing
+        case succeeded
+        case failed(FitImportError)
+    }
+
+    /// A row of the import list: the picked file and where it stands.
+    struct FileImportStatus: Identifiable, Equatable {
+        let id: UUID
+        let url: URL
+        var progress: FileProgress
+
+        init(url: URL, progress: FileProgress = .pending) {
+            id = UUID()
+            self.url = url
+            self.progress = progress
+        }
+
+        /// The picker delivers security-scoped URLs whose last path
+        /// component is the file's name.
+        var displayName: String {
+            url.lastPathComponent
+        }
+    }
+
     @Published var state: State = .idle
     /// Binding for the `.fileImporter` modifier on `FitImportScreen`.
     @Published var isImportFilePickerPresented = false
@@ -24,6 +52,10 @@ public final class FitImportViewModel: ObservableObject {
     @Published var isDevicePickerPresented = false
     /// The stored devices listed by the device picker.
     @Published var knownDevices: [DeviceInfo] = []
+    /// The picked batch's files and their per-file progress, shown as the
+    /// import list. One failed file does not stop the others: its row
+    /// carries the failure inline and the batch continues.
+    @Published private(set) var fileStatuses: [FileImportStatus] = []
     /// The number of files in the running import batch; the batch view
     /// model is per selection, so this is 0 outside an import.
     @Published private(set) var batchTotal = 0
@@ -42,12 +74,12 @@ public final class FitImportViewModel: ObservableObject {
     /// `GarminSyncIosApp.init`, the `DebugSettingsScreenViewModel` pattern).
     private let reloadStats: () -> Void
 
+    /// Per-file scratch of the file currently between detection and the
+    /// coarse import: its bytes while a type or device pick is pending.
     private var pendingData: [UInt8]?
     private var pendingFileType: GarminSyncFileType?
-    /// The files remaining in the picked batch, in selection order. Each
-    /// file is imported on its own before the next one loads, so the type
-    /// and device pickers only ever describe one file at a time.
-    private var pendingURLs: [URL] = []
+    /// The id of the file currently being imported, for the list row.
+    private var currentFileId: UUID?
     /// The device resolved once for the whole batch: `.some(.some(device))`
     /// a chosen device, `.some(nil)` the explicit "No device" choice, `nil`
     /// not resolved yet — later files of the batch reuse the choice.
@@ -67,7 +99,8 @@ public final class FitImportViewModel: ObservableObject {
 
     /// Handles the `.fileImporter` `onCompletion` result. With
     /// `allowsMultipleSelection: true` the picker delivers the whole
-    /// selection; the files import one at a time, in selection order.
+    /// selection; the files import one at a time, in selection order, and
+    /// one file's failure never stops the others.
     func filePickerDidFinish(with result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
@@ -75,7 +108,7 @@ public final class FitImportViewModel: ObservableObject {
                 state = .failed(.filePickerFailed)
                 return
             }
-            pendingURLs = urls
+            fileStatuses = urls.map { FileImportStatus(url: $0) }
             batchTotal = urls.count
             batchDevice = nil
             state = .detecting
@@ -91,10 +124,12 @@ public final class FitImportViewModel: ObservableObject {
         state = .idle
     }
 
-    /// The 1-based number of the file currently being imported; 0 outside
-    /// a batch, `batchTotal` once the last file finished.
+    /// The 1-based number of the file currently being imported.
     var currentBatchIndex: Int {
-        batchTotal - pendingURLs.count
+        let done = fileStatuses.filter {
+            $0.progress == .succeeded || isFailed($0.progress)
+        }.count
+        return min(done + 1, max(batchTotal, 1))
     }
 
     /// The status line of an import in progress: "Importing file 2 of
@@ -109,12 +144,27 @@ public final class FitImportViewModel: ObservableObject {
     }
 
     /// The success alert's message: the singular form for one file, the
-    /// plural form for a multi-file batch.
+    /// plural form when every file of the batch succeeded, and the partial
+    /// form naming how many made it when some failed.
     var successMessage: String {
+        let succeeded = fileStatuses.filter { $0.progress == .succeeded }.count
+        let failed = fileStatuses.filter { isFailed($0.progress) }.count
+        if failed > 0 {
+            return String(
+                format: NSLocalizedString("Imported %d of %d files.", comment: "Partial batch import"),
+                succeeded,
+                batchTotal
+            )
+        }
         guard batchTotal > 1 else {
             return String(localized: "The FIT file was imported.")
         }
         return String(localized: "The FIT files were imported.")
+    }
+
+    private func isFailed(_ progress: FileProgress) -> Bool {
+        if case .failed = progress { return true }
+        return false
     }
 
     // MARK: - Manual type picker (D2)
@@ -125,12 +175,12 @@ public final class FitImportViewModel: ObservableObject {
         Task { await resolveAndImport(data: data, fileType: fileType) }
     }
 
-    /// Cancelling the type picker ends the batch without importing.
+    /// Cancelling the type picker ends the batch: the current file returns
+    /// to pending, nothing further imports.
     func typePickerDidCancel() {
         guard state == .awaitingTypeSelection else { return }
         isTypePickerPresented = false
-        abandonBatch()
-        state = .idle
+        endBatchCancelled()
     }
 
     // MARK: - Device picker (D3)
@@ -148,12 +198,12 @@ public final class FitImportViewModel: ObservableObject {
         Task { await performImport(data: data, fileType: fileType, device: device) }
     }
 
-    /// Cancelling the device picker ends the batch without importing.
+    /// Cancelling the device picker ends the batch: the current file
+    /// returns to pending, nothing further imports.
     func devicePickerDidCancel() {
         guard state == .awaitingDeviceSelection else { return }
         isDevicePickerPresented = false
-        abandonBatch()
-        state = .idle
+        endBatchCancelled()
     }
 
     // MARK: - Alerts
@@ -168,12 +218,17 @@ public final class FitImportViewModel: ObservableObject {
     func dismissSuccess() {
         if case .succeeded = state {
             state = .idle
-            batchTotal = 0
         }
     }
 
     var errorMessage: String {
         guard case .failed(let error) = state else { return "" }
+        return Self.message(for: error)
+    }
+
+    /// The user-facing text of one import error, shared by the failure
+    /// alert and the import list's failed rows.
+    static func message(for error: FitImportError) -> String {
         switch error {
         case .notValidFitFile:
             return String(localized: "The selected file is not a valid FIT file.")
@@ -196,31 +251,69 @@ public final class FitImportViewModel: ObservableObject {
 
     // MARK: - Import flow
 
-    /// Starts the next file of the batch: loads and detects it, then
-    /// validates and imports. The batch ends when the queue empties.
+    /// Starts the next pending file of the batch: loads and detects it,
+    /// then validates and imports. A finished file (either outcome) moves
+    /// the batch on to the next one; the batch ends when no file is
+    /// pending anymore, whatever the individual outcomes were.
     private func processNextFile() {
-        guard let url = pendingURLs.first else { return }
-        pendingURLs.removeFirst()
+        guard let index = fileStatuses.firstIndex(where: { $0.progress == .pending }) else {
+            batchDevice = nil
+            // Every file failed: surface the first failure as the error
+            // alert instead of an empty success. A partial batch ends in
+            // .succeeded with the failed rows carrying their errors inline.
+            let failedRows = fileStatuses.filter { isFailed($0.progress) }
+            if
+                failedRows.count == fileStatuses.count,
+                case .failed(let error) = failedRows.first?.progress
+            {
+                state = .failed(error)
+                return
+            }
+            state = .succeeded
+            if fileStatuses.contains(where: { $0.progress == .succeeded }) {
+                reloadStats()
+            }
+            return
+        }
+        currentFileId = fileStatuses[index].id
+        fileStatuses[index].progress = .importing
         state = .detecting
-        Task { await startImport(url: url) }
+        Task { await startImport(url: fileStatuses[index].url) }
     }
 
-    /// Drops the remaining batch and the per-file scratch state — the
-    /// failure and cancellation paths: one bad file or one cancelled
-    /// picker ends the whole batch, never silently skipping files.
-    private func abandonBatch() {
-        pendingURLs = []
+    /// Clears the per-file scratch state without touching the list.
+    private func clearFileScratch() {
         pendingData = nil
         pendingFileType = nil
+        currentFileId = nil
+    }
+
+    /// Marks the current file failed in the list and continues with the
+    /// next pending file — one bad file never stops the batch.
+    private func markCurrentFileFailed(_ error: FitImportError) {
+        if let currentFileId, let index = fileStatuses.firstIndex(where: { $0.id == currentFileId }) {
+            fileStatuses[index].progress = .failed(error)
+        }
+        clearFileScratch()
+        processNextFile()
+    }
+
+    /// A cancelled type or device picker ends the batch: the current file
+    /// returns to pending in the list and the flow goes idle.
+    private func endBatchCancelled() {
+        if let currentFileId, let index = fileStatuses.firstIndex(where: { $0.id == currentFileId }) {
+            fileStatuses[index].progress = .pending
+        }
+        clearFileScratch()
         batchDevice = nil
+        state = .idle
     }
 
     private func startImport(url: URL) async {
         let loaded = await importUseCase.loadPickedFile(url: url)
         switch loaded {
         case .failure(let error):
-            abandonBatch()
-            state = .failed(error)
+            markCurrentFileFailed(error)
         case .success(let file):
             if let fileType = file.detectedType {
                 await resolveAndImport(data: file.data, fileType: fileType)
@@ -244,8 +337,7 @@ public final class FitImportViewModel: ObservableObject {
         state = .parsing
         switch await importUseCase.validateImport(data: data, fileType: fileType) {
         case .failure(let error):
-            abandonBatch()
-            state = .failed(error)
+            markCurrentFileFailed(error)
         case .success:
             if let batchDevice {
                 await performImport(data: data, fileType: fileType, device: batchDevice)
@@ -273,20 +365,15 @@ public final class FitImportViewModel: ObservableObject {
             to: device,
             healthKitEnabled: exportToHealthKit
         )
-        pendingData = nil
-        pendingFileType = nil
         switch outcome {
         case .failure(let error):
-            abandonBatch()
-            state = .failed(error)
+            markCurrentFileFailed(error)
         case .success:
-            if pendingURLs.isEmpty {
-                batchDevice = nil
-                state = .succeeded
-                reloadStats()
-            } else {
-                processNextFile()
+            if let currentFileId, let index = fileStatuses.firstIndex(where: { $0.id == currentFileId }) {
+                fileStatuses[index].progress = .succeeded
             }
+            clearFileScratch()
+            processNextFile()
         }
     }
 }

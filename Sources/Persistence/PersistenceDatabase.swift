@@ -410,6 +410,11 @@ public enum PersistenceDatabase {
                 """
             )
             .execute(db)
+        }
+        // Its own migration: "Enrich data model" may already be applied on
+        // an existing store, and a migration that ran never re-runs — a new
+        // table must live in a new migration so every store gets it.
+        migrator.registerMigration("Add heart-rate zone configs") { db in
             // The watch's heart-rate zone configuration from the activity
             // files: the max HR behind the zone calculation and the
             // per-zone high boundaries, for the real zone boundaries of

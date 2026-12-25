@@ -11,9 +11,14 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     /// at the end of the selected day so the day range covers exactly
     /// that calendar day.
     @Published var series: GraphSeriesSnapshot?
-    /// The derived 30-day resting heart rate series, ending at
-    /// `trendWindowEnd` (paging re-anchors it).
+    /// The derived 30-day resting heart rate series shown by the trend
+    /// chart, anchored at `trendWindowEnd` (paging re-anchors it).
     @Published var restingSnapshot: RestingHeartRateSnapshot?
+    /// The resting series the hero's selected-day lookups read: anchored
+    /// at the selected day, independent of the trend chart's paged
+    /// window, so paging the chart back never blanks the hero of the
+    /// day being viewed.
+    @Published var heroRestingSnapshot: RestingHeartRateSnapshot?
     /// The end date of the loaded 30-day resting trend window; paging
     /// steps it back/forward through history.
     @Published var trendWindowEnd = Date()
@@ -51,8 +56,10 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     /// further backward paging does nothing (AC-D13).
     private var trendHitHistoryEdge = false
 
-    /// The day-navigation window: 30 days back.
-    static let navigationWindowDays = 30
+    /// The day-navigation window: the 30 calendar days the sample fetch
+    /// covers (today−29…today) — one day further back would always be
+    /// empty.
+    static let navigationWindowDays = 29
 
     public init(
         stateUseCase: DashboardStateUseCaseProtocol,
@@ -126,6 +133,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
             latestHeartRate = nil
             series = nil
             restingSnapshot = nil
+            heroRestingSnapshot = nil
             return
         }
         await loadDay(deviceId: deviceId)
@@ -140,7 +148,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         let resting = restingHeartRateUseCase
         let hrZones = hrZonesUseCase
         let windowEnd = trendWindowEnd
-        let (snapshot, loaded, restingLoaded, zones) = await Task { @concurrent in
+        let (snapshot, loaded, restingLoaded, heroResting, zones) = await Task { @concurrent in
             let snapshot = await healthStats.execute(deviceId: deviceId, now: Date())
             let loaded = await graphSeries.execute(
                 deviceId: deviceId,
@@ -149,8 +157,11 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
                 now: dayEnd
             )
             let restingLoaded = await resting.execute(deviceId: deviceId, now: windowEnd)
+            // The hero reads the selected day's resting value: its series is
+            // anchored at that day, not at the trend chart's paged window.
+            let heroResting = await resting.execute(deviceId: deviceId, now: dayEnd)
             let zones = await hrZones?.execute(deviceId: deviceId)
-            return (snapshot, loaded, restingLoaded, zones)
+            return (snapshot, loaded, restingLoaded, heroResting, zones)
         }.value
         guard !Task.isCancelled else { return }
         let today = calendar.startOfDay(for: Date())
@@ -163,6 +174,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         }
         series = loaded
         restingSnapshot = restingLoaded
+        heroRestingSnapshot = heroResting
         if let boundaries = HeartRateZone.Boundaries.fromZones(zones) {
             zoneBoundaries = boundaries
         }
@@ -345,7 +357,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     private func restingValue(on date: Date) -> Int? {
         let calendar = Calendar.current
         guard
-            let point = restingSnapshot?.days.first(where: {
+            let point = heroRestingSnapshot?.days.first(where: {
                 calendar.isDate($0.date, inSameDayAs: date)
             }) else
         {
@@ -384,7 +396,10 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     /// The resting card's takeaway vs the 30-day average, or nil when
     /// either value is missing (section 6).
     var restingTakeaway: String? {
-        guard let value = restingValueForSelectedDate, let average = restingSnapshot?.thirtyDayAverage else {
+        guard
+            let value = restingValueForSelectedDate,
+            let average = heroRestingSnapshot?.thirtyDayAverage else
+        {
             return nil
         }
         let delta = value - average

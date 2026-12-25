@@ -26,18 +26,18 @@ struct RemTrendDetailScreen: View {
                             points: series
                         )
                     },
-                    takeaway: InsightsCardContent.remTrendTakeaway(for: result)
-                )
-                StatRow(
-                    .init(
-                        label: String(localized: "30-night baseline"),
-                        value: "\(Int(result.baselineRemPercent))",
-                        unit: String(localized: "%")
-                    ),
-                    .init(
-                        label: String(localized: "Drop vs baseline"),
-                        value: "\(Int(result.dropPoints))",
-                        unit: String(localized: "pts")
+                    takeaway: InsightsCardContent.remTrendTakeaway(for: result),
+                    statRow: StatRow(
+                        .init(
+                            label: String(localized: "30-night baseline"),
+                            value: "\(Int(result.baselineRemPercent))",
+                            unit: String(localized: "%")
+                        ),
+                        .init(
+                            label: String(localized: "Drop vs baseline"),
+                            value: "\(Int(result.dropPoints))",
+                            unit: String(localized: "pts")
+                        )
                     )
                 )
                 InsightCard(

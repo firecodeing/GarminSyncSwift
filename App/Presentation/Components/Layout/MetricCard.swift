@@ -47,6 +47,11 @@ struct MetricCard<Chart: View, Destination: View>: View {
     /// detail screens move their `StatRow` inside the card through this
     /// slot).
     var statRow: StatRow?
+    /// Leading inset of the card's text content (head, takeaway, stat
+    /// row) so it lines up with the chart's plot area when the chart
+    /// reserves a leading column for y-axis labels — 0 for every
+    /// axis-hidden chart, where the plot starts at the text edge.
+    var contentLeadingInset: CGFloat
     var showsMore: Bool
     var destination: Destination?
 
@@ -63,7 +68,8 @@ struct MetricCard<Chart: View, Destination: View>: View {
         @ViewBuilder chart: @escaping () -> Chart,
         takeaway: String? = nil,
         showsMore: Bool = false,
-        statRow: StatRow? = nil
+        statRow: StatRow? = nil,
+        contentLeadingInset: CGFloat = 0
     ) where Destination == EmptyView {
         self.label = label
         self.value = value
@@ -76,6 +82,7 @@ struct MetricCard<Chart: View, Destination: View>: View {
         self.takeaway = takeaway
         self.showsMore = showsMore
         self.statRow = statRow
+        self.contentLeadingInset = contentLeadingInset
         destination = nil
     }
 
@@ -92,6 +99,7 @@ struct MetricCard<Chart: View, Destination: View>: View {
         takeaway: String? = nil,
         showsMore: Bool = false,
         statRow: StatRow? = nil,
+        contentLeadingInset: CGFloat = 0,
         destination: Destination
     ) {
         self.label = label
@@ -105,6 +113,7 @@ struct MetricCard<Chart: View, Destination: View>: View {
         self.takeaway = takeaway
         self.showsMore = showsMore
         self.statRow = statRow
+        self.contentLeadingInset = contentLeadingInset
         self.destination = destination
     }
 
@@ -127,6 +136,7 @@ struct MetricCard<Chart: View, Destination: View>: View {
         // cards, which have no chart), stat row 14 px below.
         VStack(alignment: .leading, spacing: 0) {
             head
+                .padding(.leading, contentLeadingInset)
             if !chartIsEmpty {
                 chart()
                     .padding(.top, 12)
@@ -136,10 +146,12 @@ struct MetricCard<Chart: View, Destination: View>: View {
                     .font(VitalType.takeaway)
                     .foregroundStyle(VitalPalette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, contentLeadingInset)
                     .padding(.top, chartIsEmpty ? 8 : 10)
             }
             if let statRow {
                 statRow
+                    .padding(.leading, contentLeadingInset)
                     .padding(.top, 14)
             }
             if showsMore {

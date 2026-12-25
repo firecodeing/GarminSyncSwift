@@ -33,8 +33,10 @@ public final class HrvDetailScreenViewModel: ObservableObject {
     /// further backward paging does nothing (AC-D13).
     private var trendHitHistoryEdge = false
 
-    /// The day-navigation window: 30 days back.
-    static let navigationWindowDays = 30
+    /// The day-navigation window: the 30 calendar days the sample fetch
+    /// covers (today−29…today) — one day further back would always be
+    /// empty.
+    static let navigationWindowDays = 29
 
     public init(
         stateUseCase: DashboardStateUseCaseProtocol,
@@ -191,9 +193,13 @@ public final class HrvDetailScreenViewModel: ObservableObject {
         (series?.points ?? []).map { ChartPoint(date: $0.date, value: $0.value) }
     }
 
-    /// The selected night's average ms — the mean of the selected day's
-    /// anchored series — or nil without samples.
+    /// The selected night's average ms — the true mean of the selected
+    /// day's raw samples, independent of the plotted series' bucketing —
+    /// or nil without samples.
     var selectedNightAverage: Double? {
+        if let average = series?.rawStats?.average {
+            return average
+        }
         let values = dayPoints.map(\.value)
         guard !values.isEmpty else { return nil }
         return values.reduce(0, +) / Double(values.count)

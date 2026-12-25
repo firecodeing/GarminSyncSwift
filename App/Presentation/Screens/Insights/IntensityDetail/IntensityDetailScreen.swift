@@ -20,18 +20,18 @@ struct IntensityDetailScreen: View {
                     unit: String(localized: "%"),
                     badge: InsightsCardContent.intensityBadge(for: result),
                     chart: { IntensityCharts(days: series) },
-                    takeaway: InsightsCardContent.intensityTakeaway(for: result)
-                )
-                StatRow(
-                    .init(
-                        label: String(localized: "Moderate total"),
-                        value: "\(Int(result.totalModerateMinutes))",
-                        unit: String(localized: "min")
-                    ),
-                    .init(
-                        label: String(localized: "Vigorous total"),
-                        value: "\(Int(result.totalVigorousMinutes))",
-                        unit: String(localized: "min")
+                    takeaway: InsightsCardContent.intensityTakeaway(for: result),
+                    statRow: StatRow(
+                        .init(
+                            label: String(localized: "Moderate total"),
+                            value: "\(Int(result.totalModerateMinutes))",
+                            unit: String(localized: "min")
+                        ),
+                        .init(
+                            label: String(localized: "Vigorous total"),
+                            value: "\(Int(result.totalVigorousMinutes))",
+                            unit: String(localized: "min")
+                        )
                     )
                 )
                 InsightCard(

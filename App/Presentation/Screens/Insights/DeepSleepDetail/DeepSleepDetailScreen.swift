@@ -26,18 +26,18 @@ struct DeepSleepDetailScreen: View {
                             points: series
                         )
                     },
-                    takeaway: InsightsCardContent.deepSleepDebtTakeaway(for: result)
-                )
-                StatRow(
-                    .init(
-                        label: String(localized: "7-night average"),
-                        value: "\(Int(result.averageDeepMinutes))",
-                        unit: String(localized: "min")
-                    ),
-                    .init(
-                        label: String(localized: "Baseline"),
-                        value: "\(Int(result.baselineDeepMinutes))",
-                        unit: String(localized: "min")
+                    takeaway: InsightsCardContent.deepSleepDebtTakeaway(for: result),
+                    statRow: StatRow(
+                        .init(
+                            label: String(localized: "7-night average"),
+                            value: "\(Int(result.averageDeepMinutes))",
+                            unit: String(localized: "min")
+                        ),
+                        .init(
+                            label: String(localized: "Baseline"),
+                            value: "\(Int(result.baselineDeepMinutes))",
+                            unit: String(localized: "min")
+                        )
                     )
                 )
                 InsightCard(

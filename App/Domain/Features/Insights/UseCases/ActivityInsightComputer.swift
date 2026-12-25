@@ -136,14 +136,21 @@ public struct ActivityInsightComputer {
 
     // MARK: - Chart series
 
-    /// Workload of the trailing 28 days that have activity data.
+    /// Workload of the trailing 28 days, zero-filled for days without
+    /// activity data: the bars cover the exact window the acute/chronic
+    /// means below the chart average over, so a rest day reads as a zero
+    /// bar instead of vanishing while the means still count it. Empty
+    /// when no day of the window has data.
     public var workloadDays: [ChartPoint] {
-        data.trailingDays(28).compactMap { day in
-            guard
-                let total = data.activityByDay[day],
-                let dayWorkload = data.workload(of: total) else { return nil }
-            return ChartPoint(date: day, value: dayWorkload)
+        let days = data.trailingDays(28)
+        var workloadByDay: [Date: Double] = [:]
+        for day in days {
+            if let total = data.activityByDay[day], let dayWorkload = data.workload(of: total) {
+                workloadByDay[day] = dayWorkload
+            }
         }
+        guard !workloadByDay.isEmpty else { return [] }
+        return days.map { ChartPoint(date: $0, value: workloadByDay[$0] ?? 0) }
     }
 
     /// Moderate and vigorous minutes of the trailing 7 days that have data.

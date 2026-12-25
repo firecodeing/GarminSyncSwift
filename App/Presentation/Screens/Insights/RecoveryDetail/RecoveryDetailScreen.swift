@@ -26,12 +26,12 @@ struct RecoveryDetailScreen: View {
                             points: series
                         )
                     },
-                    takeaway: InsightsCardContent.recoveryGapTakeaway(for: result)
-                )
-                StatRow(
-                    .init(
-                        label: String(localized: "Suppressed nights · last 7 days"),
-                        value: "\(result.suppressedNights)"
+                    takeaway: InsightsCardContent.recoveryGapTakeaway(for: result),
+                    statRow: StatRow(
+                        .init(
+                            label: String(localized: "Suppressed nights · last 7 days"),
+                            value: "\(result.suppressedNights)"
+                        )
                     )
                 )
                 InsightCard(

@@ -35,8 +35,10 @@ public final class StressDetailScreenViewModel: ObservableObject {
     private var stateTask: Task<Void, Never>?
     private var hasLoaded = false
 
-    /// The day-navigation window: 30 days back.
-    static let navigationWindowDays = 30
+    /// The day-navigation window: the 30 calendar days the sample fetch
+    /// covers (today−29…today) — one day further back would always be
+    /// empty.
+    static let navigationWindowDays = 29
 
     public init(
         stateUseCase: DashboardStateUseCaseProtocol,
@@ -76,7 +78,12 @@ public final class StressDetailScreenViewModel: ObservableObject {
         let myDayStats = myDayStatsUseCase
         let graphSeries = graphSeriesUseCase
         let day = Calendar.current.startOfDay(for: selectedDate)
-        let now = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? Date()
+        // The day range is anchored at the navigated day; the week, month
+        // and year ranges describe the current week/month/year around
+        // today, matching their chart domains and "This week" labels.
+        let now = range == .day
+            ? (Calendar.current.date(byAdding: .day, value: 1, to: day) ?? Date())
+            : Date()
         let (snapshot, loaded) = await Task { @concurrent in
             let snapshot = await myDayStats.execute(deviceId: deviceId, now: Date())
             let loaded = await graphSeries.execute(

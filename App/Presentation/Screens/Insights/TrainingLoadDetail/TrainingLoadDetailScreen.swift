@@ -28,18 +28,18 @@ struct TrainingLoadDetailScreen: View {
                             points: series
                         )
                     },
-                    takeaway: InsightsCardContent.trainingLoadTakeaway(for: result)
-                )
-                StatRow(
-                    .init(
-                        label: String(localized: "Acute workload · 7-day mean"),
-                        value: "\(Int(result.acuteLoad))",
-                        unit: String(localized: "min")
-                    ),
-                    .init(
-                        label: String(localized: "Chronic workload · 28-day mean"),
-                        value: "\(Int(result.chronicLoad))",
-                        unit: String(localized: "min")
+                    takeaway: InsightsCardContent.trainingLoadTakeaway(for: result),
+                    statRow: StatRow(
+                        .init(
+                            label: String(localized: "Acute workload · 7-day mean"),
+                            value: "\(Int(result.acuteLoad))",
+                            unit: String(localized: "min")
+                        ),
+                        .init(
+                            label: String(localized: "Chronic workload · 28-day mean"),
+                            value: "\(Int(result.chronicLoad))",
+                            unit: String(localized: "min")
+                        )
                     )
                 )
                 InsightCard(

@@ -260,10 +260,11 @@ public final class SleepDetailScreenViewModel: ObservableObject {
         return [MetricCardValuePart(value: "\(minutes)", unit: String(localized: "m"))]
     }
 
-    /// The StatRow score cell: the latest assessment's overall score, or
-    /// an em dash when there is no assessment.
+    /// The StatRow score cell: the selected night's own score — the
+    /// session's persisted score, falling back to the assessment score
+    /// exactly like the badge above it — or an em dash without one.
     var scoreValue: String {
-        guard let score = sleepAssessment?.overallScore else { return "—" }
+        guard let score = nightSession?.overallScore ?? sleepAssessment?.overallScore else { return "—" }
         return "\(score)"
     }
 

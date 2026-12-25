@@ -106,7 +106,10 @@ struct HrvDetailScreen: View {
                         Task { await viewModel.pageTrend(direction: direction) }
                     }
                 )
-            }
+            },
+            // The visible y axis reserves a leading label column inside
+            // the chart frame; the card's text lines up with the plot.
+            contentLeadingInset: TrendLineChart.yAxisInset
         )
     }
 }

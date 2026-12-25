@@ -16,10 +16,12 @@ import UIKit
 ///
 /// White-on-gradient contrast is locked by `ReadinessBannerContrastTests`:
 /// the pure `ready` teal cannot hold the small-text floor against white,
-/// so the teal stop is deepened by blending toward `sleepDeep` in small
-/// steps — a token-derived blend, never a hardcoded hex — until white
-/// text reaches 4.5:1. Both stops therefore hold the 4.5:1 small-text
-/// floor (and with it the 3:1 large-score floor) in both appearances.
+/// so the teal stop is darkened in small steps — toward black, which
+/// preserves the teal hue, never a hardcoded hex — until white text
+/// reaches 4.5:1. Both stops therefore hold the 4.5:1 small-text floor
+/// (and with it the 3:1 large-score floor) in both appearances, while
+/// the two stops stay far enough apart that the gradient reads as the
+/// HTML's teal-to-indigo banner in both light and dark mode.
 struct ReadinessBanner: View {
     /// The composite score, or nil while the baseline is incomplete.
     let score: Int?
@@ -124,10 +126,13 @@ struct ReadinessBanner: View {
     }
 
     /// The banner's gradient stops for a color scheme: the teal stop
-    /// deepened by blending `ready` toward `sleepDeep` until white text
-    /// reaches the small-text contrast floor, then the `sleepDeep` end
-    /// stop. Both stops resolve from `VitalPalette` tokens — never
-    /// hardcoded hexes.
+    /// darkened by blending `ready` toward black until white text reaches
+    /// the small-text contrast floor, then the `sleepDeep` end stop.
+    /// Darkening toward black keeps the start stop teal-hued, so the
+    /// gradient stays a visible teal-to-indigo banner — blending toward
+    /// the indigo end stop instead would pull the two stops together
+    /// until the gradient reads as a flat card in dark mode. Both stops
+    /// resolve from `VitalPalette` tokens — never hardcoded hexes.
     static func gradientStops(for scheme: ColorScheme) -> [UIColor] {
         let style: UIUserInterfaceStyle = scheme == .dark ? .dark : .light
         let ready = resolved(VitalPalette.ready, style: style)
@@ -136,10 +141,15 @@ struct ReadinessBanner: View {
         var fraction = 0.0
         while fraction < 1, whiteContrast(against: start) < Self.smallTextContrastFloor {
             fraction += Self.blendStep
-            start = blend(ready, deep, fraction: min(fraction, 1))
+            start = blend(ready, Self.darkeningTarget, fraction: min(fraction, 1))
         }
         return [start, deep]
     }
+
+    /// The luminance floor of the teal-stop darkening search: black,
+    /// the neutral darkest point. Blending toward it darkens the teal
+    /// without shifting its hue.
+    private static let darkeningTarget = UIColor(white: 0, alpha: 1)
 
     /// Resolves a dynamic palette color for an appearance.
     private static func resolved(_ color: Color, style: UIUserInterfaceStyle) -> UIColor {

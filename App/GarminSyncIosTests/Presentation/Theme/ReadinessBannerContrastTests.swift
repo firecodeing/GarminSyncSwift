@@ -7,9 +7,11 @@ import UIKit
 /// Locks the readiness banner's white-on-gradient contrast (plan
 /// section 5.1 item 3, section 9): the gradient endpoints resolve from
 /// `VitalPalette.ready` and `VitalPalette.sleepDeep` — the teal stop
-/// deepened by a token-derived blend toward `sleepDeep`, never a
+/// darkened toward black (hue-preserving, token-derived), never a
 /// hardcoded hex — and white text reaches >= 4.5:1 for the takeaway
 /// and label text and >= 3:1 for the large score in both appearances.
+/// The stops must also stay far enough apart that the gradient reads
+/// as the HTML's teal-to-indigo banner instead of a flat card.
 /// Also locks the nil-score state (AC-R1c): the banner renders its
 /// collecting-baseline state without trapping.
 @MainActor
@@ -24,7 +26,27 @@ struct ReadinessBannerContrastTests {
         assertStopsHoldWhiteTextContrast(scheme: .dark)
     }
 
-    /// Both gradient stops — the deepened teal start and the sleepDeep
+    /// The two stops must be visibly distinct in both appearances, so
+    /// the banner renders as a gradient — never as a flat card.
+    @Test
+    func gradientStopsStayVisiblyDistinct() throws {
+        for scheme in [ColorScheme.light, .dark] {
+            let stops = ReadinessBanner.gradientStops(for: scheme)
+            let start = try #require(components(of: stops[0]))
+            let end = try #require(components(of: stops[1]))
+            let distance = (
+                (start.red - end.red) * (start.red - end.red)
+                    + (start.green - end.green) * (start.green - end.green)
+                    + (start.blue - end.blue) * (start.blue - end.blue)
+            ).squareRoot()
+            #expect(
+                distance >= 0.15,
+                "gradient stops too close (distance \(distance)) — the banner would read as flat"
+            )
+        }
+    }
+
+    /// Both gradient stops — the darkened teal start and the sleepDeep
     /// end — must hold the small-text floor (4.5:1) against white in
     /// the given appearance; the large-score floor (3:1) follows.
     private func assertStopsHoldWhiteTextContrast(scheme: ColorScheme) {
@@ -46,8 +68,9 @@ struct ReadinessBannerContrastTests {
     @Test
     func gradientEndpointsAreTokenDerived() throws {
         // The end stop is exactly the resolved sleepDeep token; the
-        // start stop lies component-wise on the ready -> sleepDeep
-        // segment (a token-derived blend, never a hardcoded hex).
+        // start stop lies component-wise on the ready -> black
+        // darkening segment (a token-derived darkening, never a
+        // hardcoded hex): each channel at or below the ready token's.
         let cases: [(ColorScheme, UIUserInterfaceStyle)] = [
             (.light, .light),
             (.dark, .dark),
@@ -61,15 +84,12 @@ struct ReadinessBannerContrastTests {
             #expect(end.blue == deep.blue)
             let ready = try #require(components(of: VitalPalette.ready, style: style))
             let start = try #require(components(of: stops[0]))
-            let startChannels = [start.red, start.green, start.blue]
-            let readyChannels = [ready.red, ready.green, ready.blue]
-            let deepChannels = [deep.red, deep.green, deep.blue]
-            for index in 0..<3 {
-                let low = min(readyChannels[index], deepChannels[index])
-                let high = max(readyChannels[index], deepChannels[index])
-                #expect(startChannels[index] >= low - 0.001)
-                #expect(startChannels[index] <= high + 0.001)
-            }
+            #expect(start.red >= 0)
+            #expect(start.red <= ready.red + 0.001)
+            #expect(start.green >= 0)
+            #expect(start.green <= ready.green + 0.001)
+            #expect(start.blue >= 0)
+            #expect(start.blue <= ready.blue + 0.001)
         }
     }
 

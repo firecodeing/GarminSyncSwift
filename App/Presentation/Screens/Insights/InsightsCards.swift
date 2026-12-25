@@ -108,12 +108,11 @@ struct InsightsCards: View {
                     value: viewModel.recoveryGapValue(for: result),
                     badge: InsightsCardContent.recoveryGapBadge(for: result),
                     chart: {
-                        TrendLineChart(
+                        MetricBarChart(
                             title: String(localized: "Nocturnal HRV"),
                             unit: String(localized: "ms"),
                             accent: VitalPalette.hrv,
-                            points: snapshot.nocturnalHrv,
-                            showsEndDot: true
+                            points: snapshot.nocturnalHrv
                         )
                     },
                     takeaway: InsightsCardContent.recoveryGapTakeaway(for: result),

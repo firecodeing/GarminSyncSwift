@@ -149,3 +149,21 @@ private let sampleSleepStageEvents: [MyDayStatsSnapshot.SleepStageEvent] = [
     .padding()
     .background(VitalPalette.card)
 }
+
+private let sampleWorkloadPoints: [ChartPoint] = (0..<28).map { index in
+    ChartPoint(
+        date: sampleDate.addingTimeInterval(Double(index) * 86_400),
+        value: Double(40 + (index * 13) % 55)
+    )
+}
+
+#Preview("Metric bars") {
+    MetricBarChart(
+        title: "Daily workload",
+        unit: "min",
+        accent: VitalPalette.hrv,
+        points: sampleWorkloadPoints
+    )
+    .padding()
+    .background(VitalPalette.card)
+}

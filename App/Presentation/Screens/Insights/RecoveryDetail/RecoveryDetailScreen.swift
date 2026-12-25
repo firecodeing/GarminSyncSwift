@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Recovery Gap detail per the Vital redesign (plan section 5.9): the
 /// hero card (30-night nocturnal-HRV baseline, badge, nightly-median
-/// line chart over the passed-in series, takeaway), the suppressed-night
+/// bar chart over the passed-in series, takeaway), the suppressed-night
 /// StatRow, and an insight card restating the finding in plain language.
 /// The page mounts the HRV mesh through `cardPageBackground` (AC-M1).
 struct RecoveryDetailScreen: View {
@@ -19,12 +19,11 @@ struct RecoveryDetailScreen: View {
                     unit: String(localized: "ms"),
                     badge: InsightsCardContent.recoveryGapBadge(for: result),
                     chart: {
-                        TrendLineChart(
+                        MetricBarChart(
                             title: String(localized: "Nocturnal HRV"),
                             unit: String(localized: "ms"),
                             accent: VitalPalette.hrv,
-                            points: series,
-                            showsEndDot: true
+                            points: series
                         )
                     },
                     takeaway: InsightsCardContent.recoveryGapTakeaway(for: result)

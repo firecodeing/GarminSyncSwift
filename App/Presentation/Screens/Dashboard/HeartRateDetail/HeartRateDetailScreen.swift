@@ -2,26 +2,24 @@ import Foundation
 import SwiftUI
 
 /// Heart Rate detail per the Vital redesign and the HTML parity revision
-/// (plan section 6): the custom `DetailNavRow` (native bar hidden) with
-/// the plain live chip in its right slot, the resting hero card (derived
-/// resting bpm of the selected date, delta badge, takeaway vs the 30-day
-/// average, and the Min/Average/Max stat row INSIDE the card), the
-/// restyled `DateNavRow` below the hero and above the minute card, the
-/// "Today, minute by minute" card (title only, zone-colored curve on the
-/// fixed 44-150 domain), the "Resting trend" card with axes, average
-/// rule, end dot and window paging, and the heart-accent insight card.
-/// There is no range switcher and no range cards. Missing data renders
-/// the empty states — never a fabricated value. The page mounts the
-/// heart-rate mesh through `cardPageBackground` (AC-M1).
+/// (plan section 6): the native inline navigation header (user
+/// amendment: sub pages use the native iOS navigation bar) with the
+/// plain live chip in its trailing toolbar slot, the resting hero card
+/// (derived resting bpm of the selected date, delta badge, takeaway vs
+/// the 30-day average, and the Min/Average/Max stat row INSIDE the
+/// card), the restyled `DateNavRow` below the hero and above the minute
+/// card, the "Today, minute by minute" card (title only, zone-colored
+/// curve on the fixed 44-150 domain), the "Resting trend" card with
+/// axes, average rule, end dot and window paging, and the heart-accent
+/// insight card. There is no range switcher and no range cards. Missing
+/// data renders the empty states — never a fabricated value. The page
+/// mounts the heart-rate mesh through `cardPageBackground` (AC-M1).
 struct HeartRateDetailScreen: View {
     @ObservedObject var viewModel: HeartRateDetailScreenViewModel
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
-                DetailNavRow(title: String(localized: "Heart Rate")) {
-                    liveChip
-                }
                 restingSection
                 DateNavRow(
                     date: viewModel.selectedDate,
@@ -44,7 +42,12 @@ struct HeartRateDetailScreen: View {
         }
         .cardPageBackground(.heartRate)
         .navigationTitle(String(localized: "Heart Rate"))
-        .navigationBarHidden(true)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                liveChip
+            }
+        }
         .task {
             await viewModel.load()
             viewModel.startLive()

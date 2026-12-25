@@ -1,28 +1,26 @@
 import SwiftUI
 
 /// Sleep detail per the Vital redesign and the HTML parity revision
-/// (plan section 5): the custom `DetailNavRow` (native bar hidden), the
-/// restyled `DateNavRow` above the hero card, the hero card (last night /
-/// selected night, asleep duration, score badge, night window caption,
-/// and the Score / Vs your average / Bedtime variation stat row INSIDE
-/// the card), the stages card (full-width 44 pt stage strip with time
-/// ticks and tap inspection, distribution rows), the permanent "This
-/// week" card (average asleep, stacked stage bars with their average
-/// rule and day letters, weakest-night takeaway) and the insight card.
-/// There is no range switcher and no month/year content. Missing data
-/// renders the empty states — never a fabricated value (the bedtime
-/// variation cell keeps the honest value, never the mockup's unsourced
-/// consistency percentage). The page mounts the sleep mesh through
-/// `cardPageBackground` (AC-M1).
+/// (plan section 5): the native inline navigation header (user
+/// amendment: sub pages use the native iOS navigation bar), the
+/// restyled `DateNavRow` above the hero card, the hero card (last night
+/// / selected night, asleep duration, score badge, night window
+/// caption, and the Score / Vs your average / Bedtime variation stat
+/// row INSIDE the card), the stages card (full-width 44 pt stage strip
+/// with time ticks and tap inspection, distribution rows), the
+/// permanent "This week" card (average asleep, stacked stage bars with
+/// their average rule and day letters, weakest-night takeaway) and the
+/// insight card. There is no range switcher and no month/year content.
+/// Missing data renders the empty states — never a fabricated value
+/// (the bedtime variation cell keeps the honest value, never the
+/// mockup's unsourced consistency percentage). The page mounts the
+/// sleep mesh through `cardPageBackground` (AC-M1).
 struct SleepDetailScreen: View {
     @ObservedObject var viewModel: SleepDetailScreenViewModel
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
-                DetailNavRow(title: String(localized: "Sleep")) {
-                    EmptyView()
-                }
                 DateNavRow(
                     date: viewModel.selectedDate,
                     canGoPrevious: viewModel.canGoPrevious,
@@ -49,7 +47,7 @@ struct SleepDetailScreen: View {
         }
         .cardPageBackground(.sleep)
         .navigationTitle(String(localized: "Sleep"))
-        .navigationBarHidden(true)
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             await viewModel.load()
         }

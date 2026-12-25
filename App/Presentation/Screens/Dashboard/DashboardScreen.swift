@@ -27,7 +27,7 @@ struct DashboardScreen: View {
                 heartRateEntryRow
                 liveMetricsEntryRow
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         // AC-M1: porcelain base, the dashboard mesh on top of it, content
         // above — the mesh stays beneath all content and out of VoiceOver.
@@ -52,7 +52,10 @@ struct DashboardScreen: View {
     /// The composed greeting block at the top of the scroll content (the
     /// HTML `.greet`): the 28 pt greeting, the 15 pt date beneath it,
     /// and the sync chip below — one in-content block, no native
-    /// navigation title.
+    /// navigation title. Padded to the HTML `.greet` rhythm: 8 pt top
+    /// padding, and a 22 pt gap to the gauge (the `.greet` 16 px
+    /// padding-bottom plus the `.goal-single` 6 px margin-top — the
+    /// stack's 14 pt spacing contributes, the remainder is padding).
     private var greetingBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(viewModel.greeting)
@@ -66,6 +69,8 @@ struct DashboardScreen: View {
             SyncChip(lastSync: viewModel.myDayStats.lastSyncDate)
                 .padding(.top, 10)
         }
+        .padding(.top, 8)
+        .padding(.bottom, 8)
     }
 
     /// The disconnected state in card style; synced data below always
@@ -97,6 +102,7 @@ struct DashboardScreen: View {
                 RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
                     .strokeBorder(VitalPalette.hairline)
             )
+            .vitalCardShadow()
         }
     }
 
@@ -125,6 +131,10 @@ struct DashboardScreen: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // The HTML `.goal-single` margin-bottom 16: the stack's 14 pt
+        // spacing contributes, the remainder as bottom padding (the
+        // banner itself has no extra top margin).
+        .padding(.bottom, 2)
     }
 
     /// One legend item (the HTML `.goal-legend`): a 9 × 9 pt rounded-square

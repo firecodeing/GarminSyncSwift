@@ -116,6 +116,13 @@ struct TrendLineChart: View {
             )
             .foregroundStyle(accent.opacity(band.fillOpacity))
         }
+        if showsAverageRule {
+            // Declared before the series so the dashed rule draws
+            // beneath the data, above the gridlines.
+            RuleMark(y: .value("Average", average))
+                .foregroundStyle(VitalPalette.ink3.opacity(Self.averageRuleOpacity))
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: Self.averageRuleDash))
+        }
         LinePlot(points, x: .value("Date", \.date), y: .value(unit, \.value))
             .interpolationMethod(.catmullRom)
             .foregroundStyle(accent)
@@ -124,13 +131,6 @@ struct TrendLineChart: View {
             PointMark(x: .value("Date", last.date), y: .value(unit, last.value))
                 .foregroundStyle(accent)
                 .symbolSize(30)
-        }
-        if showsAverageRule {
-            // Drawn after the series so the dashed rule sits above
-            // the gridlines.
-            RuleMark(y: .value("Average", average))
-                .foregroundStyle(VitalPalette.ink3.opacity(Self.averageRuleOpacity))
-                .lineStyle(StrokeStyle(lineWidth: 1, dash: Self.averageRuleDash))
         }
     }
 

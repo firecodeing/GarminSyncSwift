@@ -37,6 +37,18 @@ public enum VitalType {
         scaled(18, relativeTo: .body, weight: .bold)
     }
 
+    /// Goal gauge center values: 19 pt bold, scaling with `.title3`
+    /// (HTML goal gauge center value, `font-size: 19; font-weight: 700`).
+    public static var gaugeValue: Font {
+        scaled(19, relativeTo: .title3, weight: .bold)
+    }
+
+    /// Goal gauge unit captions: 9 pt semibold, scaling with `.caption2`
+    /// (HTML goal gauge center unit, `font-size: 9; font-weight: 600`).
+    public static var gaugeUnit: Font {
+        scaled(9, relativeTo: .caption2, weight: .semibold)
+    }
+
     /// Metric labels: 15 pt semibold, scaling with `.subheadline`.
     public static var metric: Font {
         scaled(15, relativeTo: .subheadline, weight: .semibold)

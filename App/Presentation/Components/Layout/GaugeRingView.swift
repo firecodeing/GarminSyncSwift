@@ -29,9 +29,15 @@ struct GaugeRingView: View {
     var body: some View {
         ZStack {
             Circle()
+                // Inset by half the stroke so the track's outer edge
+                // stays inside the 118 pt frame.
+                .inset(by: VitalLayout.gaugeStroke / 2)
                 .stroke(VitalPalette.hairline, lineWidth: VitalLayout.gaugeStroke)
             if let score {
                 Circle()
+                    // Inset by half the stroke so the arc stays inside
+                    // the frame, matching the track's geometry.
+                    .inset(by: VitalLayout.gaugeStroke / 2)
                     .trim(from: 0, to: Self.fillFraction(score: score))
                     .stroke(
                         VitalPalette.ready,

@@ -129,14 +129,15 @@ struct ReadinessWidgetView: View {
     }
 
     /// One legend item: the gauge accent as a rounded-square dot with the
-    /// value-vs-goal text owned by the view model.
+    /// value-vs-goal text owned by the view model, in the 12 pt caption
+    /// style.
     private func legendItem(dot: Color, text: String) -> some View {
         HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 3)
                 .fill(dot)
                 .frame(width: 9, height: 9)
             Text(text)
-                .font(VitalType.unit)
+                .font(VitalType.caption)
                 .monospacedDigit()
                 .foregroundStyle(ActivityPalette.legend)
         }

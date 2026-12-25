@@ -20,6 +20,8 @@ struct VitalTypeTests {
         ("cardValue", VitalType.cardValue, 26, .bold),
         ("tileValue", VitalType.tileValue, 22, .bold),
         ("statValue", VitalType.statValue, 18, .bold),
+        ("gaugeValue", VitalType.gaugeValue, 19, .bold),
+        ("gaugeUnit", VitalType.gaugeUnit, 9, .semibold),
         ("metric", VitalType.metric, 15, .semibold),
         ("bodyText", VitalType.bodyText, 15, .regular),
         ("takeaway", VitalType.takeaway, 13, .regular),

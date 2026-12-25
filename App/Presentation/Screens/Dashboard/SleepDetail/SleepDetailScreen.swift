@@ -45,7 +45,7 @@ struct SleepDetailScreen: View {
                     )
                 }
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.sleep)
         .navigationTitle(String(localized: "Sleep"))
@@ -81,22 +81,25 @@ struct SleepDetailScreen: View {
     /// The stages card: the full-width 44 pt stage strip with time ticks
     /// and drag-to-navigate nights, the always-present strip caption row
     /// (the HTML `.strip-caption`: the drag hint, swapped to the tapped
-    /// segment's detail), and the distribution rows at the HTML 9 pt gap.
+    /// segment's detail) at the HTML 8 pt gap, and the distribution rows
+    /// at the HTML 9 pt gap.
     private var stagesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(String(localized: "Stages through the night"))
                 .font(VitalType.metric)
                 .foregroundStyle(VitalPalette.ink)
-            SleepStageStripView(
-                segments: viewModel.stripSegments,
-                showsTimeTicks: true,
-                onInspect: { viewModel.selectedStripSegment = $0 },
-                onNavigate: { direction in
-                    Task { await viewModel.shiftDay(by: direction == .next ? 1 : -1) }
-                },
-                segmentHeight: 44
-            )
-            stripCaptionRow
+            VStack(alignment: .leading, spacing: 8) {
+                SleepStageStripView(
+                    segments: viewModel.stripSegments,
+                    showsTimeTicks: true,
+                    onInspect: { viewModel.selectedStripSegment = $0 },
+                    onNavigate: { direction in
+                        Task { await viewModel.shiftDay(by: direction == .next ? 1 : -1) }
+                    },
+                    segmentHeight: 44
+                )
+                stripCaptionRow
+            }
             VStack(alignment: .leading, spacing: 9) {
                 ForEach(viewModel.stageDistribution, id: \.stage) { row in
                     DistributionRow(
@@ -115,19 +118,19 @@ struct SleepDetailScreen: View {
             RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
                 .strokeBorder(VitalPalette.hairline)
         )
+        .vitalCardShadow()
     }
 
     /// The always-present strip caption row (the HTML `.strip-caption`:
-    /// 12 pt semibold `ink2`, min-height 15, 8 pt margin-top): the
-    /// localized drag hint, swapped to the tapped segment's detail
-    /// (AC-D5).
+    /// 12 pt semibold `ink2`, min-height 15): the localized drag hint,
+    /// swapped to the tapped segment's detail (AC-D5). The exactly-8 pt
+    /// strip-to-caption gap is the enclosing 8 pt VStack spacing.
     private var stripCaptionRow: some View {
         Text(viewModel.stripCaptionText)
             .font(VitalType.caption)
             .monospacedDigit()
             .foregroundStyle(VitalPalette.ink2)
             .frame(minHeight: 15, alignment: .leading)
-            .padding(.top, 8)
     }
 
     /// The permanent "This week" card: the average-asleep value as h/m
@@ -163,5 +166,6 @@ struct SleepDetailScreen: View {
                 RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
                     .strokeBorder(VitalPalette.hairline)
             )
+            .vitalCardShadow()
     }
 }

@@ -26,6 +26,10 @@ struct StackedStageBars: View {
     static let averageRuleDash: [CGFloat] = [3, 4]
     static let averageRuleOpacity = 0.6
 
+    /// The fixed y domain of the week bars (the HTML `#week-sleep`
+    /// `yMax = 9` hours in minutes) — never auto-fit to the data.
+    static let yDomain: ClosedRange<Double> = 0...540
+
     var body: some View {
         if sessions.isEmpty {
             emptyPlaceholder
@@ -47,21 +51,22 @@ struct StackedStageBars: View {
 
     private var chart: some View {
         Chart {
+            // The dashed average rule is declared first so it draws
+            // beneath the bars (the HTML appends the rule before the
+            // rects).
+            RuleMark(y: .value("Average", averageTotalMinutes))
+                .foregroundStyle(VitalPalette.ink3.opacity(Self.averageRuleOpacity))
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: Self.averageRuleDash))
+            // Segments stack bottom-up in declaration order: awake at
+            // the bottom, then REM, light and deep (the HTML rect order).
             ForEach(sessions, id: \.startDate) { session in
                 BarMark(
                     x: .value("Night", session.startDate),
-                    y: .value("Deep", session.deepDuration / 60),
+                    y: .value("Awake", session.awakeDuration / 60),
                     width: .fixed(Self.barWidth)
                 )
                 .cornerRadius(2)
-                .foregroundStyle(VitalPalette.sleepDeep)
-                BarMark(
-                    x: .value("Night", session.startDate),
-                    y: .value("Light", session.lightDuration / 60),
-                    width: .fixed(Self.barWidth)
-                )
-                .cornerRadius(2)
-                .foregroundStyle(VitalPalette.sleepLight)
+                .foregroundStyle(VitalPalette.awake)
                 BarMark(
                     x: .value("Night", session.startDate),
                     y: .value("REM", session.remDuration / 60),
@@ -71,16 +76,21 @@ struct StackedStageBars: View {
                 .foregroundStyle(VitalPalette.sleepRem)
                 BarMark(
                     x: .value("Night", session.startDate),
-                    y: .value("Awake", session.awakeDuration / 60),
+                    y: .value("Light", session.lightDuration / 60),
                     width: .fixed(Self.barWidth)
                 )
                 .cornerRadius(2)
-                .foregroundStyle(VitalPalette.awake)
+                .foregroundStyle(VitalPalette.sleepLight)
+                BarMark(
+                    x: .value("Night", session.startDate),
+                    y: .value("Deep", session.deepDuration / 60),
+                    width: .fixed(Self.barWidth)
+                )
+                .cornerRadius(2)
+                .foregroundStyle(VitalPalette.sleepDeep)
             }
-            RuleMark(y: .value("Average", averageTotalMinutes))
-                .foregroundStyle(VitalPalette.ink3.opacity(Self.averageRuleOpacity))
-                .lineStyle(StrokeStyle(lineWidth: 1, dash: Self.averageRuleDash))
         }
+        .chartYScale(domain: Self.yDomain)
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks { _ in
@@ -96,22 +106,27 @@ struct StackedStageBars: View {
     private var sortedInspectionPoints: [ChartPoint] {
         sessions
             .sorted { $0.startDate < $1.startDate }
-            .map { ChartPoint(date: $0.startDate, value: totalMinutes(of: $0)) }
+            .map { ChartPoint(date: $0.startDate, value: Self.totalMinutes(of: $0)) }
     }
 
     /// The total sleep of one night, in minutes.
-    private func totalMinutes(of session: MyDayStatsSnapshot.SleepSession) -> Double {
+    static func totalMinutes(of session: MyDayStatsSnapshot.SleepSession) -> Double {
         (session.deepDuration + session.lightDuration + session.remDuration) / 60
     }
 
-    /// The average total sleep of the plotted nights, in minutes, for the
-    /// dashed reference rule.
-    private var averageTotalMinutes: Double {
-        let totals = sessions.map { totalMinutes(of: $0) }
-        guard !totals.isEmpty else {
+    /// The average total sleep of the plotted nights, in minutes, for
+    /// the dashed reference rule — already in minutes, on the same
+    /// scale as the bars (`totalMinutes`), never divided a second time.
+    static func averageTotalMinutes(ofSessions sessions: [MyDayStatsSnapshot.SleepSession]) -> Double {
+        guard !sessions.isEmpty else {
             return 0
         }
-        return (totals.reduce(0, +) / Double(totals.count)) / 60
+        return sessions.map { totalMinutes(of: $0) }.reduce(0, +) / Double(sessions.count)
+    }
+
+    /// The rule height of the plotted nights.
+    private var averageTotalMinutes: Double {
+        Self.averageTotalMinutes(ofSessions: sessions)
     }
 
     private var emptyPlaceholder: some View {

@@ -52,6 +52,12 @@ struct GoalGaugeViewTests {
         #expect(VitalLayout.gaugeStroke == 10)
         #expect(VitalLayout.goalGaugeInnerStroke == 7)
         #expect(GoalGaugeView.innerRingSize < VitalLayout.gaugeSize - VitalLayout.gaugeStroke)
+        // The HTML goal gauge geometry: the inner arc at radius 39.5 of
+        // the 118 pt gauge, so with the half-stroke inset its visible
+        // band stays 6 pt inside the outer band (radii 36-43 vs 49-59)
+        // and the whole ring stays inside the frame.
+        #expect(VitalLayout.goalGaugeInnerGap == 6)
+        #expect(GoalGaugeView.innerRingSize == 86)
     }
 
     @Test

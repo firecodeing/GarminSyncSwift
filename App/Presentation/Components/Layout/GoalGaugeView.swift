@@ -34,10 +34,12 @@ public struct GoalGaugeView: View {
         self.stepsGoal = stepsGoal
     }
 
-    /// The inner (steps) ring diameter: concentric inside the outer arc
-    /// with one stroke's clearance.
+    /// The inner (steps) ring frame: sized so that, with the circle
+    /// inset by half its stroke, the visible band lands at the HTML
+    /// geometry — the outer band 49-59, a 6 pt gap, then the inner band
+    /// 36-43 (radii 54 and 39.5 of the 118 pt gauge).
     public static var innerRingSize: CGFloat {
-        VitalLayout.gaugeSize - 2 * (VitalLayout.gaugeStroke + VitalLayout.goalGaugeInnerStroke / 2 + 5)
+        VitalLayout.gaugeSize - 2 * (VitalLayout.gaugeStroke + VitalLayout.goalGaugeInnerGap)
     }
 
     /// The trim fraction of an arc: value ÷ goal clamped to 0...1; nil
@@ -88,6 +90,10 @@ public struct GoalGaugeView: View {
             outerTracks
             if let energyFraction = Self.fillFraction(value: activeEnergy, goal: activeEnergyGoal) {
                 Circle()
+                    // Inset by half the stroke so the arc's outer edge
+                    // stays inside the 118 pt frame (visible band
+                    // 49-59, the HTML radius 54 arc).
+                    .inset(by: VitalLayout.gaugeStroke / 2)
                     .trim(from: 0, to: energyFraction)
                     .stroke(
                         VitalPalette.battery,
@@ -98,6 +104,10 @@ public struct GoalGaugeView: View {
             innerTracks
             if let stepsFraction = Self.fillFraction(value: steps, goal: stepsGoal) {
                 Circle()
+                    // Inset by half the stroke so the arc stays inside
+                    // its frame (visible band 36-43, the HTML radius
+                    // 39.5 arc).
+                    .inset(by: VitalLayout.goalGaugeInnerStroke / 2)
                     .trim(from: 0, to: stepsFraction)
                     .stroke(
                         VitalPalette.energy,
@@ -109,11 +119,12 @@ public struct GoalGaugeView: View {
             VStack(spacing: 0) {
                 Text(Self.displayedValue(activeEnergy: activeEnergy, activeEnergyGoal: activeEnergyGoal))
                     // HTML gauge center: 19 pt bold value with a 9 pt
-                    // ink3 unit caption.
-                    .font(.system(size: 19, weight: .bold).monospacedDigit())
+                    // ink3 unit caption, both Dynamic-Type scaled.
+                    .font(VitalType.gaugeValue)
+                    .monospacedDigit()
                     .foregroundStyle(VitalPalette.ink)
                 Text("kcal")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(VitalType.gaugeUnit)
                     .foregroundStyle(VitalPalette.ink3)
             }
         }
@@ -131,14 +142,17 @@ public struct GoalGaugeView: View {
     }
 
     /// The hairline tracks: the outer full circle plus the inner
-    /// concentric circle.
+    /// concentric circle, each inset by half its stroke so every ring
+    /// stays inside the 118 pt frame.
     private var outerTracks: some View {
         Circle()
+            .inset(by: VitalLayout.gaugeStroke / 2)
             .stroke(VitalPalette.hairline, lineWidth: VitalLayout.gaugeStroke)
     }
 
     private var innerTracks: some View {
         Circle()
+            .inset(by: VitalLayout.goalGaugeInnerStroke / 2)
             .stroke(VitalPalette.hairline, lineWidth: VitalLayout.goalGaugeInnerStroke)
             .frame(width: Self.innerRingSize, height: Self.innerRingSize)
     }

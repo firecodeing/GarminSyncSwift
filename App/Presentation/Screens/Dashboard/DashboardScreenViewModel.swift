@@ -465,16 +465,15 @@ public final class DashboardScreenViewModel: ObservableObject {
     }
 
     /// The stress card's status badge from today's average via
-    /// `StressCategoryMapper`: rest/low/medium/high map to good/info/
-    /// warn/red tints so the badge agrees with the category label.
+    /// `StressCategoryMapper`: rest/low map to good (the HTML stress
+    /// "Low" pill is `good`), medium warn, high red so the badge agrees
+    /// with the category label.
     var stressBadge: StatusBadge? {
         guard let score = myDayStats.stress.averageScore else { return nil }
         let tint: StatusBadge.Tint
         switch score {
-        case ...25:
+        case ...50:
             tint = .good
-        case 26...50:
-            tint = .info
         case 51...75:
             tint = .warn
         default:
@@ -521,7 +520,7 @@ public final class DashboardScreenViewModel: ObservableObject {
     }
 
     /// The HRV card's status badge from `HrvStatusMapper`, tinted by the
-    /// balance gauge's zone mapping (balanced good, low/high warn, no
+    /// balance gauge's zone mapping (balanced info, low/high warn, no
     /// baseline info); nil without a last-night value.
     var hrvBadge: StatusBadge? {
         guard
@@ -539,7 +538,9 @@ public final class DashboardScreenViewModel: ObservableObject {
             return StatusBadge(text: text, tint: .info)
         }
         let zone = HrvBalanceGauge.Zone.containing(lastNight, baseline: (lower, upper))
-        return StatusBadge(text: text, tint: zone == .balanced ? .good : .warn)
+        // Balanced keeps the HTML "Steady" pill's info tint; the low and
+        // high zones stay warn.
+        return StatusBadge(text: text, tint: zone == .balanced ? .info : .warn)
     }
 
     /// The HRV card's takeaway against the persisted baseline, or nil

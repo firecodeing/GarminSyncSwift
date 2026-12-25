@@ -40,7 +40,7 @@ struct HeartRateDetailScreen: View {
                     )
                 }
             }
-            .padding(VitalLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
         .cardPageBackground(.heartRate)
         .navigationTitle(String(localized: "Heart Rate"))
@@ -166,5 +166,6 @@ struct HeartRateDetailScreen: View {
                 RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
                     .strokeBorder(VitalPalette.hairline)
             )
+            .vitalCardShadow()
     }
 }

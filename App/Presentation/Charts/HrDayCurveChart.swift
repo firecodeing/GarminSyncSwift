@@ -97,6 +97,17 @@ struct HrDayCurveChart: View {
     /// The plot height (the HTML `#hr-curve` mounts a 130 px viewBox).
     static let plotHeight: CGFloat = 130
 
+    /// The x domain of the day curve: the full day containing the anchor
+    /// point, start-of-day to start-of-the-next-day (the HTML curve maps
+    /// the whole day across the full plot width, never auto-fitting the
+    /// x axis to the sampled range).
+    static func dayDomain(containing anchor: Date) -> ClosedRange<Date> {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: anchor)
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? anchor
+        return start...max(end, anchor)
+    }
+
     /// The line stroke width (the HTML curve line, `stroke-width:
     /// 2.6`).
     static let lineWidth: CGFloat = 2.6
@@ -194,6 +205,7 @@ struct HrDayCurveChart: View {
             }
         }
         .chartYScale(domain: Self.yDomain)
+        .chartXScale(domain: Self.dayDomain(containing: points.first?.date ?? Date()))
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: Self.timeAxisLabels(from: points.first?.date)) { axisValue in

@@ -2,8 +2,9 @@ import SwiftUI
 
 /// One stage-distribution row of the sleep detail page: a color chip, the
 /// stage name, a proportional 9 pt bar on the `tint` track, and the
-/// right-aligned duration with its share of the night. One accessibility
-/// element combining name, duration and share.
+/// right-aligned duration with its share of the night on the same line
+/// (the HTML `.dist-row`: "1 h 36 m 21%"). One accessibility element
+/// combining name, duration and share.
 struct DistributionRow: View {
     let name: String
     let color: Color
@@ -40,7 +41,9 @@ struct DistributionRow: View {
                 }
             }
             .frame(height: Self.barHeight)
-            VStack(alignment: .trailing, spacing: 0) {
+            // Duration and share on one line (the HTML puts the share
+            // span inline inside the duration cell, right-aligned).
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(duration)
                     .font(VitalType.takeaway.weight(.bold))
                     .monospacedDigit()

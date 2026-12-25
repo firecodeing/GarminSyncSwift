@@ -53,8 +53,8 @@ struct ReadinessWidgetViewModel {
 
     /// What the medium family renders: the double goal gauge replaces the
     /// readiness score (D2), with active energy on the outer arc and steps on
-    /// the inner arc (D1). No computable readiness still renders the
-    /// placeholder so the user is directed to set up or sync.
+    /// the inner arc (D1). Without activity data the placeholder renders so
+    /// the user is directed to set up or sync.
     enum MediumDisplayState {
         /// The gauge values and legend strings. Nil values render empty
         /// gauge tracks and em-dash legends — never fabricated numbers.
@@ -99,9 +99,11 @@ struct ReadinessWidgetViewModel {
     }
 
     /// Maps the entry to what the medium family renders (D2): the double
-    /// gauge with today's totals, or the placeholder without readiness.
+    /// gauge with today's totals whenever activity data exists —
+    /// regardless of readiness — or the placeholder when today has no
+    /// activity data to draw.
     var mediumDisplayState: MediumDisplayState {
-        guard entry.readiness != nil else {
+        guard entry.activity != nil else {
             return .placeholder(title: placeholderTitle, hint: placeholderHint)
         }
         return .activityGauge(
@@ -148,10 +150,11 @@ struct ReadinessWidgetViewModel {
     }
 
     /// Combined accessibility label for the medium family (D2): the gauge
-    /// reading of both values against the shared goal constants; the
-    /// placeholder title and hint when there is no computable readiness.
+    /// reading of both values against the shared goal constants whenever
+    /// activity data exists — regardless of readiness; the placeholder
+    /// title and hint when today has no activity data.
     var mediumAccessibilityLabel: String {
-        guard entry.readiness != nil else {
+        guard entry.activity != nil else {
             return "\(placeholderTitle) \(placeholderHint)"
         }
         return GoalGaugeView.accessibilityValue(

@@ -210,8 +210,27 @@ struct ReadinessWidgetViewTests {
     }
 
     @Test
-    func mediumDisplayStateNeverFabricatesValuesWithoutTodaysActivity() {
+    func mediumWithoutTodaysActivityKeepsThePlaceholder() {
         let entry = ReadinessEntry(date: Date(), readiness: makeScore(86))
+        let viewModel = ReadinessWidgetViewModel(entry: entry)
+
+        guard case .placeholder(let title, let hint) = viewModel.mediumDisplayState else {
+            Issue.record("Expected a placeholder display state")
+            return
+        }
+        #expect(title == "No readiness yet")
+        #expect(hint == "Sync your watch for readiness")
+        #expect(viewModel.mediumAccessibilityLabel == "\(title) \(hint)")
+    }
+
+    @Test
+    func mediumShowsTheActivityGaugeWithoutReadiness() {
+        let now = Date()
+        let entry = ReadinessEntry(
+            date: now,
+            readiness: nil,
+            activity: makeActivity(date: Calendar.current.startOfDay(for: now))
+        )
         let viewModel = ReadinessWidgetViewModel(entry: entry)
 
         guard
@@ -221,10 +240,18 @@ struct ReadinessWidgetViewTests {
             Issue.record("Expected an activity gauge display state")
             return
         }
-        #expect(activeEnergy == nil)
-        #expect(steps == nil)
-        #expect(activeEnergyLegend == "— of \(NumberFormatters.integer(700)) kcal")
-        #expect(stepsLegend == "— of \(NumberFormatters.integer(10_000)) steps")
+        #expect(activeEnergy == 612)
+        #expect(steps == 8_432)
+        #expect(activeEnergyLegend == "\(NumberFormatters.integer(612)) of \(NumberFormatters.integer(700)) kcal")
+        #expect(stepsLegend == "\(NumberFormatters.integer(8_432)) of \(NumberFormatters.integer(10_000)) steps")
+
+        let energy = NumberFormatters.integer(612)
+        let stepsText = NumberFormatters.integer(8_432)
+        #expect(
+            viewModel.mediumAccessibilityLabel
+                == "Active energy \(energy) of \(NumberFormatters.integer(700)) kcal; "
+                + "steps \(stepsText) of \(NumberFormatters.integer(10_000))"
+        )
     }
 
     @Test

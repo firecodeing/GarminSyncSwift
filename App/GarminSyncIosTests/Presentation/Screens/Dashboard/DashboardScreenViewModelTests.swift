@@ -978,13 +978,15 @@ struct DashboardScreenViewModelTests {
         )
 
         // The badge text carries the score plus its band word (the HTML
-        // "84 good" pill grammar), tinted by the band.
+        // "84 good" pill grammar), tinted by the band: the stress "Low"
+        // pill and the HRV "Steady" pill carry the HTML good and info
+        // tints.
         #expect(fixture.sut.sleepBadge?.text == "85 good")
         #expect(fixture.sut.sleepBadge?.tint == .good)
         #expect(fixture.sut.stressBadge?.text == "low")
-        #expect(fixture.sut.stressBadge?.tint == .info)
+        #expect(fixture.sut.stressBadge?.tint == .good)
         #expect(fixture.sut.hrvBadge?.text == "balanced")
-        #expect(fixture.sut.hrvBadge?.tint == .good)
+        #expect(fixture.sut.hrvBadge?.tint == .info)
 
         // Nil paths: no badges render without their data.
         fixture.sut.myDayStats = MyDayStatsSnapshot()

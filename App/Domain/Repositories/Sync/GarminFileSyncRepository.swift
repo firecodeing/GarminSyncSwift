@@ -16,6 +16,7 @@ public protocol GarminFileSyncRepository: AnyObject, Sendable {
     var fileProcessingEvents: AsyncStream<FileProcessingEvent> { get }
     var batteryLevel: AsyncStream<Int?> { get }
     var lastSyncDate: AsyncStream<Date?> { get }
+    var syncedFlagsResetProgress: AsyncStream<SyncedFlagsResetProgress> { get }
 
     func requestFileList() async
     func requestStopSync() async

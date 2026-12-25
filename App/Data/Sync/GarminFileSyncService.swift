@@ -86,6 +86,7 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
     private let fileProcessingEventsStorage = EventStream<FileProcessingEvent>()
     private let batteryLevelStorage = StreamState<Int?>(nil)
     private let lastSyncDateStorage = StreamState<Date?>(nil)
+    private let syncedFlagsResetProgressStorage = StreamState<SyncedFlagsResetProgress>(.idle)
     private let transientAlertsStorage = EventStream<TransientAlert>()
 
     public var syncState: AsyncStream<GarminSyncState> { syncStateStorage.stream }
@@ -94,6 +95,10 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
     public var fileProcessingEvents: AsyncStream<FileProcessingEvent> { fileProcessingEventsStorage.stream }
     public var batteryLevel: AsyncStream<Int?> { batteryLevelStorage.stream }
     public var lastSyncDate: AsyncStream<Date?> { lastSyncDateStorage.stream }
+    public var syncedFlagsResetProgress: AsyncStream<SyncedFlagsResetProgress> {
+        syncedFlagsResetProgressStorage.stream
+    }
+
     /// FLAG-9 transient alerts (persist failures), published for the Main
     /// actor to present. UI-bound state goes through an async stream because
     /// the queue-confined engine cannot hop to the Main actor synchronously.
@@ -164,6 +169,9 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
     /// page deactivates the reset mode in the file sync handler.
     private var syncedFlagsResetInFlight = false
     private var syncedFlagsClearedCount = 0
+    /// Confirmations received from the watch for the clear-flag requests
+    /// of the running reset: the "marked" part of the reset progress.
+    private var syncedFlagsMarkedCount = 0
     /// The communicator the GFDI-ready hook ran for, so it runs once per
     /// connection; a new communicator re-arms it.
     private weak var gfdiReadyInitCommunicator: CommunicatorV2?
@@ -386,6 +394,7 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         lastSeenAwaitingHandleCount = 0
         lastSeenDownloadedEventCount = 0
         syncedFlagsResetInFlight = false
+        publishSyncedFlagsResetProgress()
         stopRequested = false
         gfdiReadyInitCommunicator = nil
         deviceInfoReplyCommunicator = nil
@@ -412,6 +421,7 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         lastSeenAwaitingHandleCount = 0
         lastSeenDownloadedEventCount = 0
         syncedFlagsResetInFlight = false
+        publishSyncedFlagsResetProgress()
         stopRequested = false
         // A new session cancels a still-running import phase of the previous
         // one, and drops its un-imported downloads (they were not marked
@@ -450,6 +460,8 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         }
         syncedFlagsResetInFlight = true
         syncedFlagsClearedCount = 0
+        syncedFlagsMarkedCount = 0
+        publishSyncedFlagsResetProgress()
         // The reset is not a sync session: keep the download-phase drain
         // detection from emitting a completion event for it.
         downloadPhaseFinished = true
@@ -607,6 +619,7 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         finishDownloadPhaseIfDrained()
         if syncedFlagsResetInFlight, !fileSyncHandler.syncedFlagsResetActive {
             syncedFlagsResetInFlight = false
+            publishSyncedFlagsResetProgress()
         }
     }
 
@@ -1282,6 +1295,17 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         sendSmartFileAccess(fileSyncHandler.clearSyncedFlags(item))
     }
 
+    /// Publishes the reset progress of the moment: in flight with the
+    /// watch-confirmed count against the listed total, or the resting
+    /// state once the reset finished or was aborted.
+    private func publishSyncedFlagsResetProgress() {
+        syncedFlagsResetProgressStorage.value = SyncedFlagsResetProgress(
+            inFlight: syncedFlagsResetInFlight,
+            marked: syncedFlagsMarkedCount,
+            total: syncedFlagsClearedCount
+        )
+    }
+
     private func collectDiscoveredFiles(from service: GDI_Proto_FileAccess_Service) {
         if service.hasItemListResponse || service.hasItemAddedNotification {
             // The file list phase has started: the drain check may now fire.
@@ -1298,6 +1322,15 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
                     sendClearSyncedFlags(item)
                     syncedFlagsClearedCount += 1
                 }
+                publishSyncedFlagsResetProgress()
+            } else if service.hasModifyFlagsResponse {
+                // The watch's confirmation of one clear-flag request: the
+                // "marked" count of the reset progress. Confirmations may
+                // keep arriving after the reset mode deactivated on the
+                // final page; the progress is only displayed while a
+                // reset is in flight, so the late counts are harmless.
+                syncedFlagsMarkedCount += 1
+                publishSyncedFlagsResetProgress()
             }
             return
         }

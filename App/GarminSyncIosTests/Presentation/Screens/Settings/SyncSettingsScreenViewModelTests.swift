@@ -10,6 +10,7 @@ struct SyncSettingsScreenViewModelTests {
         let syncPipeline: SyncPipelineUseCaseProtocolMock
         let resetSyncedFlagsUseCase: ResetSyncedFlagsUseCaseProtocolMock
         let progress: TestStreamSource<PipelineProgress>
+        let resetProgress: TestStreamSource<SyncedFlagsResetProgress>
         let connectionState: TestStreamSource<GarminConnectionState>
         let discoveredFiles: TestStreamSource<[GarminSyncFile]>
         let lastSyncDate: TestStreamSource<Date?>
@@ -81,6 +82,51 @@ struct SyncSettingsScreenViewModelTests {
         fixture.sut.resetSyncedFlags()
 
         #expect(await waitUntil { fixture.resetSyncedFlagsUseCase.executeVoidCallsCount == 1 })
+    }
+
+    @Test
+    func resetProgressDisablesButtonsAndReportsMarkedCount() async {
+        let fixture = await makeViewModel()
+        fixture.connectionState.yield(.connected)
+        #expect(await waitUntil { fixture.sut.connectionState == .connected })
+        let inFlight = SyncedFlagsResetProgress(inFlight: true, marked: 1, total: 4)
+
+        fixture.resetProgress.yield(inFlight)
+        #expect(await waitUntil { fixture.sut.resetProgress == inFlight })
+
+        #expect(fixture.sut.syncDisabled)
+        #expect(
+            fixture.sut.resetProgressText
+                == String(format: NSLocalizedString("Marking %d of %d files…", comment: ""), 1, 4)
+        )
+    }
+
+    @Test
+    func resetProgressBeforeTheFileListHasNoTotal() async {
+        let fixture = await makeViewModel()
+        let inFlight = SyncedFlagsResetProgress(inFlight: true, marked: 0, total: 0)
+
+        fixture.resetProgress.yield(inFlight)
+        #expect(await waitUntil { fixture.sut.resetProgress == inFlight })
+
+        #expect(fixture.sut.resetProgressText == String(localized: "Marking files…"))
+    }
+
+    @Test
+    func completedResetProgressHidesTheLabelAndKeepsButtonsUsable() async {
+        let fixture = await makeViewModel()
+        fixture.connectionState.yield(.connected)
+        #expect(await waitUntil { fixture.sut.connectionState == .connected })
+        let inFlight = SyncedFlagsResetProgress(inFlight: true, marked: 4, total: 4)
+        fixture.resetProgress.yield(inFlight)
+        #expect(await waitUntil { fixture.sut.resetProgress == inFlight })
+
+        let done = SyncedFlagsResetProgress(inFlight: false, marked: 4, total: 4)
+        fixture.resetProgress.yield(done)
+        #expect(await waitUntil { fixture.sut.resetProgress == done })
+
+        #expect(fixture.sut.resetProgressText == nil)
+        #expect(!fixture.sut.syncDisabled)
     }
 
     @Test
@@ -248,7 +294,9 @@ struct SyncSettingsScreenViewModelTests {
         )
         let syncPipeline = SyncPipelineUseCaseProtocolMock()
         syncPipeline.underlyingProgress = progress.stream
+        let resetProgress = TestStreamSource<SyncedFlagsResetProgress>()
         let resetSyncedFlagsUseCase = ResetSyncedFlagsUseCaseProtocolMock()
+        resetSyncedFlagsUseCase.underlyingProgress = resetProgress.stream
         let sut = SyncSettingsScreenViewModel(
             stateUseCase: stateUseCase,
             syncPipeline: syncPipeline,
@@ -258,11 +306,13 @@ struct SyncSettingsScreenViewModelTests {
         #expect(await discoveredFiles.waitForSubscription())
         #expect(await lastSyncDate.waitForSubscription())
         #expect(await progress.waitForSubscription())
+        #expect(await resetProgress.waitForSubscription())
         return Fixture(
             sut: sut,
             syncPipeline: syncPipeline,
             resetSyncedFlagsUseCase: resetSyncedFlagsUseCase,
             progress: progress,
+            resetProgress: resetProgress,
             connectionState: connectionState,
             discoveredFiles: discoveredFiles,
             lastSyncDate: lastSyncDate

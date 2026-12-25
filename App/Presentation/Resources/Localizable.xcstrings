@@ -951,6 +951,20 @@
     "Mark All as Not Synced" : {
 
     },
+    "Marking %d of %d files…" : {
+      "comment" : "Reset progress",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Marking %1$d of %2$d files…"
+          }
+        }
+      }
+    },
+    "Marking files…" : {
+
+    },
     "Max" : {
 
     },

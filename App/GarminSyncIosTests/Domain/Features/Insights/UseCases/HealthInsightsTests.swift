@@ -38,6 +38,9 @@ struct HealthInsightsTests {
     ) -> SleepSessionTotal {
         SleepSessionTotal(
             startDate: date(offset: offset, hour: hour, minute: minute),
+            // The session spans time-to-bed to wake-up: 8 hours after the
+            // recorded start, as the parsed FIT sessions do.
+            endDate: date(offset: offset, hour: hour, minute: minute).addingTimeInterval(8 * 3_600),
             deepMinutes: deep,
             lightMinutes: light,
             remMinutes: rem,

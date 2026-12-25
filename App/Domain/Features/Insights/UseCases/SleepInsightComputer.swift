@@ -76,7 +76,7 @@ public struct SleepInsightComputer {
             let components = data.calendar.dateComponents([.hour, .minute], from: session.startDate)
             return Double(components.hour ?? 0) * 60 + Double(components.minute ?? 0)
         }
-        guard let stdDev = InsightStatistics.standardDeviation(startMinutes) else { return nil }
+        guard let stdDev = Self.bedtimeDeviationMinutes(startMinutes) else { return nil }
         guard stdDev >= 90 else { return nil }
         return SleepRegularityResult(startTimeStdDevMinutes: stdDev, nightCount: windowNights.count)
     }
@@ -109,9 +109,27 @@ public struct SleepInsightComputer {
             let components = calendar.dateComponents([.hour, .minute], from: date)
             return Double(components.hour ?? 0) * 60 + Double(components.minute ?? 0)
         }
-        guard let stdDev = InsightStatistics.standardDeviation(startMinutes) else { return nil }
+        guard let stdDev = bedtimeDeviationMinutes(startMinutes) else { return nil }
         guard stdDev >= 90 else { return nil }
         return SleepRegularityResult(startTimeStdDevMinutes: stdDev, nightCount: nights.count)
+    }
+
+    /// The bedtime spread of minutes-of-day values on the wrapped clock:
+    /// each value's difference from the median anchor folded to ±12 h,
+    /// so a 23:50 vs 00:10 bedtime is 20 minutes apart — not 23 h 40
+    /// (the naive minutes-of-day std dev crosses midnight wrongly).
+    private static func bedtimeDeviationMinutes(_ minutesOfDay: [Double]) -> Double? {
+        guard let anchor = InsightStatistics.median(minutesOfDay) else { return nil }
+        let deviations = minutesOfDay.map { value -> Double in
+            var difference = value - anchor
+            if difference > 720 {
+                difference -= 1_440
+            } else if difference < -720 {
+                difference += 1_440
+            }
+            return difference
+        }
+        return InsightStatistics.standardDeviation(deviations)
     }
 
     // MARK: - Chart series

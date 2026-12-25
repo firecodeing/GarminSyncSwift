@@ -167,10 +167,13 @@ struct HrvBalanceGauge: View {
     }
 
     /// The caption row: green dot + "Baseline X-Y ms" left, the
-    /// last-night readout right.
+    /// last-night readout right — each on one line, never overlapping:
+    /// at Dynamic Type sizes wider than the gauge, both labels scale
+    /// down (and truncate as a last resort) instead of wrapping over
+    /// the band.
     private var captionRow: some View {
-        HStack {
-            HStack(spacing: 4) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Circle()
                     .fill(Self.Zone.balanced.color)
                     .frame(width: 7, height: 7)
@@ -187,8 +190,10 @@ struct HrvBalanceGauge: View {
                 .font(VitalType.chartTick)
                 .monospacedDigit()
                 .foregroundStyle(VitalPalette.ink2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             }
-            Spacer()
+            Spacer(minLength: 8)
             if let lastNightAverage {
                 Text(
                     String(
@@ -202,6 +207,8 @@ struct HrvBalanceGauge: View {
                 .font(VitalType.chartTick)
                 .monospacedDigit()
                 .foregroundStyle(VitalPalette.ink3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             }
         }
     }

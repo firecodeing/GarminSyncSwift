@@ -84,7 +84,8 @@ struct StressDetailScreen: View {
                         title: viewModel.rangeLabel,
                         unit: String(localized: "stress"),
                         accent: VitalPalette.stress,
-                        points: viewModel.rangePoints
+                        points: viewModel.rangePoints,
+                        domain: viewModel.selectedRange == .week ? ChartWindows.weekDomain() : nil
                     )
                 },
                 statRow: StatRow(

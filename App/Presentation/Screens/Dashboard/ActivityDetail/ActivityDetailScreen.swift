@@ -74,7 +74,8 @@ struct ActivityDetailScreen: View {
                         title: String(localized: "Steps"),
                         unit: String(localized: "steps"),
                         accent: MetricAccent.activity.color,
-                        points: viewModel.metricPoints(for: .steps)
+                        points: viewModel.metricPoints(for: .steps),
+                        domain: viewModel.selectedRange == .week ? ChartWindows.weekDomain() : nil
                     )
                 }
             },
@@ -125,7 +126,8 @@ struct ActivityDetailScreen: View {
                         title: label,
                         unit: unit,
                         accent: MetricAccent.activity.color,
-                        points: viewModel.metricPoints(for: metric)
+                        points: viewModel.metricPoints(for: metric),
+                        domain: viewModel.selectedRange == .week ? ChartWindows.weekDomain() : nil
                     )
                 }
             }

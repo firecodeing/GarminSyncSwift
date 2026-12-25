@@ -70,6 +70,9 @@ struct IntensityCharts: View {
             .cornerRadius(2)
             .foregroundStyle(Self.vigorousColor)
         }
+        // The week always shows in full: days without data render as
+        // empty day cells with their letter.
+        .chartXScale(domain: ChartWindows.weekDomain())
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 7)) { _ in

@@ -16,6 +16,10 @@ struct SmoothAreaChart: View {
     /// Fixed y domain (Body Battery uses 0...100); nil auto-scales and
     /// fills down to zero.
     var yDomain: ClosedRange<Double>? = nil
+    /// Fixed x domain: in the week range the chart always spans the
+    /// full 7 days (`ChartWindows.weekDomain`); nil auto-fits the axis
+    /// to the data.
+    var domain: ClosedRange<Date>? = nil
     /// Day-change callback of a super-threshold horizontal drag.
     var onNavigate: ((ChartNavigationDirection) -> Void)? = nil
     /// Compact axis-free mode for the dashboard mini chart (the HTML
@@ -84,7 +88,16 @@ struct SmoothAreaChart: View {
             )
     }
 
+    @ViewBuilder
     private var chart: some View {
+        if let domain {
+            configuredChart.chartXScale(domain: domain)
+        } else {
+            configuredChart
+        }
+    }
+
+    private var configuredChart: some View {
         Chart {
             AreaPlot(
                 points,

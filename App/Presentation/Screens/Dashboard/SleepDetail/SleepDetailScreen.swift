@@ -146,7 +146,8 @@ struct SleepDetailScreen: View {
             chart: {
                 StackedStageBars(
                     title: String(localized: "This week"),
-                    sessions: viewModel.weekSessions
+                    sessions: viewModel.weekSessions,
+                    domain: ChartWindows.weekDomain()
                 )
             },
             takeaway: viewModel.weekCardTakeaway

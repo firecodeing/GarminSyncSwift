@@ -10,6 +10,10 @@ import SwiftUI
 struct StackedStageBars: View {
     let title: String
     let sessions: [MyDayStatsSnapshot.SleepSession]
+    /// Fixed x domain: the "This week" card always spans the full 7
+    /// days (`ChartWindows.weekDomain`), nights without data showing as
+    /// empty day cells; nil auto-fits the axis to the plotted nights.
+    var domain: ClosedRange<Date>? = nil
     /// Night-change callback of a super-threshold horizontal drag.
     var onNavigate: ((ChartNavigationDirection) -> Void)? = nil
 
@@ -49,7 +53,16 @@ struct StackedStageBars: View {
         }
     }
 
+    @ViewBuilder
     private var chart: some View {
+        if let domain {
+            configuredChart.chartXScale(domain: domain)
+        } else {
+            configuredChart
+        }
+    }
+
+    private var configuredChart: some View {
         Chart {
             // The dashed average rule is declared first so it draws
             // beneath the bars (the HTML appends the rule before the

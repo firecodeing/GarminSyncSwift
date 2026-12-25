@@ -90,7 +90,8 @@ struct BodyBatteryDetailScreen: View {
                         unit: String(localized: "%"),
                         accent: VitalPalette.battery,
                         points: viewModel.rangePoints,
-                        yDomain: 0...100
+                        yDomain: 0...100,
+                        domain: viewModel.selectedRange == .week ? ChartWindows.weekDomain() : nil
                     )
                 },
                 statRow: StatRow(

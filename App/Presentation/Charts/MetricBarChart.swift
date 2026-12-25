@@ -14,6 +14,10 @@ struct MetricBarChart: View {
     let unit: String
     let accent: Color
     let points: [ChartPoint]
+    /// Fixed x domain: in the week range the chart always spans the full
+    /// 7 days (`ChartWindows.weekDomain`), empty days showing as gaps;
+    /// nil auto-fits the axis to the data.
+    var domain: ClosedRange<Date>? = nil
     /// Day-change callback of a super-threshold horizontal drag.
     var onNavigate: ((ChartNavigationDirection) -> Void)? = nil
 
@@ -41,7 +45,16 @@ struct MetricBarChart: View {
         }
     }
 
+    @ViewBuilder
     private var chart: some View {
+        if let domain {
+            configuredChart.chartXScale(domain: domain)
+        } else {
+            configuredChart
+        }
+    }
+
+    private var configuredChart: some View {
         Chart(points, id: \.date) { point in
             BarMark(
                 x: .value("Day", point.date),

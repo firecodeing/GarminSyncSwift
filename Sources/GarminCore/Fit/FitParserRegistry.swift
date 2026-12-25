@@ -19,28 +19,31 @@ import Foundation
 public enum FitParserRegistry {
     /// Parses a downloaded FIT file with the typed parser registered for its
     /// file type. Returns nil when the file type has no typed parser; the
-    /// caller then marks the item synced and discards the bytes.
+    /// caller then marks the item synced and discards the bytes. The bytes
+    /// are first run through ``FitCompressedTimestampExpander``, so files
+    /// with compressed-timestamp records decode instead of aborting.
     public static func parse(_ data: [UInt8], fileType: GarminFileType) throws -> FitParseResult? {
+        let expanded = FitCompressedTimestampExpander.expand(data)
         switch fileType {
         case .activity:
             let parser = FitActivityParser()
-            try parser.parse(data)
+            try parser.parse(expanded)
             return .activity(parser.data)
         case .monitor, .monitorA, .monitorDaily, .metrics, .device58, .summary, .totals:
             let parser = FitMonitoringParser()
-            try parser.parse(data)
+            try parser.parse(expanded)
             return .monitoring(parser.data)
         case .sleep, .slpDisr:
             let parser = FitSleepParser()
-            try parser.parse(data)
+            try parser.parse(expanded)
             return .sleep(parser.data)
         case .hrvStatus:
             let parser = FitHrvParser()
-            try parser.parse(data)
+            try parser.parse(expanded)
             return .hrv(parser.data)
         case .weight, .bloodPressure:
             let parser = FitVitalsParser()
-            try parser.parse(data)
+            try parser.parse(expanded)
             return .vitals(parser.data)
         default:
             return nil

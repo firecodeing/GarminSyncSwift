@@ -177,7 +177,8 @@ struct GarminSyncIosApp: App {
             healthStatsUseCase: dashboardHealthStats,
             graphSeriesUseCase: graphSeries,
             restingHeartRateUseCase: restingHeartRateStats,
-            liveMetricsUseCase: liveMetricsUseCase
+            liveMetricsUseCase: liveMetricsUseCase,
+            hrZonesUseCase: HrZonesUseCase(repository: persistenceService)
         )
         hrvDetailScreenViewModel = HrvDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,

@@ -29,12 +29,17 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     /// The device whose persisted data this screen renders: the connected
     /// watch, or the last known device while disconnected.
     @Published var dataDeviceId: String?
+    /// The band boundaries driving the day curve's zone colors and y
+    /// domain: the user's real watch zones when synced, else the HTML
+    /// design constants.
+    @Published private(set) var zoneBoundaries: HeartRateZone.Boundaries = .design
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
     private let restingHeartRateUseCase: any RestingHeartRateUseCaseProtocol
     private let liveMetricsUseCase: (any LiveMetricsUseCaseProtocol)?
+    private let hrZonesUseCase: (any HrZonesUseCaseProtocol)?
     /// Structured subscription to the data-device stream; cancelled with
     /// the view model.
     private var stateTask: Task<Void, Never>?
@@ -54,13 +59,15 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         healthStatsUseCase: DashboardHealthStatsUseCaseProtocol,
         graphSeriesUseCase: any GraphSeriesUseCaseProtocol,
         restingHeartRateUseCase: any RestingHeartRateUseCaseProtocol,
-        liveMetricsUseCase: (any LiveMetricsUseCaseProtocol)? = nil
+        liveMetricsUseCase: (any LiveMetricsUseCaseProtocol)? = nil,
+        hrZonesUseCase: (any HrZonesUseCaseProtocol)? = nil
     ) {
         self.stateUseCase = stateUseCase
         self.healthStatsUseCase = healthStatsUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
         self.restingHeartRateUseCase = restingHeartRateUseCase
         self.liveMetricsUseCase = liveMetricsUseCase
+        self.hrZonesUseCase = hrZonesUseCase
         let state = stateUseCase.execute()
         stateTask = Task { [weak self] in
             for await value in state.dataDeviceId {
@@ -131,8 +138,9 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         let healthStats = healthStatsUseCase
         let graphSeries = graphSeriesUseCase
         let resting = restingHeartRateUseCase
+        let hrZones = hrZonesUseCase
         let windowEnd = trendWindowEnd
-        let (snapshot, loaded, restingLoaded) = await Task { @concurrent in
+        let (snapshot, loaded, restingLoaded, zones) = await Task { @concurrent in
             let snapshot = await healthStats.execute(deviceId: deviceId, now: Date())
             let loaded = await graphSeries.execute(
                 deviceId: deviceId,
@@ -141,7 +149,8 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
                 now: dayEnd
             )
             let restingLoaded = await resting.execute(deviceId: deviceId, now: windowEnd)
-            return (snapshot, loaded, restingLoaded)
+            let zones = await hrZones?.execute(deviceId: deviceId)
+            return (snapshot, loaded, restingLoaded, zones)
         }.value
         guard !Task.isCancelled else { return }
         let today = calendar.startOfDay(for: Date())
@@ -154,6 +163,9 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         }
         series = loaded
         restingSnapshot = restingLoaded
+        if let boundaries = HeartRateZone.Boundaries.fromZones(zones) {
+            zoneBoundaries = boundaries
+        }
     }
 
     /// Navigates to `date`, clamped to the 30-day navigation window
@@ -293,7 +305,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
             ),
             Int(peak.value.rounded()),
             DateFormatters.timeOfDay(peak.date),
-            HeartRateZone.name(forBpm: peak.value)
+            HeartRateZone.name(forBpm: peak.value, boundaries: zoneBoundaries)
         )
     }
 
@@ -319,9 +331,10 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     /// 2"/"—"); nil when either day has no resting point.
     var restingDeltaBadge: StatusBadge? {
         let calendar = Calendar.current
+        let previousDate = calendar.date(byAdding: .day, value: -1, to: selectedDate) ?? selectedDate
         guard
             let current = restingValueForSelectedDate,
-            let previous = restingValue(on: calendar.date(byAdding: .day, value: -1, to: selectedDate) ?? selectedDate) else {
+            let previous = restingValue(on: previousDate) else {
             return nil
         }
         let delta = current - previous

@@ -255,6 +255,27 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             timeInZoneKeys.insert(timestamp)
         }
+        // The watch's HR zone configuration: state, not history — the
+        // device's row is replaced wholesale so the latest zone setup wins.
+        if let config = data.hrZoneConfig {
+            try deleteDomainRows(
+                HrZoneConfigEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, in: db
+            )
+            let boundaries = Array(config.zoneHighBpm.prefix(5))
+            try HrZoneConfigEntry.insert {
+                HrZoneConfigEntry(
+                    maxHeartRate: config.maxHeartRate.map { Int($0) },
+                    thresholdHeartRate: config.thresholdHeartRate.map { Int($0) },
+                    boundary1: boundaries.indices.contains(0) ? Int(boundaries[0]) : nil,
+                    boundary2: boundaries.indices.contains(1) ? Int(boundaries[1]) : nil,
+                    boundary3: boundaries.indices.contains(2) ? Int(boundaries[2]) : nil,
+                    boundary4: boundaries.indices.contains(3) ? Int(boundaries[3]) : nil,
+                    boundary5: boundaries.indices.contains(4) ? Int(boundaries[4]) : nil,
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+        }
     }
 
     /// Links a lap or record to the workout of the session whose time range

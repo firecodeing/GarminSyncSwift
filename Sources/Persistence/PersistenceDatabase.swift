@@ -410,6 +410,26 @@ public enum PersistenceDatabase {
                 """
             )
             .execute(db)
+            // The watch's heart-rate zone configuration from the activity
+            // files: the max HR behind the zone calculation and the
+            // per-zone high boundaries, for the real zone boundaries of
+            // the heart-rate charts.
+            try #sql(
+                """
+                CREATE TABLE "hr_zone_configs" (
+                  "id" TEXT NOT NULL PRIMARY KEY,
+                  "maxHeartRate" INTEGER,
+                  "thresholdHeartRate" INTEGER,
+                  "boundary1" INTEGER,
+                  "boundary2" INTEGER,
+                  "boundary3" INTEGER,
+                  "boundary4" INTEGER,
+                  "boundary5" INTEGER,
+                  "deviceID" TEXT REFERENCES "devices"("id") ON DELETE SET NULL
+                ) STRICT
+                """
+            )
+            .execute(db)
         }
         try migrator.migrate(queue)
         return queue

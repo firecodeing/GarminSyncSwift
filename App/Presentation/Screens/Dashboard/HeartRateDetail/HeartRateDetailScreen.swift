@@ -126,6 +126,7 @@ struct HeartRateDetailScreen: View {
                 HrDayCurveChart(
                     title: String(localized: "Heart Rate"),
                     points: viewModel.dayPoints,
+                    boundaries: viewModel.zoneBoundaries,
                     onNavigate: { direction in
                         Task { await viewModel.shiftDay(by: direction == .next ? 1 : -1) }
                     }

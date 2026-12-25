@@ -24,6 +24,9 @@ public struct FitActivityData: Equatable, Sendable {
     public let sports: [Sport]
     public let events: [FitActivityEvent]
     public let timeInZones: [FitTimeInZone]
+    /// The watch's heart-rate zone configuration when the file carries the
+    /// `zones_target`/`hr_zone` rows; nil otherwise.
+    public let hrZoneConfig: FitHrZoneConfig?
 
     public init(
         sessions: [FitWorkoutSession],
@@ -31,7 +34,8 @@ public struct FitActivityData: Equatable, Sendable {
         laps: [FitWorkoutLap],
         sports: [Sport],
         events: [FitActivityEvent],
-        timeInZones: [FitTimeInZone]
+        timeInZones: [FitTimeInZone],
+        hrZoneConfig: FitHrZoneConfig? = nil
     ) {
         self.sessions = sessions
         self.records = records
@@ -39,5 +43,6 @@ public struct FitActivityData: Equatable, Sendable {
         self.sports = sports
         self.events = events
         self.timeInZones = timeInZones
+        self.hrZoneConfig = hrZoneConfig
     }
 }

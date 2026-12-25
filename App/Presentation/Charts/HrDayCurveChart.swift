@@ -5,31 +5,86 @@ import SwiftUI
 /// The value-zone mapping of the day heart-rate curve (user amendment:
 /// "make the hearth rate graph color the line based on how heigh it
 /// is"): a bpm value maps to one of the stress band token family's
-/// colors and to its zone name. Zone boundaries follow the HTML
-/// `zoneFor` design constants, explicitly not a real HR-zone
-/// computation: Low below 80, Moderate 80-99, Elevated 100-129, High
-/// 130 and above.
+/// colors and to its zone name. Zone boundaries default to the HTML
+/// `zoneFor` design constants (Low below 80, Moderate 80-99, Elevated
+/// 100-129, High 130 and above) but are replaced by the user's real
+/// watch zones when they have been synced (``Boundaries/fromZones``).
 enum HeartRateZone {
-    /// The four heart-rate zones, HTML boundaries 80/100/130 bpm.
+    /// The four visual heart-rate bands' upper boundaries in bpm plus the
+    /// chart's y-domain top.
+    struct Boundaries: Equatable, Sendable {
+        /// Upper bound of the Low band (exclusive).
+        var lowUpper: Double
+        /// Upper bound of the Moderate band.
+        var moderateUpper: Double
+        /// Upper bound of the Elevated band.
+        var elevatedUpper: Double
+        /// Top of the chart's y domain; at or above `elevatedUpper`.
+        var domainTop: Double
+
+        /// The HTML design constants: Low below 80, Moderate 80-99,
+        /// Elevated 100-129, High 130 and above, domain 44-150.
+        static let design = Boundaries(lowUpper: 80, moderateUpper: 100, elevatedUpper: 130, domainTop: 150)
+
+        /// Boundaries derived from the watch's synced zone configuration.
+        /// The watch's five zones are merged into the four visual bands
+        /// (Z1+Z2 into Low, Z3 into Moderate, Z4 into Elevated, Z5 into
+        /// High); when only the maximum heart rate is known the Garmin
+        /// default percentages of it are used (60/70/80/90). The domain
+        /// always keeps room for the design top so short peaks stay
+        /// readable. Returns nil when neither zones nor a maximum heart
+        /// rate are synced.
+        static func fromZones(_ zones: HeartRateZones?) -> Boundaries? {
+            guard let zones else { return nil }
+            if zones.zoneBoundaries.count >= 4 {
+                let highs = zones.zoneBoundaries.map(Double.init)
+                let domainTop = max(
+                    design.domainTop,
+                    zones.maxHeartRate.map(Double.init) ?? 0,
+                    highs.last ?? 0
+                )
+                return Boundaries(
+                    lowUpper: highs[1],
+                    moderateUpper: highs[2],
+                    elevatedUpper: highs[3],
+                    domainTop: domainTop
+                )
+            }
+            guard let maxHeartRate = zones.maxHeartRate.map(Double.init) else { return nil }
+            let domainTop = max(design.domainTop, maxHeartRate, zones.zoneBoundaries.last.map(Double.init) ?? 0)
+            return Boundaries(
+                lowUpper: (maxHeartRate * 0.60).rounded(),
+                moderateUpper: (maxHeartRate * 0.70).rounded(),
+                elevatedUpper: (maxHeartRate * 0.80).rounded(),
+                domainTop: domainTop
+            )
+        }
+    }
+
+    /// The four heart-rate zones.
     enum Zone {
         case low
         case moderate
         case elevated
         case high
 
-        /// The zone containing `bpm` (HTML `zoneFor`): low below 80,
-        /// moderate 80-99, elevated 100-129, high 130 and above.
-        static func containing(_ bpm: Double) -> Zone {
+        /// The zone containing `bpm` under the given boundaries.
+        static func containing(_ bpm: Double, boundaries: Boundaries) -> Zone {
             switch bpm {
-            case ..<80:
+            case ..<boundaries.lowUpper:
                 return .low
-            case 80..<100:
+            case boundaries.lowUpper..<boundaries.moderateUpper:
                 return .moderate
-            case 100..<130:
+            case boundaries.moderateUpper..<boundaries.elevatedUpper:
                 return .elevated
             default:
                 return .high
             }
+        }
+
+        /// The zone containing `bpm` under the design boundaries.
+        static func containing(_ bpm: Double) -> Zone {
+            containing(bpm, boundaries: .design)
         }
 
         /// The localized zone name.
@@ -48,11 +103,10 @@ enum HeartRateZone {
     }
 
     /// The stroke/annotation color of a bpm value: the stress band token
-    /// family (blue below 80, green 80-99, yellow 100-129, red 130 and
-    /// above) with light/dark variants — the hues are identical, so no
-    /// new hexes.
-    static func color(forBpm bpm: Double) -> Color {
-        switch Zone.containing(bpm) {
+    /// family (blue, green, yellow, red from low to high) with light/dark
+    /// variants — the hues are identical, so no new hexes.
+    static func color(forBpm bpm: Double, boundaries: Boundaries) -> Color {
+        switch Zone.containing(bpm, boundaries: boundaries) {
         case .low:
             return VitalPalette.stressBand1
         case .moderate:
@@ -64,28 +118,38 @@ enum HeartRateZone {
         }
     }
 
-    /// The localized zone name of a bpm value.
+    /// The stroke/annotation color under the design boundaries.
+    static func color(forBpm bpm: Double) -> Color {
+        color(forBpm: bpm, boundaries: .design)
+    }
+
+    /// The localized zone name of a bpm value under the given boundaries.
+    static func name(forBpm bpm: Double, boundaries: Boundaries) -> String {
+        Zone.containing(bpm, boundaries: boundaries).localizedName
+    }
+
+    /// The localized zone name under the design boundaries.
     static func name(forBpm bpm: Double) -> String {
-        Zone.containing(bpm).localizedName
+        name(forBpm: bpm, boundaries: .design)
     }
 }
 
 /// The minute-by-minute day heart-rate curve: a Catmull-Rom smoothed area
 /// chart whose line is stroked with a vertical value-mapped gradient so
-/// its color always reflects the bpm zone at that height (blue below 80,
-/// green 80-99, yellow 100-129, red 130 and above — the HTML `zoneFor`
-/// design constants), the area fill tinted per zone at the HTML fill
-/// opacities, a fixed reference band for the 100-150 bpm zone at a 7%
-/// heart tint (A6), the day's low and peak marked with bold point
-/// annotations in their zone's color — both labels above the dot — and
-/// the HTML time labels 6:00 / 10:00 / 14:00
-/// / 18:00 / 21:00. The y domain is the fixed 44-150 bpm design constant
-/// (HTML `minV = 44, maxV = 150`), never derived from the data, and the
-/// plot height is the HTML 130 px constant.
-/// Inspectable through the shared `ChartSelectionOverlay` (the tooltip
-/// reports value + zone name + time); a super-threshold horizontal drag
-/// navigates to the previous/next day. Missing data shows the shared
-/// no-data placeholder.
+/// its color always reflects the bpm zone at that height, the area fill
+/// tinted per zone at the HTML fill opacities, a fixed reference band for
+/// the elevated-and-abear zone at a 7% heart tint (A6), the day's low and
+/// peak marked with bold point annotations in their zone's color — both
+/// labels above the dot — and the HTML time labels 6:00 / 10:00 / 14:00
+/// / 18:00 / 21:00. The band boundaries default to the HTML design
+/// constants but follow the user's real watch zones when synced
+/// (``HeartRateZone/Boundaries/fromZones``); the y domain keeps the
+/// design 44-150 span and extends to the watch's zone top when higher,
+/// never shrinking below it, and the plot height is the HTML 130 px
+/// constant. Inspectable through the shared `ChartSelectionOverlay`
+/// (the tooltip reports value + zone name + time); a super-threshold
+/// horizontal drag navigates to the previous/next day. Missing data
+/// shows the shared no-data placeholder.
 struct HrDayCurveChart: View {
     /// The fixed heart-rate zone band of the day curve (design constant).
     static let zoneBand: ClosedRange<Double> = 100...150
@@ -125,8 +189,23 @@ struct HrDayCurveChart: View {
 
     let title: String
     let points: [ChartPoint]
+    /// The zone boundaries driving band colors, the reference band and
+    /// the y domain; the design constants until watch zones are synced.
+    var boundaries: HeartRateZone.Boundaries = .design
     /// Day-change callback of a super-threshold horizontal drag.
     var onNavigate: ((ChartNavigationDirection) -> Void)? = nil
+
+    /// The y domain of this instance's boundaries: the design 44-150
+    /// span, extended to the boundaries' domain top when it is higher.
+    private var effectiveYDomain: ClosedRange<Double> {
+        44...max(Self.yDomain.upperBound, boundaries.domainTop)
+    }
+
+    /// The reference band: elevated-and-above, at the design 100-150
+    /// span or the boundaries' equivalent.
+    private var effectiveZoneBand: ClosedRange<Double> {
+        boundaries.moderateUpper...max(boundaries.domainTop, Self.zoneBand.upperBound)
+    }
 
     var body: some View {
         if points.isEmpty {
@@ -138,7 +217,8 @@ struct HrDayCurveChart: View {
                     points: points,
                     label: { point in
                         let bpm = Int(point.value.rounded())
-                        return "\(bpm) bpm · \(HeartRateZone.name(forBpm: point.value)) · \(DateFormatters.timeOfDay(point.date))"
+                        let zone = HeartRateZone.name(forBpm: point.value, boundaries: boundaries)
+                        return "\(bpm) bpm · \(zone) · \(DateFormatters.timeOfDay(point.date))"
                     },
                     onNavigate: onNavigate
                 )
@@ -159,15 +239,15 @@ struct HrDayCurveChart: View {
             RectangleMark(
                 xStart: .value("Start", points.first?.date ?? Date()),
                 xEnd: .value("End", points.last?.date ?? Date()),
-                yStart: .value("Zone Lower", Self.zoneBand.lowerBound),
-                yEnd: .value("Zone Upper", Self.zoneBand.upperBound)
+                yStart: .value("Zone Lower", effectiveZoneBand.lowerBound),
+                yEnd: .value("Zone Upper", effectiveZoneBand.upperBound)
             )
             .foregroundStyle(VitalPalette.heart.opacity(0.07))
             AreaPlot(
                 points,
                 x: .value("Time", \.date),
                 yStart: .value("Heart Rate", \.value),
-                yEnd: .value("Baseline", Self.yDomain.lowerBound)
+                yEnd: .value("Baseline", effectiveYDomain.lowerBound)
             )
             .interpolationMethod(.catmullRom)
             .foregroundStyle(zoneFillGradient)
@@ -180,31 +260,31 @@ struct HrDayCurveChart: View {
                     x: .value("Peak", extremes.max.date),
                     y: .value("Heart Rate", extremes.max.value)
                 )
-                .foregroundStyle(HeartRateZone.color(forBpm: extremes.max.value))
+                .foregroundStyle(HeartRateZone.color(forBpm: extremes.max.value, boundaries: boundaries))
                 .symbolSize(36)
                 .annotation(position: .top) {
                     extremeLabel(
                         value: extremes.max.value,
                         word: String(localized: "peak"),
-                        color: HeartRateZone.color(forBpm: extremes.max.value)
+                        color: HeartRateZone.color(forBpm: extremes.max.value, boundaries: boundaries)
                     )
                 }
                 PointMark(
                     x: .value("Low", extremes.min.date),
                     y: .value("Heart Rate", extremes.min.value)
                 )
-                .foregroundStyle(HeartRateZone.color(forBpm: extremes.min.value))
+                .foregroundStyle(HeartRateZone.color(forBpm: extremes.min.value, boundaries: boundaries))
                 .symbolSize(36)
                 .annotation(position: .top) {
                     extremeLabel(
                         value: extremes.min.value,
                         word: String(localized: "low"),
-                        color: HeartRateZone.color(forBpm: extremes.min.value)
+                        color: HeartRateZone.color(forBpm: extremes.min.value, boundaries: boundaries)
                     )
                 }
             }
         }
-        .chartYScale(domain: Self.yDomain)
+        .chartYScale(domain: effectiveYDomain)
         .chartXScale(domain: Self.dayDomain(containing: points.first?.date ?? Date()))
         .chartYAxis(.hidden)
         .chartXAxis {
@@ -223,9 +303,9 @@ struct HrDayCurveChart: View {
 
     /// The vertical value-mapped stroke gradient: the line's color at any
     /// height reflects the bpm zone at that height of the plot. Gradient
-    /// locations are measured from the top of the plot (location 0 =
-    /// the 150 bpm top of the fixed domain), matching the HTML
-    /// `hrZoneLine` stops.
+    /// locations are measured from the top of the plot (location 0 = the
+    /// top of the y domain), matching the HTML `hrZoneLine` stops on this
+    /// instance's boundaries.
     private var zoneStrokeGradient: LinearGradient {
         LinearGradient(
             stops: zoneStops().map {
@@ -242,14 +322,26 @@ struct HrDayCurveChart: View {
     /// 0.03 blue at the bottom (the HTML `hrZoneFill` stops).
     private var zoneFillGradient: LinearGradient {
         let opacities = Self.zoneFillOpacities
-        let lowTop = fraction(fromTop: 80)
+        let lowTop = fraction(fromTop: boundaries.lowUpper)
         return LinearGradient(
             stops: [
                 .init(color: VitalPalette.stressBand4.opacity(opacities.high), location: 0),
-                .init(color: VitalPalette.stressBand4.opacity(opacities.high), location: fraction(fromTop: 130)),
-                .init(color: VitalPalette.stressBand3.opacity(opacities.elevated), location: fraction(fromTop: 130)),
-                .init(color: VitalPalette.stressBand3.opacity(opacities.elevated), location: fraction(fromTop: 100)),
-                .init(color: VitalPalette.stressBand2.opacity(opacities.moderate), location: fraction(fromTop: 100)),
+                .init(
+                    color: VitalPalette.stressBand4.opacity(opacities.high),
+                    location: fraction(fromTop: boundaries.elevatedUpper)
+                ),
+                .init(
+                    color: VitalPalette.stressBand3.opacity(opacities.elevated),
+                    location: fraction(fromTop: boundaries.elevatedUpper)
+                ),
+                .init(
+                    color: VitalPalette.stressBand3.opacity(opacities.elevated),
+                    location: fraction(fromTop: boundaries.moderateUpper)
+                ),
+                .init(
+                    color: VitalPalette.stressBand2.opacity(opacities.moderate),
+                    location: fraction(fromTop: boundaries.moderateUpper)
+                ),
                 .init(color: VitalPalette.stressBand2.opacity(opacities.moderate), location: lowTop),
                 .init(color: VitalPalette.stressBand1.opacity(opacities.low), location: lowTop),
                 .init(color: VitalPalette.stressBand1.opacity(opacities.bottom), location: 1),
@@ -260,27 +352,26 @@ struct HrDayCurveChart: View {
     }
 
     /// The zone color gradient stops as (fraction of plot height from
-    /// the top) pairs: red from the top down to the 130 bpm boundary,
-    /// then yellow to 100, green to 80, and blue to the bottom — the
-    /// HTML `hrZoneLine` zone boundaries on the fixed 44-150 domain.
+    /// the top) pairs on this instance's boundaries, from the top zone
+    /// down — the HTML `hrZoneLine` mapping applied to the real zones.
     private func zoneStops() -> [(color: Color, fraction: Double)] {
         [
             (VitalPalette.stressBand4, 0),
-            (VitalPalette.stressBand4, fraction(fromTop: 130)),
-            (VitalPalette.stressBand3, fraction(fromTop: 130)),
-            (VitalPalette.stressBand3, fraction(fromTop: 100)),
-            (VitalPalette.stressBand2, fraction(fromTop: 100)),
-            (VitalPalette.stressBand2, fraction(fromTop: 80)),
-            (VitalPalette.stressBand1, fraction(fromTop: 80)),
+            (VitalPalette.stressBand4, fraction(fromTop: boundaries.elevatedUpper)),
+            (VitalPalette.stressBand3, fraction(fromTop: boundaries.elevatedUpper)),
+            (VitalPalette.stressBand3, fraction(fromTop: boundaries.moderateUpper)),
+            (VitalPalette.stressBand2, fraction(fromTop: boundaries.moderateUpper)),
+            (VitalPalette.stressBand2, fraction(fromTop: boundaries.lowUpper)),
+            (VitalPalette.stressBand1, fraction(fromTop: boundaries.lowUpper)),
             (VitalPalette.stressBand1, 1),
         ]
     }
 
-    /// A bpm value's fraction of the plot height from the top, on the
-    /// fixed 44-150 domain.
+    /// A bpm value's fraction of the plot height from the top, on this
+    /// instance's y domain.
     private func fraction(fromTop value: Double) -> Double {
-        let span = max(Self.yDomain.upperBound - Self.yDomain.lowerBound, 1)
-        return min(max((Self.yDomain.upperBound - value) / span, 0), 1)
+        let span = max(effectiveYDomain.upperBound - effectiveYDomain.lowerBound, 1)
+        return min(max((effectiveYDomain.upperBound - value) / span, 0), 1)
     }
 
     /// One bold low/peak annotation label in its value's zone color,

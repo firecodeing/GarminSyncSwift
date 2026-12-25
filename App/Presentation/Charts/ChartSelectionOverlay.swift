@@ -88,6 +88,7 @@ private struct ChartInspectionModifier: ViewModifier {
     let onNavigate: ((ChartNavigationDirection) -> Void)?
 
     @State private var tooltip: (text: String, x: CGFloat)?
+    @State private var tooltipWidth: CGFloat = 0
     @State private var isNavigationDrag = false
     @State private var navigationDirection: ChartNavigationDirection?
     @State private var frame: CGRect = .zero
@@ -159,14 +160,35 @@ private struct ChartInspectionModifier: ViewModifier {
                 .font(VitalType.chartTooltip)
                 .monospacedDigit()
                 .foregroundStyle(VitalPalette.porcelain)
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.width
+                } action: { newWidth in
+                    tooltipWidth = newWidth
+                }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 // The HTML `.chart-tip`: an ink pill on porcelain text
-                // with an 8 pt radius and no border.
+                // with an 8 pt radius and no border, centered on the
+                // inspected point's fraction of the width, clamped to
+                // the 10-90% band and kept fully inside the chart frame.
                 .background(VitalPalette.ink, in: RoundedRectangle(cornerRadius: 8))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .offset(x: min(max(tooltip.x - 40, 0), max(frame.width - 110, 0)), y: -6)
+                .offset(x: tooltipOffsetX(centerX: tooltip.x), y: -6)
                 .accessibilityHidden(true)
         }
+    }
+
+    /// The tooltip pill's leading offset: its center sits on the touch
+    /// x clamped to the HTML 10-90% band, then the pill is kept fully
+    /// inside the chart frame.
+    private func tooltipOffsetX(centerX: CGFloat) -> CGFloat {
+        let center = min(
+            max(centerX, frame.width * 0.1),
+            max(frame.width * 0.9, frame.width * 0.1)
+        )
+        let offset = center - (tooltipWidth + 16) / 2
+        let maxOffset = max(frame.width - tooltipWidth - 16 - 4, 0)
+        return min(max(offset, 4), maxOffset)
     }
 }

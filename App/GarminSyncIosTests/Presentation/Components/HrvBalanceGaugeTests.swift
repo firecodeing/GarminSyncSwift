@@ -9,9 +9,10 @@ import UIKit
 /// red zone, within it in the green zone, above it in the yellow zone;
 /// the marker position is proportional on the derived scale
 /// (`balancedLower − margin` … `balancedUpper + margin`, `margin =
-/// max(5 ms, 20 % of the band width)`) and clamps at the scale edges; a
-/// nil baseline yields no band; the zone colors resolve from the
-/// stress band token family in both appearances.
+/// max(5 ms, 2 × the band width)` — the HTML `#hrv-band` scale) and
+/// clamps at the scale edges; a nil baseline yields no band; the zone
+/// colors resolve from the stress band token family in both
+/// appearances.
 @MainActor
 struct HrvBalanceGaugeTests {
     private let baseline = (lower: 45.0, upper: 51.0)
@@ -42,18 +43,19 @@ struct HrvBalanceGaugeTests {
     // MARK: Scale rule
 
     @Test
-    func marginIsFiveMsOrTwentyPercentOfTheBandWidth() {
-        // Band width 6 ms: 20 % is 1.2 ms, so the 5 ms floor applies.
-        #expect(HrvBalanceGauge.margin(baseline: baseline) == 5)
-        // Band width 50 ms: 20 % is 10 ms, above the floor.
-        #expect(HrvBalanceGauge.margin(baseline: (lower: 40, upper: 90)) == 10)
+    func marginIsFiveMsOrTwiceTheBandWidth() {
+        // Band width 6 ms: 2 × is 12 ms, above the 5 ms floor — the HTML
+        // proportions (its 43–49 band spans a 30–60 scale).
+        #expect(HrvBalanceGauge.margin(baseline: baseline) == 12)
+        // A degenerate zero-width band falls back to the 5 ms floor.
+        #expect(HrvBalanceGauge.margin(baseline: (lower: 45, upper: 45)) == 5)
     }
 
     @Test
     func scaleAddsTheMarginOnBothSides() {
         let scale = HrvBalanceGauge.scale(baseline: baseline)
-        #expect(scale.lowerBound == 40)
-        #expect(scale.upperBound == 56)
+        #expect(scale.lowerBound == 33)
+        #expect(scale.upperBound == 63)
     }
 
     // MARK: Zone mapping
@@ -96,14 +98,14 @@ struct HrvBalanceGaugeTests {
 
     @Test
     func markerPositionIsProportionalOnTheScale() {
-        // Scale 40...56: the middle of the balanced range (48) sits at
+        // Scale 33...63: the middle of the balanced range (48) sits at
         // the middle of the band.
         let middle = HrvBalanceGauge.markerFraction(value: 48, baseline: baseline)
         #expect(abs(middle - 0.5) < 0.001)
         // The scale's lower edge maps to 0.
-        #expect(HrvBalanceGauge.markerFraction(value: 40, baseline: baseline) == 0)
+        #expect(HrvBalanceGauge.markerFraction(value: 33, baseline: baseline) == 0)
         // The scale's upper edge maps to 1.
-        #expect(HrvBalanceGauge.markerFraction(value: 56, baseline: baseline) == 1)
+        #expect(HrvBalanceGauge.markerFraction(value: 63, baseline: baseline) == 1)
     }
 
     @Test

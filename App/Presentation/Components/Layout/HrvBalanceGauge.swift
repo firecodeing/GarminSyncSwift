@@ -12,8 +12,10 @@ import SwiftUI
 /// is reused with light/dark variants).
 ///
 /// Scale rule (named): the gauge spans `balancedLower − margin` to
-/// `balancedUpper + margin`, where `margin = max(5 ms, 20 % of the
-/// balanced band width)`; a marker line + dot sits at the
+/// `balancedUpper + margin`, where `margin = max(5 ms, 2 × the balanced
+/// band width)` — the HTML `#hrv-band` proportions (its 43–49 band sits
+/// on a 30–60 scale), keeping the green baseline zone a narrow center
+/// band with wide red and yellow flanks whatever the real band width; a marker line + dot sits at the
 /// last-night average's position on that scale, clamped to the scale
 /// edges when the value falls outside. Below the band: a caption row
 /// with a green dot + localized "Baseline X-Y ms" on the left and the
@@ -51,9 +53,10 @@ struct HrvBalanceGauge: View {
         return (lower, upper)
     }
 
-    /// The scale margin: `max(5 ms, 20 % of the balanced band width)`.
+    /// The scale margin: `max(5 ms, 2 × the balanced band width)` — the
+    /// HTML `#hrv-band` scale (30–60 around a 43–49 band) generalized.
     static func margin(baseline: (lower: Double, upper: Double)) -> Double {
-        max(5, (baseline.upper - baseline.lower) * 0.2)
+        max(5, (baseline.upper - baseline.lower) * 2)
     }
 
     /// The gauge's full ms scale: `balancedLower − margin` to
@@ -154,7 +157,7 @@ struct HrvBalanceGauge: View {
     /// ink dot at the band's vertical center.
     private var marker: some View {
         ZStack {
-            Rectangle()
+            Capsule()
                 .fill(VitalPalette.ink)
                 .frame(
                     width: Self.markerLineWidth,

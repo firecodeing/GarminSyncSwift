@@ -261,6 +261,40 @@ struct FitMonitoringParserTests {
     }
 
     @Test
+    func stressWithoutAnyTimeResolvesAgainstTheRunningReference() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg())
+
+        // A monitoring message at 3_600 sets the running reference.
+        let first = MonitoringMesg()
+        try first.setTimestamp(DateTime(timestamp: 3_600))
+        encoder.write(mesg: first)
+
+        // A stress message without any time field resolves against it.
+        let firstStress = StressLevelMesg()
+        try firstStress.setStressLevelValue(25)
+        encoder.write(mesg: firstStress)
+
+        // A second monitoring message advances the reference; the next
+        // stress message resolves against the advanced time — the series
+        // keeps distinct, ordered times instead of collapsing to one.
+        let second = MonitoringMesg()
+        try second.setTimestamp(DateTime(timestamp: 3_600 + 1_800))
+        encoder.write(mesg: second)
+
+        let secondStress = StressLevelMesg()
+        try secondStress.setStressLevelValue(35)
+        encoder.write(mesg: secondStress)
+
+        let parser = FitMonitoringParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        #expect(parser.stresses.count == 2)
+        #expect(parser.stresses[0].timestamp == Self.date(3_600))
+        #expect(parser.stresses[1].timestamp == Self.date(3_600 + 1_800))
+    }
+
+    @Test
     func parsesSpo2RespirationHrvAndBatteryMessages() throws {
         let encoder = Encoder()
         encoder.write(mesg: try Self.fileIdMesg())

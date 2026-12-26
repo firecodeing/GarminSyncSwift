@@ -325,6 +325,259 @@ public enum PersistenceDatabase {
             )
             .execute(db)
         }
+        migrator.registerMigration("Enrich data model") { db in
+            // Workout summary fields the activity parser extracts from the
+            // FIT session message: pace/power/elevation context for the
+            // workout detail.
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"subSport\" TEXT").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"averageSpeed\" REAL").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"maxSpeed\" REAL").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"averagePower\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"maxPower\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"normalizedPower\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"averageCadence\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"totalAscent\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"totalDescent\" INTEGER").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"totalTrainingEffect\" REAL").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"trainingStressScore\" REAL").execute(db)
+            try #sql("ALTER TABLE \"workouts\" ADD COLUMN \"intensityFactor\" REAL").execute(db)
+            try #sql(
+                """
+                CREATE TABLE "workout_time_in_zones" (
+                  "id" TEXT NOT NULL PRIMARY KEY,
+                  "timestamp" TEXT,
+                  "zone1" REAL,
+                  "zone2" REAL,
+                  "zone3" REAL,
+                  "zone4" REAL,
+                  "zone5" REAL,
+                  "workoutID" TEXT REFERENCES "workouts"("id") ON DELETE SET NULL,
+                  "deviceID" TEXT REFERENCES "devices"("id") ON DELETE SET NULL
+                ) STRICT
+                """
+            )
+            .execute(db)
+            // The goals the user configured in Garmin Connect, synced by the
+            // watch in the GOALS file: the dashboard's goal gauge renders
+            // against the real step goal.
+            try #sql(
+                """
+                CREATE TABLE "goal_entries" (
+                  "id" TEXT NOT NULL PRIMARY KEY,
+                  "type" INTEGER NOT NULL,
+                  "value" REAL,
+                  "targetValue" REAL,
+                  "recurrence" INTEGER,
+                  "enabled" INTEGER,
+                  "startDate" TEXT,
+                  "endDate" TEXT,
+                  "sport" TEXT,
+                  "deviceID" TEXT REFERENCES "devices"("id") ON DELETE SET NULL
+                ) STRICT
+                """
+            )
+            .execute(db)
+            // The user profile from the SETTINGS file: heart-rate limits and
+            // physical characteristics.
+            try #sql(
+                """
+                CREATE TABLE "user_profile_entries" (
+                  "id" TEXT NOT NULL PRIMARY KEY,
+                  "date" TEXT,
+                  "gender" TEXT,
+                  "age" INTEGER,
+                  "height" REAL,
+                  "weight" REAL,
+                  "restingHeartRate" INTEGER,
+                  "maxHeartRate" INTEGER,
+                  "maxRunningHeartRate" INTEGER,
+                  "maxBikingHeartRate" INTEGER,
+                  "deviceID" TEXT REFERENCES "devices"("id") ON DELETE SET NULL
+                ) STRICT
+                """
+            )
+            .execute(db)
+            // Battery levels parsed from the monitoring files: the watch
+            // battery's history.
+            try #sql(
+                """
+                CREATE TABLE "battery_samples" (
+                  "id" TEXT NOT NULL PRIMARY KEY,
+                  "timestamp" TEXT NOT NULL,
+                  "level" INTEGER,
+                  "deviceID" TEXT REFERENCES "devices"("id") ON DELETE SET NULL
+                ) STRICT
+                """
+            )
+            .execute(db)
+        }
+        // Its own migration: "Enrich data model" may already be applied on
+        // an existing store, and a migration that ran never re-runs — a new
+        // table must live in a new migration so every store gets it.
+        migrator.registerMigration("Add heart-rate zone configs") { db in
+            // The watch's heart-rate zone configuration from the activity
+            // files: the max HR behind the zone calculation and the
+            // per-zone high boundaries, for the real zone boundaries of
+            // the heart-rate charts.
+            try #sql(
+                """
+                CREATE TABLE "hr_zone_configs" (
+                  "id" TEXT NOT NULL PRIMARY KEY,
+                  "maxHeartRate" INTEGER,
+                  "thresholdHeartRate" INTEGER,
+                  "boundary1" INTEGER,
+                  "boundary2" INTEGER,
+                  "boundary3" INTEGER,
+                  "boundary4" INTEGER,
+                  "boundary5" INTEGER,
+                  "deviceID" TEXT REFERENCES "devices"("id") ON DELETE SET NULL
+                ) STRICT
+                """
+            )
+            .execute(db)
+        }
+        // Its own migration: a migration that already ran never re-runs, so
+        // the indexes live here instead of being appended to the table
+        // migrations above. Every read and every sync-time dedup check
+        // filters by device (and a time window), so each sample/entry table
+        // gets a secondary index on its device foreign key plus its time
+        // column; `workout_laps` is looked up per workout, not per device.
+        // Non-unique: the indexes only speed up lookups, they add no
+        // constraint.
+        migrator.registerMigration("Add device indexes") { db in
+            try #sql(
+                """
+                CREATE INDEX "idx_activity_samples_device_id_timestamp"
+                ON "activity_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_stress_samples_device_id_timestamp"
+                ON "stress_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_hrv_samples_device_id_timestamp"
+                ON "hrv_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_body_battery_samples_device_id_timestamp"
+                ON "body_battery_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_spo2_samples_device_id_timestamp"
+                ON "spo2_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_respiration_rate_samples_device_id_timestamp"
+                ON "respiration_rate_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_battery_samples_device_id_timestamp"
+                ON "battery_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_activity_records_device_id_timestamp"
+                ON "activity_records" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_workout_time_in_zones_device_id_timestamp"
+                ON "workout_time_in_zones" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_resting_heart_rate_entries_device_id_date"
+                ON "resting_heart_rate_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_resting_metabolic_rate_entries_device_id_date"
+                ON "resting_metabolic_rate_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_hrv_summary_entries_device_id_date"
+                ON "hrv_summary_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_weight_entries_device_id_date"
+                ON "weight_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_blood_pressure_entries_device_id_date"
+                ON "blood_pressure_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_sleep_assessment_entries_device_id_date"
+                ON "sleep_assessment_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_sleep_disruption_entries_device_id_date"
+                ON "sleep_disruption_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_pai_scores_device_id_date"
+                ON "pai_scores" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_sleep_sessions_device_id_start_date"
+                ON "sleep_sessions" ("deviceID", "startDate")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_sleep_stage_events_device_id_start_date"
+                ON "sleep_stage_events" ("deviceID", "startDate")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_nap_entries_device_id_start_date"
+                ON "nap_entries" ("deviceID", "startDate")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_workouts_device_id_start_date"
+                ON "workouts" ("deviceID", "startDate")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_workout_laps_workout_id"
+                ON "workout_laps" ("workoutID")
+                """
+            ).execute(db)
+        }
         try migrator.migrate(queue)
         return queue
     }

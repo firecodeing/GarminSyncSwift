@@ -33,26 +33,37 @@ struct SharedStoreHealthStatsRepository: HealthStatsRepository {
     }
 
     func latestHeartRate(deviceId: String) async -> HeartRatePoint? {
-        let samples = fetchSamples(deviceId: deviceId).filter { $0.heartRate != nil }
-        guard let latest = samples.max(by: { $0.timestamp < $1.timestamp }) else { return nil }
-        guard let heartRate = latest.heartRate else { return nil }
-        return HeartRatePoint(timestamp: latest.timestamp, heartRate: heartRate)
+        guard let uuid = deviceUUID(deviceId: deviceId) else { return nil }
+        guard
+            let sample = fetchRows(
+                ActivitySample
+                    .where { $0.deviceID.eq(uuid) && #sql("\($0.heartRate) IS NOT NULL") }
+                    .order { $0.timestamp.desc() }
+                    .limit(1)
+            ).first else { return nil }
+        guard let heartRate = sample.heartRate else { return nil }
+        return HeartRatePoint(timestamp: sample.timestamp, heartRate: heartRate)
     }
 
     func heartRateHistory(deviceId: String, since: Date) async -> [HeartRatePoint] {
-        fetchSamples(deviceId: deviceId)
-            .filter { $0.timestamp >= since }
-            .sorted { $0.timestamp < $1.timestamp }
-            .compactMap { sample in
-                guard let heartRate = sample.heartRate else { return nil }
-                return HeartRatePoint(timestamp: sample.timestamp, heartRate: heartRate)
-            }
+        guard let uuid = deviceUUID(deviceId: deviceId) else { return [] }
+        return fetchRows(
+            ActivitySample
+                .where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
+                .order { $0.timestamp.asc() }
+        ).compactMap { sample in
+            guard let heartRate = sample.heartRate else { return nil }
+            return HeartRatePoint(timestamp: sample.timestamp, heartRate: heartRate)
+        }
     }
 
     func dailyActivityTotals(deviceId: String, since: Date) async -> [DailyActivityTotal] {
+        guard let uuid = deviceUUID(deviceId: deviceId) else { return [] }
         let calendar = Calendar.current
         var samplesByDay: [Date: [ActivitySample]] = [:]
-        for sample in fetchSamples(deviceId: deviceId) where sample.timestamp >= since {
+        for sample in fetchRows(
+            ActivitySample.where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
+        ) {
             let day = calendar.startOfDay(for: sample.timestamp)
             samplesByDay[day, default: []].append(sample)
         }
@@ -74,54 +85,69 @@ struct SharedStoreHealthStatsRepository: HealthStatsRepository {
     }
 
     func sleepSessionTotals(deviceId: String, since: Date) async -> [SleepSessionTotal] {
-        fetchRows(SleepSession.self, deviceId: deviceId, deviceIDKeyPath: \.deviceID)
-            .filter { $0.startDate >= since }
-            .sorted { $0.startDate < $1.startDate }
-            .map { session in
-                SleepSessionTotal(
-                    startDate: session.startDate,
-                    endDate: session.endDate,
-                    deepMinutes: session.deepDuration / 60,
-                    lightMinutes: session.lightDuration / 60,
-                    remMinutes: session.remDuration / 60,
-                    awakeMinutes: session.awakeDuration / 60,
-                    overallScore: session.overallScore
-                )
-            }
+        guard let uuid = deviceUUID(deviceId: deviceId) else { return [] }
+        return fetchRows(
+            SleepSession.where { $0.deviceID.eq(uuid) && $0.startDate >= since }
+                .order { $0.startDate.asc() }
+        ).map { session in
+            SleepSessionTotal(
+                startDate: session.startDate,
+                endDate: session.endDate,
+                deepMinutes: session.deepDuration / 60,
+                lightMinutes: session.lightDuration / 60,
+                remMinutes: session.remDuration / 60,
+                awakeMinutes: session.awakeDuration / 60,
+                overallScore: session.overallScore
+            )
+        }
     }
 
     func hrvPoints(deviceId: String, since: Date) async -> [HrvPoint] {
-        fetchRows(HrvSample.self, deviceId: deviceId, deviceIDKeyPath: \.deviceID)
-            .filter { $0.timestamp >= since && $0.value != nil }
-            .sorted { $0.timestamp < $1.timestamp }
-            .compactMap { sample in
-                guard let value = sample.value else { return nil }
-                return HrvPoint(timestamp: sample.timestamp, value: value)
+        guard let uuid = deviceUUID(deviceId: deviceId) else { return [] }
+        return fetchRows(
+            HrvSample.where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
+                .order { $0.timestamp.asc() }
+        ).compactMap { sample in
+            guard let value = sample.value else { return nil }
+            return HrvPoint(timestamp: sample.timestamp, value: value)
+        }
+    }
+
+    /// The user's synced daily goals from the watch's goals file, or nil
+    /// when none are persisted (mirrors the app's MyDayStatsRepository).
+    func latestGoals(deviceId: String) async -> MyDayStatsSnapshot.Goals? {
+        guard let uuid = deviceUUID(deviceId: deviceId) else { return nil }
+        // Enabled daily goals only: a disabled or weekly goal never drives
+        // the dashboard's daily gauges.
+        let goals = fetchRows(GoalEntry.where { $0.deviceID.eq(uuid) })
+            .filter {
+                ($0.enabled ?? false)
+                    && ($0.recurrence ?? GoalEntry.dailyRecurrenceRawValue) == GoalEntry.dailyRecurrenceRawValue
             }
+        let stepsGoal = goals
+            .first { $0.type == GoalEntry.stepsTypeRawValue }?.value.map { Int($0) }
+        let activeEnergyGoal = goals
+            .first { $0.type == GoalEntry.caloriesTypeRawValue }?.value.map { Int($0) }
+        guard stepsGoal != nil || activeEnergyGoal != nil else { return nil }
+        return MyDayStatsSnapshot.Goals(stepsGoal: stepsGoal, activeEnergyGoal: activeEnergyGoal)
     }
 
-    /// All persisted samples for the device, or an empty list when the fetch
-    /// fails so the widget renders its placeholder rows.
-    private func fetchSamples(deviceId: String) -> [ActivitySample] {
-        fetchRows(ActivitySample.self, deviceId: deviceId, deviceIDKeyPath: \.deviceID)
-    }
-
-    /// Mirrors `SyncPersistenceService.fetchRows`: every row of `type` linked
-    /// to the device with the given `deviceId`.
-    private func fetchRows<M: Table>(
-        _ type: M.Type,
-        deviceId: String,
-        deviceIDKeyPath: KeyPath<M, Device.ID?>
-    ) -> [M] where M.QueryOutput == M {
+    /// The UUID of the device row with the given `deviceId`, resolved with a
+    /// single typed lookup: `devices.deviceId` is UNIQUE (D3), so at most
+    /// one row matches. Mirrors the app repository's helper.
+    private func deviceUUID(deviceId: String) -> Device.ID? {
         (try? queue.read { db in
-            guard let rows = try? type.all.fetchAll(db) else { return [] }
-            let deviceIDs = (try? Device.all.fetchAll(db))?
-                .filter { $0.deviceId == deviceId }
-                .map(\.id) ?? []
-            return rows.filter { row in
-                guard let id = row[keyPath: deviceIDKeyPath] else { return false }
-                return deviceIDs.contains(id)
-            }
-        }) ?? []
+            try Device.where { $0.deviceId.eq(deviceId) }.limit(1).fetchOne(db)?.id
+        }) ?? nil
+    }
+
+    /// Mirrors the app repository's typed fetch: every row of the query, or
+    /// an empty list when the fetch fails so the widget renders its
+    /// placeholder rows. The query carries its filters in SQL, so only
+    /// matching rows are decoded.
+    private func fetchRows<Q: SelectStatement>(_ query: Q) -> [Q.From.QueryOutput]
+        where Q.QueryValue == (), Q.Joins == ()
+    {
+        (try? queue.read { db in try query.fetchAll(db) }) ?? []
     }
 }

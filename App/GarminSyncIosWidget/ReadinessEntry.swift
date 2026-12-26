@@ -19,6 +19,14 @@ enum ReadinessPlaceholder: Equatable, Sendable {
 struct ReadinessEntry: TimelineEntry {
     let date: Date
     let readiness: ReadinessScore?
+    /// Today's activity total for the medium family's double gauge, or nil
+    /// when the store has no total for the current calendar day — never a
+    /// previous day's total and never a fabricated value.
+    var activity: DailyActivityTotal? = nil
+    /// The user's synced daily goals from the watch's goals file, or nil
+    /// when none are persisted — the gauge then renders against the
+    /// ActivityGoals design constants.
+    var goals: MyDayStatsSnapshot.Goals? = nil
     /// Why no readiness is shown; ignored when `readiness` is present.
     var placeholder: ReadinessPlaceholder = .collecting
 }

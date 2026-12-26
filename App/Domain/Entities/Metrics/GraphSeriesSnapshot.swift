@@ -23,10 +23,24 @@ public struct GraphSeriesSnapshot: Equatable, Sendable {
         public let value: Double
     }
 
+    /// Statistics of the window's raw samples, computed before any
+    /// bucketing: the day's headline numbers keep reporting true sample
+    /// extremes even when the plotted series degrades to hourly buckets.
+    public struct RawStats: Equatable, Sendable {
+        public let min: Double
+        public let average: Double
+        public let max: Double
+        public let minDate: Date?
+        public let maxDate: Date?
+    }
+
     public let metric: Metric
     public let range: GraphRange
     /// Bucketed series ascending by date; empty when the range has no data.
     public let points: [Point]
+    /// Raw-sample statistics of the window (line metrics); nil when the
+    /// window has no samples.
+    public let rawStats: RawStats?
     /// Persisted HRV summary, for the baseline reference band (.hrv only).
     public let hrvSummary: MyDayStatsSnapshot.HrvSummary?
     /// Activity markers within the window (.stress only), for timeline dots.
@@ -42,6 +56,7 @@ public struct GraphSeriesSnapshot: Equatable, Sendable {
         metric: Metric,
         range: GraphRange,
         points: [Point] = [],
+        rawStats: RawStats? = nil,
         hrvSummary: MyDayStatsSnapshot.HrvSummary? = nil,
         markers: [MyDayStatsSnapshot.ActivityMarker] = [],
         sleepSessions: [MyDayStatsSnapshot.SleepSession] = [],
@@ -51,6 +66,7 @@ public struct GraphSeriesSnapshot: Equatable, Sendable {
         self.metric = metric
         self.range = range
         self.points = points
+        self.rawStats = rawStats
         self.hrvSummary = hrvSummary
         self.markers = markers
         self.sleepSessions = sleepSessions

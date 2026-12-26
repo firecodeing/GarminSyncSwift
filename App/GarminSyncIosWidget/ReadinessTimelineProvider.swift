@@ -32,12 +32,34 @@ struct ReadinessTimelineProvider: TimelineProvider {
 
     /// Maps a recomputed readiness to an entry: a populated store yields the
     /// score, an absent readiness yields the placeholder entry (R1.2).
+    /// `activity` carries today's `DailyActivityTotal` for the medium
+    /// family's gauge.
     static func entry(
         from readiness: ReadinessScore?,
         placeholder: ReadinessPlaceholder = .collecting,
-        now: Date
+        now: Date,
+        activity: DailyActivityTotal? = nil,
+        goals: MyDayStatsSnapshot.Goals? = nil
     ) -> ReadinessEntry {
-        ReadinessEntry(date: now, readiness: readiness, placeholder: placeholder)
+        ReadinessEntry(
+            date: now,
+            readiness: readiness,
+            activity: activity,
+            goals: goals,
+            placeholder: placeholder
+        )
+    }
+
+    /// Selects today's total from a day-keyed list: only the total whose day
+    /// is the current calendar day, never a previous day's — no fallback and
+    /// no fabricated values when today has no total.
+    static func todaysActivity(
+        in totals: [DailyActivityTotal],
+        now: Date,
+        calendar: Calendar = .current
+    ) -> DailyActivityTotal? {
+        let today = calendar.startOfDay(for: now)
+        return totals.first { $0.date == today }
     }
 
     /// Recomputes the readiness entry from the shared store, or the
@@ -54,6 +76,16 @@ struct ReadinessTimelineProvider: TimelineProvider {
             return entry(from: nil, placeholder: .setupRequired, now: now)
         }
         let snapshot = await HealthInsights(repository: repository).execute(deviceId: deviceId, now: now)
-        return entry(from: snapshot.readiness, now: now)
+        // Today's totals only: the fetch starts at the current calendar day
+        // so the gauge never renders a previous day's progress.
+        let today = Calendar.current.startOfDay(for: now)
+        let totals = await repository.dailyActivityTotals(deviceId: deviceId, since: today)
+        let goals = await repository.latestGoals(deviceId: deviceId)
+        return entry(
+            from: snapshot.readiness,
+            now: now,
+            activity: todaysActivity(in: totals, now: now),
+            goals: goals
+        )
     }
 }

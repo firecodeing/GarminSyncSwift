@@ -42,6 +42,10 @@ public final class FitMonitoringParser {
         )
     }
 
+    /// The running reference timestamp of the file stream: the last
+    /// timestamp any message carried (Gadgetbridge's `currentTimestamp`
+    /// threading). Monitoring, resting-HR and stress messages update
+    /// it; records without their own time resolve against it.
     private var lastMonitoringTimestamp: Date?
 
     public init() {}
@@ -107,6 +111,9 @@ public final class FitMonitoringParser {
     }
 
     private func handleRestingHeartRate(_ mesg: MonitoringHrDataMesg) {
+        if let date = mesg.getTimestamp()?.date {
+            lastMonitoringTimestamp = date
+        }
         let restingHeartRate = mesg.getRestingHeartRate()
         let currentDayRestingHeartRate = mesg.getCurrentDayRestingHeartRate()
         guard restingHeartRate != nil || currentDayRestingHeartRate != nil else {
@@ -130,7 +137,16 @@ public final class FitMonitoringParser {
     }
 
     private func handleStressLevel(_ mesg: StressLevelMesg) {
-        let timestamp = mesg.getStressLevelTime()?.date
+        // The timestamp resolution threads the file's running reference
+        // (Gadgetbridge's `currentTimestamp`): the stress message's own
+        // time field wins; a message without one resolves against the
+        // last timestamp any message of the file carried, so a series
+        // of stress messages between two monitoring records keeps
+        // distinct, ordered times instead of collapsing to one.
+        let timestamp = Self.stressTimestamp(mesg) ?? lastMonitoringTimestamp
+        if let timestamp {
+            lastMonitoringTimestamp = timestamp
+        }
         if let value = mesg.getStressLevelValue() {
             stresses.append(FitStressSample(timestamp: timestamp, value: value))
         }
@@ -141,14 +157,53 @@ public final class FitMonitoringParser {
         }
     }
 
+    /// The stress message's timestamp: the stress-level time field
+    /// (field 1), read as whatever numeric type the file declares —
+    /// the typed SDK getter only accepts uint32, and real watches may
+    /// declare other widths — then the message's own timestamp field
+    /// (253). Nil when the message carries neither; the caller then
+    /// resolves against the file's running reference timestamp.
+    private static func stressTimestamp(_ mesg: StressLevelMesg) -> Date? {
+        if let seconds = numericFieldValue(mesg, fieldNum: 1) ?? numericFieldValue(mesg, fieldNum: 253) {
+            return DateTime(timestamp: seconds).date
+        }
+        return nil
+    }
+
+    /// The FIT-epoch seconds of a numeric field, robust to every base
+    /// type the file may declare; nil when the field is absent.
+    private static func numericFieldValue(_ mesg: StressLevelMesg, fieldNum: UInt8) -> UInt32? {
+        guard let raw = mesg.getFieldValue(fieldNum: fieldNum) else { return nil }
+        if let value = raw as? UInt32 { return value }
+        if let value = raw as? UInt16 { return UInt32(value) }
+        if let value = raw as? UInt8 { return UInt32(value) }
+        if let value = raw as? Int32 { return UInt32(bitPattern: value) }
+        if let value = raw as? Int16 { return UInt32(UInt16(bitPattern: value)) }
+        if let value = raw as? Int8 { return UInt32(UInt8(bitPattern: value)) }
+        if let value = raw as? Int64 { return UInt32(truncatingIfNeeded: value) }
+        if let value = raw as? UInt64 { return UInt32(truncatingIfNeeded: value) }
+        if let value = raw as? NSNumber { return value.uint32Value }
+        return nil
+    }
+
+    /// The body energy (body battery percentage) of field 3, robust to
+    /// every base type a watch may declare for the field: the integer
+    /// base types directly, float/double values (the SDK applies a
+    /// field's scale/offset as a Double), and NSNumber as the catch-all.
+    /// Nil when the field is absent.
     private static func bodyEnergy(from mesg: StressLevelMesg) -> Int? {
         guard let raw = mesg.getFieldValue(fieldNum: 3) else { return nil }
-        if let value = raw as? Int16 { return Int(value) }
+        if let value = raw as? Int8 { return Int(value) }
         if let value = raw as? UInt8 { return Int(value) }
+        if let value = raw as? Int16 { return Int(value) }
         if let value = raw as? UInt16 { return Int(value) }
         if let value = raw as? Int32 { return Int(value) }
         if let value = raw as? UInt32 { return Int(value) }
-        if let value = raw as? Int8 { return Int(value) }
+        if let value = raw as? Int64 { return Int(value) }
+        if let value = raw as? UInt64 { return Int(value) }
+        if let value = raw as? Double { return Int(value.rounded()) }
+        if let value = raw as? Float { return Int(value.rounded()) }
+        if let value = raw as? NSNumber { return value.intValue }
         return nil
     }
 

@@ -7,17 +7,23 @@ public struct ActivityInsightComputer {
 
     /// A1 Training Load (ACWR): mean workload of the trailing 7 days over
     /// the mean workload of the trailing 28 days including the acute week.
-    /// Present whenever computable; the band carries whether it fires.
+    /// Both means divide by the full window length — days without minute
+    /// data count as zero workload — so the values reconcile exactly with
+    /// the `workloadDays` chart (window sum ÷ window length, no
+    /// mean-over-available-days drift). Present whenever computable; the
+    /// band carries whether it fires.
     public func trainingLoad() -> TrainingLoadResult? {
-        let acuteWorkloads = data.trailingDays(7).compactMap { day -> Double? in
-            guard let total = data.activityByDay[day] else { return nil }
-            return data.workload(of: total)
+        let acuteWorkloads = data.trailingDays(7).map { day -> Double in
+            guard let total = data.activityByDay[day] else { return 0 }
+            return data.workload(of: total) ?? 0
         }
-        let chronicWorkloads = data.trailingDays(28).compactMap { day -> Double? in
-            guard let total = data.activityByDay[day] else { return nil }
-            return data.workload(of: total)
+        let chronicWorkloads = data.trailingDays(28).map { day -> Double in
+            guard let total = data.activityByDay[day] else { return 0 }
+            return data.workload(of: total) ?? 0
         }
-        guard acuteWorkloads.count >= 5, chronicWorkloads.count >= 21 else { return nil }
+        let acuteDaysWithData = acuteWorkloads.filter { $0 > 0 }.count
+        let chronicDaysWithData = chronicWorkloads.filter { $0 > 0 }.count
+        guard acuteDaysWithData >= 5, chronicDaysWithData >= 21 else { return nil }
         guard
             let acute = InsightStatistics.mean(acuteWorkloads),
             let chronic = InsightStatistics.mean(chronicWorkloads),
@@ -130,14 +136,21 @@ public struct ActivityInsightComputer {
 
     // MARK: - Chart series
 
-    /// Workload of the trailing 28 days that have activity data.
+    /// Workload of the trailing 28 days, zero-filled for days without
+    /// activity data: the bars cover the exact window the acute/chronic
+    /// means below the chart average over, so a rest day reads as a zero
+    /// bar instead of vanishing while the means still count it. Empty
+    /// when no day of the window has data.
     public var workloadDays: [ChartPoint] {
-        data.trailingDays(28).compactMap { day in
-            guard
-                let total = data.activityByDay[day],
-                let dayWorkload = data.workload(of: total) else { return nil }
-            return ChartPoint(date: day, value: dayWorkload)
+        let days = data.trailingDays(28)
+        var workloadByDay: [Date: Double] = [:]
+        for day in days {
+            if let total = data.activityByDay[day], let dayWorkload = data.workload(of: total) {
+                workloadByDay[day] = dayWorkload
+            }
         }
+        guard !workloadByDay.isEmpty else { return [] }
+        return days.map { ChartPoint(date: $0, value: workloadByDay[$0] ?? 0) }
     }
 
     /// Moderate and vigorous minutes of the trailing 7 days that have data.
@@ -154,12 +167,16 @@ public struct ActivityInsightComputer {
         }
     }
 
-    /// Nocturnal HRV nightly medians of the trailing 30 nights, timestamped
-    /// at the night's start (22:00).
+    /// Nocturnal HRV nightly medians of the trailing 30 nights,
+    /// timestamped at the night's actual time-to-bed (the session start,
+    /// falling back to 22:00 of the night's day when the session start
+    /// is unknown).
     public var nocturnalHrv: [ChartPoint] {
         data.trailingDays(30).compactMap { day in
             guard let value = data.nightlyHrv[day] else { return nil }
-            let timestamp = data.calendar.date(byAdding: .hour, value: 22, to: day) ?? day
+            let timestamp = data.nights[day]?.startDate
+                ?? data.calendar.date(byAdding: .hour, value: 22, to: day)
+                ?? day
             return ChartPoint(date: timestamp, value: value)
         }
     }

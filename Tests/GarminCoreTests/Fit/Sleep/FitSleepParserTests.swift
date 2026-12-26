@@ -39,9 +39,91 @@ struct FitSleepParserTests {
         let session = try #require(parser.session)
         #expect(session.inBedStartDate == Self.date(3_600))
         #expect(session.inBedEndDate == Self.date(7_200))
-        #expect(session.events.count == 2)
+        // Awake 60-120, light 120-180, and the trailing deep block closed
+        // at the wake event (180-7200) — the bedtime-to-wake window is
+        // fully covered by the stage events.
+        #expect(session.events.count == 3)
         #expect(session.events[0].stage == .awake)
         #expect(session.events[1].stage == .light)
+        #expect(session.events[2].stage == .deep)
+        #expect(session.events[2].startDate == Self.date(3_600 + 180))
+        #expect(session.events[2].endDate == Self.date(7_200))
+    }
+
+    @Test
+    func trailingStageBlockIsClosedAtWake() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg())
+
+        let start = EventMesg()
+        try start.setTimestamp(DateTime(timestamp: 0))
+        try start.setEventType(.start)
+        encoder.write(mesg: start)
+
+        let sleepLevel = SleepLevelMesg()
+        try sleepLevel.setTimestamp(DateTime(timestamp: 60))
+        try sleepLevel.setSleepLevel(SleepLevel.rem)
+        encoder.write(mesg: sleepLevel)
+
+        let stop = EventMesg()
+        try stop.setTimestamp(DateTime(timestamp: 4_000))
+        try stop.setEventType(.stop)
+        encoder.write(mesg: stop)
+
+        let parser = FitSleepParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        let session = try #require(parser.session)
+        // The single REM stage has no successor message: it is closed at
+        // the wake event instead of being dropped.
+        #expect(session.events.count == 1)
+        #expect(session.events[0].stage == .rem)
+        #expect(session.events[0].startDate == Self.date(60))
+        #expect(session.events[0].endDate == Self.date(4_000))
+    }
+
+    @Test
+    func unmeasurablePeriodClosesThePrecedingStageBlock() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg())
+
+        let start = EventMesg()
+        try start.setTimestamp(DateTime(timestamp: 3_600))
+        try start.setEventType(.start)
+        encoder.write(mesg: start)
+
+        // Light sleep, an unmeasurable stretch, then REM: the light block
+        // must survive the unmeasurable period instead of being dropped.
+        for (offset, level) in [
+            (60, SleepLevel.light),
+            (120, SleepLevel.light),
+            (180, SleepLevel.unmeasurable),
+            (240, SleepLevel.rem),
+        ] as [(UInt32, SleepLevel)] {
+            let sleepLevel = SleepLevelMesg()
+            try sleepLevel.setTimestamp(DateTime(timestamp: 3_600 + offset))
+            try sleepLevel.setSleepLevel(level)
+            encoder.write(mesg: sleepLevel)
+        }
+
+        let stop = EventMesg()
+        try stop.setTimestamp(DateTime(timestamp: 7_200))
+        try stop.setEventType(.stop)
+        encoder.write(mesg: stop)
+
+        let parser = FitSleepParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        let session = try #require(parser.session)
+        #expect(session.events.count == 2)
+        #expect(session.events[0].stage == .light)
+        // The light block ends at the unmeasurable message, not at the
+        // next stage message.
+        #expect(session.events[0].startDate == Self.date(3_600 + 60))
+        #expect(session.events[0].endDate == Self.date(3_600 + 180))
+        #expect(session.events[1].stage == .rem)
+        #expect(session.events[1].startDate == Self.date(3_600 + 240))
+        #expect(session.events[1].endDate == Self.date(7_200))
     }
 
     @Test

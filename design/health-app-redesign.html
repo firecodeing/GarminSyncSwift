@@ -1,0 +1,1442 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GarminSync — Health app redesign</title>
+<style>
+  :root {
+    --bg: #EDF1F0;
+    --card: #FFFFFF;
+    --ink: #0D1816;
+    --ink-2: #4B5B58;
+    --ink-3: #84928F;
+    --hairline: #DFE6E4;
+    --tint: #F4F8F6;
+    --heart: #E0473B;
+    --sleep-deep: #3D50C8;
+    --sleep-rem: #8B93F0;
+    --sleep-light: #C6CDF7;
+    --awake: #9AA5A2;
+    --stress: #E8862E;
+    --battery: #C99A1F;
+    --energy: #12A87A;
+    --hrv: #157F72;
+    --ready: #0BA8A0;
+    --good: #12A87A;
+    --shadow: 0 1px 2px rgba(13, 24, 22, 0.05);
+  }
+  html[data-theme="dark"] {
+    --bg: #141414;
+    --card: #1E1E1E;
+    --ink: #F2F2F2;
+    --ink-2: #A3A3A3;
+    --ink-3: #707070;
+    --hairline: #2E2E2E;
+    --tint: #282828;
+    --heart: #F0615A;
+    --sleep-deep: #5A6BE0;
+    --sleep-rem: #9AA1F5;
+    --sleep-light: #4A5470;
+    --awake: #5C5C5C;
+    --stress: #F09A4E;
+    --battery: #DDB13E;
+    --energy: #2FBF92;
+    --hrv: #2AAFA2;
+    --ready: #1FD6CB;
+    --good: #2FBF92;
+    --shadow: none;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    transition: background 0.35s ease, color 0.35s ease;
+  }
+  .studio {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 40px 32px 64px;
+  }
+  .studio-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .studio-head h1 { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -0.02em; }
+  .studio-sub { color: var(--ink-2); font-size: 14px; margin: 0 0 28px; }
+  .theme-toggle {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    padding: 7px 16px;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .theme-toggle:focus-visible { outline: 2px solid var(--ready); outline-offset: 2px; }
+  .board {
+    display: flex;
+    gap: 40px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .phone {
+    margin: 0;
+    width: 392px;
+    border-radius: 52px;
+    border: 10px solid #1B2321;
+    background: var(--bg);
+    box-shadow: 0 24px 60px rgba(10, 19, 18, 0.28);
+    overflow: hidden;
+    transition: background 0.35s ease;
+  }
+  html[data-theme="dark"] .phone { border-color: #000; }
+  .screen {
+    position: relative;
+    height: 812px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .screen::-webkit-scrollbar { display: none; }
+  .mesh {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(#000 0%, #000 30%, transparent 62%);
+    mask-image: linear-gradient(#000 0%, #000 30%, transparent 62%);
+  }
+  .statusbar, .appbody { position: relative; z-index: 1; }
+  .mesh-dashboard {
+    background:
+      radial-gradient(55% 38% at 15% 0%, rgba(11, 168, 160, 0.22), transparent 70%),
+      radial-gradient(50% 34% at 85% 2%, rgba(61, 80, 200, 0.18), transparent 70%),
+      radial-gradient(42% 30% at 50% 10%, rgba(224, 71, 59, 0.10), transparent 72%),
+      radial-gradient(40% 28% at 30% 16%, rgba(201, 154, 31, 0.12), transparent 72%),
+      radial-gradient(38% 26% at 70% 18%, rgba(21, 127, 114, 0.14), transparent 74%);
+  }
+  html[data-theme="dark"] .mesh-dashboard {
+    background:
+      radial-gradient(55% 38% at 15% 0%, rgba(31, 214, 203, 0.28), transparent 70%),
+      radial-gradient(50% 34% at 85% 2%, rgba(90, 107, 224, 0.24), transparent 70%),
+      radial-gradient(42% 30% at 50% 10%, rgba(240, 97, 90, 0.13), transparent 72%),
+      radial-gradient(40% 28% at 30% 16%, rgba(221, 177, 62, 0.15), transparent 72%),
+      radial-gradient(38% 26% at 70% 18%, rgba(42, 175, 162, 0.20), transparent 74%);
+  }
+  .mesh-sleep {
+    background:
+      radial-gradient(52% 38% at 22% 0%, rgba(61, 80, 200, 0.22), transparent 70%),
+      radial-gradient(46% 32% at 80% 4%, rgba(139, 147, 240, 0.18), transparent 70%),
+      radial-gradient(38% 26% at 50% 14%, rgba(11, 168, 160, 0.12), transparent 72%),
+      radial-gradient(34% 24% at 65% 8%, rgba(198, 205, 247, 0.20), transparent 72%);
+  }
+  html[data-theme="dark"] .mesh-sleep {
+    background:
+      radial-gradient(52% 38% at 22% 0%, rgba(90, 107, 224, 0.28), transparent 70%),
+      radial-gradient(46% 32% at 80% 4%, rgba(154, 161, 245, 0.24), transparent 70%),
+      radial-gradient(38% 26% at 50% 14%, rgba(31, 214, 203, 0.15), transparent 72%),
+      radial-gradient(34% 24% at 65% 8%, rgba(74, 84, 112, 0.24), transparent 72%);
+  }
+  .mesh-heart {
+    background:
+      radial-gradient(52% 38% at 45% 0%, rgba(224, 71, 59, 0.20), transparent 70%),
+      radial-gradient(42% 30% at 12% 8%, rgba(11, 168, 160, 0.14), transparent 70%),
+      radial-gradient(38% 26% at 88% 10%, rgba(201, 154, 31, 0.10), transparent 72%),
+      radial-gradient(32% 22% at 60% 16%, rgba(48, 123, 255, 0.10), transparent 74%);
+  }
+  html[data-theme="dark"] .mesh-heart {
+    background:
+      radial-gradient(52% 38% at 45% 0%, rgba(240, 97, 90, 0.28), transparent 70%),
+      radial-gradient(42% 30% at 12% 8%, rgba(31, 214, 203, 0.18), transparent 70%),
+      radial-gradient(38% 26% at 88% 10%, rgba(221, 177, 62, 0.13), transparent 72%),
+      radial-gradient(32% 22% at 60% 16%, rgba(127, 165, 255, 0.13), transparent 74%);
+  }
+  .frame-label {
+    text-align: center;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 600;
+    margin: 18px 0 0;
+  }
+  .frame-wrap { display: flex; flex-direction: column; }
+
+  /* --- header options --- */
+  .options { margin: 8px 0 36px; }
+  .options h2 { font-size: 17px; font-weight: 700; margin: 0 0 4px; }
+  .options-sub { font-size: 13px; color: var(--ink-2); margin: 0 0 18px; }
+  .option-grid { display: flex; gap: 16px; flex-wrap: wrap; }
+  .option { width: 264px; }
+  .option-name { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+  .option-mock {
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    border-radius: 20px;
+    padding: 16px;
+    background-image:
+      radial-gradient(70% 60% at 15% 0%, rgba(11, 168, 160, 0.16), transparent 70%),
+      radial-gradient(60% 50% at 85% 0%, rgba(61, 80, 200, 0.12), transparent 70%);
+  }
+  .option-desc { font-size: 12px; color: var(--ink-2); line-height: 1.5; margin: 10px 2px 0; }
+  .opt-greet { margin-bottom: 14px; }
+  .opt-greet .g1 { font-size: 15px; font-weight: 700; }
+  .opt-greet .g2 { font-size: 11px; color: var(--ink-3); margin-top: 1px; }
+  .ring {
+    width: var(--rs); height: var(--rs); border-radius: 50%;
+    background: conic-gradient(var(--rc) calc(var(--v) * 1%), var(--hairline) 0);
+    position: relative; flex: none;
+  }
+  .ring::after {
+    content: ""; position: absolute; inset: calc(var(--rs) * 0.12);
+    border-radius: 50%; background: var(--card);
+  }
+  .ring b {
+    position: absolute; inset: 0; z-index: 1;
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(var(--rs) * 0.26); font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .opt-hero-row {
+    background: var(--card); border: 1px solid var(--hairline);
+    border-radius: 16px; padding: 12px 14px;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .opt-hero-row .opt-scoreline { display: flex; align-items: baseline; gap: 8px; }
+  .opt-hero-row .opt-big { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .opt-hero-row .opt-band { font-size: 15px; font-weight: 700; color: var(--ready); }
+  .opt-take { font-size: 11px; line-height: 1.45; color: var(--ink-2); margin: 4px 0 0; }
+  .opt-type-line { display: flex; align-items: baseline; gap: 12px; }
+  .opt-type-score { font-size: 56px; font-weight: 700; letter-spacing: -0.03em; color: var(--ready); line-height: 1; font-variant-numeric: tabular-nums; }
+  .opt-type-band { font-size: 17px; font-weight: 700; color: var(--ink); }
+  .opt-type .opt-take { font-size: 12px; margin-top: 8px; }
+  .opt-rings { display: flex; justify-content: space-between; gap: 10px; }
+  .opt-ring-item { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; }
+  .opt-ring-item .lbl { font-size: 10px; font-weight: 600; color: var(--ink-2); }
+  .opt-ring-item .sub { font-size: 9px; color: var(--ink-3); }
+  .opt-banner {
+    border-radius: 16px; padding: 14px 16px; color: #fff;
+    background: linear-gradient(135deg, #0BA8A0 0%, #3D50C8 100%);
+  }
+  .opt-banner-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; font-weight: 700; }
+  .opt-banner-score { font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .opt-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.25); margin: 10px 0 8px; overflow: hidden; }
+  .opt-bar span { display: block; height: 100%; border-radius: 3px; background: #fff; }
+  .opt-banner p { font-size: 11px; line-height: 1.45; margin: 0; opacity: 0.9; }
+
+  /* --- status bar --- */
+  .statusbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 26px 6px;
+    font-size: 14px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .statusbar .glyphs { display: flex; gap: 5px; align-items: center; }
+
+  /* --- shared app chrome --- */
+  .appbody { padding: 10px 20px 24px; }
+  .navrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 2px 14px;
+  }
+  .navrow .title { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+  .navrow .back { display: flex; align-items: center; gap: 2px; color: var(--ready); font-weight: 600; font-size: 15px; }
+  .greet { padding: 8px 2px 16px; }
+  .greet .hello { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+  .greet .date { font-size: 15px; color: var(--ink-2); margin-top: 2px; }
+  .sync-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    padding: 5px 11px;
+    box-shadow: var(--shadow);
+  }
+  .sync-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+
+  /* --- cards --- */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: 22px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow);
+  }
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card-head .metric { font-size: 15px; font-weight: 600; }
+  .card-head .value { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .card-head .unit { font-size: 13px; font-weight: 600; color: var(--ink-3); margin-left: 2px; }
+  .card-sub { font-size: 13px; font-weight: 600; color: var(--ink-2); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .pill.good { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+  .pill.warn { color: var(--stress); background: color-mix(in srgb, var(--stress) 14%, transparent); }
+  .pill.info { color: var(--ready); background: color-mix(in srgb, var(--ready) 14%, transparent); }
+  .takeaway {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--ink-2);
+    margin-top: 10px;
+  }
+  .chart { margin-top: 12px; }
+  .chart svg { display: block; width: 100%; height: auto; }
+  .chev-more {
+    display: block;
+    margin-left: auto;
+    color: var(--ink-3);
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 10px;
+  }
+  .chart-host { position: relative; }
+  .chart-tip {
+    position: absolute;
+    left: 50%;
+    top: -8px;
+    transform: translate(-50%, -100%);
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+    padding: 4px 8px;
+    border-radius: 8px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+    z-index: 5;
+  }
+  .chart-tip.show { opacity: 1; }
+  .strip-caption {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+    margin-top: 8px;
+    min-height: 15px;
+  }
+  .date-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 2px 12px;
+  }
+  .date-nav .dn-label { font-size: 15px; font-weight: 700; }
+  .date-nav button {
+    font: inherit;
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    color: var(--ready);
+    border-radius: 10px;
+    width: 34px;
+    height: 32px;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .date-nav button:disabled { opacity: 0.35; cursor: default; }
+  .date-nav button:focus-visible { outline: 2px solid var(--ready); outline-offset: 2px; }
+
+  /* --- readiness hero --- */
+  .hero-side .metric { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .hero-side .band { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--ready); }
+  .hero-side .takeaway { margin-top: 6px; }
+  .value-row { display: flex; align-items: baseline; gap: 10px; }
+  .value-row .band { font-size: 18px; }
+  .goal-single { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 6px 0 16px; }
+  .ring-inner { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  .goal-legend { display: flex; gap: 16px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+  .goal-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+  .ready-banner { margin-bottom: 14px; }
+
+  /* --- quick stats --- */
+  .quick-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .quick {
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: 22px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+  .quick .q-label { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+  .quick .q-value { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .quick .q-unit { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+  .quick .q-spark { margin-top: 8px; }
+  .quick .q-spark svg { display: block; width: 100%; height: auto; }
+
+  /* --- stat rows on detail pages --- */
+  .stat-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    border-top: 1px solid var(--hairline);
+    margin-top: 14px;
+    padding-top: 12px;
+    gap: 8px;
+  }
+  .stat-cell .s-label { font-size: 11px; font-weight: 600; color: var(--ink-3); }
+  .stat-cell .s-value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .stat-cell .s-unit { font-size: 11px; font-weight: 600; color: var(--ink-3); }
+
+  /* --- sleep distribution --- */
+  .dist-rows { margin-top: 12px; display: grid; gap: 9px; }
+  .dist-row { display: grid; grid-template-columns: 12px 68px 1fr 52px; align-items: center; gap: 10px; font-size: 13px; }
+  .dist-row .chip { width: 12px; height: 12px; border-radius: 4px; }
+  .dist-row .dur { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+  .dist-row .share { color: var(--ink-3); font-size: 12px; text-align: right; }
+  .dist-bar { height: 9px; border-radius: 5px; background: var(--tint); overflow: hidden; position: relative; }
+  .dist-bar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 5px; }
+
+  /* --- insight card --- */
+  .insight {
+    border-left: 3px solid var(--sleep-rem);
+    background: color-mix(in srgb, var(--sleep-rem) 9%, var(--card));
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--ink);
+    margin-top: 14px;
+  }
+  .insight b { font-weight: 700; }
+  .insight.heart { border-left-color: var(--heart); background: color-mix(in srgb, var(--heart) 9%, var(--card)); }
+
+  /* --- live chip --- */
+  .live-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--heart);
+  }
+  .live-chip .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--heart); }
+
+  /* --- tab bar --- */
+  .tabbar {
+    display: flex;
+    justify-content: space-around;
+    padding: 10px 8px 26px;
+    border-top: 1px solid var(--hairline);
+    background: color-mix(in srgb, var(--card) 88%, transparent);
+    position: sticky;
+    bottom: 0;
+  }
+  .tab { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; color: var(--ink-3); }
+  .tab.active { color: var(--ready); }
+  .tab svg { width: 24px; height: 24px; }
+
+  /* --- spec strip --- */
+  .spec {
+    margin-top: 56px;
+    border-top: 1px solid var(--hairline);
+    padding-top: 28px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 40px;
+  }
+  .spec h2 { font-size: 13px; font-weight: 700; margin: 0 0 12px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; max-width: 420px; }
+  .swatch { width: 74px; }
+  .swatch .chip { height: 44px; border-radius: 12px; border: 1px solid var(--hairline); }
+  .swatch .name { font-size: 11px; font-weight: 600; margin-top: 6px; }
+  .swatch .hex { font-size: 10px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .spec p, .spec li { font-size: 13px; line-height: 1.55; color: var(--ink-2); margin: 0 0 8px; }
+  .spec ul { margin: 0; padding-left: 18px; }
+  .spec .col { min-width: 240px; flex: 1; }
+</style>
+</head>
+<body>
+<div class="studio">
+  <div class="studio-head">
+    <h1>GarminSync — health app redesign</h1>
+    <button class="theme-toggle" id="themeBtn" type="button">Switch to dark</button>
+  </div>
+  <p class="studio-sub">Dashboard, Sleep detail, and Heart Rate detail. Every number sits next to its graph; every card ends with a plain-language takeaway.</p>
+
+  <section class="options">
+    <h2>Readiness header &mdash; pick a direction</h2>
+    <p class="options-sub">Four alternatives to the standalone gauge + card. Each shows the same data: score 72, band &ldquo;Primed&rdquo;, one takeaway line.</p>
+    <div class="option-grid">
+      <div class="option">
+        <div class="option-name">A &mdash; Slim hero row</div>
+        <div class="option-mock">
+          <div class="opt-greet"><div class="g1">Good morning</div><div class="g2">Tuesday, June 10</div></div>
+          <div class="opt-hero-row">
+            <div class="ring" style="--rs:56px; --rc:#0BA8A0; --v:72"><b>72</b></div>
+            <div>
+              <div class="opt-scoreline"><span class="opt-big">72</span><span class="opt-band">Primed</span></div>
+              <p class="opt-take">Sleep and overnight HRV bounced back well after Monday&rsquo;s run.</p>
+            </div>
+          </div>
+        </div>
+        <p class="option-desc">One compact card: small ring beside the score, band and takeaway. Quiet, dense, taps to the detail page.</p>
+      </div>
+      <div class="option">
+        <div class="option-name">B &mdash; Typographic hero</div>
+        <div class="option-mock">
+          <div class="opt-greet"><div class="g1">Good morning</div><div class="g2">Tuesday, June 10</div></div>
+          <div class="opt-type">
+            <div class="opt-type-line"><span class="opt-type-score">72</span><span class="opt-type-band">Primed</span></div>
+            <p class="opt-take">Sleep and overnight HRV bounced back well after Monday&rsquo;s run.</p>
+          </div>
+        </div>
+        <p class="option-desc">No ring, no card &mdash; the score is the hero, set large in the brand teal directly on the page. The calmest option.</p>
+      </div>
+      <div class="option">
+        <div class="option-name">C &mdash; Three-ring glance</div>
+        <div class="option-mock">
+          <div class="opt-greet"><div class="g1">Good morning</div><div class="g2">Tuesday, June 10</div></div>
+          <div class="opt-rings">
+            <div class="opt-ring-item">
+              <div class="ring" style="--rs:52px; --rc:#0BA8A0; --v:72"><b>72</b></div>
+              <span class="lbl">Readiness</span><span class="sub">Primed</span>
+            </div>
+            <div class="opt-ring-item">
+              <div class="ring" style="--rs:52px; --rc:#3D50C8; --v:84"><b>84</b></div>
+              <span class="lbl">Sleep</span><span class="sub">7 h 42 m</span>
+            </div>
+            <div class="opt-ring-item">
+              <div class="ring" style="--rs:52px; --rc:#2F7BFF; --v:27"><b>27</b></div>
+              <span class="lbl">Stress</span><span class="sub">Low</span>
+            </div>
+          </div>
+        </div>
+        <p class="option-desc">Garmin-style morning glance: readiness, sleep score, and stress side by side, each ring tappable to its page.</p>
+      </div>
+      <div class="option">
+        <div class="option-name">D &mdash; Gradient hero banner</div>
+        <div class="option-mock">
+          <div class="opt-greet"><div class="g1">Good morning</div><div class="g2">Tuesday, June 10</div></div>
+          <div class="opt-banner">
+            <div class="opt-banner-top"><span>Readiness</span><span>Primed</span></div>
+            <div class="opt-banner-score">72</div>
+            <div class="opt-bar"><span style="width:72%"></span></div>
+            <p>Sleep and overnight HRV bounced back well after Monday&rsquo;s run.</p>
+          </div>
+        </div>
+        <p class="option-desc">A teal-to-indigo banner with the score, a slim progress bar, and the takeaway. The most energetic option.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="board">
+
+    <!-- ======================= PHONE 1: DASHBOARD ======================= -->
+    <div class="frame-wrap">
+      <figure class="phone">
+        <div class="screen">
+          <div class="mesh mesh-dashboard"></div>
+          <div class="statusbar">
+            <span>9:41</span>
+            <span class="glyphs">
+              <svg width="17" height="11" viewBox="0 0 17 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg>
+              <svg width="16" height="11" viewBox="0 0 16 11"><path d="M8 9.5 L13.5 4 A7.7 7.7 0 0 0 2.5 4 Z" fill="currentColor"/></svg>
+              <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3.5" fill="none" stroke="currentColor" opacity="0.4"/><rect x="2.5" y="2.5" width="13" height="7" rx="2" fill="currentColor"/><path d="M22.5 4 L24 6 L24 8 L22.5 8 Z" fill="currentColor" opacity="0.4"/></svg>
+            </span>
+          </div>
+          <div class="appbody">
+            <div class="greet">
+              <div class="hello">Good morning</div>
+              <div class="date">Tuesday, June 10</div>
+              <div class="sync-chip"><span class="dot"></span>Synced 06:42</div>
+            </div>
+
+            <div class="goal-single">
+              <div id="goal-gauge"></div>
+              <div class="goal-legend">
+                <span><i style="background:var(--battery)"></i>612 of 700 kcal</span>
+                <span><i style="background:var(--energy)"></i>8,432 of 10,000 steps</span>
+              </div>
+            </div>
+            <div class="opt-banner ready-banner">
+              <div class="opt-banner-top"><span>Readiness</span><span>Primed</span></div>
+              <div class="opt-banner-score">72</div>
+              <div class="opt-bar"><span style="width:72%"></span></div>
+              <p>Sleep and overnight HRV bounced back well after Monday&rsquo;s run.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="metric">Sleep</div>
+                  <div class="value">7<span class="unit">h</span> 42<span class="unit">m</span></div>
+                  <div class="card-sub">Deep sleep 1<span class="unit">h</span> 36<span class="unit">m</span></div>
+                </div>
+                <span class="pill good">84 good</span>
+              </div>
+              <div class="chart" id="mini-stages"></div>
+              <p class="takeaway">You got most of your deep sleep before 3 a.m., which is where it counts.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="metric">Stress</div>
+                  <div class="value">27 <span class="unit">avg</span></div>
+                </div>
+                <span class="pill good">Low</span>
+              </div>
+              <div class="chart" id="mini-stress"></div>
+              <p class="takeaway">One spike around your 12:30 meeting; the afternoon stayed calm.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="metric">HRV balance</div>
+                  <div class="value">48 <span class="unit">ms</span></div>
+                </div>
+                <span class="pill info">Steady</span>
+              </div>
+              <div class="chart" id="hrv-band"></div>
+              <p class="takeaway">Last night&rsquo;s average sits inside your baseline zone &mdash; recovery is on track. The 30-day trend lives on the HRV page.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="metric">Body Battery</div>
+                  <div class="value">65<span class="unit">%</span></div>
+                </div>
+                <span class="pill warn">Draining</span>
+              </div>
+              <div class="chart" id="mini-battery"></div>
+              <p class="takeaway">Charged overnight to 65, down to 33 so far today. A short walk could slow the drain.</p>
+            </div>
+
+            <div class="tabbar">
+              <div class="tab active">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M4 11.2 12 4.5l8 6.7V19a1 1 0 0 1-1 1h-4.6v-5.4H9.6V20H5a1 1 0 0 1-1-1Z" fill="currentColor"/></svg>
+                <span>Summary</span>
+              </div>
+              <div class="tab">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M4 19.5V13m5 6.5V7.5m5 12V11m5 8.5V4.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+                <span>Insights</span>
+              </div>
+              <div class="tab">
+                <svg viewBox="0 0 24 24" fill="none"><rect x="7" y="6" width="10" height="13" rx="3" stroke="currentColor" stroke-width="2"/><path d="M9.5 3.5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 15.5h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <span>Device</span>
+              </div>
+              <div class="tab">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5h16M4 12h16M4 16.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7.5" r="2.4" fill="var(--card)" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="2.4" fill="var(--card)" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="16.5" r="2.4" fill="var(--card)" stroke="currentColor" stroke-width="2"/></svg>
+                <span>Settings</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </figure>
+      <p class="frame-label">Dashboard</p>
+    </div>
+
+    <!-- ======================= PHONE 2: SLEEP DETAIL ======================= -->
+    <div class="frame-wrap">
+      <figure class="phone">
+        <div class="screen">
+          <div class="mesh mesh-sleep"></div>
+          <div class="statusbar">
+            <span>9:41</span>
+            <span class="glyphs">
+              <svg width="17" height="11" viewBox="0 0 17 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg>
+              <svg width="16" height="11" viewBox="0 0 16 11"><path d="M8 9.5 L13.5 4 A7.7 7.7 0 0 0 2.5 4 Z" fill="currentColor"/></svg>
+              <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3.5" fill="none" stroke="currentColor" opacity="0.4"/><rect x="2.5" y="2.5" width="13" height="7" rx="2" fill="currentColor"/><path d="M22.5 4 L24 6 L24 8 L22.5 8 Z" fill="currentColor" opacity="0.4"/></svg>
+            </span>
+          </div>
+          <div class="appbody">
+            <div class="navrow">
+              <span class="back">
+                <svg width="11" height="18" viewBox="0 0 11 18"><path d="M9.5 1.5 2 9l7.5 7.5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Summary
+              </span>
+              <span class="title">Sleep</span>
+              <svg width="20" height="18" viewBox="0 0 20 18"><circle cx="3.5" cy="4" r="1.9" fill="currentColor"/><circle cx="10" cy="4" r="1.9" fill="currentColor"/><circle cx="16.5" cy="4" r="1.9" fill="currentColor"/><circle cx="3.5" cy="14" r="1.9" fill="currentColor"/><circle cx="10" cy="14" r="1.9" fill="currentColor"/><circle cx="16.5" cy="14" r="1.9" fill="currentColor"/></svg>
+            </div>
+
+            <div class="date-nav">
+              <button id="sleep-prev" type="button" aria-label="Previous night">&lsaquo;</button>
+              <span class="dn-label" id="sleep-date">Tuesday, June 10</span>
+              <button id="sleep-next" type="button" aria-label="Next night">&rsaquo;</button>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="metric" id="sleep-night-label">Last night</div>
+                  <div class="value" id="sleep-dur">7<span class="unit">h</span> 42<span class="unit">m</span> asleep</div>
+                </div>
+                <span class="pill good" id="sleep-score-pill">84 good</span>
+              </div>
+              <p class="takeaway" style="margin-top:8px;" id="sleep-window">23:12 &ndash; 6:54 &nbsp;&middot;&nbsp; in bed 7 h 58 m</p>
+              <div class="stat-row">
+                <div class="stat-cell"><div class="s-label">Score</div><div class="s-value" id="sleep-score">84</div></div>
+                <div class="stat-cell"><div class="s-label">Vs your average</div><div class="s-value">+21<span class="s-unit">min</span></div></div>
+                <div class="stat-cell"><div class="s-label">Consistency</div><div class="s-value">92<span class="s-unit">%</span></div></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="metric">Stages through the night</div>
+              </div>
+              <div class="chart" id="big-stages"></div>
+              <div class="dist-rows">
+                <div class="dist-row">
+                  <span class="chip" style="background:var(--sleep-deep)"></span><span>Deep</span>
+                  <span class="dist-bar"><span class="fill" id="fill-deep" style="width:21%;background:var(--sleep-deep)"></span></span>
+                  <span class="dur" id="dur-deep">1 h 36 m <span class="share">21%</span></span>
+                </div>
+                <div class="dist-row">
+                  <span class="chip" style="background:var(--sleep-light)"></span><span>Light</span>
+                  <span class="dist-bar"><span class="fill" id="fill-light" style="width:55%;background:var(--sleep-light)"></span></span>
+                  <span class="dur" id="dur-light">4 h 14 m <span class="share">55%</span></span>
+                </div>
+                <div class="dist-row">
+                  <span class="chip" style="background:var(--sleep-rem)"></span><span>REM</span>
+                  <span class="dist-bar"><span class="fill" id="fill-rem" style="width:19%;background:var(--sleep-rem)"></span></span>
+                  <span class="dur" id="dur-rem">1 h 28 m <span class="share">19%</span></span>
+                </div>
+                <div class="dist-row">
+                  <span class="chip" style="background:var(--awake)"></span><span>Awake</span>
+                  <span class="dist-bar"><span class="fill" id="fill-awake" style="width:5%;background:var(--awake)"></span></span>
+                  <span class="dur" id="dur-awake">24 m <span class="share">5%</span></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="metric">This week</div>
+                  <div class="value">7<span class="unit">h</span> 21<span class="unit">m</span> average</div>
+                </div>
+              </div>
+              <div class="chart" id="week-sleep"></div>
+              <p class="takeaway">Friday cut the average short. Every other night landed within 20 minutes of your target window.</p>
+            </div>
+
+            <div class="insight"><b>What this means:</b> deep sleep came early and REM came in the last third of the night &mdash; the pattern your body repeats on your best-rated mornings.</div>
+          </div>
+        </div>
+      </figure>
+      <p class="frame-label">Sleep detail</p>
+    </div>
+
+    <!-- ======================= PHONE 3: HEART RATE DETAIL ======================= -->
+    <div class="frame-wrap">
+      <figure class="phone">
+        <div class="screen">
+          <div class="mesh mesh-heart"></div>
+          <div class="statusbar">
+            <span>9:41</span>
+            <span class="glyphs">
+              <svg width="17" height="11" viewBox="0 0 17 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg>
+              <svg width="16" height="11" viewBox="0 0 16 11"><path d="M8 9.5 L13.5 4 A7.7 7.7 0 0 0 2.5 4 Z" fill="currentColor"/></svg>
+              <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3.5" fill="none" stroke="currentColor" opacity="0.4"/><rect x="2.5" y="2.5" width="13" height="7" rx="2" fill="currentColor"/><path d="M22.5 4 L24 6 L24 8 L22.5 8 Z" fill="currentColor" opacity="0.4"/></svg>
+            </span>
+          </div>
+          <div class="appbody">
+            <div class="navrow">
+              <span class="back">
+                <svg width="11" height="18" viewBox="0 0 11 18"><path d="M9.5 1.5 2 9l7.5 7.5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Summary
+              </span>
+              <span class="title">Heart Rate</span>
+              <span class="live-chip"><span class="pulse"></span>62 now</span>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="metric">Resting</div>
+                  <div class="value">58 <span class="unit">bpm</span></div>
+                </div>
+                <span class="pill good">Down 3</span>
+              </div>
+              <p class="takeaway" style="margin-top:8px;">Lower than your 30-day average of 61 &mdash; a sign the recovery day worked.</p>
+              <div class="stat-row">
+                <div class="stat-cell"><div class="s-label">Min</div><div class="s-value" id="hr-min">48<span class="s-unit">bpm</span></div></div>
+                <div class="stat-cell"><div class="s-label">Average</div><div class="s-value" id="hr-avg">62<span class="s-unit">bpm</span></div></div>
+                <div class="stat-cell"><div class="s-label">Max</div><div class="s-value" id="hr-max">142<span class="s-unit">bpm</span></div></div>
+              </div>
+            </div>
+
+            <div class="date-nav">
+              <button id="hr-prev" type="button" aria-label="Previous day">&lsaquo;</button>
+              <span class="dn-label" id="hr-date">Tuesday, June 10</span>
+              <button id="hr-next" type="button" aria-label="Next day">&rsaquo;</button>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="metric" id="hr-day-title">Today, minute by minute</div>
+              </div>
+              <div class="chart" id="hr-curve"></div>
+              <p class="takeaway" id="hr-day-take">Quiet night, steady morning. The 12:20 peak was your run &mdash; 34 minutes mostly in the aerobic zone.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="metric">Resting trend</div>
+                  <div class="value" id="hr-trend-window">Last 30 days</div>
+                </div>
+              </div>
+              <div class="chart" id="hr-trend"></div>
+              <p class="takeaway">Gliding down since the easy week started. A drop of 3&ndash;5 bpm over a month usually means better recovery, not a measurement change.</p>
+            </div>
+
+            <div class="insight heart"><b>What this means:</b> your heart is recovering faster between efforts. If the trend holds another week, your readiness scores should start reading higher.</div>
+          </div>
+        </div>
+      </figure>
+      <p class="frame-label">Heart Rate detail</p>
+    </div>
+  </div>
+
+  <!-- ======================= SPEC STRIP ======================= -->
+  <div class="spec">
+    <div class="col">
+      <h2>Palette</h2>
+      <div class="swatches">
+        <div class="swatch"><div class="chip" style="background:#EDF1F0"></div><div class="name">Porcelain</div><div class="hex">#EDF1F0</div></div>
+        <div class="swatch"><div class="chip" style="background:#0A1312"></div><div class="name">Ink green</div><div class="hex">#0A1312</div></div>
+        <div class="swatch"><div class="chip" style="background:#E0473B"></div><div class="name">Heart</div><div class="hex">#E0473B</div></div>
+        <div class="swatch"><div class="chip" style="background:#3D50C8"></div><div class="name">Deep sleep</div><div class="hex">#3D50C8</div></div>
+        <div class="swatch"><div class="chip" style="background:#E8862E"></div><div class="name">Stress</div><div class="hex">#E8862E</div></div>
+        <div class="swatch"><div class="chip" style="background:#C99A1F"></div><div class="name">Battery</div><div class="hex">#C99A1F</div></div>
+        <div class="swatch"><div class="chip" style="background:#12A87A"></div><div class="name">Energy</div><div class="hex">#12A87A</div></div>
+        <div class="swatch"><div class="chip" style="background:#157F72"></div><div class="name">HRV</div><div class="hex">#157F72</div></div>
+        <div class="swatch"><div class="chip" style="background:#0BA8A0"></div><div class="name">Readiness</div><div class="hex">#0BA8A0</div></div>
+        <div class="swatch"><div class="chip" style="background:#2F7BFF"></div><div class="name">Stress 0&ndash;25</div><div class="hex">#2F7BFF</div></div>
+        <div class="swatch"><div class="chip" style="background:#19B24C"></div><div class="name">Stress 26&ndash;50</div><div class="hex">#19B24C</div></div>
+        <div class="swatch"><div class="chip" style="background:#FFD60A"></div><div class="name">Stress 51&ndash;75</div><div class="hex">#FFD60A</div></div>
+        <div class="swatch"><div class="chip" style="background:#FF3B30"></div><div class="name">Stress 76&ndash;100</div><div class="hex">#FF3B30</div></div>
+      </div>
+    </div>
+    <div class="col">
+      <h2>Type</h2>
+      <p>System font (SF Pro on device) &mdash; the honest choice for an iOS health app. Tabular numerals on every data value, semibold weights 600&ndash;700 for values, sentence-case labels, no all-caps eyebrows.</p>
+      <h2>Principles</h2>
+      <ul>
+        <li>Every number sits next to its shape &mdash; a card without a graph is a missed answer.</li>
+        <li>Color carries metric identity: heart red, sleep indigo, stress orange, battery gold. Decoration gets none.</li>
+        <li>One hero per page; everything else stays quiet and disciplined.</li>
+        <li>Each card ends with a plain-language takeaway, so the graph never has to be interpreted alone.</li>
+        <li>The dashboard shows today only &mdash; every number and graph on the home screen is from today; trends and history live in the detail pages.</li>
+        <li>Stress reads as banded bars, not a line: blue calm to red high, and the color deepens within each band as the level rises.</li>
+        <li>The readiness score lives in its own card below the goal rings &mdash; the header belongs to today&rsquo;s activity goals.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var NS = "http://www.w3.org/2000/svg";
+  var W = 330;
+
+  function el(name, attrs, children) {
+    var node = document.createElementNS(NS, name);
+    for (var k in attrs) node.setAttribute(k, attrs[k]);
+    (children || []).forEach(function (c) { node.appendChild(c); });
+    return node;
+  }
+  function mount(id, h) {
+    var host = document.getElementById(id);
+    host.replaceChildren();
+    var svg = el("svg", { viewBox: "0 0 " + W + " " + h });
+    host.appendChild(svg);
+    return svg;
+  }
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  // Catmull-Rom to cubic bezier smoothing
+  function smoothPath(pts) {
+    if (pts.length < 3) return "M" + pts.map(function (p) { return p[0] + " " + p[1]; }).join(" L");
+    var d = "M" + pts[0][0] + " " + pts[0][1];
+    for (var i = 0; i < pts.length - 1; i++) {
+      var p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1],
+          p3 = pts[Math.min(pts.length - 1, i + 2)];
+      var c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+      var c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += " C" + c1x + " " + c1y + "," + c2x + " " + c2y + "," + p2[0] + " " + p2[1];
+    }
+    return d;
+  }
+  function scale(data, h, pad) {
+    var min = Math.min.apply(null, data), max = Math.max.apply(null, data);
+    if (max - min < 1) max = min + 1;
+    pad = pad || 6;
+    return data.map(function (v, i) {
+      return [ (i / (data.length - 1)) * W, pad + (1 - (v - min) / (max - min)) * (h - 2 * pad) ];
+    });
+  }
+
+  function attachTip(hostEl, svg, h, step, itemText, x0) {
+    x0 = x0 || 0;
+    hostEl.classList.add("chart-host");
+    var tip = document.createElement("div");
+    tip.className = "chart-tip";
+    hostEl.appendChild(tip);
+    var overlay = el("rect", { x: 0, y: 0, width: W, height: h, fill: "transparent" });
+    overlay.style.pointerEvents = "all";
+    overlay.style.cursor = "crosshair";
+    svg.appendChild(overlay);
+    function show(evt) {
+      var rect = svg.getBoundingClientRect();
+      var x = ((evt.clientX - rect.left) / rect.width) * W;
+      var i = Math.floor((x - x0) / step);
+      var maxI = Math.round((W - x0) / step) - 1;
+      if (i > maxI) i = maxI;
+      if (i < 0) i = 0;
+      tip.textContent = itemText(i);
+      var frac = (x0 + (i + 0.5) * step) / W;
+      tip.style.left = (Math.min(0.9, Math.max(0.1, frac)) * 100) + "%";
+      tip.classList.add("show");
+    }
+    function hide() { tip.classList.remove("show"); }
+    overlay.addEventListener("pointermove", show);
+    overlay.addEventListener("pointerdown", show);
+    overlay.addEventListener("pointerleave", hide);
+  }
+  function clock(baseHour, i, stepMin) {
+    var t = baseHour * 60 + i * stepMin;
+    var hh = Math.floor(t / 60) % 24, mm = t % 60;
+    return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm;
+  }
+
+  // ---- night + day datasets for detail-screen day navigation ----
+  var NIGHTS = [
+    {
+      date: "Sunday, June 8", durH: 8, durM: 4, score: 88,
+      window: "23:04 &ndash; 7:12 &nbsp;&middot;&nbsp; in bed 8 h 20 m",
+      startMin: 23 * 60 + 4, startLabel: "23:04", endLabel: "7:12",
+      stages: [["awake", 6], ["light", 46], ["deep", 34], ["light", 42], ["rem", 22], ["light", 58], ["deep", 26], ["light", 44], ["rem", 30], ["light", 52], ["deep", 24], ["rem", 20], ["light", 38], ["awake", 5], ["light", 34], ["rem", 22], ["light", 46], ["awake", 3]],
+      dist: { deep: ["1 h 24 m", 26], light: ["4 h 20 m", 54], rem: ["1 h 36 m", 20], awake: ["14 m", 4] }
+    },
+    {
+      date: "Monday, June 9", durH: 6, durM: 58, score: 78,
+      window: "23:40 &ndash; 6:46 &nbsp;&middot;&nbsp; in bed 7 h 12 m",
+      startMin: 23 * 60 + 40, startLabel: "23:40", endLabel: "6:46",
+      stages: [["awake", 10], ["light", 48], ["deep", 26], ["light", 44], ["rem", 18], ["light", 52], ["deep", 18], ["light", 42], ["rem", 24], ["light", 46], ["deep", 14], ["rem", 14], ["light", 32], ["awake", 8], ["light", 28], ["rem", 14], ["light", 36], ["awake", 6]],
+      dist: { deep: ["58 m", 14], light: ["3 h 56 m", 57], rem: ["1 h 10 m", 17], awake: ["24 m", 6] }
+    },
+    {
+      date: "Tuesday, June 10", durH: 7, durM: 42, score: 84,
+      window: "23:12 &ndash; 6:54 &nbsp;&middot;&nbsp; in bed 7 h 58 m",
+      startMin: 23 * 60 + 12, startLabel: "23:12", endLabel: "6:54",
+      stages: [["awake", 8], ["light", 52], ["deep", 38], ["light", 46], ["rem", 24], ["light", 55], ["deep", 22], ["light", 40], ["rem", 32], ["light", 48], ["deep", 20], ["rem", 18], ["light", 35], ["awake", 6], ["light", 30], ["rem", 20], ["light", 42], ["awake", 4]],
+      dist: { deep: ["1 h 36 m", 21], light: ["4 h 14 m", 55], rem: ["1 h 28 m", 19], awake: ["24 m", 5] }
+    }
+  ];
+  var HR_DAYS = [
+    {
+      date: "Sunday, June 8",
+      takeaway: "Long-run day: 42 minutes above 140 bpm, then a clean recovery slope all evening.",
+      data: [50, 48, 49, 51, 55, 58, 62, 68, 78, 96, 124, 148, 158, 166, 172, 168, 152, 138, 124, 104, 88, 78, 72, 68, 65, 63, 61, 60, 59, 60, 58]
+    },
+    {
+      date: "Monday, June 9",
+      takeaway: "A steady, easy day. Nothing left the moderate zone after your morning walk.",
+      data: [51, 49, 50, 53, 56, 60, 62, 64, 66, 70, 74, 88, 102, 118, 126, 131, 124, 112, 98, 86, 78, 72, 68, 66, 64, 63, 62, 61, 62, 61, 60]
+    },
+    {
+      date: "Tuesday, June 10",
+      takeaway: "Quiet night, steady morning. The 12:20 peak was your run &mdash; 34 minutes mostly in the aerobic zone.",
+      data: [52, 49, 48, 50, 54, 58, 61, 60, 63, 68, 74, 95, 118, 132, 142, 138, 124, 110, 96, 84, 76, 71, 68, 66, 64, 63, 62, 62, 61, 62, 62]
+    }
+  ];
+  var TREND_PAGES = [
+    [62, 62, 61, 63, 62, 61, 60, 61, 62, 61, 60, 60, 61, 59, 60, 61, 60, 59, 60, 59, 58, 59, 60, 58, 57, 58, 59, 58, 57, 58],
+    [63, 62, 63, 64, 63, 62, 61, 62, 63, 62, 61, 62, 63, 62, 61, 60, 61, 62, 61, 60, 61, 62, 63, 62, 61, 62, 63, 62, 61, 62],
+    [64, 65, 64, 63, 64, 65, 64, 63, 62, 63, 64, 63, 62, 63, 64, 65, 64, 63, 64, 65, 66, 65, 64, 63, 64, 65, 64, 63, 64, 65]
+  ];
+  var sleepIdx = NIGHTS.length - 1;
+  var hrIdx = HR_DAYS.length - 1;
+  var trendPage = 0;
+
+  function drawAll() {
+
+  // ---- merged goal gauge (mirrors the iOS GaugeRingView: hairline
+  //      track + trim arc, round caps, -90 rotation, 118/10 geometry) ----
+  (function () {
+    var host = document.getElementById("goal-gauge");
+    host.replaceChildren();
+    var size = 118, cx = size / 2, cy = size / 2;
+    var svg = el("svg", { viewBox: "0 0 " + size + " " + size, width: size, height: size });
+    function arc(r, sw, pct, color) {
+      var c = 2 * Math.PI * r;
+      svg.appendChild(el("circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: css("--hairline"), "stroke-width": sw }));
+      svg.appendChild(el("circle", {
+        cx: cx, cy: cy, r: r, fill: "none",
+        stroke: color, "stroke-width": sw, "stroke-linecap": "round",
+        "stroke-dasharray": c, "stroke-dashoffset": c * (1 - pct),
+        transform: "rotate(-90 " + cx + " " + cy + ")"
+      }));
+    }
+    arc(54, 10, 0.87, css("--battery"));
+    arc(39.5, 7, 0.84, css("--energy"));
+    var v = el("text", {
+      x: cx, y: cy - 1, "text-anchor": "middle",
+      "font-size": 19, "font-weight": 700, fill: css("--ink"),
+      "dominant-baseline": "middle", "font-family": "inherit"
+    });
+    v.textContent = "612";
+    svg.appendChild(v);
+    var u = el("text", {
+      x: cx, y: cy + 13, "text-anchor": "middle",
+      "font-size": 9, "font-weight": 600, fill: css("--ink-3"), "font-family": "inherit"
+    });
+    u.textContent = "kcal";
+    svg.appendChild(u);
+    host.appendChild(svg);
+  })();
+
+  // ---- sleep stage timeline ----
+  function stageTimeline(id, h, withTicks, night, onNavigate) {
+    var stages = night.stages;
+    var svg = mount(id, h + (withTicks ? 16 : 0));
+    var total = stages.reduce(function (s, seg) { return s + seg[1]; }, 0);
+    var x = 0;
+    stages.forEach(function (seg, i) {
+      var w = (seg[1] / total) * (W - (stages.length - 1) * 2);
+      var color = css("--sleep-" + seg[0]);
+      var rx = (i === 0 || i === stages.length - 1) ? 4 : 1.5;
+      svg.appendChild(el("rect", { x: x, y: 0, width: w, height: h, rx: rx, fill: color }));
+      x += w + 2;
+    });
+    if (withTicks) {
+      [night.startLabel, "1:00", "3:00", "5:00", night.endLabel].forEach(function (label, i) {
+        var tx = (i / 4) * W;
+        svg.appendChild(el("text", {
+          x: Math.min(Math.max(tx, 12), W - 12), y: h + 13,
+          "text-anchor": "middle", "font-size": 10, "font-weight": 600,
+          fill: css("--ink-3"), "font-family": "inherit"
+        })).textContent = label;
+      });
+      var hostEl = document.getElementById(id);
+      var caption = document.createElement("div");
+      caption.className = "strip-caption";
+      caption.textContent = "Drag for other nights \u00b7 tap a segment to inspect it";
+      hostEl.appendChild(caption);
+      var overlay = el("rect", { x: 0, y: 0, width: W, height: h, fill: "transparent" });
+      overlay.style.pointerEvents = "all";
+      overlay.style.cursor = "pointer";
+      svg.appendChild(overlay);
+      var names = { awake: "Awake", light: "Light sleep", deep: "Deep sleep", rem: "REM" };
+      var downX = null;
+      function fmt(mins) {
+        var t = night.startMin + mins;
+        var hh = Math.floor(t / 60) % 24, mm = t % 60;
+        return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm;
+      }
+      overlay.addEventListener("pointerdown", function (evt) {
+        downX = evt.clientX;
+        var rect = svg.getBoundingClientRect();
+        var px = ((evt.clientX - rect.left) / rect.width) * W;
+        var acc = 0, cum = 0;
+        for (var i = 0; i < stages.length; i++) {
+          var w = (stages[i][1] / total) * (W - (stages.length - 1) * 2);
+          if (px <= acc + w + 2) {
+            caption.textContent = names[stages[i][0]] + " \u00b7 " + fmt(cum) + "\u2013" + fmt(cum + stages[i][1]) + " \u00b7 " + stages[i][1] + " min";
+            return;
+          }
+          acc += w + 2;
+          cum += stages[i][1];
+        }
+      });
+      overlay.addEventListener("pointerup", function (evt) {
+        if (onNavigate && downX !== null && Math.abs(evt.clientX - downX) > 40) {
+          onNavigate(evt.clientX < downX ? 1 : -1);
+        }
+        downX = null;
+      });
+    }
+  }
+
+  function renderSleep() {
+    var n = NIGHTS[sleepIdx];
+    var isLast = sleepIdx === NIGHTS.length - 1;
+    document.getElementById("sleep-date").textContent = n.date;
+    document.getElementById("sleep-night-label").textContent = isLast ? "Last night" : n.date;
+    document.getElementById("sleep-dur").innerHTML =
+      n.durH + '<span class="unit">h</span> ' + n.durM + '<span class="unit">m</span> asleep';
+    var pill = document.getElementById("sleep-score-pill");
+    pill.textContent = n.score + (n.score >= 80 ? " good" : " fair");
+    pill.className = "pill " + (n.score >= 80 ? "good" : "warn");
+    document.getElementById("sleep-score").textContent = n.score;
+    document.getElementById("sleep-window").innerHTML = n.window;
+    ["deep", "light", "rem", "awake"].forEach(function (s) {
+      document.getElementById("fill-" + s).style.width = n.dist[s][1] + "%";
+      document.getElementById("dur-" + s).innerHTML = n.dist[s][0] + ' <span class="share">' + n.dist[s][1] + "%</span>";
+    });
+    document.getElementById("sleep-prev").disabled = sleepIdx === 0;
+    document.getElementById("sleep-next").disabled = isLast;
+    stageTimeline("mini-stages", 26, false, n);
+    stageTimeline("big-stages", 44, true, n, function (dir) {
+      sleepIdx = Math.min(NIGHTS.length - 1, Math.max(0, sleepIdx + dir));
+      drawAll();
+    });
+  }
+  renderSleep();
+
+  // ---- stress banded bar chart ----
+  (function () {
+    var h = 64, svg = mount("mini-stress", h);
+    var data = [25, 22, 18, 15, 20, 35, 48, 55, 40, 28, 22, 18, 15, 12, 15, 22, 30, 26, 20, 16, 14, 13, 15, 18, 24, 20, 17, 15, 14, 16, 19];
+    var bands = [
+      { max: 25, light: "#2F7BFF", dark: "#7FA5FF" },
+      { max: 50, light: "#19B24C", dark: "#3ED17B" },
+      { max: 75, light: "#FFD60A", dark: "#FFE14D" },
+      { max: 100, light: "#FF3B30", dark: "#FF6259" }
+    ];
+    var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    function hexToRgb(hx) {
+      var v = parseInt(hx.slice(1), 16);
+      return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+    }
+    function blend(a, b, t) {
+      var ca = hexToRgb(a), cb = hexToRgb(b);
+      var r = Math.round(ca[0] + (cb[0] - ca[0]) * t);
+      var g = Math.round(ca[1] + (cb[1] - ca[1]) * t);
+      var bl = Math.round(ca[2] + (cb[2] - ca[2]) * t);
+      return "rgb(" + r + "," + g + "," + bl + ")";
+    }
+    svg.appendChild(el("line", { x1: 0, x2: W, y1: h - 0.5, y2: h - 0.5, stroke: css("--hairline"), "stroke-width": 1 }));
+    var n = data.length, gap = 2, bw = (W - gap * (n - 1)) / n;
+    data.forEach(function (v, i) {
+      var band = bands[bands.length - 1], lower = 0;
+      for (var bi = 0; bi < bands.length; bi++) {
+        if (v <= bands[bi].max) { band = bands[bi]; break; }
+        lower = bands[bi].max;
+      }
+      var frac = (v - lower) / (band.max - lower);
+      var t = 0.55 + 0.45 * frac;
+      var full = isDark ? band.dark : band.light;
+      var pale = blend(full, css("--card"), 0.45);
+      var color = blend(pale, full, t);
+      var bh = Math.max(3, (v / 100) * (h - 6));
+      svg.appendChild(el("rect", { x: i * (bw + gap), y: h - bh, width: bw, height: bh, rx: 2, fill: color }));
+    });
+    var bandNames = ["Calm 0\u201325", "Low 26\u201350", "Elevated 51\u201375", "High 76\u2013100"];
+    attachTip(document.getElementById("mini-stress"), svg, h, bw + gap, function (i) {
+      var v = data[i], bi = 0;
+      while (bi < bands.length - 1 && v > bands[bi].max) bi++;
+      return v + " \u00b7 " + bandNames[bi] + " \u00b7 " + clock(7, i, 30);
+    });
+  })();
+
+  // ---- HRV balance band gauge (Garmin-style: red | green | orange
+  //      with the baseline zone, marker at last night's value) ----
+  (function () {
+    var h = 46, svg = mount("hrv-band", h);
+    var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    var zoneColors = {
+      below: isDark ? "#FF6259" : "#FF3B30",
+      balanced: isDark ? "#3ED17B" : "#19B24C",
+      above: isDark ? "#FFE14D" : "#FFD60A"
+    };
+    var lo = 30, hi = 60, bLo = 43, bHi = 49, val = 48;
+    function xp(v) { return (v - lo) / (hi - lo) * W; }
+    var y = 6, bh = 11;
+    function seg(a, b, color) {
+      svg.appendChild(el("rect", { x: xp(a), y: y, width: xp(b) - xp(a), height: bh, rx: 3, fill: color }));
+    }
+    seg(lo, bLo, zoneColors.below);
+    seg(bLo, bHi, zoneColors.balanced);
+    seg(bHi, hi, zoneColors.above);
+    var mx = xp(val);
+    svg.appendChild(el("line", { x1: mx, x2: mx, y1: y - 5, y2: y + bh + 5, stroke: css("--ink"), "stroke-width": 2, "stroke-linecap": "round" }));
+    svg.appendChild(el("circle", { cx: mx, cy: y + bh / 2, r: 3.4, fill: css("--ink") }));
+    var dot = el("circle", { cx: 5, cy: 39, r: 3.5, fill: zoneColors.balanced });
+    svg.appendChild(dot);
+    var bl = el("text", { x: 13, y: 42, "font-size": 10, "font-weight": 600, fill: css("--ink-2"), "font-family": "inherit" });
+    bl.textContent = "Baseline 43\u201349 ms";
+    svg.appendChild(bl);
+    var rn = el("text", { x: W, y: 42, "text-anchor": "end", "font-size": 10, "font-weight": 600, fill: css("--ink-3"), "font-family": "inherit" });
+    rn.textContent = "48 ms last night";
+    svg.appendChild(rn);
+  })();
+
+  // ---- body battery line ----
+  (function () {
+    var h = 60, svg = mount("mini-battery", h);
+    var data = [5, 10, 18, 30, 45, 58, 65, 64, 60, 55, 50, 44, 40, 36, 33];
+    var pts = data.map(function (v, i) {
+      return [ (i / (data.length - 1)) * W, 6 + (1 - v / 100) * (h - 12) ];
+    });
+    var fillD = smoothPath(pts) + " L" + W + " " + h + " L0 " + h + " Z";
+    var grad = el("linearGradient", { id: "batteryGrad", x1: 0, y1: 0, x2: 0, y2: 1 });
+    grad.appendChild(el("stop", { offset: "0%", "stop-color": css("--battery"), "stop-opacity": 0.22 }));
+    grad.appendChild(el("stop", { offset: "100%", "stop-color": css("--battery"), "stop-opacity": 0 }));
+    var defs = el("defs"); defs.appendChild(grad); svg.appendChild(defs);
+    svg.appendChild(el("path", { d: fillD, fill: "url(#batteryGrad)" }));
+    svg.appendChild(el("path", { d: smoothPath(pts), fill: "none", stroke: css("--battery"), "stroke-width": 2.4, "stroke-linecap": "round" }));
+  })();
+
+  // ---- weekly sleep stacked bars ----
+  (function () {
+    var h = 120, svg = mount("week-sleep", h + 18);
+    var days = [
+      { d: "M", deep: 1.2, light: 3.8, rem: 1.3, awake: 0.2 },
+      { d: "T", deep: 1.4, light: 4.0, rem: 1.5, awake: 0.3 },
+      { d: "W", deep: 1.1, light: 3.4, rem: 1.2, awake: 0.4 },
+      { d: "T", deep: 1.5, light: 4.2, rem: 1.6, awake: 0.2 },
+      { d: "F", deep: 0.9, light: 3.1, rem: 1.1, awake: 0.5 },
+      { d: "S", deep: 1.6, light: 4.4, rem: 1.8, awake: 0.4 },
+      { d: "S", deep: 1.4, light: 4.2, rem: 1.7, awake: 0.4 }
+    ];
+    var yMax = 9, plotH = h - 8;
+    var colW = 26, gap = (W - 7 * colW) / 8;
+    // average line at 7h21m
+    var avgY = 4 + (1 - 7.35 / yMax) * (plotH - 4);
+    svg.appendChild(el("line", { x1: 0, x2: W, y1: avgY, y2: avgY, stroke: css("--ink-3"), "stroke-width": 1, "stroke-dasharray": "3 4", opacity: 0.6 }));
+    days.forEach(function (day, i) {
+      var x = gap + i * (colW + gap);
+      var y = plotH;
+      [ ["awake", day.awake], ["rem", day.rem], ["light", day.light], ["deep", day.deep] ].forEach(function (pair) {
+        var segH = (pair[1] / yMax) * (plotH - 4);
+        y -= segH;
+        svg.appendChild(el("rect", { x: x, y: y, width: colW, height: segH, rx: 2, fill: css("--sleep-" + pair[0]) }));
+      });
+      svg.appendChild(el("text", {
+        x: x + colW / 2, y: h + 13, "text-anchor": "middle",
+        "font-size": 10, "font-weight": 600, fill: css("--ink-3"), "font-family": "inherit"
+      })).textContent = day.d;
+    });
+    attachTip(document.getElementById("week-sleep"), svg, h, colW + gap, function (i) {
+      var d = days[i];
+      var tot = d.deep + d.light + d.rem + d.awake;
+      return d.d + " \u00b7 " + tot.toFixed(1) + " h \u00b7 deep " + d.deep.toFixed(1) + " \u00b7 REM " + d.rem.toFixed(1);
+    });
+  })();
+
+  // ---- HR day curve (zones + min/max dots) ----
+  // ---- HR day curve (zones + min/max dots), per selected day ----
+  function drawHrCurve(day) {
+    var h = 130, svg = mount("hr-curve", h);
+    var data = day.data;
+    var minV = 44, maxV = 150;
+    var pts = data.map(function (v, i) {
+      return [ (i / (data.length - 1)) * W, 8 + (1 - (v - minV) / (maxV - minV)) * (h - 16) ];
+    });
+    // elevated zone band (100-150)
+    var zTop = 8 + (1 - (150 - minV) / (maxV - minV)) * (h - 16);
+    var zBot = 8 + (1 - (100 - minV) / (maxV - minV)) * (h - 16);
+    svg.appendChild(el("rect", { x: 0, y: zTop, width: W, height: zBot - zTop, fill: css("--heart"), opacity: 0.07 }));
+    var isDarkHR = document.documentElement.getAttribute("data-theme") === "dark";
+    var zones = [
+      { v: 130, light: "#FF3B30", dark: "#FF6259", name: "High" },
+      { v: 100, light: "#FFD60A", dark: "#FFE14D", name: "Elevated" },
+      { v: 80, light: "#19B24C", dark: "#3ED17B", name: "Moderate" },
+      { v: minV, light: "#2F7BFF", dark: "#7FA5FF", name: "Low" }
+    ];
+    function zc(z) { return isDarkHR ? z.dark : z.light; }
+    function zoneFor(v) {
+      for (var zi = 0; zi < zones.length; zi++) { if (v >= zones[zi].v) return zones[zi]; }
+      return zones[zones.length - 1];
+    }
+    function off(v) { return (1 - (v - minV) / (maxV - minV)) * 100; }
+    var lineGrad = el("linearGradient", { id: "hrZoneLine", gradientUnits: "userSpaceOnUse", x1: 0, y1: 8, x2: 0, y2: h - 8 });
+    var fillGrad = el("linearGradient", { id: "hrZoneFill", gradientUnits: "userSpaceOnUse", x1: 0, y1: 8, x2: 0, y2: h - 8 });
+    lineGrad.appendChild(el("stop", { offset: "0%", "stop-color": zc(zones[0]) }));
+    lineGrad.appendChild(el("stop", { offset: off(130) + "%", "stop-color": zc(zones[0]) }));
+    lineGrad.appendChild(el("stop", { offset: off(130) + "%", "stop-color": zc(zones[1]) }));
+    lineGrad.appendChild(el("stop", { offset: off(100) + "%", "stop-color": zc(zones[1]) }));
+    lineGrad.appendChild(el("stop", { offset: off(100) + "%", "stop-color": zc(zones[2]) }));
+    lineGrad.appendChild(el("stop", { offset: off(80) + "%", "stop-color": zc(zones[2]) }));
+    lineGrad.appendChild(el("stop", { offset: off(80) + "%", "stop-color": zc(zones[3]) }));
+    lineGrad.appendChild(el("stop", { offset: "100%", "stop-color": zc(zones[3]) }));
+    fillGrad.appendChild(el("stop", { offset: "0%", "stop-color": zc(zones[0]), "stop-opacity": 0.18 }));
+    fillGrad.appendChild(el("stop", { offset: off(130) + "%", "stop-color": zc(zones[0]), "stop-opacity": 0.18 }));
+    fillGrad.appendChild(el("stop", { offset: off(130) + "%", "stop-color": zc(zones[1]), "stop-opacity": 0.15 }));
+    fillGrad.appendChild(el("stop", { offset: off(100) + "%", "stop-color": zc(zones[1]), "stop-opacity": 0.15 }));
+    fillGrad.appendChild(el("stop", { offset: off(100) + "%", "stop-color": zc(zones[2]), "stop-opacity": 0.12 }));
+    fillGrad.appendChild(el("stop", { offset: off(80) + "%", "stop-color": zc(zones[2]), "stop-opacity": 0.12 }));
+    fillGrad.appendChild(el("stop", { offset: off(80) + "%", "stop-color": zc(zones[3]), "stop-opacity": 0.10 }));
+    fillGrad.appendChild(el("stop", { offset: "100%", "stop-color": zc(zones[3]), "stop-opacity": 0.03 }));
+    var defs = el("defs"); defs.appendChild(lineGrad); defs.appendChild(fillGrad); svg.appendChild(defs);
+    var fillD = smoothPath(pts) + " L" + W + " " + h + " L0 " + h + " Z";
+    svg.appendChild(el("path", { d: fillD, fill: "url(#hrZoneFill)" }));
+    svg.appendChild(el("path", { d: smoothPath(pts), fill: "none", stroke: "url(#hrZoneLine)", "stroke-width": 2.6, "stroke-linecap": "round" }));
+    // min & max dots with labels, colored by their zone
+    function dot(idx, label) {
+      var v = data[idx], z = zoneFor(v), p = pts[idx];
+      svg.appendChild(el("circle", { cx: p[0], cy: p[1], r: 3.4, fill: zc(z) }));
+      var tx = Math.min(Math.max(p[0], 18), W - 18);
+      var t = el("text", { x: tx, y: p[1] - 7, "text-anchor": "middle", "font-size": 10, "font-weight": 700, fill: zc(z), "font-family": "inherit" });
+      t.textContent = label;
+      svg.appendChild(t);
+    }
+    var minIdx = 0, maxIdx = 0;
+    data.forEach(function (v, i) {
+      if (v < data[minIdx]) minIdx = i;
+      if (v > data[maxIdx]) maxIdx = i;
+    });
+    dot(minIdx, data[minIdx] + " low");
+    dot(maxIdx, data[maxIdx] + " peak");
+    ["6:00", "10:00", "14:00", "18:00", "21:00"].forEach(function (label, i) {
+      svg.appendChild(el("text", {
+        x: (i / 4) * W, y: h - 1, "text-anchor": i === 0 ? "start" : (i === 4 ? "end" : "middle"),
+        "font-size": 9.5, "font-weight": 600, fill: css("--ink-3"), "font-family": "inherit"
+      })).textContent = label;
+    });
+    attachTip(document.getElementById("hr-curve"), svg, h, W / (data.length - 1), function (i) {
+      return data[i] + " bpm \u00b7 " + zoneFor(data[i]).name + " \u00b7 " + clock(6, i, 30);
+    });
+  }
+
+  function renderHrDay() {
+    var day = HR_DAYS[hrIdx];
+    var isToday = hrIdx === HR_DAYS.length - 1;
+    document.getElementById("hr-date").textContent = day.date;
+    document.getElementById("hr-day-title").textContent = (isToday ? "Today" : day.date) + ", minute by minute";
+    document.getElementById("hr-day-take").innerHTML = day.takeaway;
+    var min = Math.min.apply(null, day.data),
+        max = Math.max.apply(null, day.data),
+        avg = Math.round(day.data.reduce(function (a, b) { return a + b; }, 0) / day.data.length);
+    document.getElementById("hr-min").innerHTML = min + '<span class="s-unit">bpm</span>';
+    document.getElementById("hr-avg").innerHTML = avg + '<span class="s-unit">bpm</span>';
+    document.getElementById("hr-max").innerHTML = max + '<span class="s-unit">bpm</span>';
+    document.getElementById("hr-prev").disabled = hrIdx === 0;
+    document.getElementById("hr-next").disabled = isToday;
+    drawHrCurve(day);
+  }
+  renderHrDay();
+
+  // ---- resting HR 30-day trend: axes + tooltip + swipe-back paging ----
+  (function () {
+    var plotX0 = 26, plotTop = 4, plotH = 52, h = plotTop + plotH + 20;
+    var svg = mount("hr-trend", h);
+    var data = TREND_PAGES[trendPage];
+    var endDate = new Date(2025, 5, 10 - trendPage * 30);
+    var startDate = new Date(endDate.getTime() - 29 * 24 * 60 * 60 * 1000);
+    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
+    function dLabel(d) { return months[d.getMonth()] + " " + d.getDate(); }
+    var win = document.getElementById("hr-trend-window");
+    win.textContent = trendPage === 0 ? "Last 30 days" : dLabel(startDate) + " \u2013 " + dLabel(endDate);
+    var min = Math.min.apply(null, data) - 1;
+    var max = Math.max.apply(null, data) + 1;
+    var mid = Math.round((min + max) / 2);
+    function y(v) { return plotTop + (1 - (v - min) / (max - min)) * (plotH - 8); }
+    function x(i) { return plotX0 + (i / (data.length - 1)) * (W - plotX0 - 4); }
+    [min + 1, mid, max - 1].forEach(function (v) {
+      var gy = y(v);
+      svg.appendChild(el("line", { x1: plotX0, x2: W, y1: gy, y2: gy, stroke: css("--hairline"), "stroke-width": 1 }));
+      var gt = el("text", { x: plotX0 - 5, y: gy + 3, "text-anchor": "end", "font-size": 9, "font-weight": 600, fill: css("--ink-3"), "font-family": "inherit" });
+      gt.textContent = v;
+      svg.appendChild(gt);
+    });
+    var avg = Math.round(data.reduce(function (a, b) { return a + b; }, 0) / data.length);
+    var avgY = y(avg);
+    svg.appendChild(el("line", { x1: plotX0, x2: W, y1: avgY, y2: avgY, stroke: css("--ink-3"), "stroke-width": 1, "stroke-dasharray": "3 4", opacity: 0.55 }));
+    [0, 7, 14, 21, 29].forEach(function (i) {
+      var d = new Date(endDate.getTime() - (data.length - 1 - i) * 24 * 60 * 60 * 1000);
+      var xt = el("text", {
+        x: x(i), y: h - 4,
+        "text-anchor": i === 0 ? "start" : (i === 29 ? "end" : "middle"),
+        "font-size": 9, "font-weight": 600, fill: css("--ink-3"), "font-family": "inherit"
+      });
+      xt.textContent = dLabel(d);
+      svg.appendChild(xt);
+    });
+    var pts = data.map(function (v, i) { return [x(i), y(v)]; });
+    svg.appendChild(el("path", { d: smoothPath(pts), fill: "none", stroke: css("--heart"), "stroke-width": 2.4, "stroke-linecap": "round" }));
+    var last = pts[pts.length - 1];
+    svg.appendChild(el("circle", { cx: last[0], cy: last[1], r: 3, fill: css("--heart") }));
+    attachTip(document.getElementById("hr-trend"), svg, h, (W - plotX0 - 4) / (data.length - 1), function (i) {
+      var d = new Date(endDate.getTime() - (data.length - 1 - i) * 24 * 60 * 60 * 1000);
+      return data[i] + " bpm \u00b7 " + dLabel(d);
+    }, plotX0);
+  })();
+
+  } // end drawAll
+
+  drawAll();
+
+  // ---- day-navigation controls (attached once; hosts/buttons persist) ----
+  function navSleep(dir) {
+    sleepIdx = Math.min(NIGHTS.length - 1, Math.max(0, sleepIdx + dir));
+    drawAll();
+  }
+  function navHr(dir) {
+    hrIdx = Math.min(HR_DAYS.length - 1, Math.max(0, hrIdx + dir));
+    drawAll();
+  }
+  document.getElementById("sleep-prev").addEventListener("click", function () { navSleep(-1); });
+  document.getElementById("sleep-next").addEventListener("click", function () { navSleep(1); });
+  document.getElementById("hr-prev").addEventListener("click", function () { navHr(-1); });
+  document.getElementById("hr-next").addEventListener("click", function () { navHr(1); });
+  var hrDownX = null;
+  var hrHost = document.getElementById("hr-curve");
+  hrHost.addEventListener("pointerdown", function (e) { hrDownX = e.clientX; });
+  hrHost.addEventListener("pointerup", function (e) {
+    if (hrDownX === null) return;
+    var dx = e.clientX - hrDownX;
+    hrDownX = null;
+    if (Math.abs(dx) > 40) navHr(dx < 0 ? 1 : -1);
+  });
+  var trendDownX = null;
+  var trendHost = document.getElementById("hr-trend");
+  trendHost.addEventListener("pointerdown", function (e) { trendDownX = e.clientX; });
+  trendHost.addEventListener("pointerup", function (e) {
+    if (trendDownX === null) return;
+    var dx = e.clientX - trendDownX;
+    trendDownX = null;
+    if (Math.abs(dx) > 40) {
+      trendPage = Math.min(TREND_PAGES.length - 1, Math.max(0, trendPage + (dx < 0 ? 1 : -1)));
+      drawAll();
+    }
+  });
+
+  // ---- theme toggle ----
+  var btn = document.getElementById("themeBtn");
+  btn.addEventListener("click", function () {
+    var root = document.documentElement;
+    var dark = root.getAttribute("data-theme") === "dark";
+    root.setAttribute("data-theme", dark ? "light" : "dark");
+    btn.textContent = dark ? "Switch to dark" : "Switch to light";
+    drawAll();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,124 +1,136 @@
+import Domain
 import Foundation
 import SwiftUI
 
-/// Activity detail page for the Field Instrument redesign: a steps hero
-/// metric for the latest day, an unboxed ActivityRingsView, metric rows for
-/// floors climbed, distance and total calories, and bare bar charts for
-/// steps, calories, active calories and intensive minutes — one D/W/M/Y
-/// range switcher drives every chart. The header carries the last sync date
-/// as its subtitle. Missing data shows bare placeholder text, never a card.
+/// Activity detail per the Vital redesign (plan section 5.7): a Vital
+/// range switcher shared by the four metric cards; the DAY view carries
+/// the day navigation row, the steps hero card (the selected day's steps
+/// with the A8-goal takeaway and the day's steps chart) and the StatRow
+/// (active calories / distance / floors per A5 / intensive minutes — the
+/// activity-rings information moved into the StatRow). The Calories, Active
+/// Calories and Intensive Minutes cards each render their range series as a
+/// `MetricBarChart` in the activity accent.
+/// The page mounts the activity mesh through `cardPageBackground`
+/// (AC-M1). Missing data renders em-dash paths — never a fabricated
+/// value.
 struct ActivityDetailScreen: View {
     @ObservedObject var viewModel: ActivityDetailScreenViewModel
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
-                header
-                ChartRangeSwitcher(selection: $viewModel.selectedRange)
-                stepsHero
-                ActivityRingsView(rings: viewModel.activityRings)
-                latestMetrics
-                chartSection(
-                    title: String(localized: "Steps"),
-                    unit: String(localized: "steps"),
-                    tint: FieldPalette.garminBlue,
-                    points: viewModel.barPoints(for: .steps)
+            VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
+                VitalRangeSwitcher(selection: $viewModel.selectedRange)
+                if viewModel.selectedRange == .day {
+                    DateNavRow(
+                        date: viewModel.selectedDate,
+                        canGoPrevious: viewModel.canGoPrevious,
+                        canGoNext: viewModel.canGoNext,
+                        onPrevious: { Task { await viewModel.shiftDay(by: -1) } },
+                        onNext: { Task { await viewModel.shiftDay(by: 1) } }
+                    )
+                }
+                stepsCard
+                metricCard(for: .calories, label: String(localized: "Calories"), unit: String(localized: "kcal"))
+                metricCard(
+                    for: .activeCalories,
+                    label: String(localized: "Active Calories"),
+                    unit: String(localized: "kcal")
                 )
-                chartSection(
-                    title: String(localized: "Calories"),
-                    unit: String(localized: "kcal"),
-                    tint: FieldPalette.orange,
-                    points: viewModel.barPoints(for: .calories)
-                )
-                chartSection(
-                    title: String(localized: "Active Calories"),
-                    unit: String(localized: "kcal"),
-                    tint: FieldPalette.red,
-                    points: viewModel.barPoints(for: .activeCalories)
-                )
-                chartSection(
-                    title: String(localized: "Intensive Minutes"),
-                    unit: String(localized: "min"),
-                    tint: FieldPalette.green,
-                    points: viewModel.barPoints(for: .intensiveMinutes)
+                metricCard(
+                    for: .intensiveMinutes,
+                    label: String(localized: "Intensive Minutes"),
+                    unit: String(localized: "min")
                 )
             }
-            .padding(FieldLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
-        .fieldPageBackground()
+        .cardPageBackground(.activity)
+        .navigationTitle(String(localized: "Activity"))
         .task(id: viewModel.selectedRange) {
             await viewModel.load()
         }
     }
 
-    /// Custom large-title header with the sync-date subtitle.
-    private var header: some View {
-        VStack(alignment: .leading, spacing: FieldLayout.spacing4) {
-            Text("Activity")
-                .font(FieldType.display)
-                .foregroundStyle(FieldPalette.labelPrimary)
-            if let lastSyncDate = viewModel.lastSyncDate {
-                Text("Synced \(DateFormatters.shortDateTime(lastSyncDate))")
-                    .font(FieldType.caption)
-                    .foregroundStyle(FieldPalette.labelSecondary)
-            }
-        }
+    /// The steps hero card: the range's steps total (the selected day's
+    /// single total in the Day range) with the goal takeaway in the Day
+    /// view.
+    private var stepsCard: some View {
+        MetricCard(
+            label: String(localized: "Steps"),
+            value: viewModel.rangeTotalValue(for: .steps),
+            chart: {
+                if viewModel.selectedRange == .day {
+                    MetricBarChart(
+                        title: String(localized: "Steps"),
+                        unit: String(localized: "steps"),
+                        accent: MetricAccent.activity.color,
+                        points: viewModel.metricPoints(for: .steps),
+                        onNavigate: { direction in
+                            Task { await viewModel.shiftDay(by: direction == .next ? 1 : -1) }
+                        }
+                    )
+                } else {
+                    MetricBarChart(
+                        title: String(localized: "Steps"),
+                        unit: String(localized: "steps"),
+                        accent: MetricAccent.activity.color,
+                        points: viewModel.metricPoints(for: .steps),
+                        domain: viewModel.selectedRange == .week ? ChartWindows.weekDomain() : nil
+                    )
+                }
+            },
+            takeaway: viewModel.selectedRange == .day ? viewModel.stepsTakeaway : nil,
+            statRow: viewModel.selectedRange == .day
+                ? StatRow(
+                    .init(
+                        label: String(localized: "Active calories"),
+                        value: viewModel.activeCaloriesValue,
+                        unit: String(localized: "kcal")
+                    ),
+                    .init(label: String(localized: "Distance"), value: viewModel.distanceValue),
+                    .init(label: String(localized: "Floors"), value: viewModel.floorsValue),
+                    .init(
+                        label: String(localized: "Intensive minutes"),
+                        value: viewModel.intensiveMinutesValue,
+                        unit: String(localized: "min")
+                    )
+                )
+                : nil
+        )
     }
 
-    /// Steps hero metric for the latest day with any synced activity data.
-    @ViewBuilder
-    private var stepsHero: some View {
-        if let total = viewModel.latestActivityTotal {
-            HeroMetric(
-                label: String(localized: "Steps"),
-                value: total.steps.map { NumberFormatters.integer($0) } ?? "—",
-                caption: DateFormatters.weekdayLabel(total.date)
-            )
-        }
-    }
-
-    /// Floors climbed, distance and total calories for the latest day as
-    /// metric rows; a bare placeholder when no day has synced data.
-    @ViewBuilder
-    private var latestMetrics: some View {
-        let total = viewModel.latestActivityTotal
-        if total == nil {
-            Text("No synced data yet")
-                .font(FieldType.body)
-                .foregroundStyle(FieldPalette.labelSecondary)
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                MetricRow(
-                    title: String(localized: "Floors climbed"),
-                    value: total?.ascent.map { NumberFormatters.decimal1($0) } ?? "—",
-                    showsDivider: true
-                )
-                MetricRow(
-                    title: String(localized: "Distance"),
-                    value: total?.distance.map { NumberFormatters.distance($0) } ?? "—",
-                    showsDivider: true
-                )
-                MetricRow(
-                    title: String(localized: "Total Calories"),
-                    value: total?.calories.map { NumberFormatters.decimal1($0) } ?? "—"
-                )
-            }
-        }
-    }
-
-    /// One bare chart section: a section header over the chart, with no
-    /// card surface around either.
-    private func chartSection(
-        title: String,
-        unit: String,
-        tint: Color,
-        points: [InspectableBarChart.BarPoint]
+    /// One metric card: the range's total with its series chart in the
+    /// activity accent.
+    private func metricCard(
+        for metric: GraphSeriesSnapshot.Metric,
+        label: String,
+        unit: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
-            Text(title)
-                .font(FieldType.title)
-                .foregroundStyle(FieldPalette.labelPrimary)
-            InspectableBarChart(title: title, unit: unit, tint: tint, points: points)
-        }
+        MetricCard(
+            label: label,
+            value: viewModel.rangeTotalValue(for: metric),
+            unit: unit,
+            chart: {
+                if viewModel.selectedRange == .day {
+                    MetricBarChart(
+                        title: label,
+                        unit: unit,
+                        accent: MetricAccent.activity.color,
+                        points: viewModel.metricPoints(for: metric),
+                        onNavigate: { direction in
+                            Task { await viewModel.shiftDay(by: direction == .next ? 1 : -1) }
+                        }
+                    )
+                } else {
+                    MetricBarChart(
+                        title: label,
+                        unit: unit,
+                        accent: MetricAccent.activity.color,
+                        points: viewModel.metricPoints(for: metric),
+                        domain: viewModel.selectedRange == .week ? ChartWindows.weekDomain() : nil
+                    )
+                }
+            }
+        )
     }
 }

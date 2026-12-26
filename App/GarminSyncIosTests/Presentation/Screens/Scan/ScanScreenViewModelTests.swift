@@ -45,8 +45,15 @@ struct ScanScreenViewModelTests {
     func connectForwardsToStartPairingUseCase() async {
         let fixture = await makeViewModel()
         let device = GarminDevice(id: UUID(), name: "Test Device", rssi: -50)
+        fixture.sut.discoveredDevices = [device]
 
-        fixture.sut.connect(to: device)
+        let row = ScannedDeviceRow(
+            name: "Test Device",
+            idText: device.id.uuidString,
+            signalText: "-50 dBm",
+            rssi: -50
+        )
+        fixture.sut.connect(toRow: row)
 
         #expect(await waitUntil { fixture.startPairingUseCase.executeToDeviceGarminDeviceVoidCallsCount == 1 })
         #expect(fixture.startPairingUseCase.executeToDeviceGarminDeviceVoidReceivedDevice == device)
@@ -68,6 +75,26 @@ struct ScanScreenViewModelTests {
         fixture.sut.reconnectToLastDevice()
 
         #expect(await waitUntil { fixture.reconnectUseCase.executeVoidCallsCount == 1 })
+    }
+
+    @Test
+    func signalBadgeDerivesLocalizedTextAndZoneTint() async {
+        let fixture = await makeViewModel()
+        let strong = GarminDevice(id: UUID(), name: nil, rssi: -50)
+        let weak = GarminDevice(id: UUID(), name: "Weak Watch", rssi: -90)
+
+        let strongBadge = fixture.sut.signalBadge(for: strong)
+        #expect(strongBadge.text == "-50 dBm")
+        #expect(strongBadge.tint == .good)
+        #expect(fixture.sut.signalBadge(for: weak).tint == .warn)
+
+        // The name fallback and the found-count text are display
+        // derivations of the view model, not of the view.
+        #expect(fixture.sut.displayName(for: strong) == "Unknown Device")
+        #expect(fixture.sut.displayName(for: weak) == "Weak Watch")
+
+        fixture.sut.discoveredDevices = [strong, weak]
+        #expect(fixture.sut.discoveredCountText == "2 devices found")
     }
 
     @Test

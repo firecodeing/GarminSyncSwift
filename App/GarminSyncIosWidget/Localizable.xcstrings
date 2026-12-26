@@ -1,7 +1,13 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%lld" : {
+    "%@ of %@ kcal" : {
+      "comment" : "Goal gauge legend: active energy of the goal"
+    },
+    "%@ of %@ steps" : {
+      "comment" : "Goal gauge legend: steps of the goal"
+    },
+    "Activity Goals" : {
 
     },
     "Connect your watch to see your readiness" : {
@@ -13,10 +19,10 @@
     "Load" : {
 
     },
-    "No readiness yet" : {
+    "Moderate" : {
 
     },
-    "Moderate" : {
+    "No readiness yet" : {
 
     },
     "Readiness" : {
@@ -41,6 +47,9 @@
 
     },
     "Sync your watch for readiness" : {
+
+    },
+    "Today's activity goal progress" : {
 
     },
     "Training readiness %d of 100, %@" : {

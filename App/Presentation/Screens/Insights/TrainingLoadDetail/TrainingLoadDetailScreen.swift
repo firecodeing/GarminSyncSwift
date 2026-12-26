@@ -1,91 +1,56 @@
 import Domain
 import SwiftUI
 
-/// Training Load detail page for the Field Instrument redesign: the ACWR as
-/// a hero metric with the band pill, the bare daily-workload bar chart for
-/// the trailing 28 days with tap/scrub inspection, the acute and chronic
-/// mean workloads as metric rows, and the caveat that ACWR is scientifically
-/// contested and is not an injury predictor.
+/// Training Load detail per the Vital redesign (plan section 5.9): the
+/// hero card (ACWR value, band badge, daily-workload bar chart over the
+/// passed-in series, band takeaway), the acute/chronic StatRow, and the
+/// contested-ACWR caveat kept verbatim as an insight-card body. The page
+/// mounts the activity mesh through `cardPageBackground` (AC-M1).
 struct TrainingLoadDetailScreen: View {
     let series: [ChartPoint]
     let result: TrainingLoadResult
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
-                VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
-                    HeroMetric(
-                        label: String(localized: "ACWR"),
-                        value: String(
-                            format: NSLocalizedString("%.2f", comment: "ACWR ratio"),
-                            result.acwr
+            VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
+                MetricCard(
+                    label: String(localized: "ACWR"),
+                    value: String(
+                        format: NSLocalizedString("%.2f", comment: "ACWR ratio"),
+                        result.acwr
+                    ),
+                    badge: InsightsCardContent.trainingLoadBadge(for: result),
+                    chart: {
+                        MetricBarChart(
+                            title: String(localized: "Daily workload"),
+                            unit: String(localized: "min"),
+                            accent: MetricAccent.activity.color,
+                            points: series
+                        )
+                    },
+                    takeaway: InsightsCardContent.trainingLoadTakeaway(for: result),
+                    statRow: StatRow(
+                        .init(
+                            label: String(localized: "Acute workload · 7-day mean"),
+                            value: "\(Int(result.acuteLoad))",
+                            unit: String(localized: "min")
+                        ),
+                        .init(
+                            label: String(localized: "Chronic workload · 28-day mean"),
+                            value: "\(Int(result.chronicLoad))",
+                            unit: String(localized: "min")
                         )
                     )
-                    StatusPill(label: AcwrBandMapper.label(for: result.band), tint: bandTint)
-                }
-                chartSection
-                VStack(spacing: 0) {
-                    MetricRow(
-                        title: String(localized: "Acute workload · 7-day mean"),
-                        value: minutesValue(result.acuteLoad),
-                        showsDivider: true
-                    )
-                    MetricRow(
-                        title: String(localized: "Chronic workload · 28-day mean"),
-                        value: minutesValue(result.chronicLoad)
-                    )
-                }
-                caveatText
+                )
+                InsightCard(
+                    accent: MetricAccent.activity.color,
+                    leadIn: String(localized: "Note"),
+                    message: InsightsCardContent.acwrCaveat
+                )
             }
-            .padding(FieldLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
-        .fieldPageBackground()
+        .cardPageBackground(.activity)
         .navigationTitle(String(localized: "Training Load"))
-    }
-
-    /// Bare bar chart section: a section header over the chart, with no card
-    /// surface around either.
-    private var chartSection: some View {
-        VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
-            Text(String(localized: "Daily workload"))
-                .font(FieldType.title)
-                .foregroundStyle(FieldPalette.labelPrimary)
-            InspectableBarChart(
-                title: String(localized: "Daily workload"),
-                unit: String(localized: "min"),
-                tint: FieldPalette.orange,
-                points: series.map { InspectableBarChart.BarPoint(day: $0.date, value: $0.value) }
-            )
-        }
-    }
-
-    /// The contested-ACWR caveat as bare caption text.
-    private var caveatText: some View {
-        Text(String(localized: "ACWR is scientifically contested and is not an injury predictor."))
-            .font(FieldType.caption)
-            .foregroundStyle(FieldPalette.labelSecondary)
-    }
-
-    /// Pill tint for the ACWR band: a spike reads as a warning, a collapsed
-    /// workload as caution, a sustainable ratio as positive.
-    private var bandTint: StatusPill.Tint {
-        switch result.band {
-        case .high:
-            return .red
-        case .low:
-            return .amber
-        case .sustainable:
-            return .green
-        case .intermediate:
-            return .garminBlue
-        }
-    }
-
-    /// Minutes value for a workload figure.
-    private func minutesValue(_ minutes: Double) -> String {
-        String(
-            format: NSLocalizedString("%d min", comment: "Workload minutes"),
-            Int(minutes)
-        )
     }
 }

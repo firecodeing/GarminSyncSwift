@@ -98,21 +98,21 @@ struct LiveScreenViewModelTests {
     }
 
     @Test
-    func rowsUseFieldPaletteAccentTints() async {
+    func rowsUseVitalAccentTints() async {
         let (sut, _, _, _, _) = await makeViewModel()
 
         let rows = sut.metricRows
-        #expect(rows[0].tint == FieldPalette.red) // Heart Rate
-        #expect(rows[1].tint == FieldPalette.green) // Steps
-        #expect(rows[2].tint == FieldPalette.orange) // Total Calories
-        #expect(rows[3].tint == FieldPalette.orange) // Active Calories
-        #expect(rows[4].tint == FieldPalette.orange) // Passive Calories
-        #expect(rows[5].tint == FieldPalette.indigo) // Floors
-        #expect(rows[6].tint == FieldPalette.green) // Body Battery
+        #expect(rows[0].tint == VitalPalette.heart) // Heart Rate
+        #expect(rows[1].tint == VitalPalette.energy) // Steps
+        #expect(rows[2].tint == VitalPalette.stress) // Total Calories
+        #expect(rows[3].tint == VitalPalette.stress) // Active Calories
+        #expect(rows[4].tint == VitalPalette.stress) // Passive Calories
+        #expect(rows[5].tint == VitalPalette.sleepDeep) // Floors
+        #expect(rows[6].tint == VitalPalette.energy) // Body Battery
     }
 
     @Test
-    func isActiveUpdatesFromRepository() async {
+    func isActiveUpdatesFromUseCase() async {
         let (sut, _, _, isActiveSource, _) = await makeViewModel()
 
         isActiveSource.yield(true)
@@ -134,14 +134,14 @@ struct LiveScreenViewModelTests {
     }
 
     @Test
-    func startAndStopForwardToRepository() async {
-        let (sut, repository, _, _, _) = await makeViewModel()
+    func startAndStopForwardToUseCase() async {
+        let (sut, useCase, _, _, _) = await makeViewModel()
 
         sut.start()
         sut.stop()
 
-        #expect(await waitUntil { repository.startVoidCallsCount == 1 })
-        #expect(await waitUntil { repository.stopVoidCallsCount == 1 })
+        #expect(await waitUntil { useCase.startVoidCallsCount == 1 })
+        #expect(await waitUntil { useCase.stopVoidCallsCount == 1 })
     }
 
     @Test
@@ -196,22 +196,25 @@ struct LiveScreenViewModelTests {
 
     private func makeViewModel() async -> (
         LiveScreenViewModel,
-        LiveMetricsRepositoryMock,
+        LiveMetricsUseCaseProtocolMock,
         TestStreamSource<LiveMetricsSnapshot?>,
         TestStreamSource<Bool>,
         TestStreamSource<Set<LiveMetric>>
     ) {
-        let repository = LiveMetricsRepositoryMock()
+        let useCase = LiveMetricsUseCaseProtocolMock()
         let snapshotSource = TestStreamSource<LiveMetricsSnapshot?>()
         let isActiveSource = TestStreamSource<Bool>()
         let unsupportedMetricsSource = TestStreamSource<Set<LiveMetric>>()
-        repository.underlyingSnapshot = snapshotSource.stream
-        repository.underlyingIsActive = isActiveSource.stream
-        repository.underlyingUnsupportedMetrics = unsupportedMetricsSource.stream
-        let sut = LiveScreenViewModel(repository: repository)
+        let state = LiveMetricsStateSnapshot(
+            snapshot: snapshotSource.stream,
+            isActive: isActiveSource.stream,
+            unsupportedMetrics: unsupportedMetricsSource.stream
+        )
+        useCase.executeLiveMetricsStateSnapshotReturnValue = state
+        let sut = LiveScreenViewModel(useCase: useCase)
         #expect(await snapshotSource.waitForSubscription())
         #expect(await isActiveSource.waitForSubscription())
         #expect(await unsupportedMetricsSource.waitForSubscription())
-        return (sut, repository, snapshotSource, isActiveSource, unsupportedMetricsSource)
+        return (sut, useCase, snapshotSource, isActiveSource, unsupportedMetricsSource)
     }
 }

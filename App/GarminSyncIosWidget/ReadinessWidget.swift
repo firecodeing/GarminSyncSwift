@@ -4,8 +4,8 @@ import WidgetKit
 /// Home-screen widget showing the Training Readiness Score as a stat
 /// (R1), in the Field Instrument design system (R2), recomputed from the
 /// app's shared SQLite store (R3). Supports exactly the small and medium
-/// families (D3, R1.1).
-@main
+/// families (D3, R1.1). Registered in `GarminSyncWidgetBundle` alongside
+/// the activity-gauge widget.
 struct ReadinessWidget: Widget {
     let kind = "ReadinessWidget"
 

@@ -1,19 +1,3 @@
-/*  Copyright (C) 2024-2026 Daniele Gobbetti, José Rebelo, Thomas Kuehne
- Swift port for garmin_sync_ios.
-
- This file is part of Gadgetbridge, ported under the terms of the
- GNU Affero General Public License as published by the Free Software
- Foundation, either version 3 of the License, or (at your option) any
- later version.
-
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU Affero General Public License for more details.
-
- You should have received a copy of the GNU Affero General Public License
- along with this program.  If not, see <https://www.gnu.org/licenses/>. */
-
 import FITSwiftSDK
 import Foundation
 
@@ -21,11 +5,23 @@ public struct FitWorkoutSession: Equatable, Sendable {
     public let startTime: Date?
     public let endTime: Date?
     public let sport: Sport?
+    public let subSport: SubSport?
     public let totalDistance: Double?
     public let totalElapsedTime: Double?
     public let averageHeartRate: UInt8?
     public let maxHeartRate: UInt8?
     public let totalCalories: UInt16?
+    public let averageSpeed: Double?
+    public let maxSpeed: Double?
+    public let averagePower: UInt16?
+    public let maxPower: UInt16?
+    public let normalizedPower: UInt16?
+    public let averageCadence: UInt8?
+    public let totalAscent: UInt16?
+    public let totalDescent: UInt16?
+    public let totalTrainingEffect: Double?
+    public let trainingStressScore: Double?
+    public let intensityFactor: Double?
 
     public init(
         startTime: Date?,
@@ -35,16 +31,40 @@ public struct FitWorkoutSession: Equatable, Sendable {
         totalElapsedTime: Double?,
         averageHeartRate: UInt8?,
         maxHeartRate: UInt8?,
-        totalCalories: UInt16?
+        totalCalories: UInt16?,
+        subSport: SubSport? = nil,
+        averageSpeed: Double? = nil,
+        maxSpeed: Double? = nil,
+        averagePower: UInt16? = nil,
+        maxPower: UInt16? = nil,
+        normalizedPower: UInt16? = nil,
+        averageCadence: UInt8? = nil,
+        totalAscent: UInt16? = nil,
+        totalDescent: UInt16? = nil,
+        totalTrainingEffect: Double? = nil,
+        trainingStressScore: Double? = nil,
+        intensityFactor: Double? = nil
     ) {
         self.startTime = startTime
         self.endTime = endTime
         self.sport = sport
+        self.subSport = subSport
         self.totalDistance = totalDistance
         self.totalElapsedTime = totalElapsedTime
         self.averageHeartRate = averageHeartRate
         self.maxHeartRate = maxHeartRate
         self.totalCalories = totalCalories
+        self.averageSpeed = averageSpeed
+        self.maxSpeed = maxSpeed
+        self.averagePower = averagePower
+        self.maxPower = maxPower
+        self.normalizedPower = normalizedPower
+        self.averageCadence = averageCadence
+        self.totalAscent = totalAscent
+        self.totalDescent = totalDescent
+        self.totalTrainingEffect = totalTrainingEffect
+        self.trainingStressScore = trainingStressScore
+        self.intensityFactor = intensityFactor
     }
 
     public var sportName: String? {

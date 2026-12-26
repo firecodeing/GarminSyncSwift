@@ -53,6 +53,9 @@ public enum FitFileTypeDetector {
     /// non-FIT file (error) from a FIT file with an unknown type (manual
     /// type selection).
     public static func analyze(_ data: [UInt8]) -> Detection {
+        // Compressed-timestamp records abort the SDK decoder, so such a file
+        // would read as "not a FIT file" even though its file_id decodes.
+        let data = FitCompressedTimestampExpander.expand(data)
         let decoder = Decoder(stream: InputStream(data: Data(data)))
         let broadcaster = MesgBroadcaster()
         let listener = FileIdTypeListener()

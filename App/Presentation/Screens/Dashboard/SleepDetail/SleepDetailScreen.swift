@@ -1,261 +1,170 @@
-import Domain
 import SwiftUI
 
-/// Apple Health-style sleep detail, restyled for the Field Instrument
-/// redesign: a D/W/M/Y range switcher. The DAY view shows a time-asleep hero
-/// metric and a connected sleep stages chart — bordered stage blocks at
-/// their stage level joined by connectors with concave fillets, an adaptive
-/// time grid, pinned stage labels, pinch zoom and tap inspection, with a
-/// caption showing the selected segment's stage and time range. The WEEK,
-/// MONTH and YEAR views show average time in bed / asleep in a metrics grid,
-/// one labeled stacked stage bar per day with tap annotations, and the stage
-/// averages as metric rows. The YEAR view aggregates the sessions into 12
-/// monthly stacked bars. All content loads per range through the screen view
-/// model; empty ranges show bare placeholder text. The view keeps pure
-/// presentation — layout, colors and chart rendering — while the view model
-/// owns the hypnogram and aggregation derivation.
+/// Sleep detail per the Vital redesign and the HTML parity revision
+/// (plan section 5): the native inline navigation header (user
+/// amendment: sub pages use the native iOS navigation bar), the
+/// restyled `DateNavRow` above the hero card, the hero card (last night
+/// / selected night, asleep duration, score badge, night window
+/// caption, and the Score / Vs your average / Bedtime variation stat
+/// row INSIDE the card), the stages card (full-width 44 pt stage strip
+/// with time ticks and tap inspection, distribution rows), the
+/// permanent "This week" card (average asleep, stacked stage bars with
+/// their average rule and day letters, weakest-night takeaway) and the
+/// insight card. There is no range switcher and no month/year content.
+/// Missing data renders the empty states — never a fabricated value
+/// (the bedtime variation cell keeps the honest value, never the
+/// mockup's unsourced consistency percentage). The page mounts the
+/// sleep mesh through `cardPageBackground` (AC-M1).
 struct SleepDetailScreen: View {
     @ObservedObject var viewModel: SleepDetailScreenViewModel
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
-                ChartRangeSwitcher(selection: $viewModel.selectedRange)
-                content
+            VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
+                DateNavRow(
+                    date: viewModel.selectedDate,
+                    canGoPrevious: viewModel.canGoPrevious,
+                    canGoNext: viewModel.canGoNext,
+                    onPrevious: { Task { await viewModel.shiftDay(by: -1) } },
+                    onNext: { Task { await viewModel.shiftDay(by: 1) } }
+                )
+                if viewModel.nightSession != nil {
+                    heroCard
+                    stagesCard
+                } else {
+                    placeholderCard
+                }
+                weekCard
+                if let message = viewModel.sleepInsight {
+                    InsightCard(
+                        accent: VitalPalette.sleepRem,
+                        leadIn: String(localized: "What this means:"),
+                        message: message
+                    )
+                }
             }
-            .padding(FieldLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
-        .fieldPageBackground()
-        .navigationTitle("Sleep")
-        .task(id: viewModel.selectedRange) {
+        .cardPageBackground(.sleep)
+        .navigationTitle(String(localized: "Sleep"))
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
             await viewModel.load()
         }
     }
 
-    @ViewBuilder
-    private var content: some View {
-        if viewModel.selectedRange == .day {
-            dayView
-        } else {
-            historyView
-        }
+    /// The hero card: the selected night's asleep duration as h/m value
+    /// parts followed by the full-size "asleep" word (the HTML `7h 42m
+    /// asleep` grammar), the score-plus-band badge, the night window
+    /// caption, and the stat row inside the card (Score / Vs your
+    /// average / Bedtime variation — the honest value, an em dash when
+    /// nil).
+    private var heroCard: some View {
+        MetricCard(
+            label: viewModel.heroLabel,
+            value: viewModel.asleepValueParts == nil ? viewModel.asleepValue : nil,
+            valueParts: viewModel.asleepValueParts,
+            valueSuffix: viewModel.asleepValueParts == nil ? nil : String(localized: "asleep"),
+            badge: viewModel.scoreBadge,
+            chart: { EmptyView() },
+            takeaway: viewModel.nightWindowCaption,
+            statRow: StatRow(
+                .init(label: String(localized: "Score"), value: viewModel.scoreValue),
+                .init(label: String(localized: "Vs your average"), value: viewModel.vsAverageValue ?? "—"),
+                .init(label: String(localized: "Bedtime variation"), value: viewModel.bedtimeVariationValue)
+            )
+        )
     }
 
-    @ViewBuilder
-    private var dayView: some View {
-        if
-            let session = viewModel.series?.latestSleepSession,
-            let events = viewModel.series?.sleepStageEvents,
-            !events.isEmpty
-        {
-            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
-                HeroMetric(
-                    label: String(localized: "Time Asleep"),
-                    value: DurationFormatters.long(viewModel.totalAsleep(of: session)),
-                    caption: viewModel.nightDateRange(session: session)
+    /// The stages card: the full-width 44 pt stage strip with time ticks
+    /// and drag-to-navigate nights, the always-present strip caption row
+    /// (the HTML `.strip-caption`: the drag hint, swapped to the tapped
+    /// segment's detail) at the HTML 8 pt gap, and the distribution rows
+    /// at the HTML 9 pt gap.
+    private var stagesCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(String(localized: "Stages through the night"))
+                .font(VitalType.metric)
+                .foregroundStyle(VitalPalette.ink)
+            VStack(alignment: .leading, spacing: 8) {
+                SleepStageStripView(
+                    segments: viewModel.stripSegments,
+                    showsTimeTicks: true,
+                    onInspect: { viewModel.selectedStripSegment = $0 },
+                    onNavigate: { direction in
+                        Task { await viewModel.shiftDay(by: direction == .next ? 1 : -1) }
+                    },
+                    segmentHeight: 44
                 )
-                stagesSection(session: session)
+                stripCaptionRow
             }
-        } else {
-            placeholderText
-        }
-    }
-
-    /// Sleep stages section: the connected stages chart with the adaptive
-    /// time grid and pinned stage labels, plus a caption with the tapped
-    /// segment's stage and time range. No card surface. The night window is
-    /// clamped so end is never before start: a persisted session with an
-    /// inverted date range would otherwise trap the chart's x-scale
-    /// ClosedRange.
-    private func stagesSection(session: MyDayStatsSnapshot.SleepSession) -> some View {
-        let nightStart = session.startDate
-        let nightEnd = max(session.endDate ?? session.startDate.addingTimeInterval(8 * 60 * 60), nightStart)
-        return VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
-            SleepStagesChart(
-                segments: viewModel.stageSegments(nightStart: nightStart, nightEnd: nightEnd),
-                nightStart: nightStart,
-                nightEnd: nightEnd,
-                selectedSegment: $viewModel.selectedSegment
-            )
-            Text(String(localized: "Pinch to zoom, horizontal drag to scroll, double-tap to reset."))
-                .font(FieldType.caption)
-                .foregroundStyle(FieldPalette.labelSecondary)
-            if let segment = viewModel.selectedSegment {
-                Text(viewModel.segmentCaption(segment))
-                    .font(FieldType.caption)
-                    .foregroundStyle(FieldPalette.labelSecondary)
-            }
-        }
-    }
-
-    // MARK: - WEEK / MONTH / YEAR
-
-    @ViewBuilder
-    private var historyView: some View {
-        let sessions = viewModel.series?.sleepSessions ?? []
-        if sessions.isEmpty {
-            placeholderText
-        } else {
-            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
-                averagesGrid(sessions: sessions)
-                dateRangeLabel(sessions: sessions)
-                stackedBarsSection(bars: viewModel.sleepBars(sessions: sessions))
-                stageAveragesRows(sessions: sessions)
-            }
-        }
-    }
-
-    /// Average time in bed / asleep over the visible range, as a two-column
-    /// metrics grid.
-    private func averagesGrid(sessions: [MyDayStatsSnapshot.SleepSession]) -> some View {
-        MetricsGrid(cells: [
-            MetricsGrid.MetricCell(
-                label: String(localized: "Avg. Time in Bed"),
-                value: DurationFormatters.long(viewModel.averageInBed(sessions: sessions))
-            ),
-            MetricsGrid.MetricCell(
-                label: String(localized: "Avg. Time Asleep"),
-                value: DurationFormatters.long(viewModel.averageAsleep(sessions: sessions))
-            ),
-        ])
-    }
-
-    @ViewBuilder
-    private func dateRangeLabel(sessions: [MyDayStatsSnapshot.SleepSession]) -> some View {
-        if let label = viewModel.dateRangeText(sessions: sessions) {
-            Text(label)
-                .font(FieldType.caption)
-                .foregroundStyle(FieldPalette.labelSecondary)
-        }
-    }
-
-    /// One stacked bar per entry, with day/month labels and tap
-    /// annotations showing the entry's stage durations. Segments use the
-    /// same per-stage gradients as the DAY stages chart, with rounded
-    /// outer caps. No card surface.
-    private func stackedBarsSection(bars: [SleepBar]) -> some View {
-        let maxTotal = bars.map(\.total).max() ?? 1
-        return VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
-            ForEach(bars) { bar in
-                HStack(spacing: FieldLayout.spacing8) {
-                    Text(bar.label)
-                        .font(FieldType.caption)
-                        .foregroundStyle(FieldPalette.labelSecondary)
-                        .frame(width: 34, alignment: .leading)
-                    GeometryReader { geometry in
-                        HStack(spacing: 0) {
-                            ForEach(segments(for: bar, maxTotal: maxTotal)) { segment in
-                                Rectangle()
-                                    .fill(segment.gradient)
-                                    .frame(width: segment.width * geometry.size.width)
-                            }
-                        }
-                    }
-                    .frame(height: 14)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    viewModel.selectedBar = bar
-                }
-            }
-            if let bar = viewModel.selectedBar {
-                Text(viewModel.barCaption(bar))
-                    .font(FieldType.caption)
-                    .foregroundStyle(FieldPalette.labelSecondary)
-            }
-            legendRow
-        }
-    }
-
-    private func segments(for bar: SleepBar, maxTotal: TimeInterval) -> [BarSegment] {
-        [
-            ("awake", bar.awake),
-            ("rem", bar.rem),
-            ("light", bar.light),
-            ("deep", bar.deep),
-        ]
-        .map { stage, duration in
-            BarSegment(
-                id: stage,
-                gradient: SleepStageStyle.gradient(for: stage),
-                width: CGFloat(duration / maxTotal)
-            )
-        }
-    }
-
-    private var legendRow: some View {
-        HStack(spacing: FieldLayout.spacing12) {
-            ForEach(lanes) { lane in
-                HStack(spacing: FieldLayout.spacing4) {
-                    Circle()
-                        .fill(lane.color)
-                        .frame(width: 8, height: 8)
-                    Text(lane.title)
-                        .font(FieldType.caption)
-                        .foregroundStyle(FieldPalette.labelSecondary)
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(viewModel.stageDistribution, id: \.stage) { row in
+                    DistributionRow(
+                        name: row.stage.localizedName,
+                        color: row.stage.color,
+                        duration: row.durationText,
+                        share: row.share
+                    )
                 }
             }
         }
+        .padding(VitalLayout.cardPadding)
+        .background(VitalPalette.card)
+        .clipShape(RoundedRectangle(cornerRadius: VitalLayout.cardRadius))
+        .overlay(
+            RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
+                .strokeBorder(VitalPalette.hairline)
+        )
+        .vitalCardShadow()
     }
 
-    /// Average stage durations over the visible range, as metric rows.
-    private func stageAveragesRows(sessions: [MyDayStatsSnapshot.SleepSession]) -> some View {
-        let averages = viewModel.stageAverages(sessions: sessions)
-        return VStack(alignment: .leading, spacing: 0) {
-            MetricRow(
-                title: String(localized: "Average Awake"),
-                value: DurationFormatters.long(averages.awake),
-                showsDivider: true
+    /// The always-present strip caption row (the HTML `.strip-caption`:
+    /// 12 pt semibold `ink2`, min-height 15): the localized drag hint,
+    /// swapped to the tapped segment's detail (AC-D5). The exactly-8 pt
+    /// strip-to-caption gap is the enclosing 8 pt VStack spacing.
+    private var stripCaptionRow: some View {
+        Text(viewModel.stripCaptionText)
+            .font(VitalType.caption)
+            .monospacedDigit()
+            .foregroundStyle(VitalPalette.ink2)
+            .frame(minHeight: 15, alignment: .leading)
+    }
+
+    /// The permanent "This week" card: the average-asleep value as h/m
+    /// parts followed by the full-size "average" word (the HTML `7h 21m
+    /// average` grammar), the stacked stage bars with their dashed
+    /// average rule and day letters, and the weakest-night takeaway.
+    private var weekCard: some View {
+        MetricCard(
+            label: String(localized: "This week"),
+            value: viewModel.weekAverageValueParts == nil ? "—" : nil,
+            valueParts: viewModel.weekAverageValueParts,
+            valueSuffix: viewModel.weekAverageValueParts == nil ? nil : String(localized: "average"),
+            chart: {
+                StackedStageBars(
+                    title: String(localized: "This week"),
+                    sessions: viewModel.weekSessions,
+                    domain: ChartWindows.weekDomain()
+                )
+            },
+            takeaway: viewModel.weekCardTakeaway
+        )
+    }
+
+    /// The empty-data card: "No synced data yet" inside a card surface.
+    private var placeholderCard: some View {
+        Text(String(localized: "No synced data yet"))
+            .font(VitalType.bodyText)
+            .foregroundStyle(VitalPalette.ink2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(VitalLayout.cardPadding)
+            .background(VitalPalette.card)
+            .clipShape(RoundedRectangle(cornerRadius: VitalLayout.cardRadius))
+            .overlay(
+                RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
+                    .strokeBorder(VitalPalette.hairline)
             )
-            MetricRow(
-                title: String(localized: "Average REM"),
-                value: DurationFormatters.long(averages.rem),
-                showsDivider: true
-            )
-            MetricRow(
-                title: String(localized: "Average Core"),
-                value: DurationFormatters.long(averages.core),
-                showsDivider: true
-            )
-            MetricRow(
-                title: String(localized: "Average Deep"),
-                value: DurationFormatters.long(averages.deep)
-            )
-        }
-    }
-
-    // MARK: - Shared
-
-    private var lanes: [Lane] {
-        [
-            Lane(stage: "awake", title: viewModel.stageTitle(for: "awake"), color: FieldPalette.labelSecondary),
-            Lane(stage: "rem", title: viewModel.stageTitle(for: "rem"), color: FieldPalette.teal),
-            Lane(stage: "light", title: viewModel.stageTitle(for: "light"), color: FieldPalette.garminBlue),
-            Lane(stage: "deep", title: viewModel.stageTitle(for: "deep"), color: FieldPalette.indigo),
-        ]
-    }
-
-    private var placeholderText: some View {
-        Text("No synced data for this period")
-            .font(FieldType.body)
-            .foregroundStyle(FieldPalette.labelSecondary)
-    }
-
-    // MARK: - Nested types
-
-    private struct Lane: Identifiable {
-        let stage: String
-        let title: String
-        let color: Color
-
-        var id: String { stage }
-    }
-
-    private struct BarSegment: Identifiable {
-        let id: String
-        let gradient: LinearGradient
-        /// Fraction of the full row width.
-        let width: CGFloat
+            .vitalCardShadow()
     }
 }

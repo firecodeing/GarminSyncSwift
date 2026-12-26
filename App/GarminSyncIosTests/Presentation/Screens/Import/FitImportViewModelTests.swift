@@ -84,7 +84,10 @@ struct FitImportViewModelTests {
             .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoHealthKitEnabledBoolResultVoidFitImportErrorReturnValue
             = importResult
         let reloadBox = ReloadStatsBox()
-        let sut = FitImportViewModel(service: repository, reloadStats: { reloadBox.increment() })
+        let sut = FitImportViewModel(
+            useCase: FitImportUseCase(repository: repository),
+            reloadStats: { reloadBox.increment() }
+        )
         return Fixture(sut: sut, repository: repository, reloadBox: reloadBox)
     }
 
@@ -120,6 +123,152 @@ struct FitImportViewModelTests {
         fixture.sut.filePickerDidFinish(with: .failure(TestError.pickFailed))
 
         #expect(fixture.sut.state == .failed(.filePickerFailed))
+    }
+
+    // MARK: - Multi-file batches
+
+    @Test
+    func multipleFilesImportSequentiallyAndReloadOnce() async {
+        let device = DeviceInfo(deviceId: "device-1", name: "Test Watch")
+        let fixture = makeFixture(resolution: .device(device))
+
+        fixture.sut.filePickerDidFinish(
+            with: .success([Self.fakeURL, Self.fakeURL, Self.fakeURL])
+        )
+
+        #expect(await waitUntil { fixture.sut.state == .succeeded })
+        #expect(fixture.importCallsCount == 3)
+        #expect(fixture.reloadBox.value == 1)
+        #expect(fixture.sut.successMessage == String(localized: "The FIT files were imported."))
+    }
+
+    @Test
+    func deviceIsResolvedOnceForTheWholeBatch() async {
+        let stored = DeviceInfo(deviceId: "device-1", name: "Stored Watch")
+        let fixture = makeFixture(knownDevices: [stored])
+
+        fixture.sut.filePickerDidFinish(with: .success([Self.fakeURL, Self.fakeURL]))
+        #expect(await waitUntil { fixture.sut.state == .awaitingDeviceSelection })
+        #expect(fixture.resolveDeviceCallsCount == 1)
+
+        fixture.sut.devicePickerDidSelect(stored)
+
+        #expect(await waitUntil { fixture.sut.state == .succeeded })
+        #expect(fixture.resolveDeviceCallsCount == 1)
+        #expect(fixture.importCallsCount == 2)
+        let devices = fixture.repository
+            .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoHealthKitEnabledBoolResultVoidFitImportErrorReceivedInvocations
+            .map(\.device)
+        #expect(devices == [stored, stored])
+    }
+
+    @Test
+    func failureMidBatchContinuesWithTheRemainingFiles() async {
+        let device = DeviceInfo(deviceId: "device-1", name: "Test Watch")
+        // The mock fails every import: file 1 fails inline, file 2 runs
+        // anyway — a bad file never stops the batch.
+        let fixture = makeFixture(resolution: .device(device), importResult: .failure(.saveFailed))
+
+        fixture.sut.filePickerDidFinish(with: .success([Self.fakeURL, Self.fakeURL]))
+
+        // Both files ran and both failed: the batch ends with the error
+        // alert naming the first failure.
+        #expect(await waitUntil { fixture.sut.state == .failed(.saveFailed) })
+        #expect(fixture.importCallsCount == 2)
+        #expect(fixture.reloadBox.value == 0)
+        #expect(fixture.sut.fileStatuses.count == 2)
+        #expect(fixture.sut.fileStatuses.allSatisfy {
+            if case .failed(.saveFailed) = $0.progress { return true }
+            return false
+        })
+    }
+
+    @Test
+    func partialBatchShowsInlineFailuresAndSucceeds() async {
+        // The first file fails, the second succeeds: the batch continues
+        // past the failure, the list marks each outcome inline, and the
+        // completion alert names how many made it.
+        let repository = FlakyImportRepository(importResults: [.failure(.parseFailed), .success(())])
+        let reloadBox = ReloadStatsBox()
+        let sut = FitImportViewModel(
+            useCase: FitImportUseCase(repository: repository),
+            reloadStats: { reloadBox.increment() }
+        )
+
+        sut.filePickerDidFinish(with: .success([Self.fakeURL, Self.fakeURL]))
+
+        #expect(await waitUntil { sut.state == .succeeded })
+        #expect(sut.fileStatuses[0].progress == .failed(.parseFailed))
+        #expect(sut.fileStatuses[1].progress == .succeeded)
+        #expect(
+            sut.successMessage
+                == String(format: NSLocalizedString("Imported %d of %d files.", comment: ""), 1, 2)
+        )
+        #expect(reloadBox.value == 1)
+    }
+
+    /// Repository double whose `importFile` returns one queued result per
+    /// call, so a batch can mix failures and successes.
+    private final class FlakyImportRepository: FitFileImportRepository, @unchecked Sendable {
+        private let lock = NSLock()
+        private var importResults: [Result<Void, FitImportError>]
+
+        init(importResults: [Result<Void, FitImportError>]) {
+            self.importResults = importResults
+        }
+
+        public func loadPickedFile(url: URL) async -> Result<PickedFitFile, FitImportError> {
+            .success(PickedFitFile(data: FitImportViewModelTestData.pickedBytes, detectedType: .activity))
+        }
+
+        public func resolveDevice() async -> ImportDeviceResolution {
+            .device(DeviceInfo(deviceId: "device-1", name: "Test Watch"))
+        }
+
+        public func validateImport(
+            data: [UInt8],
+            fileType: GarminSyncFileType
+        ) async -> Result<Void, FitImportError> {
+            .success(())
+        }
+
+        public func knownDevices() async -> [DeviceInfo] { [] }
+
+        public func importFile(
+            data: [UInt8],
+            fileType: GarminSyncFileType,
+            to device: DeviceInfo?,
+            healthKitEnabled: Bool
+        ) async -> Result<Void, FitImportError> {
+            lock.lock()
+            defer { lock.unlock() }
+            guard importResults.count > 1 else {
+                return importResults.first ?? .success(())
+            }
+            return importResults.removeFirst()
+        }
+    }
+
+    @Test
+    func batchStatusTextCountsThroughTheFiles() async {
+        let fixture = makeFixture(
+            loadResult: .success(PickedFitFile(data: FitImportViewModelTestData.pickedBytes, detectedType: nil))
+        )
+
+        fixture.sut.filePickerDidFinish(with: .success([Self.fakeURL, Self.fakeURL]))
+        #expect(await waitUntil { fixture.sut.state == .awaitingTypeSelection })
+
+        // The first of two files is waiting for its type: the status line
+        // counts 1 of 2.
+        #expect(
+            fixture.sut.importingStatusText
+                == String(format: NSLocalizedString("Importing file %d of %d…", comment: ""), 1, 2)
+        )
+
+        fixture.sut.typePickerDidCancel()
+
+        #expect(fixture.sut.state == .idle)
+        #expect(fixture.importCallsCount == 0)
     }
 
     @Test

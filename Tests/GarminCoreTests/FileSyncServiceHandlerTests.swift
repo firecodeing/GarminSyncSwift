@@ -90,11 +90,15 @@ struct FileSyncServiceHandlerTests {
         service.itemListResponse = response
         _ = handler.handle(service)
 
-        #expect(handler.pendingDownloads.count == 2)
+        // FIT_TYPE_2 (settings) is pulled: the sync downloads it for the
+        // settings parser, so all three resolvable items queue.
+        #expect(handler.pendingDownloads.count == 3)
         #expect(handler.pendingDownloads[0].uid.mostSignificant == 1)
         #expect(handler.pendingDownloads[0].dataType.gdxmlString == "FIT_TYPE_4")
         #expect(handler.pendingDownloads[1].uid.mostSignificant == 2)
         #expect(handler.pendingDownloads[1].dataType.gdxmlString == "FIT_TYPE_4")
+        #expect(handler.pendingDownloads[2].uid.mostSignificant == 3)
+        #expect(handler.pendingDownloads[2].dataType.gdxmlString == "FIT_TYPE_2")
     }
 
     @Test
@@ -340,7 +344,11 @@ struct FileSyncServiceHandlerTests {
 
         #expect(handler.markSynced(makeItem(uidMost: 1)) == nil)
         #expect(handler.markSynced(makeItem(uidMost: 2, gdxmlString: "TYPE_42")) == nil)
-        #expect(handler.markSynced(makeItem(uidMost: 3, gdxmlString: "FIT_TYPE_2")) == nil)
+        // Sports (FIT_TYPE_3) is known but not pulled, so it is never
+        // marked synced; settings (FIT_TYPE_2) is pulled — the sync
+        // downloads and parses it, then marks it ready on the watch.
+        #expect(handler.markSynced(makeItem(uidMost: 3, gdxmlString: "FIT_TYPE_3")) == nil)
+        #expect(handler.markSynced(makeItem(uidMost: 5, gdxmlString: "FIT_TYPE_2")) != nil)
         #expect(handler.markSynced(makeItem(uidMost: 4, gdxmlString: "ErrorShutdownReports")) != nil)
     }
 

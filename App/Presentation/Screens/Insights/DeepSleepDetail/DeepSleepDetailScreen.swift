@@ -1,63 +1,54 @@
 import Domain
 import SwiftUI
 
-/// Deep Sleep Debt detail page for the Field Instrument redesign: the
-/// 7-night deficit as a hero metric, the bare deep-minutes bar chart for the
-/// last 30 nights with tap/scrub inspection, and the 7-night average against
-/// the baseline as metric rows.
+/// Deep Sleep Debt detail per the Vital redesign (plan section 5.9): the
+/// hero card (deficit minutes, badge, deep-minutes bar chart over the
+/// passed-in series, takeaway), the 7-night average vs baseline StatRow,
+/// and an insight card restating the finding in plain language. The page
+/// mounts the sleep mesh through `cardPageBackground` (AC-M1).
 struct DeepSleepDetailScreen: View {
     let series: [ChartPoint]
     let result: DeepSleepDebtResult
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
-                HeroMetric(
+            VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
+                MetricCard(
                     label: String(localized: "Deep sleep deficit"),
                     value: "\(Int(result.deficitMinutes))",
                     unit: String(localized: "min"),
-                    caption: String(localized: "7-night average vs baseline")
+                    badge: InsightsCardContent.deepSleepDebtBadge(for: result),
+                    chart: {
+                        MetricBarChart(
+                            title: String(localized: "Deep sleep minutes"),
+                            unit: String(localized: "min"),
+                            accent: VitalPalette.sleepDeep,
+                            points: series
+                        )
+                    },
+                    takeaway: InsightsCardContent.deepSleepDebtTakeaway(for: result),
+                    statRow: StatRow(
+                        .init(
+                            label: String(localized: "7-night average"),
+                            value: "\(Int(result.averageDeepMinutes))",
+                            unit: String(localized: "min")
+                        ),
+                        .init(
+                            label: String(localized: "Baseline"),
+                            value: "\(Int(result.baselineDeepMinutes))",
+                            unit: String(localized: "min")
+                        )
+                    )
                 )
-                chartSection
-                VStack(spacing: 0) {
-                    MetricRow(
-                        title: String(localized: "7-night average"),
-                        value: minutesValue(result.averageDeepMinutes),
-                        showsDivider: true
-                    )
-                    MetricRow(
-                        title: String(localized: "Baseline"),
-                        value: minutesValue(result.baselineDeepMinutes)
-                    )
-                }
+                InsightCard(
+                    accent: VitalPalette.sleepDeep,
+                    leadIn: String(localized: "What this means:"),
+                    message: InsightsCardContent.deepSleepDebtInsightMessage(for: result)
+                )
             }
-            .padding(FieldLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
-        .fieldPageBackground()
+        .cardPageBackground(.sleep)
         .navigationTitle(String(localized: "Deep Sleep Debt"))
-    }
-
-    /// Bare bar chart section: a section header over the chart, with no card
-    /// surface around either.
-    private var chartSection: some View {
-        VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
-            Text(String(localized: "Deep sleep minutes"))
-                .font(FieldType.title)
-                .foregroundStyle(FieldPalette.labelPrimary)
-            InspectableBarChart(
-                title: String(localized: "Deep sleep minutes"),
-                unit: String(localized: "min"),
-                tint: FieldPalette.indigo,
-                points: series.map { InspectableBarChart.BarPoint(day: $0.date, value: $0.value) }
-            )
-        }
-    }
-
-    /// Minutes value for a deep-sleep figure.
-    private func minutesValue(_ minutes: Double) -> String {
-        String(
-            format: NSLocalizedString("%d min", comment: "Deep sleep minutes"),
-            Int(minutes)
-        )
     }
 }

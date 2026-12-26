@@ -168,6 +168,35 @@ struct SyncPersistenceServiceTests {
     }
 
     @Test
+    func reImportedSleepFileRefreshesSessionTotals() async throws {
+        let service = try makeService()
+        try await service.persist(sleepResult(), deviceId: deviceId, deviceName: deviceName)
+
+        // A re-sent sleep file carrying the same night plus a trailing REM
+        // block: the night's stage events are replaced wholesale with the
+        // file's authoritative set, and the session's duration aggregates
+        // are recomputed from it.
+        let refreshed = sleepResult(extraRemBlock: true)
+        try await service.persist(refreshed, deviceId: deviceId, deviceName: deviceName)
+
+        let sessions = try await service.withDatabase { db in
+            try SleepSession.all.fetchAll(db).map {
+                (deepDuration: $0.deepDuration, lightDuration: $0.lightDuration, remDuration: $0.remDuration)
+            }
+        }
+        #expect(sessions.count == 1)
+        let session = try #require(sessions.first)
+        #expect(session.deepDuration == 13_800)
+        #expect(session.lightDuration == 7_200)
+        #expect(session.remDuration == 5_400)
+
+        let stageEventCount = try await service.withDatabase { db in
+            try SleepStageEvent.all.fetchAll(db).count
+        }
+        #expect(stageEventCount == 3)
+    }
+
+    @Test
     func persistsHrvResult() async throws {
         let service = try makeService()
         try await service.persist(hrvResult(), deviceId: deviceId, deviceName: deviceName)
@@ -407,24 +436,34 @@ struct SyncPersistenceServiceTests {
         ))
     }
 
-    private func sleepResult() -> FitParseResult {
+    private func sleepResult(extraRemBlock: Bool = false) -> FitParseResult {
         let start = Date(timeIntervalSince1970: 3_000_000)
+        var events = [
+            FitSleepEvent(
+                startDate: start.addingTimeInterval(600),
+                endDate: start.addingTimeInterval(14_400),
+                stage: .deep
+            ),
+            FitSleepEvent(
+                startDate: start.addingTimeInterval(14_400),
+                endDate: start.addingTimeInterval(21_600),
+                stage: .light
+            ),
+        ]
+        if extraRemBlock {
+            events.append(
+                FitSleepEvent(
+                    startDate: start.addingTimeInterval(21_600),
+                    endDate: start.addingTimeInterval(27_000),
+                    stage: .rem
+                )
+            )
+        }
         return .sleep(FitSleepData(
             session: FitSleepSession(
                 inBedStartDate: start,
                 inBedEndDate: start.addingTimeInterval(28_800),
-                events: [
-                    FitSleepEvent(
-                        startDate: start.addingTimeInterval(600),
-                        endDate: start.addingTimeInterval(14_400),
-                        stage: .deep
-                    ),
-                    FitSleepEvent(
-                        startDate: start.addingTimeInterval(14_400),
-                        endDate: start.addingTimeInterval(21_600),
-                        stage: .light
-                    ),
-                ]
+                events: events
             ),
             assessments: [FitSleepAssessment(
                 date: start,

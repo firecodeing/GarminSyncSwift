@@ -3,8 +3,9 @@ import UniformTypeIdentifiers
 
 /// Dedicated FIT file import screen (D1), reached from the Settings screen
 /// row. Hosts the `.fileImporter` document picker restricted to `.fit`
-/// files, the import flow status, the manual type and device picker sheets,
-/// and the persisted HealthKit export toggle.
+/// files with multi-selection — the picked files import one at a time, in
+/// selection order — plus the import flow status, the manual type and
+/// device picker sheets, and the persisted HealthKit export toggle.
 @MainActor
 struct FitImportScreen: View {
     @ObservedObject var viewModel: FitImportViewModel
@@ -20,6 +21,13 @@ struct FitImportScreen: View {
                     isOn: $viewModel.exportToHealthKit
                 )
             }
+            if !viewModel.fileStatuses.isEmpty {
+                Section(String(localized: "Files")) {
+                    ForEach(viewModel.fileStatuses) { status in
+                        FitImportFileRow(status: status)
+                    }
+                }
+            }
             Section {
                 statusView
             }
@@ -28,7 +36,7 @@ struct FitImportScreen: View {
         .fileImporter(
             isPresented: $viewModel.isImportFilePickerPresented,
             allowedContentTypes: [UTType(filenameExtension: "fit")].compactMap { $0 },
-            allowsMultipleSelection: false
+            allowsMultipleSelection: true
         ) { result in
             viewModel.filePickerDidFinish(with: result)
         } onCancellation: {
@@ -59,7 +67,7 @@ struct FitImportScreen: View {
                 viewModel.dismissSuccess()
             }
         } message: {
-            Text(String(localized: "The FIT file was imported."))
+            Text(viewModel.successMessage)
         }
     }
 
@@ -71,7 +79,7 @@ struct FitImportScreen: View {
         case .pickingFile, .detecting, .parsing, .importing:
             HStack {
                 ProgressView()
-                Text(String(localized: "Importing…"))
+                Text(viewModel.importingStatusText)
             }
         case .awaitingTypeSelection:
             Text(String(localized: "Choose the file type to continue."))
@@ -102,5 +110,46 @@ struct FitImportScreen: View {
             },
             set: { if !$0 { viewModel.dismissSuccess() } }
         )
+    }
+
+    /// One row of the import list: the file's name with its inline
+    /// progress — a spinner while importing, a checkmark when imported, a
+    /// cross and the error text when the file failed.
+    private struct FitImportFileRow: View {
+        let status: FitImportViewModel.FileImportStatus
+
+        var body: some View {
+            HStack(alignment: .top, spacing: 8) {
+                statusIcon
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(status.displayName)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if case .failed(let error) = status.progress {
+                        Text(FitImportViewModel.message(for: error))
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+
+        @ViewBuilder
+        private var statusIcon: some View {
+            switch status.progress {
+            case .pending:
+                Image(systemName: "doc")
+                    .foregroundStyle(.secondary)
+            case .importing:
+                ProgressView()
+            case .succeeded:
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            case .failed:
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.red)
+            }
+        }
     }
 }

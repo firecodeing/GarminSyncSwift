@@ -64,11 +64,18 @@ struct GarminSyncIosApp: App {
         let healthStatsRepository: any HealthStatsRepository
         let myDayStatsRepository: any MyDayStatsRepository
         let healthKitService = HealthKitExportService()
+        // Bumped after every saved write (BLE sync, FIT import, debug
+        // seed): the snapshot caches of the dashboard/My Day/insights use
+        // cases recompute only when this version moves.
+        let dataVersion = DataVersionStore()
         // Reloads the home-screen widget after every saved write, on every
-        // save path (BLE sync, FIT import, debug seed) (A8, R3.4).
+        // save path (A8, R3.4).
         let service = SyncPersistenceService(
             healthKitRepository: healthKitService,
-            onDataSaved: { WidgetCenter.shared.reloadAllTimelines() }
+            onDataSaved: {
+                dataVersion.bump()
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         )
         let fitImportService = FitFileImportService(
             persistence: service,
@@ -102,10 +109,23 @@ struct GarminSyncIosApp: App {
         // The subscription task keeps running for the app's lifetime.
         WidgetReloadObserver().observe(progress: syncPipeline.progress)
         let resetSyncedFlagsUseCase = ResetSyncedFlagsUseCase(repository: fileSyncService)
-        let dashboardHealthStats = DashboardHealthStats(repository: healthStatsRepository)
-        let myDayStats = MyDayStats(repository: myDayStatsRepository)
-        let healthInsights = HealthInsights(repository: healthStatsRepository)
+        let dashboardHealthStats = DashboardHealthStats(
+            repository: healthStatsRepository,
+            cache: SnapshotCache(version: dataVersion)
+        )
+        let myDayStats = MyDayStats(
+            repository: myDayStatsRepository,
+            cache: SnapshotCache(version: dataVersion)
+        )
+        let healthInsights = HealthInsights(
+            repository: healthStatsRepository,
+            cache: SnapshotCache(version: dataVersion)
+        )
         let graphSeries = GraphSeries(
+            healthStatsRepository: healthStatsRepository,
+            myDayStatsRepository: myDayStatsRepository
+        )
+        let restingHeartRateStats = RestingHeartRateStats(
             healthStatsRepository: healthStatsRepository,
             myDayStatsRepository: myDayStatsRepository
         )
@@ -146,12 +166,23 @@ struct GarminSyncIosApp: App {
             scanStateUseCase: scanStateUseCase,
             disconnectUseCase: disconnectUseCase,
             forgetDeviceUseCase: forgetDeviceUseCase,
+            batteryHistoryUseCase: BatteryHistoryUseCase(repository: service),
             reconnectLastDeviceUseCase: reconnectLastDeviceUseCase
         )
-        let fitFileImportUseCase = FitFileImportUseCase(repository: fitImportService)
+        // Created before the import wiring so its reload can be captured
+        // by the import's completion closure.
+        let insightsViewModel = InsightsScreenViewModel(
+            useCase: healthInsights,
+            stateUseCase: dashboardStateUseCase
+        )
         fitImportViewModel = FitImportViewModel(
-            useCase: fitFileImportUseCase,
-            reloadStats: { dashboardViewModel.loadHealthStats() }
+            useCase: FitImportUseCase(repository: fitImportService),
+            reloadStats: {
+                dashboardViewModel.loadHealthStats()
+                // A manual import writes the same tables a sync writes:
+                // the insights recompute so the tab reflects the new data.
+                insightsViewModel.load()
+            }
         )
         #if DEBUG
         // The controller's init performs the launch-time restore of the
@@ -167,12 +198,14 @@ struct GarminSyncIosApp: App {
         #endif
         activityDetailScreenViewModel = ActivityDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
-            healthStatsUseCase: dashboardHealthStats,
-            graphSeriesUseCase: graphSeries
+            graphSeriesUseCase: graphSeries,
+            activityDetailUseCase: ActivityDetailUseCase(repository: healthStatsRepository),
+            goalsUseCase: UserGoalsUseCase(repository: myDayStatsRepository)
         )
         sleepDetailScreenViewModel = SleepDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
-            graphSeriesUseCase: graphSeries
+            graphSeriesUseCase: graphSeries,
+            sleepDetailUseCase: SleepDetailUseCase(repository: myDayStatsRepository)
         )
         stressDetailScreenViewModel = StressDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
@@ -181,23 +214,22 @@ struct GarminSyncIosApp: App {
         )
         bodyBatteryDetailScreenViewModel = BodyBatteryDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
-            myDayStatsUseCase: myDayStats,
             graphSeriesUseCase: graphSeries
         )
         heartRateDetailScreenViewModel = HeartRateDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
             healthStatsUseCase: dashboardHealthStats,
-            graphSeriesUseCase: graphSeries
+            graphSeriesUseCase: graphSeries,
+            restingHeartRateUseCase: restingHeartRateStats,
+            liveMetricsUseCase: liveMetricsUseCase,
+            hrZonesUseCase: HrZonesUseCase(repository: service)
         )
         hrvDetailScreenViewModel = HrvDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
             myDayStatsUseCase: myDayStats,
             graphSeriesUseCase: graphSeries
         )
-        insightsScreenViewModel = InsightsScreenViewModel(
-            useCase: healthInsights,
-            stateUseCase: dashboardStateUseCase
-        )
+        insightsScreenViewModel = insightsViewModel
         backgroundSyncManager = BackgroundSyncManager(
             repository: bleRepository,
             store: registrationStore

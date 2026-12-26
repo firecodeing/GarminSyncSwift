@@ -166,6 +166,30 @@ public final class ScanScreenViewModel: ObservableObject {
         return .welcome
     }
 
+    /// The device-list heading's found-count text.
+    var discoveredCountText: String {
+        String(localized: "\(discoveredDevices.count) devices found")
+    }
+
+    /// A discovered device's display name, falling back to the localized
+    /// "Unknown Device" when the advertisement carried no name.
+    func displayName(for device: GarminDevice) -> String {
+        device.name ?? String(localized: "Unknown Device")
+    }
+
+    /// A discovered device's signal-strength badge: the localized
+    /// "%d dBm" text tinted by the signal-strength zone.
+    func signalBadge(for device: GarminDevice) -> StatusBadge {
+        let text = String(
+            format: NSLocalizedString("%d dBm", comment: "Discovered device signal strength"),
+            device.rssi
+        )
+        return StatusBadge(
+            text: text,
+            tint: SignalStrengthMapper.pillTint(for: device.rssi)
+        )
+    }
+
     /// The pairing UI presentation for the current phase and connection
     /// state, per the state-to-screen mapping (first match wins): the
     /// bond-ask prompt, the connecting/initializing progress, the

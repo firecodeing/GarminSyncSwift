@@ -1,49 +1,48 @@
 import Domain
 import SwiftUI
 
-/// Recovery Gap detail page for the Field Instrument redesign: the 30-night
-/// nocturnal-HRV baseline as a hero metric, the bare nightly-median line
-/// chart for the last 30 nights with tap/scrub inspection, and the
-/// suppressed-night count as a metric row.
+/// Recovery Gap detail per the Vital redesign (plan section 5.9): the
+/// hero card (30-night nocturnal-HRV baseline, badge, nightly-median
+/// bar chart over the passed-in series, takeaway), the suppressed-night
+/// StatRow, and an insight card restating the finding in plain language.
+/// The page mounts the HRV mesh through `cardPageBackground` (AC-M1).
 struct RecoveryDetailScreen: View {
     let series: [ChartPoint]
     let result: RecoveryGapResult
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
-                HeroMetric(
+            VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
+                MetricCard(
                     label: String(localized: "Nocturnal HRV"),
                     value: "\(Int(result.baselineHrv))",
                     unit: String(localized: "ms"),
-                    caption: String(localized: "30-night baseline")
+                    badge: InsightsCardContent.recoveryGapBadge(for: result),
+                    chart: {
+                        MetricBarChart(
+                            title: String(localized: "Nocturnal HRV"),
+                            unit: String(localized: "ms"),
+                            accent: VitalPalette.hrv,
+                            points: series
+                        )
+                    },
+                    takeaway: InsightsCardContent.recoveryGapTakeaway(for: result),
+                    statRow: StatRow(
+                        .init(
+                            label: String(localized: "Suppressed nights · last 7 days"),
+                            value: "\(result.suppressedNights)"
+                        )
+                    )
                 )
-                chartSection
-                MetricRow(
-                    title: String(localized: "Suppressed nights · last 7 days"),
-                    value: "\(result.suppressedNights)"
+                InsightCard(
+                    accent: VitalPalette.hrv,
+                    leadIn: String(localized: "What this means:"),
+                    message: InsightsCardContent.recoveryGapInsightMessage(for: result)
                 )
             }
-            .padding(FieldLayout.screenInset)
+            .padding(VitalLayout.pageInsets)
         }
-        .fieldPageBackground()
+        .cardPageBackground(.hrv)
         .navigationTitle(String(localized: "Recovery Gap"))
-    }
-
-    /// Bare line chart section: a section header over the chart, with no
-    /// card surface around either.
-    private var chartSection: some View {
-        VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
-            Text(String(localized: "Nocturnal HRV"))
-                .font(FieldType.title)
-                .foregroundStyle(FieldPalette.labelPrimary)
-            InspectableLineChart(
-                points: series.map {
-                    InspectableLineChart.LinePoint(timestamp: $0.date, value: $0.value)
-                },
-                unit: String(localized: "ms"),
-                tint: FieldPalette.teal
-            )
-        }
     }
 }

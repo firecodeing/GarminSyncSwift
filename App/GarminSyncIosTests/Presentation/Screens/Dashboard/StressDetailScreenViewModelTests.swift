@@ -76,38 +76,6 @@ struct StressDetailScreenViewModelTests {
     }
 
     @Test
-    func summarySentenceMapsRestDurationThresholds() async {
-        let (sut, _, _, _) = await makeViewModel()
-
-        #expect(
-            sut.summarySentence(restDuration: 10 * 60)
-                == String(localized: "You had almost no restful moments on this day…")
-        )
-        #expect(
-            sut.summarySentence(restDuration: 60 * 60)
-                == String(localized: "You had some restful moments on this day.")
-        )
-        #expect(
-            sut.summarySentence(restDuration: 180 * 60)
-                == String(localized: "You had plenty of restful moments on this day.")
-        )
-    }
-
-    @Test
-    func shiftDayMovesTheSelectedDate() async {
-        let (sut, _, _, _) = await makeViewModel()
-        let start = sut.selectedDate
-
-        sut.shiftDay(by: -1)
-
-        let calendar = Calendar.current
-        #expect(calendar.date(byAdding: .day, value: -1, to: start) == sut.selectedDate)
-
-        sut.shiftDay(by: 1)
-        #expect(sut.selectedDate == start)
-    }
-
-    @Test
     func loadAnchorsTheSeriesOnTheEndOfTheSelectedDay() async throws {
         let (sut, graphSeriesUseCase, myDayStatsUseCase, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
@@ -169,6 +137,113 @@ struct StressDetailScreenViewModelTests {
 
         #expect(sut.series == nil)
         #expect(sut.stressSamples.isEmpty)
+    }
+
+    // MARK: - Day navigation and derivations (AC-D6/AC-D7/AC-D11)
+
+    @Test
+    func loadForClampsAtTodayAndTheWindowStart() async {
+        let (sut, _, _, dataDeviceIdSubject) = await makeViewModel()
+        dataDeviceIdSubject.yield(UUID().uuidString)
+        #expect(await waitUntil { sut.dataDeviceId != nil })
+
+        await sut.load(for: Date().addingTimeInterval(5 * 24 * 3_600))
+        #expect(Calendar.current.isDate(sut.selectedDate, inSameDayAs: Date()))
+        #expect(sut.canGoNext == false)
+
+        await sut.load(for: Date().addingTimeInterval(-100 * 24 * 3_600))
+        #expect(sut.selectedDate == sut.navigationWindowStart)
+        #expect(sut.canGoPrevious == false)
+    }
+
+    @Test
+    func navigatedDayWithoutSamplesRendersEmDashes() async {
+        let (sut, _, _, dataDeviceIdSubject) = await makeViewModel()
+        dataDeviceIdSubject.yield(UUID().uuidString)
+        #expect(await waitUntil { sut.dataDeviceId != nil })
+
+        await sut.load(for: Date().addingTimeInterval(-2 * 24 * 3_600))
+
+        #expect(sut.samples(for: sut.selectedDate).isEmpty)
+        #expect(sut.stressValue == "—")
+        #expect(sut.stressBadge == nil)
+        #expect(sut.spikeTakeaway == nil)
+        #expect(sut.dayChartPoints.isEmpty)
+    }
+
+    @Test
+    func spikeTakeawayNamesTheLargestSpikeTimeBucket() async {
+        let (sut, _, _, _) = await makeViewModel()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let peakDate = today.addingTimeInterval(14.5 * 3_600)
+        sut.selectedDate = today
+        sut.stressSamples = [
+            stressPoint(at: today.addingTimeInterval(10 * 3_600), value: 20),
+            stressPoint(at: peakDate, value: 85),
+            stressPoint(at: today.addingTimeInterval(18 * 3_600), value: 40),
+        ]
+
+        #expect(
+            sut.spikeTakeaway
+                == String(format: "Stress peaked around %@.", DateFormatters.timeOfDay(peakDate))
+        )
+    }
+
+    @Test
+    func dayMarkersAreFilteredToTheSelectedDay() async {
+        let (sut, _, _, _) = await makeViewModel()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        sut.selectedDate = today
+        sut.stressMarkers = [
+            MyDayStatsSnapshot.ActivityMarker(date: yesterday.addingTimeInterval(3_600), title: "Run"),
+            MyDayStatsSnapshot.ActivityMarker(date: today.addingTimeInterval(3_600), title: "Walk"),
+        ]
+
+        #expect(sut.dayMarkers.count == 1)
+        #expect(sut.dayMarkers.first?.title == "Walk")
+    }
+
+    @Test
+    func stressBadgeFollowsTheCategoryMapper() async {
+        let (sut, _, _, _) = await makeViewModel()
+        let start = Date()
+        sut.selectedDate = start
+        sut.stressSamples = [stressPoint(at: start, value: 30)]
+
+        #expect(sut.stressValue == "30")
+        #expect(sut.stressBadge?.text == "low")
+        #expect(sut.stressBadge?.tint == .info)
+
+        sut.stressSamples = [stressPoint(at: start, value: 90)]
+        #expect(sut.stressBadge?.text == "high")
+        #expect(sut.stressBadge?.tint == .accent(.heartRate))
+
+        sut.stressSamples = []
+        #expect(sut.stressBadge == nil)
+    }
+
+    @Test
+    func rangeDerivationsFollowTheBucketedSeries() async {
+        let (sut, _, _, _) = await makeViewModel()
+        sut.selectedRange = .month
+        sut.series = GraphSeriesSnapshot(
+            metric: .stress,
+            range: .month,
+            points: [
+                GraphSeriesSnapshot.Point(date: Date(), value: 20),
+                GraphSeriesSnapshot.Point(date: Date(), value: 40),
+                GraphSeriesSnapshot.Point(date: Date(), value: 60),
+            ]
+        )
+
+        #expect(sut.rangePoints.count == 3)
+        #expect(sut.rangeMinValue == "20")
+        #expect(sut.rangeAverageValue == "40")
+        #expect(sut.rangeMaxValue == "60")
+        #expect(sut.rangeLabel == "This month")
     }
 
     private func stressPoint(at date: Date, value: Int) -> MyDayStatsSnapshot.StressPoint {

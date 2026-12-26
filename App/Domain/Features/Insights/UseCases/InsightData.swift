@@ -39,34 +39,43 @@ public struct InsightData {
         return result
     }
 
-    /// The nocturnal window a timestamp belongs to: samples from 22:00 to
-    /// 06:00 belong to the night that began the previous evening. Returns
-    /// the night's calendar day, or nil outside the window.
-    public func nocturnalNight(of timestamp: Date) -> Date? {
-        let components = calendar.dateComponents([.hour], from: timestamp)
-        guard let hour = components.hour else { return nil }
-        let day = calendar.startOfDay(for: timestamp)
-        if hour >= 22 { return day }
-        if hour < 6 { return calendar.date(byAdding: .day, value: -1, to: day) }
+    /// The night (keyed by the calendar day of the session's start) whose
+    /// session covers `timestamp`: from the recorded time-to-bed to the
+    /// recorded wake time, both taken from the data — never a fixed clock
+    /// window (user amendment: "sleep math should be done from time to
+    /// bed to the next morning, get both from the data"). Nil when no
+    /// session covers the timestamp.
+    public func nightCovering(_ timestamp: Date) -> Date? {
+        for session in sessions {
+            guard
+                let end = session.endDate,
+                session.startDate <= timestamp, timestamp <= end else
+            {
+                continue
+            }
+            return calendar.startOfDay(for: session.startDate)
+        }
         return nil
     }
 
-    /// Median nocturnal HRV per night.
+    /// Median nocturnal HRV per night, over the samples inside each
+    /// night's session window (time-to-bed to wake time).
     public var nightlyHrv: [Date: Double] {
         var samplesByNight: [Date: [Double]] = [:]
         for point in hrvPoints {
-            guard let night = nocturnalNight(of: point.timestamp) else { continue }
+            guard let night = nightCovering(point.timestamp) else { continue }
             samplesByNight[night, default: []].append(point.value)
         }
         return samplesByNight.mapValues { InsightStatistics.median($0) ?? 0 }
     }
 
-    /// Lowest 30-minute rolling average of overnight heart rate per night.
-    /// Requires at least two samples in the nocturnal window.
+    /// Lowest 30-minute rolling average of overnight heart rate per
+    /// night, over the samples inside each night's session window.
+    /// Requires at least two samples in the window.
     public var nightlyRhr: [Date: Double] {
         var samplesByNight: [Date: [HeartRatePoint]] = [:]
         for point in heartRates {
-            guard let night = nocturnalNight(of: point.timestamp) else { continue }
+            guard let night = nightCovering(point.timestamp) else { continue }
             samplesByNight[night, default: []].append(point)
         }
         var result: [Date: Double] = [:]

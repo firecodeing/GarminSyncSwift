@@ -8,13 +8,13 @@ public final class LiveScreenViewModel: ObservableObject {
     @Published var isActive = false
     @Published var unsupportedMetrics: Set<LiveMetric> = []
 
-    private let useCase: LiveMetricsUseCaseProtocol
-    /// Structured subscriptions to the use-case streams; cancelled with
+    private let useCase: any LiveMetricsUseCaseProtocol
+    /// Structured subscriptions to the use case streams; cancelled with
     /// the view model. Each loop body writes `@Published` state, so the
     /// tasks keep the inherited Main-actor entry.
     private var stateTasks: [Task<Void, Never>] = []
 
-    public init(useCase: LiveMetricsUseCaseProtocol) {
+    public init(useCase: any LiveMetricsUseCaseProtocol) {
         self.useCase = useCase
         let state = useCase.execute()
         stateTasks.append(Task { [weak self] in
@@ -46,7 +46,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Heart Rate"),
                     value: heartRateText,
                     systemImage: "heart.fill",
-                    tint: FieldPalette.red
+                    tint: VitalPalette.heart
                 )
             ),
             (
@@ -55,7 +55,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Steps"),
                     value: stepsText,
                     systemImage: "figure.walk",
-                    tint: FieldPalette.green
+                    tint: VitalPalette.energy
                 )
             ),
             (
@@ -64,7 +64,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Total Calories"),
                     value: caloriesText,
                     systemImage: "flame.fill",
-                    tint: FieldPalette.orange
+                    tint: VitalPalette.stress
                 )
             ),
             (
@@ -73,7 +73,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Active Calories"),
                     value: activeCaloriesText,
                     systemImage: "flame",
-                    tint: FieldPalette.orange
+                    tint: VitalPalette.stress
                 )
             ),
             (
@@ -82,7 +82,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Passive Calories"),
                     value: passiveCaloriesText,
                     systemImage: "flame.circle.fill",
-                    tint: FieldPalette.orange
+                    tint: VitalPalette.stress
                 )
             ),
             (
@@ -91,7 +91,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Floors"),
                     value: floorsText,
                     systemImage: "figure.stairs",
-                    tint: FieldPalette.indigo
+                    tint: VitalPalette.sleepDeep
                 )
             ),
             (
@@ -100,7 +100,7 @@ public final class LiveScreenViewModel: ObservableObject {
                     title: String(localized: "Body Battery"),
                     value: bodyBatteryText,
                     systemImage: "battery.75",
-                    tint: FieldPalette.green
+                    tint: VitalPalette.energy
                 )
             ),
         ]

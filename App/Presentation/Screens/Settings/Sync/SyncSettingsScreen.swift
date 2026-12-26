@@ -27,6 +27,15 @@ struct SyncSettingsScreen: View {
                 }
                 .disabled(viewModel.syncDisabled)
                 .prominentGlassButtonStyle()
+                if let resetProgressText = viewModel.resetProgressText {
+                    HStack {
+                        Text(resetProgressText)
+                        Spacer()
+                        ProgressView()
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
                 syncCard
                 ForEach(Array(viewModel.discoveredFiles.enumerated()), id: \.offset) { _, file in
                     Label(file.type.localizedDisplayName, systemImage: "doc")

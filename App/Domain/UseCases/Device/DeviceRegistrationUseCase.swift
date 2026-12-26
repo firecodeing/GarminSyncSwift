@@ -1,6 +1,10 @@
 import Foundation
 
 public struct DeviceRegistrationSnapshot {
+    /// The registration state at the moment of the call, so a freshly
+    /// launched app renders its first frame with the right root screen
+    /// instead of flashing the pairing flow until the stream delivers.
+    public let isDeviceRegisteredNow: Bool
     public let isDeviceRegistered: AsyncStream<Bool>
 }
 
@@ -19,6 +23,7 @@ public struct DeviceRegistrationUseCase: DeviceRegistrationUseCaseProtocol {
 
     public func execute() -> DeviceRegistrationSnapshot {
         DeviceRegistrationSnapshot(
+            isDeviceRegisteredNow: store.isDeviceRegistered,
             isDeviceRegistered: store.isDeviceRegisteredStream
         )
     }

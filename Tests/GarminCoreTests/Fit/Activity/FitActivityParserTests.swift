@@ -112,6 +112,47 @@ struct FitActivityParserTests {
     }
 
     @Test
+    func capturesEnrichedSessionSummaryFields() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg(.activity))
+
+        let session = SessionMesg()
+        try session.setStartTime(DateTime(timestamp: 3_600))
+        try session.setTimestamp(DateTime(timestamp: 5_400))
+        try session.setSport(.running)
+        try session.setSubSport(.street)
+        try session.setAvgSpeed(3.0)
+        try session.setMaxSpeed(5.5)
+        try session.setAvgPower(210)
+        try session.setMaxPower(340)
+        try session.setNormalizedPower(230)
+        try session.setAvgCadence(88)
+        try session.setTotalAscent(320)
+        try session.setTotalDescent(300)
+        try session.setTotalTrainingEffect(3.2)
+        try session.setTrainingStressScore(68.5)
+        try session.setIntensityFactor(0.92)
+        encoder.write(mesg: session)
+
+        let parser = FitActivityParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        let parsed = try #require(parser.sessions.first)
+        #expect(parsed.subSport == .street)
+        #expect(parsed.averageSpeed == 3.0)
+        #expect(parsed.maxSpeed == 5.5)
+        #expect(parsed.averagePower == 210)
+        #expect(parsed.maxPower == 340)
+        #expect(parsed.normalizedPower == 230)
+        #expect(parsed.averageCadence == 88)
+        #expect(parsed.totalAscent == 320)
+        #expect(parsed.totalDescent == 300)
+        #expect(parsed.totalTrainingEffect == 3.2)
+        #expect(parsed.trainingStressScore == 68.5)
+        #expect(parsed.intensityFactor == 0.92)
+    }
+
+    @Test
     func capturesEventsAndTimeInZone() throws {
         let encoder = Encoder()
         encoder.write(mesg: try Self.fileIdMesg(.activity))
@@ -213,6 +254,50 @@ struct FitActivityParserTests {
     }
 
     @Test
+    func capturesHrZoneConfigSortedByZoneIndex() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg(.activity))
+
+        let zonesTarget = ZonesTargetMesg()
+        try zonesTarget.setMaxHeartRate(190)
+        try zonesTarget.setThresholdHeartRate(172)
+        encoder.write(mesg: zonesTarget)
+        // Zone rows written out of order: the boundaries must still come
+        // back ascending by message index.
+        for (index, high) in [(UInt16(3), UInt8(153)), (0, 115), (4, 190), (1, 134), (2, 144)] {
+            let zone = HrZoneMesg()
+            try zone.setMessageIndex(index)
+            try zone.setHighBpm(high)
+            encoder.write(mesg: zone)
+        }
+
+        let parser = FitActivityParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        let config = try #require(parser.hrZoneConfig)
+        #expect(config.maxHeartRate == 190)
+        #expect(config.thresholdHeartRate == 172)
+        #expect(config.zoneHighBpm == [115, 134, 144, 153, 190])
+        #expect(parser.data.hrZoneConfig == config)
+    }
+
+    @Test
+    func zeroZoneValuesAreTreatedAsUnset() throws {
+        let encoder = Encoder()
+        encoder.write(mesg: try Self.fileIdMesg(.activity))
+
+        let zonesTarget = ZonesTargetMesg()
+        try zonesTarget.setMaxHeartRate(0)
+        try zonesTarget.setThresholdHeartRate(0)
+        encoder.write(mesg: zonesTarget)
+
+        let parser = FitActivityParser()
+        try parser.parse([UInt8](encoder.close()))
+
+        #expect(parser.hrZoneConfig == nil)
+    }
+
+    @Test
     func parsesActivityFixtureIntoSessionsRecordsAndLaps() throws {
         guard let url = Bundle.module.url(
             forResource: "10000000001_ACTIVITY",
@@ -232,6 +317,9 @@ struct FitActivityParserTests {
         #expect(parser.sports.count == 5)
         #expect(parser.events.count == 6)
         #expect(parser.timeInZones.count == 41)
+        // The fixture's zones_target carries only unset (0) values, so
+        // no zone configuration is reported from it.
+        #expect(parser.hrZoneConfig == nil)
 
         let firstSession = try #require(parser.sessions.first)
         #expect(firstSession.startTime == Self.dateFromIso("2024-11-28T05:09:21Z"))

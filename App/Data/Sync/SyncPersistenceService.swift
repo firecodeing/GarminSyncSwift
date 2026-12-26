@@ -132,20 +132,37 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             try persistHrv(data, in: db, deviceID: deviceID)
         case .vitals(let data):
             try persistVitals(data, in: db, deviceID: deviceID)
+        case .goals(let data):
+            try persistGoals(data, in: db, deviceID: deviceID)
+        case .settings(let data):
+            try persistSettings(data, in: db, deviceID: deviceID)
         }
     }
 
     private static func persistActivity(_ data: FitActivityData, in db: Database, deviceID: Device.ID?) throws {
         var workoutIDByStartDate: [Date: Workout.ID] = [:]
-        for workout in fetchForDevice(Workout.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, in: db) {
+        for workout in try domainRows(
+            deviceID: deviceID,
+            deviceRows: { id in Workout.where { $0.deviceID.eq(id) } },
+            standaloneRows: { Workout.where { #sql("\($0.deviceID) IS NULL") } },
+            in: db
+        ) {
             workoutIDByStartDate[workout.startDate] = workout.id
         }
-        var lapKeys = existingKeys(
-            WorkoutLap.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.startTime, in: db
+        var lapKeys = try Set(
+            existingKeys(
+                deviceID: deviceID,
+                keyed: { id in WorkoutLap.where { $0.deviceID.eq(id) }.select { $0.startTime } },
+                standaloneKeyed: { WorkoutLap.where { #sql("\($0.deviceID) IS NULL") }.select { $0.startTime } },
+                in: db
+            ).compactMap { $0 }
         )
-        var recordKeys = existingKeys(
-            ActivityRecord.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.timestamp, in: db
-        )
+        var recordKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in ActivityRecord.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: { ActivityRecord.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
+            in: db
+        ))
         var sessions: [FitWorkoutSession] = []
         var workoutIDs: [Workout.ID] = []
         for session in data.sessions {
@@ -161,12 +178,24 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
                 title: session.sportName ?? "Workout",
                 startDate: startDate,
                 sport: session.sportName,
+                subSport: session.subSport.map { String(describing: $0) },
                 endDate: session.endTime,
                 distance: session.totalDistance,
                 duration: session.totalElapsedTime,
                 averageHeartRate: session.averageHeartRate.map { Int($0) },
                 maxHeartRate: session.maxHeartRate.map { Int($0) },
                 calories: session.totalCalories.map { Int($0) },
+                averageSpeed: session.averageSpeed,
+                maxSpeed: session.maxSpeed,
+                averagePower: session.averagePower.map { Int($0) },
+                maxPower: session.maxPower.map { Int($0) },
+                normalizedPower: session.normalizedPower.map { Int($0) },
+                averageCadence: session.averageCadence.map { Int($0) },
+                totalAscent: session.totalAscent.map { Int($0) },
+                totalDescent: session.totalDescent.map { Int($0) },
+                totalTrainingEffect: session.totalTrainingEffect,
+                trainingStressScore: session.trainingStressScore,
+                intensityFactor: session.intensityFactor,
                 deviceID: deviceID
             )
             try Workout.insert { workout }.execute(db)
@@ -216,6 +245,60 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             recordKeys.insert(timestamp)
         }
+        var timeInZoneKeys = try Set(
+            existingKeys(
+                deviceID: deviceID,
+                keyed: { id in WorkoutTimeInZone.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+                standaloneKeyed: {
+                    WorkoutTimeInZone.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp }
+                },
+                in: db
+            ).compactMap { $0 }
+        )
+        for timeInZone in data.timeInZones {
+            guard let timestamp = timeInZone.timestamp, !timeInZoneKeys.contains(timestamp) else { continue }
+            let zones = Array(timeInZone.timeInHrZone.prefix(5))
+            try WorkoutTimeInZone.insert {
+                WorkoutTimeInZone(
+                    timestamp: timestamp,
+                    zone1: zones.indices.contains(0) ? zones[0] : nil,
+                    zone2: zones.indices.contains(1) ? zones[1] : nil,
+                    zone3: zones.indices.contains(2) ? zones[2] : nil,
+                    zone4: zones.indices.contains(3) ? zones[3] : nil,
+                    zone5: zones.indices.contains(4) ? zones[4] : nil,
+                    workoutID: Self.matchingWorkoutID(
+                        date: timestamp, sessions: sessions, workoutIDs: workoutIDs
+                    ),
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            timeInZoneKeys.insert(timestamp)
+        }
+        // The watch's HR zone configuration: state, not history — the
+        // device's row is replaced wholesale so the latest zone setup wins.
+        if let config = data.hrZoneConfig {
+            try deleteDomainRows(
+                deviceID: deviceID,
+                deviceRows: { id in HrZoneConfigEntry.where { $0.deviceID.eq(id) } },
+                standaloneRows: { HrZoneConfigEntry.where { #sql("\($0.deviceID) IS NULL") } },
+                in: db
+            )
+            let boundaries = Array(config.zoneHighBpm.prefix(5))
+            try HrZoneConfigEntry.insert {
+                HrZoneConfigEntry(
+                    maxHeartRate: config.maxHeartRate.map { Int($0) },
+                    thresholdHeartRate: config.thresholdHeartRate.map { Int($0) },
+                    boundary1: boundaries.indices.contains(0) ? Int(boundaries[0]) : nil,
+                    boundary2: boundaries.indices.contains(1) ? Int(boundaries[1]) : nil,
+                    boundary3: boundaries.indices.contains(2) ? Int(boundaries[2]) : nil,
+                    boundary4: boundaries.indices.contains(3) ? Int(boundaries[3]) : nil,
+                    boundary5: boundaries.indices.contains(4) ? Int(boundaries[4]) : nil,
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+        }
     }
 
     /// Links a lap or record to the workout of the session whose time range
@@ -236,9 +319,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
     }
 
     private static func persistMonitoring(_ data: FitMonitoringData, in db: Database, deviceID: Device.ID?) throws {
-        var sampleKeys = existingKeys(
-            ActivitySample.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.timestamp, in: db
-        )
+        var sampleKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in ActivitySample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: { ActivitySample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
+            in: db
+        ))
         for sample in data.samples {
             guard let date = sample.date else { continue }
             if sampleKeys.contains(date) { continue }
@@ -262,9 +348,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             sampleKeys.insert(date)
         }
-        var restingHeartRateKeys = existingKeys(
-            RestingHeartRateEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.date, in: db
-        )
+        var restingHeartRateKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in RestingHeartRateEntry.where { $0.deviceID.eq(id) }.select { $0.date } },
+            standaloneKeyed: { RestingHeartRateEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.date } },
+            in: db
+        ))
         for sample in data.restingHeartRates {
             guard let date = sample.date else { continue }
             if restingHeartRateKeys.contains(date) { continue }
@@ -279,9 +368,14 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             restingHeartRateKeys.insert(date)
         }
-        var restingMetabolicRateKeys = existingKeys(
-            RestingMetabolicRateEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.date, in: db
-        )
+        var restingMetabolicRateKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in RestingMetabolicRateEntry.where { $0.deviceID.eq(id) }.select { $0.date } },
+            standaloneKeyed: {
+                RestingMetabolicRateEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.date }
+            },
+            in: db
+        ))
         for sample in data.restingMetabolicRates {
             guard let date = sample.date else { continue }
             if restingMetabolicRateKeys.contains(date) { continue }
@@ -295,9 +389,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             restingMetabolicRateKeys.insert(date)
         }
-        var stressKeys = existingKeys(
-            StressSample.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.timestamp, in: db
-        )
+        var stressKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in StressSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: { StressSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
+            in: db
+        ))
         for sample in data.stresses {
             guard let timestamp = sample.timestamp else { continue }
             if stressKeys.contains(timestamp) { continue }
@@ -307,9 +404,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             stressKeys.insert(timestamp)
         }
-        var bodyBatteryKeys = existingKeys(
-            BodyBatterySample.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.timestamp, in: db
-        )
+        var bodyBatteryKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in BodyBatterySample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: { BodyBatterySample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
+            in: db
+        ))
         for sample in data.bodyBatterySamples {
             guard let timestamp = sample.timestamp else { continue }
             if bodyBatteryKeys.contains(timestamp) { continue }
@@ -319,9 +419,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             bodyBatteryKeys.insert(timestamp)
         }
-        var spo2Keys = existingKeys(
-            Spo2Sample.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.timestamp, in: db
-        )
+        var spo2Keys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in Spo2Sample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: { Spo2Sample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
+            in: db
+        ))
         for sample in data.spo2Samples {
             guard let timestamp = sample.timestamp else { continue }
             if spo2Keys.contains(timestamp) { continue }
@@ -337,9 +440,14 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             spo2Keys.insert(timestamp)
         }
-        var respirationRateKeys = existingKeys(
-            RespirationRateSample.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.timestamp, in: db
-        )
+        var respirationRateKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in RespirationRateSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: {
+                RespirationRateSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp }
+            },
+            in: db
+        ))
         for sample in data.respirationRateSamples {
             guard let timestamp = sample.timestamp else { continue }
             if respirationRateKeys.contains(timestamp) { continue }
@@ -349,60 +457,171 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             respirationRateKeys.insert(timestamp)
         }
-        var hrvKeys = existingKeys(
-            HrvSample.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.timestamp, in: db
-        )
+        var hrvKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in HrvSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: { HrvSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
+            in: db
+        ))
         for sample in data.hrvSamples {
             guard let timestamp = sample.timestamp, let value = sample.value else { continue }
             if hrvKeys.contains(timestamp) { continue }
             try HrvSample.insert { HrvSample(timestamp: timestamp, value: value, deviceID: deviceID) }.execute(db)
             hrvKeys.insert(timestamp)
         }
-        // Battery samples are parsed but not persisted: the plan defines no
-        // table for them.
+        var batteryKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in BatterySampleEntry.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: { BatterySampleEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
+            in: db
+        ))
+        for sample in data.batterySamples {
+            guard let timestamp = sample.timestamp else { continue }
+            if batteryKeys.contains(timestamp) { continue }
+            try BatterySampleEntry.insert {
+                BatterySampleEntry(
+                    timestamp: timestamp,
+                    level: sample.capacity.map { Int($0) },
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            batteryKeys.insert(timestamp)
+        }
+    }
+
+    /// Persists the goals the watch synced: the user's current Garmin Connect
+    /// goals. Goals are state, not history — the device's rows are replaced
+    /// wholesale on every goals sync, so a changed goal value lands even
+    /// when its start date is unchanged.
+    private static func persistGoals(_ data: FitGoalsData, in db: Database, deviceID: Device.ID?) throws {
+        try deleteDomainRows(
+            deviceID: deviceID,
+            deviceRows: { id in GoalEntry.where { $0.deviceID.eq(id) } },
+            standaloneRows: { GoalEntry.where { #sql("\($0.deviceID) IS NULL") } },
+            in: db
+        )
+        for sample in data.samples {
+            guard let type = sample.type else { continue }
+            try GoalEntry.insert {
+                GoalEntry(
+                    type: Int(type.rawValue),
+                    value: sample.value.map { Double($0) },
+                    targetValue: sample.targetValue.map { Double($0) },
+                    recurrence: sample.recurrence.map { Int($0.rawValue) },
+                    enabled: sample.enabled,
+                    startDate: sample.startDate,
+                    endDate: sample.endDate,
+                    sport: sample.sport.map { String(describing: $0) },
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+        }
+    }
+
+    /// Persists the user profile from the watch's settings file. Like goals,
+    /// the profile is current state: the device's row is replaced wholesale
+    /// on every settings sync.
+    private static func persistSettings(_ data: FitSettingsData, in db: Database, deviceID: Device.ID?) throws {
+        guard let profile = data.profile else { return }
+        try deleteDomainRows(
+            deviceID: deviceID,
+            deviceRows: { id in UserProfileEntry.where { $0.deviceID.eq(id) } },
+            standaloneRows: { UserProfileEntry.where { #sql("\($0.deviceID) IS NULL") } },
+            in: db
+        )
+        try UserProfileEntry.insert {
+            UserProfileEntry(
+                date: profile.date,
+                gender: profile.gender.map { String(describing: $0) },
+                age: profile.age.map { Int($0) },
+                height: profile.height,
+                weight: profile.weight,
+                restingHeartRate: profile.restingHeartRate.map { Int($0) },
+                maxHeartRate: profile.maxHeartRate.map { Int($0) },
+                maxRunningHeartRate: profile.maxRunningHeartRate.map { Int($0) },
+                maxBikingHeartRate: profile.maxBikingHeartRate.map { Int($0) },
+                deviceID: deviceID
+            )
+        }
+        .execute(db)
+    }
+
+    /// Deletes every row in `deviceID`'s domain of the query's table (the
+    /// device's rows, or the standalone rows when nil), one row per delete
+    /// as before: the state tables (goals, user profile, HR zone configs)
+    /// are replaced wholesale so the latest sync wins.
+    private static func deleteDomainRows<Q: SelectStatement>(
+        deviceID: Device.ID?,
+        deviceRows: (Device.ID) -> Q,
+        standaloneRows: () -> Q,
+        in db: Database
+    ) throws
+        where Q.QueryValue == (), Q.Joins == (), Q.From: PrimaryKeyedTable, Q.From.QueryOutput == Q.From
+    {
+        for row in try domainRows(
+            deviceID: deviceID,
+            deviceRows: deviceRows,
+            standaloneRows: standaloneRows,
+            in: db
+        ) {
+            try Q.From.delete(row).execute(db)
+        }
+    }
+
+    /// The rows already stored in `deviceID`'s domain of the query's table
+    /// (the device's rows, or the standalone rows when nil), fetched with
+    /// the device predicate in SQL so only matching rows are decoded. The
+    /// two closures build the same shaped query for the two dedup domains;
+    /// a single generic helper over the table type cannot satisfy the typed
+    /// DSL's associated-type constraints, so each call site spells its
+    /// table's predicate itself.
+    private static func domainRows<Q: SelectStatement>(
+        deviceID: Device.ID?,
+        deviceRows: (Device.ID) -> Q,
+        standaloneRows: () -> Q,
+        in db: Database
+    ) throws -> [Q.From.QueryOutput]
+        where Q.QueryValue == (), Q.Joins == ()
+    {
+        let query = if let deviceID { deviceRows(deviceID) } else { standaloneRows() }
+        return try query.fetchAll(db)
     }
 
     private static func persistSleep(_ data: FitSleepData, in db: Database, deviceID: Device.ID?) throws {
-        var sessionKeys = existingKeys(
-            SleepSession.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.startDate, in: db
-        )
+        var sessionKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in SleepSession.where { $0.deviceID.eq(id) }.select { $0.startDate } },
+            standaloneKeyed: { SleepSession.where { #sql("\($0.deviceID) IS NULL") }.select { $0.startDate } },
+            in: db
+        ))
         if let session = data.session {
-            var deepDuration = 0.0
-            var lightDuration = 0.0
-            var remDuration = 0.0
-            var awakeDuration = 0.0
-            for event in session.events {
-                let duration = event.endDate.timeIntervalSince(event.startDate)
-                switch event.stage {
-                case .deep: deepDuration += duration
-                case .light: lightDuration += duration
-                case .rem: remDuration += duration
-                case .awake: awakeDuration += duration
-                }
+            // The night's stage events are replaced wholesale: a re-sent
+            // sleep file carries the watch's authoritative whole-night
+            // stage picture, and the rows already stored may come from an
+            // older parse of the same file — merging the two by start
+            // date would mix stale and fresh blocks. The session's
+            // duration aggregates are then recomputed from the new event
+            // set, so the hero "asleep" number and the hypnogram always
+            // describe the same data.
+            let window = session.inBedStartDate...session.inBedEndDate
+            for row in try domainRows(
+                deviceID: deviceID,
+                deviceRows: { id in
+                    SleepStageEvent.where { $0.deviceID.eq(id) }
+                        .where { $0.startDate >= window.lowerBound && $0.startDate <= window.upperBound }
+                },
+                standaloneRows: {
+                    SleepStageEvent.where { #sql("\($0.deviceID) IS NULL") }
+                        .where { $0.startDate >= window.lowerBound && $0.startDate <= window.upperBound }
+                },
+                in: db
+            ) {
+                try SleepStageEvent.delete(row).execute(db)
             }
-            if !sessionKeys.contains(session.inBedStartDate) {
-                try SleepSession.insert {
-                    SleepSession(
-                        startDate: session.inBedStartDate,
-                        endDate: session.inBedEndDate,
-                        deepDuration: deepDuration,
-                        lightDuration: lightDuration,
-                        remDuration: remDuration,
-                        awakeDuration: awakeDuration,
-                        overallScore: data.assessments.last?.overallScore.map { Int($0) },
-                        deviceID: deviceID
-                    )
-                }
-                .execute(db)
-                sessionKeys.insert(session.inBedStartDate)
-            }
-            // Persist each FIT stage event for the DAY hypnogram, keeping the
-            // SleepSession duration aggregation above unchanged.
-            var stageEventKeys = existingKeys(
-                SleepStageEvent.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.startDate, in: db
-            )
+            var nightEvents: [(startDate: Date, endDate: Date, stage: String)] = []
             for event in session.events {
-                if stageEventKeys.contains(event.startDate) { continue }
                 try SleepStageEvent.insert {
                     SleepStageEvent(
                         startDate: event.startDate,
@@ -412,12 +631,71 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
                     )
                 }
                 .execute(db)
-                stageEventKeys.insert(event.startDate)
+                nightEvents.append(
+                    (startDate: event.startDate, endDate: event.endDate, stage: event.stage.rawValue)
+                )
+            }
+
+            var deepDuration = 0.0
+            var lightDuration = 0.0
+            var remDuration = 0.0
+            var awakeDuration = 0.0
+            for event in nightEvents {
+                let duration = max(event.endDate.timeIntervalSince(event.startDate), 0)
+                switch event.stage {
+                case SleepStage.deep.rawValue: deepDuration += duration
+                case SleepStage.light.rawValue: lightDuration += duration
+                case SleepStage.rem.rawValue: remDuration += duration
+                case SleepStage.awake.rawValue: awakeDuration += duration
+                default: break
+                }
+            }
+            let overallScore = data.assessments.last?.overallScore.map { Int($0) }
+            if sessionKeys.contains(session.inBedStartDate) {
+                if var existing = try domainRows(
+                    deviceID: deviceID,
+                    deviceRows: { id in
+                        SleepSession.where { $0.deviceID.eq(id) && $0.startDate.eq(session.inBedStartDate) }
+                    },
+                    standaloneRows: {
+                        SleepSession.where { #sql("\($0.deviceID) IS NULL") }
+                            .where { $0.startDate.eq(session.inBedStartDate) }
+                    },
+                    in: db
+                ).first {
+                    existing.endDate = session.inBedEndDate
+                    existing.deepDuration = deepDuration
+                    existing.lightDuration = lightDuration
+                    existing.remDuration = remDuration
+                    existing.awakeDuration = awakeDuration
+                    if let overallScore {
+                        existing.overallScore = overallScore
+                    }
+                    try? SleepSession.update(existing).execute(db)
+                }
+            } else {
+                try SleepSession.insert {
+                    SleepSession(
+                        startDate: session.inBedStartDate,
+                        endDate: session.inBedEndDate,
+                        deepDuration: deepDuration,
+                        lightDuration: lightDuration,
+                        remDuration: remDuration,
+                        awakeDuration: awakeDuration,
+                        overallScore: overallScore,
+                        deviceID: deviceID
+                    )
+                }
+                .execute(db)
+                sessionKeys.insert(session.inBedStartDate)
             }
         }
-        var assessmentKeys = existingKeys(
-            SleepAssessmentEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.date, in: db
-        )
+        var assessmentKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in SleepAssessmentEntry.where { $0.deviceID.eq(id) }.select { $0.date } },
+            standaloneKeyed: { SleepAssessmentEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.date } },
+            in: db
+        ))
         for assessment in data.assessments {
             guard let date = assessment.date else { continue }
             if assessmentKeys.contains(date) { continue }
@@ -438,9 +716,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             assessmentKeys.insert(date)
         }
-        var napKeys = existingKeys(
-            NapEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.startDate, in: db
-        )
+        var napKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in NapEntry.where { $0.deviceID.eq(id) }.select { $0.startDate } },
+            standaloneKeyed: { NapEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.startDate } },
+            in: db
+        ))
         for nap in data.naps {
             guard let startDate = nap.startDate else { continue }
             if napKeys.contains(startDate) { continue }
@@ -448,9 +729,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
                 .execute(db)
             napKeys.insert(startDate)
         }
-        var disruptionKeys = existingKeys(
-            SleepDisruptionEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.date, in: db
-        )
+        var disruptionKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in SleepDisruptionEntry.where { $0.deviceID.eq(id) }.select { $0.date } },
+            standaloneKeyed: { SleepDisruptionEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.date } },
+            in: db
+        ))
         for disruption in data.disruptions {
             guard let date = disruption.date else { continue }
             if disruptionKeys.contains(date) { continue }
@@ -468,9 +752,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
     }
 
     private static func persistHrv(_ data: FitHrvData, in db: Database, deviceID: Device.ID?) throws {
-        var summaryKeys = existingKeys(
-            HrvSummaryEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.date, in: db
-        )
+        var summaryKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in HrvSummaryEntry.where { $0.deviceID.eq(id) }.select { $0.date } },
+            standaloneKeyed: { HrvSummaryEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.date } },
+            in: db
+        ))
         for summary in data.summaries {
             guard let date = summary.date else { continue }
             if summaryKeys.contains(date) { continue }
@@ -488,9 +775,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             summaryKeys.insert(date)
         }
-        var sampleKeys = existingKeys(
-            HrvSample.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.timestamp, in: db
-        )
+        var sampleKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in HrvSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: { HrvSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
+            in: db
+        ))
         for sample in data.hrvSamples {
             guard let timestamp = sample.timestamp, let value = sample.value else { continue }
             if sampleKeys.contains(timestamp) { continue }
@@ -500,9 +790,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
     }
 
     private static func persistVitals(_ data: FitVitalsData, in db: Database, deviceID: Device.ID?) throws {
-        var weightKeys = existingKeys(
-            WeightEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.date, in: db
-        )
+        var weightKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in WeightEntry.where { $0.deviceID.eq(id) }.select { $0.date } },
+            standaloneKeyed: { WeightEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.date } },
+            in: db
+        ))
         for weight in data.weights {
             guard let date = weight.date else { continue }
             if weightKeys.contains(date) { continue }
@@ -520,9 +813,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             weightKeys.insert(date)
         }
-        var bloodPressureKeys = existingKeys(
-            BloodPressureEntry.self, deviceID: deviceID, deviceIDKeyPath: \.deviceID, key: \.date, in: db
-        )
+        var bloodPressureKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in BloodPressureEntry.where { $0.deviceID.eq(id) }.select { $0.date } },
+            standaloneKeyed: { BloodPressureEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.date } },
+            in: db
+        ))
         for bloodPressure in data.bloodPressures {
             guard let date = bloodPressure.date else { continue }
             if bloodPressureKeys.contains(date) { continue }
@@ -541,57 +837,48 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
         }
     }
 
-    /// Fetches the rows already stored for `deviceID` in the given table
-    /// type. With `deviceID == nil` it fetches the standalone rows (whose
-    /// device foreign key is nil), the dedup domain of the explicit "No
-    /// device" import choice.
-    private static func fetchForDevice<M: Table>(
-        _ type: M.Type,
+    /// Fetches the dedup keys (dates) already stored in `deviceID`'s domain
+    /// of the query's table, so re-downloaded files skip rows that already
+    /// exist: the device's rows when linked, the standalone rows (whose
+    /// device foreign key is nil) for the explicit "No device" import. The
+    /// two closures build the same key-only query for the two domains; a
+    /// single generic helper over the table type cannot satisfy the typed
+    /// DSL's associated-type constraints, so each call site spells its
+    /// table's key column itself. `keyed` receives the device's UUID.
+    private static func existingKeys<Q: Statement>(
         deviceID: Device.ID?,
-        deviceIDKeyPath: KeyPath<M, Device.ID?>,
+        keyed: (Device.ID) -> Q,
+        standaloneKeyed: () -> Q,
         in db: Database
-    ) -> [M] where M.QueryOutput == M {
-        guard let items = try? type.all.fetchAll(db) else { return [] }
-        return items.filter { $0[keyPath: deviceIDKeyPath] == deviceID }
+    ) throws -> [Q.QueryValue.QueryOutput] where Q.QueryValue: QueryRepresentable {
+        let query = if let deviceID { keyed(deviceID) } else { standaloneKeyed() }
+        return try query.fetchAll(db)
     }
 
-    /// Fetches the dedup keys (dates) already stored for `deviceID` in the
-    /// given table type, so that re-downloaded files skip rows that already
-    /// exist.
-    private static func existingKeys<M: Table, K: Hashable>(
-        _ type: M.Type,
-        deviceID: Device.ID?,
-        deviceIDKeyPath: KeyPath<M, Device.ID?>,
-        key: (M) -> K?,
-        in db: Database
-    ) -> Set<K> where M.QueryOutput == M {
-        var keys: Set<K> = []
-        for item in fetchForDevice(type, deviceID: deviceID, deviceIDKeyPath: deviceIDKeyPath, in: db) {
-            if let value = key(item) {
-                keys.insert(value)
-            }
-        }
-        return keys
+    /// Fetches every row of the typed query on this actor's database, or an
+    /// empty list when the fetch fails so the UI can show its placeholder
+    /// rows. The query carries its filters in SQL, so only matching rows
+    /// are decoded instead of the whole table.
+    internal func fetchRows<Q: SelectStatement>(_ query: Q) -> [Q.From.QueryOutput]
+        where Q.QueryValue == (), Q.Joins == ()
+    {
+        (try? read { db in try query.fetchAll(db) }) ?? []
     }
 
-    /// Fetches every row of `type` linked to the device with the given
-    /// `deviceId`, for the query extensions. With an unknown `deviceId` no
-    /// row matches (child rows of a deleted device have a nil foreign key).
-    internal func fetchRows<M: Table>(
-        _ type: M.Type,
-        deviceId: String,
-        deviceIDKeyPath: KeyPath<M, Device.ID?>
-    ) -> [M] where M.QueryOutput == M {
-        (try? read { db in
-            guard let rows = try? type.all.fetchAll(db) else { return [] }
-            let deviceIDs = (try? Device.all.fetchAll(db))?
-                .filter { $0.deviceId == deviceId }
-                .map(\.id) ?? []
-            return rows.filter { row in
-                guard let id = row[keyPath: deviceIDKeyPath] else { return false }
-                return deviceIDs.contains(id)
-            }
-        }) ?? []
+    /// The UUID of the device row with the given `deviceId`, resolved with a
+    /// single typed lookup: `devices.deviceId` is UNIQUE (D3), so at most
+    /// one row matches. The query extensions resolve it once per read and
+    /// push it into the SQL `WHERE` clause instead of decoding whole
+    /// tables.
+    internal static func deviceUUID(deviceId: String, in db: Database) throws -> Device.ID? {
+        try Device.where { $0.deviceId.eq(deviceId) }.limit(1).fetchOne(db)?.id
+    }
+
+    /// The UUID of the device row with the given `deviceId`, or nil when the
+    /// device is unknown (child rows of a deleted device have a nil foreign
+    /// key, so no row matches).
+    internal func deviceUUID(deviceId: String) async -> Device.ID? {
+        (try? read { db in try Self.deviceUUID(deviceId: deviceId, in: db) }) ?? nil
     }
 
     /// Records that a sync session reached the device, updating its
@@ -627,9 +914,10 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
         return (device.batteryLevel, device.lastSyncDate)
     }
 
-    /// The device row with the given `deviceId`, or nil when unknown.
-    private static func findDevice(in db: Database, deviceId: String) throws -> Device? {
-        try Device.all.fetchAll(db).first { $0.deviceId == deviceId }
+    /// The device row with the given `deviceId`, or nil when unknown. A
+    /// single typed lookup — `devices.deviceId` is UNIQUE (D3).
+    internal static func findDevice(in db: Database, deviceId: String) throws -> Device? {
+        try Device.where { $0.deviceId.eq(deviceId) }.limit(1).fetchOne(db)
     }
 
     /// Fetches the device row or inserts a new one; the UNIQUE `deviceId`

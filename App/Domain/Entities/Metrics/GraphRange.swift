@@ -1,9 +1,11 @@
 import Foundation
 
 /// Chart range selector for the graph surfaces: day / week / month / year.
-/// The windows are the documented rolling windows relative to the `now`
-/// passed to ``startDate(now:)``: Day = the last 24 hours, Week = the last
-/// 7 days, Month = the last 30 days, Year = the last 12 months.
+/// Day = the last 24 hours. Week = the calendar week of `now` (the seven
+/// days from the start of `now`−6, matching the charts' full-week domain —
+/// never a rolling 7×24h window, so no sample plots outside the visible
+/// week while still counting toward the stats). Month = the last 30 days,
+/// Year = the last 12 months.
 public enum GraphRange: String, CaseIterable, Sendable {
     case day
     case week
@@ -30,7 +32,9 @@ public enum GraphRange: String, CaseIterable, Sendable {
         case .day:
             return now.addingTimeInterval(-24 * 60 * 60)
         case .week:
-            return now.addingTimeInterval(-7 * 24 * 60 * 60)
+            let calendar = Calendar.current
+            let today = calendar.startOfDay(for: now)
+            return calendar.date(byAdding: .day, value: -6, to: today) ?? now
         case .month:
             return now.addingTimeInterval(-30 * 24 * 60 * 60)
         case .year:

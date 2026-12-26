@@ -48,7 +48,7 @@ Detailed architecture topics are split into focused documents:
 | [Persistence](architecture/persistence.md) | SQLiteData models and local storage |
 | [Localization](architecture/localization.md) | String translatability requirements and String Catalog usage |
 | [Testing](architecture/testing.md) | Test strategy, frameworks, and coverage |
-| [Design System](architecture/design-system.md) | Field Instrument palette roles, typography principles, and the unboxed-content principle |
+| [Design System](architecture/design-system.md) | Vital palette roles, system typography, the card grammar, the HTML-parity principle, and its recorded deviations |
 | [Phases](architecture/phases.md) | Development roadmap and milestones |
 
 ## App architecture (clean architecture)
@@ -83,10 +83,15 @@ three frameworks together at the composition root
 
 ### Home-screen widget
 
-The app ships a widget extension that shows the Training Readiness Score as
-a stat on the Home Screen in small and medium sizes. The widget recomputes
-readiness on device through the same insights pipeline the app uses, and
-refreshes when a sync completes.
+The app ships a widget extension on the Home Screen in two sizes. The small
+widget shows the Training Readiness Score; the medium widget shows the app's
+double activity goal gauge — active energy on the outer arc and steps on the
+inner arc — reusing the app's gauge, goal constants, and number formatters.
+The widget reads only the current day's activity from the store shared with
+the app: it never falls back to a previous day and never shows a made-up
+value when today has no data yet. Readiness is recomputed on device through
+the same insights pipeline the app uses, and timelines refresh when a sync
+completes.
 
 The database file lives in an App Group container shared by the app and the
 widget extension instead of the app's private Application Support directory,
@@ -156,22 +161,23 @@ and `UseCases/` subfolders. Shared types that multiple features depend on
 stay in the top-level `Entities/`, `UseCases/`, and `Repositories/`
 directories.
 
-**Presentation** groups screens by feature (`Screens/<Feature>/`), keeps
-view models in a flat `ViewModels/` folder, and holds shared concerns in
-top-level folders:
+**Presentation** groups each feature — its screens and their view models —
+under `Screens/<Feature>/`, and holds shared concerns in top-level folders:
 
 ```
 Presentation/
-  Screens/<Feature>/   — SwiftUI views, one folder per feature area
-  ViewModels/          — one view model per screen
+  Screens/<Feature>/   — SwiftUI views and their view models, one folder
+                          per feature area
+  Theme/               — design-system tokens (colors, typography, layout
+                          metrics) shared by every screen
   Formatters/          — display formatting (dates, durations, numbers)
   Mapping/             — domain values mapped to display-ready labels
   Components/, Common/ — reusable UI components and shared helpers
 ```
 
-View models live apart from their screens so each state holder is easy to
-find. Views stay pure layout: they render the view model's display state and
-contain no display logic of their own.
+Each view model sits next to the screen it serves. Views stay pure layout:
+they render the view model's display state and contain no display logic of
+their own.
 
 The app has Dashboard, Insights, and Settings tabs — Scan appears only when no
 device is registered, for pairing a watch. The dashboard visualizes synced

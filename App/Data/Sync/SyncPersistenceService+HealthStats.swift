@@ -9,26 +9,37 @@ import SQLiteData
 /// `+Insights` extension.
 extension SyncPersistenceService: HealthStatsRepository {
     public func latestHeartRate(deviceId: String) async -> HeartRatePoint? {
-        let samples = fetchSamples(deviceId: deviceId).filter { $0.heartRate != nil }
-        guard let latest = samples.max(by: { $0.timestamp < $1.timestamp }) else { return nil }
-        guard let heartRate = latest.heartRate else { return nil }
-        return HeartRatePoint(timestamp: latest.timestamp, heartRate: heartRate)
+        guard let uuid = await deviceUUID(deviceId: deviceId) else { return nil }
+        guard
+            let sample = fetchRows(
+                ActivitySample
+                    .where { $0.deviceID.eq(uuid) && #sql("\($0.heartRate) IS NOT NULL") }
+                    .order { $0.timestamp.desc() }
+                    .limit(1)
+            ).first else { return nil }
+        guard let heartRate = sample.heartRate else { return nil }
+        return HeartRatePoint(timestamp: sample.timestamp, heartRate: heartRate)
     }
 
     public func heartRateHistory(deviceId: String, since: Date) async -> [HeartRatePoint] {
-        fetchSamples(deviceId: deviceId)
-            .filter { $0.timestamp >= since }
-            .sorted { $0.timestamp < $1.timestamp }
-            .compactMap { sample in
-                guard let heartRate = sample.heartRate else { return nil }
-                return HeartRatePoint(timestamp: sample.timestamp, heartRate: heartRate)
-            }
+        guard let uuid = await deviceUUID(deviceId: deviceId) else { return [] }
+        return fetchRows(
+            ActivitySample
+                .where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
+                .order { $0.timestamp.asc() }
+        ).compactMap { sample in
+            guard let heartRate = sample.heartRate else { return nil }
+            return HeartRatePoint(timestamp: sample.timestamp, heartRate: heartRate)
+        }
     }
 
     public func dailyActivityTotals(deviceId: String, since: Date) async -> [DailyActivityTotal] {
+        guard let uuid = await deviceUUID(deviceId: deviceId) else { return [] }
         let calendar = Calendar.current
         var samplesByDay: [Date: [ActivitySample]] = [:]
-        for sample in fetchSamples(deviceId: deviceId) where sample.timestamp >= since {
+        for sample in fetchRows(
+            ActivitySample.where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
+        ) {
             let day = calendar.startOfDay(for: sample.timestamp)
             samplesByDay[day, default: []].append(sample)
         }
@@ -47,11 +58,5 @@ extension SyncPersistenceService: HealthStatsRepository {
                 ascent: samples.compactMap(\.ascent).max()
             )
         }
-    }
-
-    /// All persisted samples for the device, or an empty list when the
-    /// fetch fails so the UI can show its placeholder rows.
-    private func fetchSamples(deviceId: String) -> [ActivitySample] {
-        fetchRows(ActivitySample.self, deviceId: deviceId, deviceIDKeyPath: \.deviceID)
     }
 }

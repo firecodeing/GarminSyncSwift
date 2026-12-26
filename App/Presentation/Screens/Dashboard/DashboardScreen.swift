@@ -14,15 +14,31 @@ struct DashboardScreen: View {
     @Binding var selectedTab: AppTab
 
     var body: some View {
-        ZStack(alignment: .top) {
-            // Applied here (outermost) so the gradient extends under the
-            // status bar and the transparent navigation bar.
-            FieldMeshGradient()
-                .ignoresSafeArea()
-            summaryContent
+        ScrollView {
+            VStack(alignment: .leading, spacing: VitalLayout.sectionGap) {
+                greetingBlock
+                connectionWarningContent
+                goalGaugeSection
+                readinessBannerSection
+                sleepCard
+                stressCard
+                hrvCard
+                bodyBatteryCard
+                heartRateEntryRow
+                liveMetricsEntryRow
+            }
+            .padding(VitalLayout.pageInsets)
         }
-        .fieldPageBackground()
-        .transparentNavigationBar()
+        // AC-M1: porcelain base, the dashboard mesh on top of it, content
+        // above — the mesh stays beneath all content and out of VoiceOver.
+        .cardPageBackground(.dashboard)
+        // The greeting renders as the NATIVE large title (user
+        // amendment: "'Good afternoon' should be the real native big
+        // title"); the date is its native navigation subtitle on iOS 26
+        // and an in-content line on older systems. The sync toolbar
+        // button is retained functionality.
+        .navigationTitle(viewModel.greeting)
+        .modifier(DateNavigationSubtitle(text: viewModel.todayTitle))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Sync", systemImage: "arrow.triangle.2.circlepath") {
@@ -37,39 +53,49 @@ struct DashboardScreen: View {
         }
     }
 
-    /// Custom header: the time-of-day greeting plus today's date, with the
-    /// last-sync date as subtitle (D9), replacing the navigation title.
-    private var header: some View {
-        VStack(alignment: .leading, spacing: FieldLayout.spacing4) {
-            Text(viewModel.greeting)
-                .font(FieldType.display)
-                .foregroundStyle(FieldPalette.labelPrimary)
-            Text(viewModel.todayTitle)
-                .font(FieldType.title)
-                .foregroundStyle(FieldPalette.labelSecondary)
-            if let syncSubtitle = viewModel.syncSubtitle {
-                Text(syncSubtitle)
-                    .font(FieldType.caption)
-                    .foregroundStyle(FieldPalette.labelSecondary)
+    /// The in-content header block below the native title: the sync
+    /// chip (the HTML `.greet` family), with the date line kept in
+    /// content on systems without native navigation subtitles.
+    @ViewBuilder
+    private var greetingBlock: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !Self.showsNativeDateSubtitle {
+                Text(viewModel.todayTitle)
+                    .font(VitalType.bodyText)
+                    .foregroundStyle(VitalPalette.ink2)
+                    .padding(.top, 2)
             }
+            SyncChip(lastSync: viewModel.myDayStats.lastSyncDate)
+                .padding(.top, 10)
         }
+        .padding(.top, 8)
+        .padding(.bottom, 8)
     }
 
-    /// The disconnected state: bare centered content on the page background,
-    /// no card. Synced data below always renders, connected or not.
+    /// Whether the system renders the date as the native navigation
+    /// subtitle beneath the large title.
+    private static var showsNativeDateSubtitle: Bool {
+        if #available(iOS 26.0, *) {
+            return true
+        }
+        return false
+    }
+
+    /// The disconnected state in card style; synced data below always
+    /// renders, connected or not. Behavior unchanged.
     @ViewBuilder
     private var connectionWarningContent: some View {
         if let warning = viewModel.connectionWarning {
-            VStack(spacing: FieldLayout.spacing12) {
+            VStack(spacing: VitalLayout.cardGap) {
                 Image(systemName: warning.systemImage)
-                    .font(FieldType.title)
-                    .foregroundStyle(FieldPalette.orange)
+                    .font(VitalType.screenTitle)
+                    .foregroundStyle(VitalPalette.stress)
                 Text(warning.title)
-                    .font(FieldType.title)
-                    .foregroundStyle(FieldPalette.labelPrimary)
+                    .font(VitalType.metric)
+                    .foregroundStyle(VitalPalette.ink)
                 Text(warning.message)
-                    .font(FieldType.body)
-                    .foregroundStyle(FieldPalette.labelSecondary)
+                    .font(VitalType.bodyText)
+                    .foregroundStyle(VitalPalette.ink2)
                 Button(String(localized: "Open Settings")) {
                     selectedTab = .settings
                 }
@@ -77,121 +103,203 @@ struct DashboardScreen: View {
             }
             .frame(maxWidth: .infinity)
             .multilineTextAlignment(.center)
+            .padding(VitalLayout.cardPadding)
+            .background(VitalPalette.card)
+            .clipShape(RoundedRectangle(cornerRadius: VitalLayout.cardRadius))
+            .overlay(
+                RoundedRectangle(cornerRadius: VitalLayout.cardRadius)
+                    .strokeBorder(VitalPalette.hairline)
+            )
+            .vitalCardShadow()
         }
     }
 
-    /// Readiness hero: the composite score as a HeroMetric with the band
-    /// pill, tappable end to end into the Readiness detail screen. While no
-    /// score is computable yet, a static row explains that the baseline is
-    /// still being collected.
+    /// The merged concentric goal gauge (Q15/Q16): outer arc active
+    /// energy vs goal in battery gold, inner arc steps vs goal in energy
+    /// green, the active-calories value inside, and the two-item legend
+    /// below. Tapping the section pushes the activity detail — the gauge
+    /// renders today's activity totals. The quick-stat grid is removed.
+    private var goalGaugeSection: some View {
+        NavigationLink {
+            ActivityDetailScreen(viewModel: activityDetailViewModel)
+        } label: {
+            VStack(spacing: 10) {
+                GoalGaugeView(
+                    activeEnergy: viewModel.todaysActiveEnergy,
+                    activeEnergyGoal: viewModel.activeEnergyGoal,
+                    steps: viewModel.todaysSteps,
+                    stepsGoal: viewModel.stepsGoal
+                )
+                HStack(spacing: 16) {
+                    legendItem(dot: VitalPalette.battery, text: viewModel.activeEnergyLegend)
+                    legendItem(dot: VitalPalette.energy, text: viewModel.stepsLegend)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // The HTML `.goal-single` margin-bottom 16: the stack's 14 pt
+        // spacing contributes, the remainder as bottom padding (the
+        // banner itself has no extra top margin).
+        .padding(.bottom, 2)
+    }
+
+    /// One legend item (the HTML `.goal-legend`): a 9 × 9 pt rounded-square
+    /// dot (radius 3) plus the 12 pt semibold `ink2` value-vs-goal text.
+    private func legendItem(dot: Color, text: String) -> some View {
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(dot)
+                .frame(width: 9, height: 9)
+            Text(text)
+                .font(VitalType.caption)
+                .monospacedDigit()
+                .foregroundStyle(VitalPalette.ink2)
+        }
+    }
+
+    /// The readiness option-D gradient banner (Q16), tappable to the
+    /// readiness detail while a score exists; without a score it renders
+    /// the collecting-baseline state (AC-R1c).
     @ViewBuilder
-    private var readinessHero: some View {
+    private var readinessBannerSection: some View {
         if let readiness = viewModel.readiness {
             NavigationLink {
                 ReadinessDetailScreen(readiness: readiness)
             } label: {
-                VStack(alignment: .leading, spacing: FieldLayout.spacing8) {
-                    HeroMetric(
-                        label: String(localized: "Readiness"),
-                        value: "\(readiness.score)"
-                    )
-                    if let bandLabel = viewModel.readinessBandLabel, let bandTint = viewModel.readinessBandTint {
-                        StatusPill(
-                            label: bandLabel,
-                            tint: bandTint
-                        )
-                    }
-                }
+                ReadinessBanner(
+                    score: readiness.score,
+                    bandWord: viewModel.readinessBandLabel,
+                    takeaway: viewModel.readinessTakeaway
+                )
                 .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         } else {
-            MetricRow(
-                title: String(localized: "Readiness"),
-                value: String(localized: "Collecting baseline")
-            )
+            ReadinessBanner(score: nil, bandWord: nil, takeaway: nil)
         }
     }
 
-    /// Quick stats: the four headline numbers of the day in a two-column
-    /// grid so each value stays readable at every width.
-    private var quickStats: some View {
-        MetricsGrid(
-            columns: 2,
-            cells: [
-                .init(label: String(localized: "Steps"), value: viewModel.stepsValue),
-                .init(label: String(localized: "Active Cal"), value: viewModel.activeCaloriesValue),
-                .init(label: String(localized: "Heart Rate"), value: viewModel.heartRateValue),
-                .init(label: String(localized: "Body Battery"), value: viewModel.bodyBatteryValue),
-            ]
+    /// Sleep card: last night's asleep duration as h/m value parts (the
+    /// HTML `7h 42m` grammar) with the deep-sleep secondary line, the
+    /// score-plus-band badge, the stage strip mini and the
+    /// deep-sleep-position takeaway.
+    private var sleepCard: some View {
+        MetricCard(
+            label: String(localized: "Sleep"),
+            value: viewModel.sleepValueParts == nil ? viewModel.sleepValue : nil,
+            valueParts: viewModel.sleepValueParts,
+            secondaryLine: viewModel.deepSleepLine,
+            badge: viewModel.sleepBadge,
+            chart: {
+                SleepStageStripView(
+                    segments: viewModel.sleepStripSegments,
+                    showsTimeTicks: false
+                )
+            },
+            takeaway: viewModel.sleepTakeaway,
+            destination: SleepDetailScreen(viewModel: sleepDetailViewModel)
         )
     }
 
-    /// Metric list in My Day order: Activity, Heart Rate, Live Metrics,
-    /// then Sleep, Body Battery, Stress and HRV. Each row pushes its detail
-    /// screen; missing data renders as an em dash, never a fabricated value.
-    private var metricList: some View {
-        VStack(spacing: 0) {
-            MetricRow(
-                title: String(localized: "Activity"),
-                value: viewModel.stepsValue,
-                systemImage: "flame.fill",
-                destination: ActivityDetailScreen(viewModel: activityDetailViewModel),
-                showsDivider: true
-            )
-            MetricRow(
-                title: String(localized: "Heart Rate"),
-                value: viewModel.heartRateValue,
-                systemImage: "heart.fill",
-                destination: HeartRateDetailScreen(viewModel: heartRateDetailViewModel),
-                showsDivider: true
-            )
-            MetricRow(
-                title: String(localized: "Live Metrics"),
-                value: String(localized: "Real-time"),
-                systemImage: "waveform",
-                destination: LiveScreen(viewModel: liveViewModel),
-                showsDivider: true
-            )
-            MetricRow(
-                title: String(localized: "Sleep"),
-                value: viewModel.sleepRowValue,
-                systemImage: "moon.fill",
-                destination: SleepDetailScreen(viewModel: sleepDetailViewModel),
-                showsDivider: true
-            )
-            MetricRow(
-                title: String(localized: "Body Battery"),
-                value: viewModel.bodyBatteryValue,
-                systemImage: viewModel.bodyBatterySymbol,
-                destination: BodyBatteryDetailScreen(viewModel: bodyBatteryDetailViewModel),
-                showsDivider: true
-            )
-            MetricRow(
-                title: String(localized: "Stress"),
-                value: viewModel.stressRowValue,
-                systemImage: "waveform.path",
-                destination: StressDetailScreen(viewModel: stressDetailViewModel),
-                showsDivider: true
-            )
-            MetricRow(
-                title: String(localized: "HRV"),
-                value: viewModel.hrvRowValue,
-                systemImage: "heart.circle.fill",
-                destination: HrvDetailScreen(viewModel: hrvDetailViewModel)
-            )
-        }
+    /// Stress card: today's average with the category badge, the banded
+    /// axis-free bar chart of today's samples and the spike-bucket
+    /// takeaway.
+    private var stressCard: some View {
+        MetricCard(
+            label: String(localized: "Stress"),
+            value: viewModel.stressValue,
+            unit: String(localized: "avg"),
+            badge: viewModel.stressBadge,
+            chart: {
+                StressLevelBarChart(
+                    title: String(localized: "Stress"),
+                    points: viewModel.todaysStressPoints,
+                    isCompact: true
+                )
+            },
+            takeaway: viewModel.stressTakeaway,
+            destination: StressDetailScreen(viewModel: stressDetailViewModel)
+        )
     }
 
-    private var summaryContent: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FieldLayout.sectionGap) {
-                header
-                connectionWarningContent
-                readinessHero
-                quickStats
-                metricList
-            }
-            .padding(FieldLayout.screenInset)
+    /// HRV card: last night's average with the status badge, the balance
+    /// gauge in the chart slot (omitted when no baseline exists — a band
+    /// is never fabricated) and the takeaway vs the baseline.
+    private var hrvCard: some View {
+        MetricCard(
+            label: String(localized: "HRV balance"),
+            value: viewModel.hrvValue,
+            unit: String(localized: "ms"),
+            badge: viewModel.hrvBadge,
+            chart: {
+                if let baseline = viewModel.hrvBaseline {
+                    HrvBalanceGauge(
+                        baseline: baseline,
+                        lastNightAverage: viewModel.hrvLastNightAverage
+                    )
+                } else {
+                    EmptyView()
+                }
+            },
+            takeaway: viewModel.hrvTakeaway,
+            destination: HrvDetailScreen(viewModel: hrvDetailViewModel)
+        )
+    }
+
+    /// Body Battery card: the current level with the drain/charge badge,
+    /// the smoothed axis-free area chart of today's samples and the
+    /// overnight-high takeaway.
+    private var bodyBatteryCard: some View {
+        MetricCard(
+            label: String(localized: "Body Battery"),
+            value: viewModel.bodyBatteryValue,
+            unit: String(localized: "%"),
+            badge: viewModel.bodyBatteryBadge,
+            chart: {
+                SmoothAreaChart(
+                    title: String(localized: "Body Battery"),
+                    unit: String(localized: "%"),
+                    accent: VitalPalette.battery,
+                    points: viewModel.todaysBodyBatteryPoints,
+                    yDomain: 0...100,
+                    isCompact: true
+                )
+            },
+            takeaway: viewModel.bodyBatteryTakeaway,
+            destination: BodyBatteryDetailScreen(viewModel: bodyBatteryDetailViewModel)
+        )
+    }
+
+    /// The minimal Heart Rate entry row (D-ENTRIES) — the only parity
+    /// deviation on this screen, keeping the detail reachable.
+    private var heartRateEntryRow: some View {
+        DashboardEntryRow(
+            label: String(localized: "Heart Rate"),
+            destination: HeartRateDetailScreen(viewModel: heartRateDetailViewModel)
+        )
+    }
+
+    /// The minimal Live Metrics entry row (D-ENTRIES).
+    private var liveMetricsEntryRow: some View {
+        DashboardEntryRow(
+            label: String(localized: "Live Metrics"),
+            destination: LiveScreen(viewModel: liveViewModel)
+        )
+    }
+}
+
+/// Applies the native navigation subtitle beneath the large title on
+/// iOS 26+; a no-op on older systems, where the date renders in content.
+private struct DateNavigationSubtitle: ViewModifier {
+    let text: String
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.navigationSubtitle(text)
+        } else {
+            content
         }
     }
 }

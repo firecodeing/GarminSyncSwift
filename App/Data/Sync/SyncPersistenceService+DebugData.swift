@@ -93,8 +93,7 @@ extension SyncPersistenceService: DebugDataStore {
         deviceName: String,
         now: Date
     ) throws -> Device {
-        if let device = try Device.all.fetchAll(db).first(where: { $0.deviceId == deviceId }) {
-            var device = device
+        if var device = try findDevice(in: db, deviceId: deviceId) {
             device.lastSyncDate = now
             device.batteryLevel = 82
             try Device.update(device).execute(db)

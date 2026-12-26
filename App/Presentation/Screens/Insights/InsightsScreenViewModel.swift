@@ -37,10 +37,11 @@ public final class InsightsScreenViewModel: ObservableObject {
 
     /// Reloads the insights snapshot for the data device, or clears it when
     /// no data device is known. On-demand only (D3): called when the tab
-    /// appears and on pull-to-refresh, never automatically. The 30-day
-    /// aggregation runs in a `@concurrent` task and hops back via
-    /// `MainActor.run` only for the UI-owned `@Published` mutation.
-    func load() {
+    /// appears, on pull-to-refresh, and after a manual FIT import wrote
+    /// new data. The 30-day aggregation runs in a `@concurrent` task and
+    /// hops back via `MainActor.run` only for the UI-owned `@Published`
+    /// mutation.
+    public func load() {
         insightsTask?.cancel()
         guard let deviceId = dataDeviceId else {
             snapshot = nil
@@ -82,6 +83,12 @@ public final class InsightsScreenViewModel: ObservableObject {
             days,
             target
         )
+    }
+
+    /// The baseline progress bar's fraction, clamped to a zero denominator
+    /// — the progress is never fabricated when the target is unknown.
+    func baselineProgressFraction(days: Int, target: Int) -> Double {
+        target > 0 ? Double(days) / Double(target) : 0
     }
 
     /// A1 Training Load row value, e.g. "ACWR 1.24".

@@ -14,6 +14,8 @@
  You should have received a copy of the GNU Affero General Public License
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
+import Foundation
+
 public enum GarminFileType: Equatable, Sendable {
     case directory
     case unknown_1_0
@@ -270,11 +272,42 @@ public enum GarminFileType: Equatable, Sendable {
              .sportsBackup, .device58, .ecg, .fitType66, .hrvStatus, .hsa,
              .comAct, .fbtBackup, .skinTemp, .fbtPtdBackup, .schedule,
              .slpDisr, .areaCourses, .errorShutdownReports, .iqErrorReports,
-             .golfScorecard, .ulfLogs, .kpi:
+             .golfScorecard, .ulfLogs, .kpi, .goals, .settings:
             return true
         default:
             return false
         }
+    }
+
+    /// The monitoring family the FIT registry parses with the monitoring
+    /// parser: the daily activity files the watch keeps appending to
+    /// while the day runs (steps, stress, body battery, resting HR).
+    public var isMonitoringFile: Bool {
+        switch self {
+        case .monitor, .monitorA, .monitorDaily, .metrics, .device58,
+             .summary, .totals:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// True when `type` is a monitoring family file whose `modifiedTime`
+    /// is within the last 24 hours — the daily activity file the watch is
+    /// still appending to. Such a file must not be flagged synced: it
+    /// stays in every sync's file list, so each sync re-downloads it and
+    /// the current-day stats (steps, stress, body battery) stay fresh.
+    /// Closed files older than that are flagged as usual and never
+    /// re-download. `modifiedTime` is FIT-epoch seconds; nil type or
+    /// time is never active.
+    public static func isActiveMonitoringFile(
+        _ type: GarminFileType?,
+        modifiedTime: UInt32?,
+        now: Date = Date()
+    ) -> Bool {
+        guard let type, type.isMonitoringFile, let modifiedTime else { return false }
+        let fitNow = now.timeIntervalSince1970 - 631_065_600
+        return Double(modifiedTime) > fitNow - 24 * 60 * 60
     }
 
     public var name: String {

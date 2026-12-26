@@ -165,9 +165,8 @@ struct DashboardScreenViewModelTests {
         // No device is ever connected: the fallback data device id drives
         // the load and populates the persisted stats.
         fixture.dataDeviceId.yield(deviceId)
-        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
+        #expect(await waitUntil { fixture.sut.myDayStats == myDaySnapshot })
 
-        #expect(fixture.sut.lastHeartRate == point)
         #expect(fixture.sut.dailyActivity.count == 1)
         #expect(fixture.sut.myDayStats == myDaySnapshot)
         let calls = fixture.healthStatsUseCase
@@ -190,45 +189,7 @@ struct DashboardScreenViewModelTests {
             }
         )
 
-        #expect(fixture.sut.lastHeartRate == nil)
         #expect(fixture.sut.dailyActivity.isEmpty)
-    }
-
-    @Test
-    func lastHeartRateFromPreviousDayIsNotShown() async {
-        let fixture = await makeViewModel()
-        let deviceId = UUID().uuidString
-        let calendar = Calendar.current
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) ?? Date()
-        let point = HeartRatePoint(timestamp: yesterday, heartRate: 132)
-        fixture.healthStatsUseCase
-            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
-            DashboardHealthStatsSnapshot(lastHeartRate: point, heartRateHistory: [point], dailyActivity: [])
-        let myDaySnapshot = MyDayStatsSnapshot(lastSyncDate: Date())
-        fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
-
-        fixture.dataDeviceId.yield(deviceId)
-
-        // myDayStats is assigned after lastHeartRate in the same Main-actor
-        // block, so awaiting it guarantees the filtered value has landed.
-        #expect(await waitUntil { fixture.sut.myDayStats == myDaySnapshot })
-        #expect(fixture.sut.lastHeartRate == nil)
-        #expect(fixture.sut.heartRateValue == "—")
-    }
-
-    @Test
-    func lastHeartRateFromTodayIsShown() async {
-        let fixture = await makeViewModel()
-        let deviceId = UUID().uuidString
-        let point = HeartRatePoint(timestamp: Date(), heartRate: 132)
-        fixture.healthStatsUseCase
-            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue =
-            DashboardHealthStatsSnapshot(lastHeartRate: point, heartRateHistory: [point], dailyActivity: [])
-
-        fixture.dataDeviceId.yield(deviceId)
-
-        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
-        #expect(fixture.sut.heartRateValue == "132 bpm")
     }
 
     @Test
@@ -242,14 +203,13 @@ struct DashboardScreenViewModelTests {
         let myDaySnapshot = MyDayStatsSnapshot(lastSyncDate: Date())
         fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
         fixture.dataDeviceId.yield(deviceId)
-        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
+        #expect(await waitUntil { fixture.sut.myDayStats == myDaySnapshot })
 
         // The watch drops: the connection clears, but the data device — and
         // with it the persisted stats — stays.
         fixture.connectedDevice.yield(nil)
         #expect(await waitUntil { fixture.sut.connectedDevice == nil })
 
-        #expect(fixture.sut.lastHeartRate == point)
         #expect(fixture.sut.myDayStats == myDaySnapshot)
         #expect(
             fixture.healthStatsUseCase
@@ -267,13 +227,12 @@ struct DashboardScreenViewModelTests {
         let myDaySnapshot = MyDayStatsSnapshot(lastSyncDate: Date())
         fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
         fixture.dataDeviceId.yield(UUID().uuidString)
-        #expect(await waitUntil { fixture.sut.lastHeartRate == point })
+        #expect(await waitUntil { fixture.sut.myDayStats == myDaySnapshot })
 
         fixture.dataDeviceId.yield(nil)
 
-        #expect(await waitUntil { fixture.sut.lastHeartRate == nil })
+        #expect(await waitUntil { fixture.sut.myDayStats == MyDayStatsSnapshot() })
         #expect(fixture.sut.dailyActivity.isEmpty)
-        #expect(fixture.sut.myDayStats == MyDayStatsSnapshot())
     }
 
     @Test
@@ -489,32 +448,28 @@ struct DashboardScreenViewModelTests {
     }
 
     @Test
-    func readinessBandLabelAndTintFollowScoreBand() async {
+    func readinessBandLabelFollowsScoreBand() async {
         let fixture = await makeViewModel()
 
         #expect(fixture.sut.readinessBandLabel == nil)
-        #expect(fixture.sut.readinessBandTint == nil)
 
         fixture.sut.readiness = ReadinessScore(
             score: 86, hrvSubScore: 90, rhrSubScore: 70,
             sleepSubScore: 80, loadSubScore: 100, recoverySubScore: 100
         )
         #expect(fixture.sut.readinessBandLabel == "Ready")
-        #expect(fixture.sut.readinessBandTint == .green)
 
         fixture.sut.readiness = ReadinessScore(
             score: 70, hrvSubScore: 70, rhrSubScore: 70,
             sleepSubScore: 70, loadSubScore: 70, recoverySubScore: 70
         )
         #expect(fixture.sut.readinessBandLabel == "Moderate")
-        #expect(fixture.sut.readinessBandTint == .amber)
 
         fixture.sut.readiness = ReadinessScore(
             score: 50, hrvSubScore: 50, rhrSubScore: 50,
             sleepSubScore: 50, loadSubScore: 50, recoverySubScore: 50
         )
         #expect(fixture.sut.readinessBandLabel == "Recover")
-        #expect(fixture.sut.readinessBandTint == .red)
     }
 
     @Test
@@ -523,7 +478,6 @@ struct DashboardScreenViewModelTests {
 
         #expect(fixture.sut.stepsValue == "—")
         #expect(fixture.sut.activeCaloriesValue == "—")
-        #expect(fixture.sut.heartRateValue == "—")
         #expect(fixture.sut.bodyBatteryValue == "—")
         #expect(fixture.sut.bodyBatterySymbol == nil)
         #expect(fixture.sut.sleepRowValue == "—")
@@ -537,7 +491,6 @@ struct DashboardScreenViewModelTests {
         fixture.sut.dailyActivity = [
             DailyActivityTotal(date: Date(), steps: 100, calories: 50, activeCalories: 30.5),
         ]
-        fixture.sut.lastHeartRate = HeartRatePoint(timestamp: Date(), heartRate: 132)
         fixture.sut.myDayStats = MyDayStatsSnapshot(
             sleep: MyDayStatsSnapshot.SleepStats(
                 session: MyDayStatsSnapshot.SleepSession(
@@ -563,7 +516,6 @@ struct DashboardScreenViewModelTests {
 
         #expect(fixture.sut.stepsValue == "100")
         #expect(fixture.sut.activeCaloriesValue == NumberFormatters.decimal1(30.5))
-        #expect(fixture.sut.heartRateValue == "132 bpm")
         #expect(fixture.sut.bodyBatteryValue == "80")
         #expect(fixture.sut.bodyBatterySymbol == "battery.100")
         #expect(fixture.sut.sleepRowValue == "Score 85")
@@ -587,6 +539,461 @@ struct DashboardScreenViewModelTests {
         )
 
         #expect(fixture.sut.sleepRowValue == "Score 70")
+    }
+
+    // MARK: - Dashboard redesign (AC-R1a/AC-R1b/AC-R1c, plan section 5.1)
+
+    @Test
+    func goalPercentDerivesExpectedValues() {
+        #expect(DashboardScreenViewModel.goalPercent(value: 612, goal: 700) == 87)
+        #expect(DashboardScreenViewModel.goalPercent(value: 8_432, goal: 10_000) == 84)
+    }
+
+    @Test
+    func goalPercentCapsAtOneHundred() {
+        #expect(DashboardScreenViewModel.goalPercent(value: 1_400, goal: 700) == 100)
+        #expect(DashboardScreenViewModel.goalPercent(value: 20_000, goal: 10_000) == 100)
+    }
+
+    @Test
+    func goalPercentIsNilForNilValueOrZeroGoal() {
+        #expect(DashboardScreenViewModel.goalPercent(value: nil, goal: 700) == nil)
+        #expect(DashboardScreenViewModel.goalPercent(value: 612, goal: 0) == nil)
+    }
+
+    @Test
+    func goalGaugeUsesTodaysActivityOnly() async {
+        let fixture = await makeViewModel()
+        let calendar = Calendar.current
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) ?? Date()
+        fixture.sut.dailyActivity = [
+            DailyActivityTotal(date: yesterday, steps: 5_000, calories: 100, activeCalories: 300),
+            DailyActivityTotal(date: Date(), steps: 8_432, calories: 900, activeCalories: 612),
+        ]
+
+        #expect(fixture.sut.todaysSteps == 8_432)
+        #expect(fixture.sut.todaysActiveEnergy == 612)
+        #expect(fixture.sut.stepsGoalPercent == 84)
+        #expect(fixture.sut.activeEnergyGoalPercent == 87)
+        #expect(
+            fixture.sut.stepsLegend
+                == String(
+                    format: "%@ of %@ steps",
+                    NumberFormatters.integer(8_432),
+                    NumberFormatters.integer(10_000)
+                )
+        )
+        #expect(
+            fixture.sut.activeEnergyLegend
+                == String(
+                    format: "%@ of %@ kcal",
+                    NumberFormatters.integer(612),
+                    NumberFormatters.integer(700)
+                )
+        )
+    }
+
+    @Test
+    func goalLegendsRenderEmDashWithoutTodaysData() async {
+        let fixture = await makeViewModel()
+        let calendar = Calendar.current
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) ?? Date()
+        fixture.sut.dailyActivity = [DailyActivityTotal(date: yesterday, steps: 5_000, calories: 100)]
+
+        #expect(fixture.sut.todaysSteps == nil)
+        #expect(fixture.sut.stepsGoalPercent == nil)
+        #expect(
+            fixture.sut.stepsLegend
+                == String(format: "%@ of %@ steps", "—", NumberFormatters.integer(10_000))
+        )
+    }
+
+    @Test
+    func sleepValueFormatsTheAsleepDuration() async {
+        let fixture = await makeViewModel()
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            sleep: MyDayStatsSnapshot.SleepStats(
+                session: MyDayStatsSnapshot.SleepSession(
+                    startDate: Date(),
+                    endDate: nil,
+                    deepDuration: 5_400,
+                    lightDuration: 15_120,
+                    remDuration: 5_280,
+                    awakeDuration: 600,
+                    overallScore: 85
+                )
+            )
+        )
+
+        // Asleep = deep + light + REM (awake excluded) = 25,800 s.
+        #expect(fixture.sut.sleepValue == DurationFormatters.compact(25_800))
+    }
+
+    @Test
+    func sleepValueIsEmDashWithoutSession() async {
+        let fixture = await makeViewModel()
+
+        #expect(fixture.sut.sleepValue == "—")
+    }
+
+    @Test
+    func deepSleepSumsDeepStageDurationsAndSkipsUnknownStages() async {
+        let fixture = await makeViewModel()
+        let start = Date()
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            sleep: MyDayStatsSnapshot.SleepStats(
+                stageEvents: [
+                    MyDayStatsSnapshot.SleepStageEvent(
+                        startDate: start,
+                        endDate: start.addingTimeInterval(3_600),
+                        stage: "deep"
+                    ),
+                    MyDayStatsSnapshot.SleepStageEvent(
+                        startDate: start.addingTimeInterval(3_600),
+                        endDate: start.addingTimeInterval(7_200),
+                        stage: "light"
+                    ),
+                    MyDayStatsSnapshot.SleepStageEvent(
+                        startDate: start.addingTimeInterval(7_200),
+                        endDate: start.addingTimeInterval(10_800),
+                        stage: "deep"
+                    ),
+                    MyDayStatsSnapshot.SleepStageEvent(
+                        startDate: start.addingTimeInterval(10_800),
+                        endDate: start.addingTimeInterval(12_000),
+                        stage: "unknown-stage"
+                    ),
+                ]
+            )
+        )
+
+        #expect(fixture.sut.deepSleepDuration == 7_200)
+        #expect(
+            fixture.sut.deepSleepLine
+                == String(format: "Deep sleep %@", DurationFormatters.compact(7_200))
+        )
+    }
+
+    @Test
+    func deepSleepLineIsEmDashWithoutDeepSegments() async {
+        let fixture = await makeViewModel()
+        let start = Date()
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            sleep: MyDayStatsSnapshot.SleepStats(
+                stageEvents: [
+                    MyDayStatsSnapshot.SleepStageEvent(
+                        startDate: start,
+                        endDate: start.addingTimeInterval(3_600),
+                        stage: "light"
+                    ),
+                ]
+            )
+        )
+
+        #expect(fixture.sut.deepSleepDuration == nil)
+        #expect(fixture.sut.deepSleepLine == "Deep sleep —")
+    }
+
+    @Test
+    func dashboardSeriesAreTodayOnly() async {
+        let fixture = await makeViewModel()
+        let calendar = Calendar.current
+        let now = Date()
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            bodyBattery: MyDayStatsSnapshot.BodyBatteryStats(
+                samples: [
+                    MyDayStatsSnapshot.BodyBatteryPoint(timestamp: yesterday, level: 90),
+                    MyDayStatsSnapshot.BodyBatteryPoint(timestamp: now, level: 70),
+                ]
+            ),
+            stress: MyDayStatsSnapshot.StressStats(
+                samples: [
+                    MyDayStatsSnapshot.StressPoint(timestamp: yesterday, value: 90),
+                    MyDayStatsSnapshot.StressPoint(timestamp: now, value: 30),
+                ]
+            )
+        )
+
+        // AC-R1b: no dashboard-exposed series contains non-today data.
+        #expect(fixture.sut.todaysBodyBatteryPoints.map(\.value) == [70])
+        #expect(fixture.sut.todaysStressPoints.map(\.value) == [30])
+    }
+
+    @Test
+    func stressTakeawayNamesTheLargestSpikeTimeBucket() async {
+        let fixture = await makeViewModel()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let peakDate = today.addingTimeInterval(14.5 * 3_600)
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            stress: MyDayStatsSnapshot.StressStats(
+                averageScore: 40,
+                samples: [
+                    MyDayStatsSnapshot.StressPoint(
+                        timestamp: today.addingTimeInterval(10 * 3_600),
+                        value: 20
+                    ),
+                    MyDayStatsSnapshot.StressPoint(timestamp: peakDate, value: 85),
+                    MyDayStatsSnapshot.StressPoint(
+                        timestamp: today.addingTimeInterval(18 * 3_600),
+                        value: 40
+                    ),
+                ]
+            )
+        )
+
+        #expect(
+            fixture.sut.stressTakeaway
+                == String(format: "Stress peaked around %@.", DateFormatters.timeOfDay(peakDate))
+        )
+    }
+
+    @Test
+    func stressTakeawayIsNilWithoutSamples() async {
+        let fixture = await makeViewModel()
+
+        #expect(fixture.sut.stressTakeaway == nil)
+    }
+
+    @Test
+    func hrvTakeawayFollowsTheBaselinePosition() async {
+        let fixture = await makeViewModel()
+
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            hrv: .init(
+                summary: .init(
+                    lastNightAverage: 48,
+                    baselineBalancedLower: 45,
+                    baselineBalancedUpper: 60
+                )
+            )
+        )
+        // Every variant ends with the HTML's static trend-pointer
+        // sentence.
+        #expect(
+            fixture.sut.hrvTakeaway
+                == "Last night's average sits inside your baseline zone — recovery is on track. "
+                + "The 30-day trend lives on the HRV page."
+        )
+
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            hrv: .init(
+                summary: .init(
+                    lastNightAverage: 30,
+                    baselineBalancedLower: 45,
+                    baselineBalancedUpper: 60
+                )
+            )
+        )
+        #expect(
+            fixture.sut.hrvTakeaway
+                == "Last night's average sits below your baseline — recovery may be lagging. "
+                + "The 30-day trend lives on the HRV page."
+        )
+
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            hrv: .init(
+                summary: .init(
+                    lastNightAverage: 90,
+                    baselineBalancedLower: 45,
+                    baselineBalancedUpper: 60
+                )
+            )
+        )
+        #expect(
+            fixture.sut.hrvTakeaway
+                == "Last night's average sits above your baseline. The 30-day trend lives on the HRV page."
+        )
+
+        // No baseline → the line is hidden, never a generic sentence.
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            hrv: .init(summary: .init(lastNightAverage: 48))
+        )
+        #expect(fixture.sut.hrvTakeaway == nil)
+    }
+
+    @Test
+    func bodyBatteryTakeawayComparesOvernightHighToCurrent() async {
+        let fixture = await makeViewModel()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            bodyBattery: .init(
+                samples: [
+                    MyDayStatsSnapshot.BodyBatteryPoint(
+                        timestamp: today.addingTimeInterval(6 * 3_600),
+                        level: 85
+                    ),
+                    MyDayStatsSnapshot.BodyBatteryPoint(
+                        timestamp: today.addingTimeInterval(12 * 3_600),
+                        level: 33
+                    ),
+                ]
+            )
+        )
+        #expect(fixture.sut.bodyBatteryTakeaway == "Down from your overnight high of 85% so far today.")
+        #expect(fixture.sut.bodyBatteryBadge?.text == "Draining")
+        #expect(fixture.sut.bodyBatteryBadge?.tint == .warn)
+
+        // A charging day hides the takeaway and flips the badge.
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            bodyBattery: .init(
+                samples: [
+                    MyDayStatsSnapshot.BodyBatteryPoint(
+                        timestamp: today.addingTimeInterval(6 * 3_600),
+                        level: 33
+                    ),
+                    MyDayStatsSnapshot.BodyBatteryPoint(
+                        timestamp: today.addingTimeInterval(12 * 3_600),
+                        level: 85
+                    ),
+                ]
+            )
+        )
+        #expect(fixture.sut.bodyBatteryTakeaway == nil)
+        #expect(fixture.sut.bodyBatteryBadge?.text == "Charging")
+        #expect(fixture.sut.bodyBatteryBadge?.tint == .good)
+    }
+
+    @Test
+    func sleepTakeawayFollowsTheDeepSleepPosition() async {
+        let fixture = await makeViewModel()
+        let nightStart = Date(timeIntervalSince1970: 1_772_000_000)
+        let hour = 3_600.0
+
+        // Deep sleep in the first half of the night.
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            sleep: .init(
+                stageEvents: [
+                    MyDayStatsSnapshot.SleepStageEvent(
+                        startDate: nightStart,
+                        endDate: nightStart.addingTimeInterval(2 * hour),
+                        stage: "deep"
+                    ),
+                    MyDayStatsSnapshot.SleepStageEvent(
+                        startDate: nightStart.addingTimeInterval(2 * hour),
+                        endDate: nightStart.addingTimeInterval(8 * hour),
+                        stage: "light"
+                    ),
+                ]
+            )
+        )
+        #expect(
+            fixture.sut.sleepTakeaway
+                == "Most of your deep sleep came in the first half of the night."
+        )
+
+        // Deep sleep in the second half of the night.
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            sleep: .init(
+                stageEvents: [
+                    MyDayStatsSnapshot.SleepStageEvent(
+                        startDate: nightStart,
+                        endDate: nightStart.addingTimeInterval(4 * hour),
+                        stage: "light"
+                    ),
+                    MyDayStatsSnapshot.SleepStageEvent(
+                        startDate: nightStart.addingTimeInterval(4 * hour),
+                        endDate: nightStart.addingTimeInterval(8 * hour),
+                        stage: "deep"
+                    ),
+                ]
+            )
+        )
+        #expect(
+            fixture.sut.sleepTakeaway
+                == "Most of your deep sleep came in the second half of the night."
+        )
+
+        // No deep segments → nil.
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            sleep: .init(
+                stageEvents: [
+                    MyDayStatsSnapshot.SleepStageEvent(
+                        startDate: nightStart,
+                        endDate: nightStart.addingTimeInterval(8 * hour),
+                        stage: "light"
+                    ),
+                ]
+            )
+        )
+        #expect(fixture.sut.sleepTakeaway == nil)
+    }
+
+    @Test
+    func readinessTakeawayNamesTheStrongestComponent() async {
+        let fixture = await makeViewModel()
+
+        fixture.sut.readiness = ReadinessScore(
+            score: 86,
+            hrvSubScore: 90,
+            rhrSubScore: 70,
+            sleepSubScore: 80,
+            loadSubScore: 100,
+            recoverySubScore: 100
+        )
+
+        // The strongest sub-score is training load (100); recovery ties
+        // at 100 but the fixed component order keeps the first maximum.
+        #expect(fixture.sut.readinessTakeaway == "Training load is your strongest component.")
+    }
+
+    @Test
+    func readinessBannerStateIsCollectingBaselineWithoutScore() async {
+        let fixture = await makeViewModel()
+
+        // AC-R1c: no score → no band word, no takeaway, no fabricated
+        // score; the banner renders its collecting-baseline state.
+        #expect(fixture.sut.readiness == nil)
+        #expect(fixture.sut.readinessBandLabel == nil)
+        #expect(fixture.sut.readinessTakeaway == nil)
+    }
+
+    @Test
+    func cardBadgesFollowTheirMappers() async {
+        let fixture = await makeViewModel()
+        let start = Date()
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            sleep: .init(
+                session: .init(
+                    startDate: start,
+                    endDate: nil,
+                    deepDuration: 3_600,
+                    lightDuration: 7_200,
+                    remDuration: 5_400,
+                    awakeDuration: 600,
+                    overallScore: 85
+                )
+            ),
+            stress: .init(averageScore: 30),
+            hrv: .init(
+                summary: .init(
+                    lastNightAverage: 48,
+                    baselineBalancedLower: 45,
+                    baselineBalancedUpper: 60
+                )
+            )
+        )
+
+        // The badge text carries the score plus its band word (the HTML
+        // "84 good" pill grammar), tinted by the band: the stress "Low"
+        // pill and the HRV "Steady" pill carry the HTML good and info
+        // tints.
+        #expect(fixture.sut.sleepBadge?.text == "85 good")
+        #expect(fixture.sut.sleepBadge?.tint == .good)
+        #expect(fixture.sut.stressBadge?.text == "low")
+        #expect(fixture.sut.stressBadge?.tint == .good)
+        #expect(fixture.sut.hrvBadge?.text == "balanced")
+        #expect(fixture.sut.hrvBadge?.tint == .info)
+
+        // Nil paths: no badges render without their data.
+        fixture.sut.myDayStats = MyDayStatsSnapshot()
+        #expect(fixture.sut.sleepBadge == nil)
+        #expect(fixture.sut.stressBadge == nil)
+        #expect(fixture.sut.hrvBadge == nil)
+        #expect(fixture.sut.bodyBatteryBadge == nil)
     }
 
     private func makeInsightsSnapshot(readiness: ReadinessScore?) -> InsightsSnapshot {

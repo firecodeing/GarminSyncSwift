@@ -24,6 +24,25 @@ public final class FitActivityParser {
     public private(set) var sports: [Sport] = []
     public private(set) var events: [FitActivityEvent] = []
     public private(set) var timeInZones: [FitTimeInZone] = []
+    /// The zone rows seen so far, by message index, so the boundaries end
+    /// up ascending by zone number whatever order the file carries.
+    private var zoneHighsByIndex: [UInt16: UInt8] = [:]
+    private var zonesMaxHeartRate: UInt8?
+    private var zonesThresholdHeartRate: UInt8?
+
+    /// The watch's heart-rate zone configuration when the file carries
+    /// `zones_target`/`hr_zone` rows; nil otherwise.
+    public var hrZoneConfig: FitHrZoneConfig? {
+        let highs = zoneHighsByIndex.sorted { $0.key < $1.key }.map(\.value)
+        guard zonesMaxHeartRate != nil || zonesThresholdHeartRate != nil || !highs.isEmpty else {
+            return nil
+        }
+        return FitHrZoneConfig(
+            maxHeartRate: zonesMaxHeartRate,
+            thresholdHeartRate: zonesThresholdHeartRate,
+            zoneHighBpm: highs
+        )
+    }
 
     public var data: FitActivityData {
         FitActivityData(
@@ -32,7 +51,8 @@ public final class FitActivityParser {
             laps: laps,
             sports: sports,
             events: events,
-            timeInZones: timeInZones
+            timeInZones: timeInZones,
+            hrZoneConfig: hrZoneConfig
         )
     }
 
@@ -48,6 +68,8 @@ public final class FitActivityParser {
         broadcaster.addListener(self as SportMesgListener)
         broadcaster.addListener(self as EventMesgListener)
         broadcaster.addListener(self as TimeInZoneMesgListener)
+        broadcaster.addListener(self as ZonesTargetMesgListener)
+        broadcaster.addListener(self as HrZoneMesgListener)
         try decoder.read()
     }
 
@@ -75,7 +97,19 @@ public final class FitActivityParser {
             totalElapsedTime: mesg.getTotalElapsedTime(),
             averageHeartRate: mesg.getAvgHeartRate(),
             maxHeartRate: mesg.getMaxHeartRate(),
-            totalCalories: mesg.getTotalCalories()
+            totalCalories: mesg.getTotalCalories(),
+            subSport: mesg.getSubSport(),
+            averageSpeed: mesg.getAvgSpeed(),
+            maxSpeed: mesg.getMaxSpeed(),
+            averagePower: mesg.getAvgPower(),
+            maxPower: mesg.getMaxPower(),
+            normalizedPower: mesg.getNormalizedPower(),
+            averageCadence: mesg.getAvgCadence(),
+            totalAscent: mesg.getTotalAscent(),
+            totalDescent: mesg.getTotalDescent(),
+            totalTrainingEffect: mesg.getTotalTrainingEffect(),
+            trainingStressScore: mesg.getTrainingStressScore(),
+            intensityFactor: mesg.getIntensityFactor()
         ))
     }
 
@@ -142,5 +176,21 @@ extension FitActivityParser: EventMesgListener {
 extension FitActivityParser: TimeInZoneMesgListener {
     public func onMesg(_ mesg: TimeInZoneMesg) {
         handleTimeInZone(mesg)
+    }
+}
+
+extension FitActivityParser: ZonesTargetMesgListener {
+    public func onMesg(_ mesg: ZonesTargetMesg) {
+        // 0 is the FIT "unset" default, not a real 0 bpm zone input.
+        zonesMaxHeartRate = mesg.getMaxHeartRate().flatMap { $0 == 0 ? nil : $0 }
+        zonesThresholdHeartRate = mesg.getThresholdHeartRate().flatMap { $0 == 0 ? nil : $0 }
+    }
+}
+
+extension FitActivityParser: HrZoneMesgListener {
+    public func onMesg(_ mesg: HrZoneMesg) {
+        guard let high = mesg.getHighBpm() else { return }
+        let index = mesg.getMessageIndex() ?? UInt16(zoneHighsByIndex.count)
+        zoneHighsByIndex[index] = high
     }
 }

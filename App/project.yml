@@ -42,8 +42,6 @@ targets:
       - package: GarminSync
         product: GarminProtobuf
       - package: GarminSync
-        product: BLEKit
-      - package: GarminSync
         product: Persistence
       - package: GarminSync
         product: HealthKitExport
@@ -182,8 +180,6 @@ targets:
         product: GarminCore
       - package: GarminSync
         product: GarminProtobuf
-      - package: GarminSync
-        product: BLEKit
       - package: GarminSync
         product: Persistence
       - package: sqlite-data

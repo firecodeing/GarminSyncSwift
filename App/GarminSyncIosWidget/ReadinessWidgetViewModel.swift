@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import Presentation
 import SwiftUI
 
 /// Presentation logic for the readiness widget: maps a timeline entry to the
@@ -23,6 +24,19 @@ struct ReadinessWidgetViewModel {
         static let recover = Color(red: 0xFF / 255, green: 0x45 / 255, blue: 0x3A / 255)
     }
 
+    /// The medium family's gauge accents, reused from the app palette so the
+    /// widget's arcs match the dashboard gauge. The view renders the gauge in
+    /// the dark color scheme so these dynamic tokens resolve their dark
+    /// variants on the instrument face.
+    enum ActivityPalette {
+        /// The active-energy (outer arc) accent.
+        static let activeEnergy = VitalPalette.battery
+        /// The steps (inner arc) accent.
+        static let steps = VitalPalette.energy
+        /// The legend text color on the dark instrument face.
+        static let legend = VitalPalette.ink2
+    }
+
     /// Everything the view needs to render one widget appearance.
     enum DisplayState {
         /// A computed score: text, band color and label, and the five
@@ -32,6 +46,23 @@ struct ReadinessWidgetViewModel {
             bandColor: Color,
             bandLabel: String,
             components: [(label: String, value: Int)]
+        )
+        /// No computable readiness: a title and a hint directing the user.
+        case placeholder(title: String, hint: String)
+    }
+
+    /// What the medium family renders: the double goal gauge replaces the
+    /// readiness score (D2), with active energy on the outer arc and steps on
+    /// the inner arc (D1). Without activity data the placeholder renders so
+    /// the user is directed to set up or sync.
+    enum MediumDisplayState {
+        /// The gauge values and legend strings. Nil values render empty
+        /// gauge tracks and em-dash legends — never fabricated numbers.
+        case activityGauge(
+            activeEnergy: Int?,
+            steps: Int?,
+            activeEnergyLegend: String,
+            stepsLegend: String
         )
         /// No computable readiness: a title and a hint directing the user.
         case placeholder(title: String, hint: String)
@@ -50,7 +81,7 @@ struct ReadinessWidgetViewModel {
         )
     }
 
-    /// Combined accessibility label in the same format as `ReadinessRingView`
+    /// Combined accessibility label summarizing the score and its band
     /// (R2.5); the placeholder title and hint when there is no computable
     /// readiness.
     var accessibilityLabel: String {
@@ -64,6 +95,87 @@ struct ReadinessWidgetViewModel {
             ),
             readiness.score,
             Self.bandLabel(readiness.band)
+        )
+    }
+
+    /// Maps the entry to what the medium family renders (D2): the double
+    /// gauge with today's totals whenever activity data exists —
+    /// regardless of readiness — or the placeholder when today has no
+    /// activity data to draw.
+    var mediumDisplayState: MediumDisplayState {
+        guard entry.activity != nil else {
+            return .placeholder(title: placeholderTitle, hint: placeholderHint)
+        }
+        return .activityGauge(
+            activeEnergy: todaysActiveEnergy,
+            steps: entry.activity?.steps,
+            activeEnergyLegend: activeEnergyLegend,
+            stepsLegend: stepsLegend
+        )
+    }
+
+    /// What the small activity-gauge widget kind renders: the same gauge
+    /// state as the medium readiness family — today's double goal gauge
+    /// whenever activity data exists, otherwise the placeholder. The two
+    /// widget kinds differ only in layout.
+    var activityGaugeDisplayState: MediumDisplayState {
+        mediumDisplayState
+    }
+
+    /// Combined accessibility label for the small activity-gauge widget
+    /// kind: the same gauge reading as the medium family.
+    var activityGaugeAccessibilityLabel: String {
+        mediumAccessibilityLabel
+    }
+
+    /// Today's active energy in whole kilocalories, or nil when today has no
+    /// total — the same rounding as the app's dashboard gauge.
+    private var todaysActiveEnergy: Int? {
+        guard let activeCalories = entry.activity?.activeCalories else { return nil }
+        return Int(activeCalories.rounded())
+    }
+
+    /// The gauge's active-energy legend, e.g. "612 of 700 kcal"; an em dash
+    /// when today has no total — the same string as the app's dashboard.
+    private var activeEnergyLegend: String {
+        let value = todaysActiveEnergy.map { NumberFormatters.integer($0) } ?? "—"
+        return String(
+            format: NSLocalizedString(
+                "%@ of %@ kcal",
+                comment: "Goal gauge legend: active energy of the goal"
+            ),
+            value,
+            NumberFormatters.integer(entry.goals?.activeEnergyGoal ?? ActivityGoals.activeEnergyCalories)
+        )
+    }
+
+    /// The gauge's steps legend, e.g. "8,432 of 10,000 steps"; an em dash
+    /// when today has no total — the same string as the app's dashboard.
+    private var stepsLegend: String {
+        let value = entry.activity?.steps.map { NumberFormatters.integer($0) } ?? "—"
+        return String(
+            format: NSLocalizedString(
+                "%@ of %@ steps",
+                comment: "Goal gauge legend: steps of the goal"
+            ),
+            value,
+            NumberFormatters.integer(entry.goals?.stepsGoal ?? ActivityGoals.steps)
+        )
+    }
+
+    /// Combined accessibility label for the medium family (D2): the gauge
+    /// reading of both values against the shared goal constants whenever
+    /// activity data exists — regardless of readiness; the placeholder
+    /// title and hint when today has no activity data.
+    var mediumAccessibilityLabel: String {
+        guard entry.activity != nil else {
+            return "\(placeholderTitle) \(placeholderHint)"
+        }
+        return GoalGaugeView.accessibilityValue(
+            activeEnergy: todaysActiveEnergy,
+            activeEnergyGoal: entry.goals?.activeEnergyGoal ?? ActivityGoals.activeEnergyCalories,
+            steps: entry.activity?.steps,
+            stepsGoal: entry.goals?.stepsGoal ?? ActivityGoals.steps
         )
     }
 

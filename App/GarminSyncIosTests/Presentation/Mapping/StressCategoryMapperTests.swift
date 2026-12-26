@@ -14,12 +14,4 @@ struct StressCategoryMapperTests {
         #expect(StressCategoryMapper.label(for: 76) == String(localized: "high"))
         #expect(StressCategoryMapper.label(for: 100) == String(localized: "high"))
     }
-
-    @Test
-    func colorMatchesGarminRanges() {
-        #expect(StressCategoryMapper.color(for: 10) == FieldPalette.green)
-        #expect(StressCategoryMapper.color(for: 40) == FieldPalette.amber)
-        #expect(StressCategoryMapper.color(for: 60) == FieldPalette.orange)
-        #expect(StressCategoryMapper.color(for: 90) == FieldPalette.red)
-    }
 }

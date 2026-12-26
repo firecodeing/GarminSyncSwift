@@ -18,6 +18,9 @@ public final class SyncSettingsScreenViewModel: ObservableObject {
     )
     @Published var discoveredFiles: [GarminSyncFile] = []
     @Published var lastSyncDate: Date?
+    /// The "Mark All as Not Synced" reset's progress: in flight with the
+    /// watch-confirmed count against the listed total, or resting.
+    @Published var resetProgress = SyncedFlagsResetProgress.idle
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let syncPipeline: SyncPipelineUseCaseProtocol
@@ -56,6 +59,11 @@ public final class SyncSettingsScreenViewModel: ObservableObject {
                 self?.pipelineProgress = value
             }
         })
+        stateTasks.append(Task { [weak self] in
+            for await value in resetSyncedFlagsUseCase.progress {
+                self?.resetProgress = value
+            }
+        })
     }
 
     var isSyncBusy: Bool {
@@ -73,9 +81,24 @@ public final class SyncSettingsScreenViewModel: ObservableObject {
     }
 
     /// The Sync and "Mark All as Not Synced" buttons require a connected
-    /// device and no active sync.
+    /// device, no active sync, and no active reset.
     var syncDisabled: Bool {
-        connectionState != .connected || isSyncBusy
+        connectionState != .connected || isSyncBusy || resetProgress.inFlight
+    }
+
+    /// The reset progress label: "Marking N of X files…" once the reset's
+    /// file list arrived, "Marking files…" before that; nil while no reset
+    /// is in flight.
+    var resetProgressText: String? {
+        guard resetProgress.inFlight else { return nil }
+        guard resetProgress.total > 0 else {
+            return String(localized: "Marking files…")
+        }
+        return String(
+            format: NSLocalizedString("Marking %d of %d files…", comment: "Reset progress"),
+            resetProgress.marked,
+            resetProgress.total
+        )
     }
 
     func sync() {

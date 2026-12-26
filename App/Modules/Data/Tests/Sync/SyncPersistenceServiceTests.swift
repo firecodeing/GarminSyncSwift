@@ -465,6 +465,206 @@ struct SyncPersistenceServiceTests {
         #expect(minutes[1].2 == nil)
     }
 
+    // MARK: - activity_samples upsert-merge (sparse rows upgraded by richer syncs)
+
+    @Test
+    func sparseThenRichUpgradesRow() async throws {
+        let service = try makeService()
+        let date = Date(timeIntervalSince1970: 8_000_000)
+        // First sync: a sparse sample at date D (no steps, no heart rate).
+        try await service.persist(
+            monitoringSamplesResult(samples: [monitoringSample(date: date)]),
+            deviceId: deviceId, deviceName: deviceName
+        )
+        // Second sync: the same date now carries the richer values.
+        try await service.persist(
+            monitoringSamplesResult(samples: [
+                monitoringSample(date: date, heartRate: 120, calories: 10, steps: 300),
+            ]),
+            deviceId: deviceId, deviceName: deviceName
+        )
+
+        let samples = try await service.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).map {
+                (heartRate: $0.heartRate, steps: $0.steps, calories: $0.calories)
+            }
+        }
+        #expect(samples.count == 1)
+        let sample = try #require(samples.first)
+        #expect(sample.heartRate == 120)
+        #expect(sample.steps == 300)
+        #expect(sample.calories == 10)
+    }
+
+    @Test
+    func richThenSparseKeepsValues() async throws {
+        let service = try makeService()
+        let date = Date(timeIntervalSince1970: 8_000_000)
+        try await service.persist(
+            monitoringSamplesResult(samples: [
+                monitoringSample(date: date, heartRate: 120, calories: 10, steps: 300),
+            ]),
+            deviceId: deviceId, deviceName: deviceName
+        )
+        // A re-sent sparse sample at the same date carries different
+        // values: stored non-NULL values are never overwritten.
+        try await service.persist(
+            monitoringSamplesResult(samples: [
+                monitoringSample(date: date, heartRate: 99, steps: 1),
+            ]),
+            deviceId: deviceId, deviceName: deviceName
+        )
+
+        let samples = try await service.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).map {
+                (heartRate: $0.heartRate, steps: $0.steps, calories: $0.calories)
+            }
+        }
+        #expect(samples.count == 1)
+        let sample = try #require(samples.first)
+        #expect(sample.heartRate == 120)
+        #expect(sample.steps == 300)
+        #expect(sample.calories == 10)
+    }
+
+    @Test
+    func sameBatchSameDateMergesIntoOneRow() async throws {
+        let service = try makeService()
+        let date = Date(timeIntervalSince1970: 8_000_000)
+        // Two same-date samples inside one FitMonitoringData: the sparse
+        // one is inserted, the rich one merges into it instead of being
+        // dropped.
+        let result = monitoringSamplesResult(samples: [
+            monitoringSample(date: date),
+            monitoringSample(date: date, heartRate: 120, steps: 300),
+        ])
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+
+        let samples = try await service.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).map {
+                (heartRate: $0.heartRate, steps: $0.steps)
+            }
+        }
+        #expect(samples.count == 1)
+        let sample = try #require(samples.first)
+        #expect(sample.heartRate == 120)
+        #expect(sample.steps == 300)
+    }
+
+    @Test
+    func heartRateSampleInsertsRow() async throws {
+        let service = try makeService()
+        let date = Date(timeIntervalSince1970: 8_000_000)
+        // A heart-rate sample at a date with no existing row inserts an
+        // activity_samples row carrying only heartRate.
+        let result = monitoringSamplesResult(samples: [], heartRateSamples: [
+            FitHeartRateSample(timestamp: date, heartRate: 91),
+        ])
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+
+        let samples = try await service.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).map {
+                (heartRate: $0.heartRate, steps: $0.steps, calories: $0.calories)
+            }
+        }
+        #expect(samples.count == 1)
+        let sample = try #require(samples.first)
+        #expect(sample.heartRate == 91)
+        #expect(sample.steps == nil)
+        #expect(sample.calories == nil)
+    }
+
+    @Test
+    func heartRateSampleFillsExistingSparseRow() async throws {
+        let service = try makeService()
+        let date = Date(timeIntervalSince1970: 8_000_000)
+        try await service.persist(
+            monitoringSamplesResult(samples: [monitoringSample(date: date)]),
+            deviceId: deviceId, deviceName: deviceName
+        )
+        // A heart-rate sample at the same date fills heartRate on the
+        // existing sparse row.
+        let result = monitoringSamplesResult(samples: [], heartRateSamples: [
+            FitHeartRateSample(timestamp: date, heartRate: 91),
+        ])
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+
+        let samples = try await service.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).map { $0.heartRate }
+        }
+        #expect(samples.count == 1)
+        #expect(samples.first == 91)
+    }
+
+    @Test
+    func identicalReSyncKeepsSingleRow() async throws {
+        let service = try makeService()
+        let date = Date(timeIntervalSince1970: 8_000_000)
+        let result = monitoringSamplesResult(samples: [
+            monitoringSample(date: date, heartRate: 120, steps: 300),
+        ])
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+
+        let samples = try await service.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).map {
+                (heartRate: $0.heartRate, steps: $0.steps)
+            }
+        }
+        #expect(samples.count == 1)
+        let sample = try #require(samples.first)
+        #expect(sample.heartRate == 120)
+        #expect(sample.steps == 300)
+    }
+
+    private func monitoringSample(
+        date: Date,
+        heartRate: UInt8? = nil,
+        calories: UInt16? = nil,
+        activeCalories: UInt16? = nil,
+        steps: UInt32? = nil,
+        distance: Double? = nil,
+        cycles: Double? = nil,
+        activeTime: Double? = nil,
+        ascent: Double? = nil,
+        descent: Double? = nil,
+        moderateActivityMinutes: UInt16? = nil,
+        vigorousActivityMinutes: UInt16? = nil
+    ) -> FitMonitoringSample {
+        FitMonitoringSample(
+            date: date,
+            heartRate: heartRate,
+            calories: calories,
+            activeCalories: activeCalories,
+            steps: steps,
+            distance: distance,
+            cycles: cycles,
+            activeTime: activeTime,
+            ascent: ascent,
+            descent: descent,
+            moderateActivityMinutes: moderateActivityMinutes,
+            vigorousActivityMinutes: vigorousActivityMinutes
+        )
+    }
+
+    private func monitoringSamplesResult(
+        samples: [FitMonitoringSample],
+        heartRateSamples: [FitHeartRateSample] = []
+    ) -> FitParseResult {
+        .monitoring(FitMonitoringData(
+            samples: samples,
+            restingHeartRates: [],
+            restingMetabolicRates: [],
+            stresses: [],
+            bodyBatterySamples: [],
+            spo2Samples: [],
+            respirationRateSamples: [],
+            hrvSamples: [],
+            batterySamples: [],
+            heartRateSamples: heartRateSamples
+        ))
+    }
+
     private func activityResult() -> FitParseResult {
         let start = Date(timeIntervalSince1970: 1_000_000)
         return .activity(FitActivityData(

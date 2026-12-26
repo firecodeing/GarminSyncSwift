@@ -34,6 +34,7 @@ public struct FitMonitoringData: Equatable, Sendable {
     public let functionalMetricsSamples: [FitFunctionalMetricsSample]
     public let trainingStatusSamples: [FitTrainingStatusSample]
     public let diveReadinessSamples: [FitDiveReadinessSample]
+    public let heartRateSamples: [FitHeartRateSample]
 
     public init(
         samples: [FitMonitoringSample],
@@ -52,7 +53,8 @@ public struct FitMonitoringData: Equatable, Sendable {
         enduranceScoreSamples: [FitEnduranceScoreSample] = [],
         functionalMetricsSamples: [FitFunctionalMetricsSample] = [],
         trainingStatusSamples: [FitTrainingStatusSample] = [],
-        diveReadinessSamples: [FitDiveReadinessSample] = []
+        diveReadinessSamples: [FitDiveReadinessSample] = [],
+        heartRateSamples: [FitHeartRateSample] = []
     ) {
         self.samples = samples
         self.restingHeartRates = restingHeartRates
@@ -71,5 +73,6 @@ public struct FitMonitoringData: Equatable, Sendable {
         self.functionalMetricsSamples = functionalMetricsSamples
         self.trainingStatusSamples = trainingStatusSamples
         self.diveReadinessSamples = diveReadinessSamples
+        self.heartRateSamples = heartRateSamples
     }
 }

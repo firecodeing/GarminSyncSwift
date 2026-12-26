@@ -408,6 +408,106 @@ struct FitMonitoringParserTests {
         #expect(firstBodyBattery.level == 69)
     }
 
+    // MARK: - Steps from the main cycles field
+
+    @Test
+    func stepsFromCyclesWithoutActivityType() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint32(3, 300), // cycles (profile scale 2)
+            ]),
+        ]))
+
+        #expect(parser.samples.count == 1)
+        let sample = try #require(parser.samples.first)
+        #expect(sample.steps == 300)
+        #expect(sample.cycles == 150.0)
+    }
+
+    @Test
+    func stepsAgreeWithActivityType() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint32(3, 300), // cycles (profile scale 2)
+                FitTestMessageWriter.uint8(5, 1, baseType: .enumType), // activityType: running
+            ]),
+        ]))
+
+        #expect(parser.samples.count == 1)
+        let sample = try #require(parser.samples.first)
+        // The subfield gate passes here; both derivations read the same
+        // raw value.
+        #expect(sample.steps == 300)
+        #expect(sample.cycles == 150.0)
+    }
+
+    // MARK: - Heart rate from hr/record messages in monitoring files
+
+    @Test
+    func hrAndRecordMessagesCaptured() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 0, fields: [
+                FitTestMessageWriter.uint8(0, 10, baseType: .enumType), // file type: totals
+            ]),
+            .init(globalNumber: 132, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(6, 91), // filtered_bpm
+            ]),
+            .init(globalNumber: 20, fields: [
+                FitTestMessageWriter.uint32(253, 3_660), // timestamp
+                FitTestMessageWriter.uint8(3, 95), // heart_rate
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+            ]),
+        ]))
+
+        #expect(parser.heartRateSamples.count == 2)
+        let hr = try #require(parser.heartRateSamples.first)
+        #expect(hr.timestamp == Self.date(3_600))
+        #expect(hr.heartRate == 91)
+        let record = try #require(parser.heartRateSamples.last)
+        #expect(record.timestamp == Self.date(3_660))
+        #expect(record.heartRate == 95)
+        // The hr/record messages do not add monitoring samples.
+        #expect(parser.samples.count == 1)
+    }
+
+    @Test
+    func hrMessageWithoutTimestampInheritsRunningReference() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // sets the running reference
+            ]),
+            .init(globalNumber: 132, fields: [
+                FitTestMessageWriter.uint8(6, 91), // no timestamp of its own
+            ]),
+        ]))
+
+        #expect(parser.heartRateSamples.count == 1)
+        let sample = try #require(parser.heartRateSamples.first)
+        #expect(sample.timestamp == Self.date(3_600))
+        #expect(sample.heartRate == 91)
+    }
+
+    @Test
+    func hrMessageWithoutAnyTimestampProducesNoEntry() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 132, fields: [
+                FitTestMessageWriter.uint8(6, 91), // no timestamp anywhere in the file
+            ]),
+        ]))
+
+        #expect(parser.heartRateSamples.isEmpty)
+    }
+
     static func dateFromIso(_ iso: String) -> Date {
         let formatter = ISO8601DateFormatter()
         return formatter.date(from: iso)!

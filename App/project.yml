@@ -125,6 +125,15 @@ targets:
       # at runtime (same reason as the widget's embed: true below).
       - target: Persistence
         embed: true
+      # Persistence depends on these SPM package products via @rpath; the app
+      # must embed them too or dyld fails with "library not loaded" for the
+      # package product frameworks at runtime.
+      - package: sqlite-data
+        product: SQLiteData
+      - package: GRDB.swift
+        product: GRDB
+      - package: swift-structured-queries
+        product: StructuredQueriesSQLite
       # Embeds the widget extension into the app's PlugIns.
       - target: GarminSyncIosWidget
     settings:

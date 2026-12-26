@@ -19,7 +19,6 @@ import Foundation
 public struct FitSleepData: Equatable, Sendable {
     public let session: FitSleepSession?
     public let assessments: [FitSleepAssessment]
-    public let naps: [FitNap]
     public let disruptions: [FitSleepDisruption]
     /// The raw minute stream of a watch that does not stage sleep (#4048).
     public let rawMinutes: [FitRawSleepMinute]
@@ -31,7 +30,6 @@ public struct FitSleepData: Equatable, Sendable {
     public init(
         session: FitSleepSession?,
         assessments: [FitSleepAssessment],
-        naps: [FitNap],
         disruptions: [FitSleepDisruption],
         rawMinutes: [FitRawSleepMinute] = [],
         estimatedSessions: [FitEstimatedSleepSession] = [],
@@ -39,7 +37,6 @@ public struct FitSleepData: Equatable, Sendable {
     ) {
         self.session = session
         self.assessments = assessments
-        self.naps = naps
         self.disruptions = disruptions
         self.rawMinutes = rawMinutes
         self.estimatedSessions = estimatedSessions

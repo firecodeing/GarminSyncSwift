@@ -5,10 +5,12 @@ import SQLiteData
 public struct RespirationRateSample: Equatable, Identifiable, Sendable {
     public let id: UUID
     public var timestamp: Date
-    public var rate: Double?
+    /// Required (DM3): the persist loop skips samples whose FIT rate is
+    /// missing.
+    public var rate: Double
     public var deviceID: Device.ID?
 
-    public init(timestamp: Date, rate: Double? = nil, deviceID: Device.ID? = nil) {
+    public init(timestamp: Date, rate: Double, deviceID: Device.ID? = nil) {
         id = UUID()
         self.timestamp = timestamp
         self.rate = rate

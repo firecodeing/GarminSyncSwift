@@ -1,55 +1,43 @@
 import Foundation
+import Persistence
+import SQLiteData
 import Testing
 @testable import Data
 @testable import Domain
 
 struct DeviceRegistrationStoreTests {
+    private func makeStore() throws -> (DeviceRegistrationStore, DatabaseQueue) {
+        let queue = try PersistenceDatabase.makeQueue()
+        return (DeviceRegistrationStore(database: queue), queue)
+    }
+
     @Test
     func markDeviceRegisteredPersistsFlag() async throws {
-        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let store = DeviceRegistrationStore(defaults: defaults)
+        let (store, _) = try makeStore()
 
         await store.markDeviceRegistered()
 
         #expect(store.isDeviceRegistered)
-        #expect(defaults.bool(forKey: "hasRegisteredDevice"))
     }
 
     @Test
-    func registrationFlagSurvivesDisconnect() async throws {
-        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let store = DeviceRegistrationStore(defaults: defaults)
-        await store.markDeviceRegistered()
-
-        await store.updateLastConnectedDevice(nil)
-
-        #expect(store.isDeviceRegistered)
-        #expect(defaults.bool(forKey: "hasRegisteredDevice"))
-    }
-
-    @Test
-    func registrationFlagPersistsAcrossStoreInstances() async throws {
-        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let firstStore = DeviceRegistrationStore(defaults: defaults)
+    func registrationStateSurvivesStoreRecreation() async throws {
+        let queue = try PersistenceDatabase.makeQueue()
+        let firstStore = DeviceRegistrationStore(database: queue)
         await firstStore.markDeviceRegistered()
+        let device = GarminDevice(id: UUID(), name: "Test Device")
+        await firstStore.updateLastConnectedDevice(device)
 
-        let secondStore = DeviceRegistrationStore(defaults: defaults)
+        // Recreating the store against the same database restores the state.
+        let secondStore = DeviceRegistrationStore(database: queue)
 
         #expect(secondStore.isDeviceRegistered)
+        #expect(secondStore.lastConnectedDeviceId == device.id)
     }
 
     @Test
     func lastConnectedDeviceIdClearsOnNil() async throws {
-        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let store = DeviceRegistrationStore(defaults: defaults)
+        let (store, queue) = try makeStore()
         let device = GarminDevice(id: UUID(), name: "Test Device")
         await store.updateLastConnectedDevice(device)
         #expect(store.lastConnectedDeviceId == device.id)
@@ -57,30 +45,15 @@ struct DeviceRegistrationStoreTests {
         await store.updateLastConnectedDevice(nil)
 
         #expect(store.lastConnectedDeviceId == nil)
-        #expect(defaults.string(forKey: "lastConnectedDeviceId") == nil)
-    }
-
-    @Test
-    func lastConnectedDeviceIdPersistsAcrossStoreInstances() async throws {
-        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let firstStore = DeviceRegistrationStore(defaults: defaults)
-        let device = GarminDevice(id: UUID(), name: "Test Device")
-        await firstStore.updateLastConnectedDevice(device)
-
-        let secondStore = DeviceRegistrationStore(defaults: defaults)
-
-        #expect(secondStore.lastConnectedDeviceId == device.id)
-        #expect(defaults.string(forKey: "lastConnectedDeviceId") == device.id.uuidString)
+        // The write went through to the row: a fresh store against the same
+        // database sees the cleared value.
+        let freshStore = DeviceRegistrationStore(database: queue)
+        #expect(freshStore.lastConnectedDeviceId == nil)
     }
 
     @Test
     func lastConnectedDeviceIdSurvivesRegistrationFlag() async throws {
-        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let store = DeviceRegistrationStore(defaults: defaults)
+        let (store, _) = try makeStore()
         let device = GarminDevice(id: UUID(), name: "Test Device")
         await store.updateLastConnectedDevice(device)
         await store.markDeviceRegistered()
@@ -92,41 +65,47 @@ struct DeviceRegistrationStoreTests {
     }
 
     @Test
-    func forgetDeviceClearsFlag() async throws {
-        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let store = DeviceRegistrationStore(defaults: defaults)
+    func forgetDeviceClearsCacheAndRow() async throws {
+        let (store, queue) = try makeStore()
+        let device = GarminDevice(id: UUID(), name: "Test Device")
+        await store.updateLastConnectedDevice(device)
         await store.markDeviceRegistered()
         #expect(store.isDeviceRegistered)
 
         await store.forgetDevice()
 
         #expect(!store.isDeviceRegistered)
-        #expect(!defaults.bool(forKey: "hasRegisteredDevice"))
+        #expect(store.lastConnectedDeviceId == nil)
+        let freshStore = DeviceRegistrationStore(database: queue)
+        #expect(!freshStore.isDeviceRegistered)
+        #expect(freshStore.lastConnectedDeviceId == nil)
+        // The single row itself is gone.
+        #expect(try Self.rowCount(in: queue) == 0)
+    }
+
+    /// Synchronous helper so the queue's synchronous `read` overload is used
+    /// (GRDB also offers an async overload that async contexts prefer).
+    private static func rowCount(in queue: DatabaseQueue) throws -> Int {
+        try queue.read { db in try DeviceRegistration.all.fetchAll(db).count }
     }
 
     @Test
     func lastConnectedDeviceIdStreamEmitsStoredIdAtInit() async throws {
-        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let queue = try PersistenceDatabase.makeQueue()
         let deviceId = UUID()
-        defaults.set(deviceId.uuidString, forKey: "lastConnectedDeviceId")
-        let store = DeviceRegistrationStore(defaults: defaults)
+        let firstStore = DeviceRegistrationStore(database: queue)
+        firstStore.lastConnectedDeviceId = deviceId
 
+        let secondStore = DeviceRegistrationStore(database: queue)
         let collector = StreamCollector<UUID?>()
-        _ = startCollecting(store.lastConnectedDeviceIdStream, into: collector)
+        _ = startCollecting(secondStore.lastConnectedDeviceIdStream, into: collector)
         #expect(await waitUntil { collector.count == 1 })
         #expect(collector.values == [deviceId])
     }
 
     @Test
     func lastConnectedDeviceIdSetterUpdatesStream() async throws {
-        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let store = DeviceRegistrationStore(defaults: defaults)
+        let (store, _) = try makeStore()
 
         let collector = StreamCollector<UUID?>()
         _ = startCollecting(store.lastConnectedDeviceIdStream, into: collector)
@@ -142,10 +121,7 @@ struct DeviceRegistrationStoreTests {
 
     @Test
     func forgetDeviceClearsLastConnectedDeviceIdAndStream() async throws {
-        let suiteName = "com.garminsync.GarminSyncIosTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let store = DeviceRegistrationStore(defaults: defaults)
+        let (store, _) = try makeStore()
         let deviceId = UUID()
         await store.updateLastConnectedDevice(GarminDevice(id: deviceId, name: "Test Device"))
         await store.markDeviceRegistered()
@@ -159,7 +135,6 @@ struct DeviceRegistrationStoreTests {
 
         #expect(store.lastConnectedDeviceId == nil)
         #expect(store.isDeviceRegistered == false)
-        #expect(defaults.string(forKey: "lastConnectedDeviceId") == nil)
         #expect(await waitUntil { collector.count == 2 })
         #expect(collector.values == [deviceId, nil])
     }

@@ -172,14 +172,9 @@ struct FitSleepParserTests {
     }
 
     @Test
-    func capturesNapsAndSleepDisruptions() throws {
+    func capturesSleepDisruptions() throws {
         let encoder = Encoder()
         encoder.write(mesg: try Self.fileIdMesg())
-
-        let nap = NapEventMesg()
-        try nap.setStartTime(DateTime(timestamp: 3_600))
-        try nap.setEndTime(DateTime(timestamp: 5_400))
-        encoder.write(mesg: nap)
 
         let period = SleepDisruptionSeverityPeriodMesg()
         try period.setTimestamp(DateTime(timestamp: 3_600))
@@ -193,11 +188,6 @@ struct FitSleepParserTests {
 
         let parser = FitSleepParser()
         try parser.parse([UInt8](encoder.close()))
-
-        #expect(parser.naps.count == 1)
-        let parsedNap = try #require(parser.naps.first)
-        #expect(parsedNap.startDate == Self.date(3_600))
-        #expect(parsedNap.endDate == Self.date(5_400))
 
         #expect(parser.disruptions.count == 2)
         let parsedPeriod = try #require(parser.disruptions[0])
@@ -285,7 +275,6 @@ struct FitSleepParserTests {
         #expect(assessment.qualityScore == 56)
         #expect(assessment.recoveryScore == 63)
 
-        #expect(parser.naps.isEmpty)
         #expect(parser.disruptions.isEmpty)
     }
 
@@ -305,7 +294,6 @@ struct FitSleepParserTests {
 
         #expect(parser.session == nil)
         #expect(parser.assessments.isEmpty)
-        #expect(parser.naps.isEmpty)
         #expect(parser.disruptions.count == 12)
 
         let first = try #require(parser.disruptions.first)

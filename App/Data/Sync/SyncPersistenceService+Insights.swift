@@ -28,9 +28,8 @@ extension SyncPersistenceService {
         return fetchRows(
             HrvSample.where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
                 .order { $0.timestamp.asc() }
-        ).compactMap { sample in
-            guard let value = sample.value else { return nil }
-            return HrvPoint(timestamp: sample.timestamp, value: value)
+        ).map { sample in
+            HrvPoint(timestamp: sample.timestamp, value: sample.value)
         }
     }
 }

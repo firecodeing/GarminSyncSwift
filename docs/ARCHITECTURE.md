@@ -17,15 +17,16 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 | FIT encoding (planned) | FIT file encoding via the official Garmin FIT Swift SDK (parsing is implemented in `GarminCore`) | `service/devices/garmin/fit/` |
 | `GarminDevice` (planned) | Session, auth negotiation, file sync engine (communicator v2 core already in `GarminCore`) | `GarminSupport.java`, `FileTransferHandler` |
 | `BLEKit` | CoreBluetooth central + ML transport (scan, connect, state restoration, reconnect backoff) | `service/btle/` |
-| `Persistence` | SQLiteData `@Table` models (device, activity samples and records, workouts and laps, sleep sessions and assessments, vitals such as stress, HRV, weight and blood pressure, PAI) | GreenDAO schema, `devices/garmin/*SampleProvider` |
+| `Persistence` (app framework) | SQLiteData `@Table` models (device, activity samples and records, workouts and laps, sleep sessions and assessments, vitals such as stress, HRV, weight and blood pressure, PAI) | GreenDAO schema, `devices/garmin/*SampleProvider` |
 | `Domain` (app framework) | Innermost app layer: entities, use cases, repository protocols. Pure business logic, no dependencies | Android app module |
 | `Data` (app framework) | Repository and service implementations; depends on `Domain` plus the infrastructure packages | Android app module |
 | `Presentation` (app framework) | SwiftUI UI: scan/pair/dashboard/live metrics/settings; depends only on `Domain`; the only layer that localizes | Android app UI |
 | `GarminSyncIos` (app) | Thin app target: DI composition root and resources; wires the three frameworks together | Android app UI |
 
-The app's Xcode targets — the three layer frameworks, the app target, and
+The app's Xcode targets — the four layer frameworks, the app target, and
 the home-screen widget extension — are generated from `App/project.yml`;
-the packages above are products of the root SPM package (`Package.swift`).
+the remaining packages above are products of the root SPM package
+(`Package.swift`).
 
 ## Dependencies
 
@@ -58,7 +59,7 @@ framework target, plus a thin app target:
 ```
 Domain (Entities + Use Cases + Repository Protocols)   — no dependencies
    ↑
-   ├── Data (Repository + Service Implementations)     — Domain + infrastructure packages
+   ├── Data (Repository + Service Implementations)     — Domain + the Persistence framework + infrastructure packages
    └── Presentation (SwiftUI Views + ViewModels)       — Domain only
 ```
 
@@ -70,8 +71,9 @@ Domain (Entities + Use Cases + Repository Protocols)   — no dependencies
   are pure layout: they render the state their view model provides and hold no
   text, color, or value-mapping decisions of their own. It is the only layer
   that localizes.
-- **Data** — repository and service implementations. Depends on `Domain` plus
-  the infrastructure packages (`GarminCore`, `BLEKit`, `Persistence`, …).
+- **Data** — repository and service implementations. Depends on `Domain`,
+  the `Persistence` framework, and the infrastructure packages (`GarminCore`,
+  `GarminProtobuf`, `GarminEntities`).
 
 The target dependencies in `App/project.yml` are the enforcement mechanism
 for the strict layer boundaries: a forbidden import (e.g. `Presentation`

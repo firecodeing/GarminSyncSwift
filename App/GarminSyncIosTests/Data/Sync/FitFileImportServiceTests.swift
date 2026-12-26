@@ -49,8 +49,21 @@ struct FitFileImportServiceTests {
         return url
     }
 
-    private func activityFitData() -> [UInt8] {
-        [UInt8](Foundation.Data(base64Encoded: Self.activityFitBase64)!)
+    private enum FixtureError: Error {
+        case invalidBase64Fixture
+    }
+
+    /// Decodes an embedded base64 FIT fixture; a corrupted constant throws
+    /// instead of force-unwrapping.
+    private func decodeFixture(_ base64: String) throws -> Foundation.Data {
+        guard let data = Foundation.Data(base64Encoded: base64) else {
+            throw FixtureError.invalidBase64Fixture
+        }
+        return data
+    }
+
+    private func activityFitData() throws -> [UInt8] {
+        [UInt8](try decodeFixture(Self.activityFitBase64))
     }
 
     // MARK: - File picker
@@ -59,7 +72,7 @@ struct FitFileImportServiceTests {
     func loadPickedFileReadsBytesAndDetectsType() async throws {
         let fixture = try makeFixture()
         let url = try writeTempFile(
-            Foundation.Data(base64Encoded: Self.activityFitBase64)!,
+            try decodeFixture(Self.activityFitBase64),
             named: "activity"
         )
         defer { try? FileManager.default.removeItem(at: url) }
@@ -70,7 +83,7 @@ struct FitFileImportServiceTests {
             Issue.record("expected a successful load")
             return
         }
-        #expect(file.data == activityFitData())
+        #expect(try file.data == activityFitData())
         #expect(file.detectedType == .activity)
     }
 
@@ -78,7 +91,7 @@ struct FitFileImportServiceTests {
     func loadPickedFileRejectsOversizedFile() async throws {
         let fixture = try makeFixture(maxFileSizeBytes: 10)
         let url = try writeTempFile(
-            Foundation.Data(base64Encoded: Self.activityFitBase64)!,
+            try decodeFixture(Self.activityFitBase64),
             named: "oversized"
         )
         defer { try? FileManager.default.removeItem(at: url) }
@@ -96,7 +109,7 @@ struct FitFileImportServiceTests {
     func loadPickedFileReportsUndetectableType() async throws {
         let fixture = try makeFixture()
         let url = try writeTempFile(
-            Foundation.Data(base64Encoded: Self.noTypeFitBase64)!,
+            try decodeFixture(Self.noTypeFitBase64),
             named: "no-type"
         )
         defer { try? FileManager.default.removeItem(at: url) }
@@ -153,15 +166,21 @@ struct FitFileImportServiceTests {
     @Test
     func knownDevicesListsStoredDevices() async throws {
         let fixture = try makeFixture()
-        try await fixture.persistence.persistStandalone(.activity(FitActivityData(
+        try await fixture.persistence.persist(.activity(FitActivityData(
             sessions: [],
+            records: [],
             laps: [],
-            records: []
+            sports: [],
+            events: [],
+            timeInZones: []
         )), deviceId: "device-1", deviceName: "Alpha Watch")
-        try await fixture.persistence.persistStandalone(.activity(FitActivityData(
+        try await fixture.persistence.persist(.activity(FitActivityData(
             sessions: [],
+            records: [],
             laps: [],
-            records: []
+            sports: [],
+            events: [],
+            timeInZones: []
         )), deviceId: "device-2", deviceName: "Zeta Watch")
 
         let devices = await fixture.service.knownDevices()
@@ -180,7 +199,7 @@ struct FitFileImportServiceTests {
         let device = DeviceInfo(deviceId: "device-1", name: "Test Watch")
 
         let result = await fixture.service.importFile(
-            data: [UInt8](Foundation.Data(base64Encoded: Self.monitoringFitBase64)!),
+            data: [UInt8](try decodeFixture(Self.monitoringFitBase64)),
             fileType: .monitorDaily,
             to: device
         )
@@ -205,7 +224,7 @@ struct FitFileImportServiceTests {
         let fixture = try makeFixture()
 
         let result = await fixture.service.importFile(
-            data: [UInt8](Foundation.Data(base64Encoded: Self.monitoringFitBase64)!),
+            data: [UInt8](try decodeFixture(Self.monitoringFitBase64)),
             fileType: .monitorDaily,
             to: nil
         )
@@ -229,7 +248,7 @@ struct FitFileImportServiceTests {
         let fixture = try makeFixture()
 
         let result = await fixture.service.importFile(
-            data: activityFitData(),
+            data: try activityFitData(),
             fileType: .ecg,
             to: DeviceInfo(deviceId: "device-1", name: "Test Watch")
         )

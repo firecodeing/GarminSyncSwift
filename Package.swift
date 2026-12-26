@@ -17,10 +17,6 @@ let package = Package(
             targets: ["GarminProtobuf"]
         ),
         .library(
-            name: "Persistence",
-            targets: ["Persistence"]
-        ),
-        .library(
             name: "GarminEntities",
             targets: ["GarminEntities"]
         ),
@@ -33,10 +29,6 @@ let package = Package(
         .package(
             url: "https://github.com/garmin/fit-swift-sdk.git",
             from: "21.223.0"
-        ),
-        .package(
-            url: "https://github.com/pointfreeco/sqlite-data",
-            from: "1.9.0"
         ),
     ],
     targets: [
@@ -58,24 +50,11 @@ let package = Package(
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ]
         ),
-        .target(
-            name: "Persistence",
-            dependencies: [
-                .product(name: "SQLiteData", package: "sqlite-data"),
-            ]
-        ),
         .testTarget(
             name: "GarminCoreTests",
             dependencies: ["GarminCore", "GarminEntities", "GarminProtobuf"],
             resources: [
                 .copy("Fixtures"),
-            ]
-        ),
-        .testTarget(
-            name: "PersistenceTests",
-            dependencies: [
-                "Persistence",
-                .product(name: "SQLiteData", package: "sqlite-data"),
             ]
         ),
     ]

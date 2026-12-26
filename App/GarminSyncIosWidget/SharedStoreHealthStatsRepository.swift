@@ -107,9 +107,8 @@ struct SharedStoreHealthStatsRepository: HealthStatsRepository {
         return fetchRows(
             HrvSample.where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
                 .order { $0.timestamp.asc() }
-        ).compactMap { sample in
-            guard let value = sample.value else { return nil }
-            return HrvPoint(timestamp: sample.timestamp, value: value)
+        ).map { sample in
+            HrvPoint(timestamp: sample.timestamp, value: sample.value)
         }
     }
 
@@ -125,9 +124,9 @@ struct SharedStoreHealthStatsRepository: HealthStatsRepository {
                     && ($0.recurrence ?? GoalEntry.dailyRecurrenceRawValue) == GoalEntry.dailyRecurrenceRawValue
             }
         let stepsGoal = goals
-            .first { $0.type == GoalEntry.stepsTypeRawValue }?.value.map { Int($0) }
+            .first { $0.type == .steps }?.value.map { Int($0) }
         let activeEnergyGoal = goals
-            .first { $0.type == GoalEntry.caloriesTypeRawValue }?.value.map { Int($0) }
+            .first { $0.type == .calories }?.value.map { Int($0) }
         guard stepsGoal != nil || activeEnergyGoal != nil else { return nil }
         return MyDayStatsSnapshot.Goals(stepsGoal: stepsGoal, activeEnergyGoal: activeEnergyGoal)
     }

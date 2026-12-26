@@ -1,10 +1,13 @@
 # Persistence
 
-`Persistence` holds the SQLiteData `@Table` structs for the local store (the
+`Persistence` is an app framework target (sources at `App/Persistence/`,
+declared in `App/project.yml` alongside `Domain`, `Data`, and `Presentation`)
+holding the SQLiteData `@Table` structs for the local store (the
 counterpart of Gadgetbridge's GreenDAO schema). The store is a local-only
 SQLite database — no CloudKit sync — created through `PersistenceDatabase`,
-which provisions the database queue and the table definitions as plain SQL
-statements. One public type per file:
+which provisions the database queue and defines the complete schema directly
+with GRDB's Swift DDL API (STRICT tables, idempotent `.ifNotExists`
+statements); there is no migration chain. One public type per file:
 
 - `Device` — a paired watch (`deviceId` unique, name, product name, firmware
   version, last sync date, battery level).

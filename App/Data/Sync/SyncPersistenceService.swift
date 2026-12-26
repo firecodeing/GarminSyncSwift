@@ -299,6 +299,29 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
         }
     }
 
+    /// Maps the GarminCore `SleepStage` to the persistence stage enum (DM1);
+    /// Persistence does not depend on GarminCore, so the mapping lives here.
+    private static func mapStage(_ stage: SleepStage) -> SleepStageEvent.Stage {
+        switch stage {
+        case .awake: return .awake
+        case .light: return .light
+        case .deep: return .deep
+        case .rem: return .rem
+        }
+    }
+
+    /// Maps the GarminEntities `FitEstimatedSleepStage` (which declares no
+    /// raw values) to the persistence span-stage enum (Q8).
+    private static func mapEstimatedStage(_ stage: FitEstimatedSleepStage) -> EstimatedSleepStageSpan.Stage {
+        switch stage {
+        case .awake: return .awake
+        case .light: return .light
+        case .deep: return .deep
+        case .rem: return .rem
+        case .unknown: return .unknown
+        }
+    }
+
     /// Links a lap or record to the workout of the session whose time range
     /// contains it, falling back to the only workout when there is just one.
     private static func matchingWorkoutID(
@@ -354,6 +377,9 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
         ))
         for sample in data.restingHeartRates {
             guard let date = sample.date else { continue }
+            // DM4: at least one of the two FIT values must be present; the
+            // table's CHECK constraint is the backstop.
+            guard sample.restingHeartRate != nil || sample.currentDayRestingHeartRate != nil else { continue }
             if restingHeartRateKeys.contains(date) { continue }
             try RestingHeartRateEntry.insert {
                 RestingHeartRateEntry(
@@ -375,12 +401,12 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             in: db
         ))
         for sample in data.restingMetabolicRates {
-            guard let date = sample.date else { continue }
+            guard let date = sample.date, let rate = sample.restingMetabolicRate else { continue }
             if restingMetabolicRateKeys.contains(date) { continue }
             try RestingMetabolicRateEntry.insert {
                 RestingMetabolicRateEntry(
                     date: date,
-                    restingMetabolicRate: sample.restingMetabolicRate.map { Int($0) },
+                    restingMetabolicRate: Int(rate),
                     deviceID: deviceID
                 )
             }
@@ -394,10 +420,10 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             in: db
         ))
         for sample in data.stresses {
-            guard let timestamp = sample.timestamp else { continue }
+            guard let timestamp = sample.timestamp, let value = sample.value else { continue }
             if stressKeys.contains(timestamp) { continue }
             try StressSample.insert {
-                StressSample(timestamp: timestamp, value: sample.value.map { Int($0) }, deviceID: deviceID)
+                StressSample(timestamp: timestamp, value: Int(value), deviceID: deviceID)
             }
             .execute(db)
             stressKeys.insert(timestamp)
@@ -447,10 +473,10 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             in: db
         ))
         for sample in data.respirationRateSamples {
-            guard let timestamp = sample.timestamp else { continue }
+            guard let timestamp = sample.timestamp, let rate = sample.rate else { continue }
             if respirationRateKeys.contains(timestamp) { continue }
             try RespirationRateSample.insert {
-                RespirationRateSample(timestamp: timestamp, rate: sample.rate, deviceID: deviceID)
+                RespirationRateSample(timestamp: timestamp, rate: rate, deviceID: deviceID)
             }
             .execute(db)
             respirationRateKeys.insert(timestamp)
@@ -469,22 +495,191 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
         }
         var batteryKeys = try Set(existingKeys(
             deviceID: deviceID,
-            keyed: { id in BatterySampleEntry.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
-            standaloneKeyed: { BatterySampleEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
+            keyed: { id in DeviceBatterySampleEntry.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: {
+                DeviceBatterySampleEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp }
+            },
             in: db
         ))
         for sample in data.batterySamples {
-            guard let timestamp = sample.timestamp else { continue }
+            guard let timestamp = sample.timestamp, let capacity = sample.capacity else { continue }
             if batteryKeys.contains(timestamp) { continue }
-            try BatterySampleEntry.insert {
-                BatterySampleEntry(
+            try DeviceBatterySampleEntry.insert {
+                DeviceBatterySampleEntry(
                     timestamp: timestamp,
-                    level: sample.capacity.map { Int($0) },
+                    level: Int(capacity),
                     deviceID: deviceID
                 )
             }
             .execute(db)
             batteryKeys.insert(timestamp)
+        }
+        // Q8: one dedup + insert loop per newly parsed monitoring sample
+        // array, keyed by timestamp per device.
+        var vo2MaxKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in Vo2MaxSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: { Vo2MaxSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
+            in: db
+        ))
+        for sample in data.vo2MaxSamples {
+            guard let timestamp = sample.timestamp else { continue }
+            if vo2MaxKeys.contains(timestamp) { continue }
+            try Vo2MaxSample.insert {
+                Vo2MaxSample(
+                    timestamp: timestamp,
+                    vo2Max: sample.vo2Max,
+                    category: sample.category.flatMap { Vo2MaxSample.Category(rawValue: Int($0.rawValue)) },
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            vo2MaxKeys.insert(timestamp)
+        }
+        var hillScoreKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in HillScoreSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: { HillScoreSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
+            in: db
+        ))
+        for sample in data.hillScores {
+            guard let timestamp = sample.timestamp else { continue }
+            if hillScoreKeys.contains(timestamp) { continue }
+            try HillScoreSample.insert {
+                HillScoreSample(
+                    timestamp: timestamp,
+                    hillEndurance: sample.hillEndurance,
+                    hillScore: sample.hillScore,
+                    hillStrength: sample.hillStrength,
+                    level: sample.level,
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            hillScoreKeys.insert(timestamp)
+        }
+        var trainingReadinessKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in TrainingReadinessSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: {
+                TrainingReadinessSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp }
+            },
+            in: db
+        ))
+        for sample in data.trainingReadinessSamples {
+            guard let timestamp = sample.timestamp else { continue }
+            if trainingReadinessKeys.contains(timestamp) { continue }
+            try TrainingReadinessSample.insert {
+                TrainingReadinessSample(
+                    timestamp: timestamp,
+                    trainingReadiness: sample.trainingReadiness,
+                    level: sample.level,
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            trainingReadinessKeys.insert(timestamp)
+        }
+        var recoveryTimeKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in RecoveryTimeSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: {
+                RecoveryTimeSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp }
+            },
+            in: db
+        ))
+        for sample in data.recoveryTimeSamples {
+            guard let timestamp = sample.timestamp else { continue }
+            if recoveryTimeKeys.contains(timestamp) { continue }
+            try RecoveryTimeSample.insert {
+                RecoveryTimeSample(timestamp: timestamp, recoveryMinutes: sample.recoveryMinutes, deviceID: deviceID)
+            }
+            .execute(db)
+            recoveryTimeKeys.insert(timestamp)
+        }
+        var enduranceScoreKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in EnduranceScoreSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: {
+                EnduranceScoreSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp }
+            },
+            in: db
+        ))
+        for sample in data.enduranceScoreSamples {
+            guard let timestamp = sample.timestamp else { continue }
+            if enduranceScoreKeys.contains(timestamp) { continue }
+            try EnduranceScoreSample.insert {
+                EnduranceScoreSample(
+                    timestamp: timestamp,
+                    enduranceScore: sample.enduranceScore,
+                    level: sample.level,
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            enduranceScoreKeys.insert(timestamp)
+        }
+        var functionalMetricsKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in FunctionalMetricsSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: {
+                FunctionalMetricsSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp }
+            },
+            in: db
+        ))
+        for sample in data.functionalMetricsSamples {
+            guard let timestamp = sample.timestamp else { continue }
+            if functionalMetricsKeys.contains(timestamp) { continue }
+            try FunctionalMetricsSample.insert {
+                FunctionalMetricsSample(
+                    timestamp: timestamp,
+                    cyclingLactateThresholdHr: sample.cyclingLactateThresholdHr,
+                    functionalThresholdPower: sample.functionalThresholdPower,
+                    runningLactateThresholdHr: sample.runningLactateThresholdHr,
+                    runningThresholdPower: sample.runningThresholdPower,
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            functionalMetricsKeys.insert(timestamp)
+        }
+        var trainingStatusKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in TrainingStatusSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: {
+                TrainingStatusSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp }
+            },
+            in: db
+        ))
+        for sample in data.trainingStatusSamples {
+            guard let timestamp = sample.timestamp else { continue }
+            if trainingStatusKeys.contains(timestamp) { continue }
+            try TrainingStatusSample.insert {
+                TrainingStatusSample(
+                    timestamp: timestamp,
+                    status: sample.status.flatMap { TrainingStatusSample.Status(rawValue: $0.rawValue) },
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            trainingStatusKeys.insert(timestamp)
+        }
+        var diveReadinessKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in DiveReadinessSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: {
+                DiveReadinessSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp }
+            },
+            in: db
+        ))
+        for sample in data.diveReadinessSamples {
+            guard let timestamp = sample.timestamp else { continue }
+            if diveReadinessKeys.contains(timestamp) { continue }
+            try DiveReadinessSample.insert {
+                DiveReadinessSample(timestamp: timestamp, diveReadiness: sample.diveReadiness, deviceID: deviceID)
+            }
+            .execute(db)
+            diveReadinessKeys.insert(timestamp)
         }
     }
 
@@ -500,10 +695,14 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             in: db
         )
         for sample in data.samples {
-            guard let type = sample.type else { continue }
+            // DM2: the FIT goal type maps to the persistence enum;
+            // `Goal.invalid` (0xFF) has no case and is skipped.
+            guard let type = sample.type, let goalType = GoalEntry.GoalType(rawValue: Int(type.rawValue)) else {
+                continue
+            }
             try GoalEntry.insert {
                 GoalEntry(
-                    type: Int(type.rawValue),
+                    type: goalType,
                     value: sample.value.map { Double($0) },
                     targetValue: sample.targetValue.map { Double($0) },
                     recurrence: sample.recurrence.map { Int($0.rawValue) },
@@ -618,19 +817,20 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             ) {
                 try SleepStageEvent.delete(row).execute(db)
             }
-            var nightEvents: [(startDate: Date, endDate: Date, stage: String)] = []
+            var nightEvents: [(startDate: Date, endDate: Date, stage: SleepStageEvent.Stage)] = []
             for event in session.events {
+                let stage = Self.mapStage(event.stage)
                 try SleepStageEvent.insert {
                     SleepStageEvent(
                         startDate: event.startDate,
                         endDate: event.endDate,
-                        stage: event.stage.rawValue,
+                        stage: stage,
                         deviceID: deviceID
                     )
                 }
                 .execute(db)
                 nightEvents.append(
-                    (startDate: event.startDate, endDate: event.endDate, stage: event.stage.rawValue)
+                    (startDate: event.startDate, endDate: event.endDate, stage: stage)
                 )
             }
 
@@ -641,11 +841,10 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             for event in nightEvents {
                 let duration = max(event.endDate.timeIntervalSince(event.startDate), 0)
                 switch event.stage {
-                case SleepStage.deep.rawValue: deepDuration += duration
-                case SleepStage.light.rawValue: lightDuration += duration
-                case SleepStage.rem.rawValue: remDuration += duration
-                case SleepStage.awake.rawValue: awakeDuration += duration
-                default: break
+                case .deep: deepDuration += duration
+                case .light: lightDuration += duration
+                case .rem: remDuration += duration
+                case .awake: awakeDuration += duration
                 }
             }
             let overallScore = data.assessments.last?.overallScore.map { Int($0) }
@@ -714,19 +913,6 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             .execute(db)
             assessmentKeys.insert(date)
         }
-        var napKeys = try Set(existingKeys(
-            deviceID: deviceID,
-            keyed: { id in NapEntry.where { $0.deviceID.eq(id) }.select { $0.startDate } },
-            standaloneKeyed: { NapEntry.where { #sql("\($0.deviceID) IS NULL") }.select { $0.startDate } },
-            in: db
-        ))
-        for nap in data.naps {
-            guard let startDate = nap.startDate else { continue }
-            if napKeys.contains(startDate) { continue }
-            try NapEntry.insert { NapEntry(startDate: startDate, endDate: nap.endDate, deviceID: deviceID) }
-                .execute(db)
-            napKeys.insert(startDate)
-        }
         var disruptionKeys = try Set(existingKeys(
             deviceID: deviceID,
             keyed: { id in SleepDisruptionEntry.where { $0.deviceID.eq(id) }.select { $0.date } },
@@ -746,6 +932,88 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             }
             .execute(db)
             disruptionKeys.insert(date)
+        }
+        // Q8: the estimated nights of a watch that does not stage sleep,
+        // each with its stage spans in the owned child table, keyed by
+        // onset date per device.
+        var estimatedSessionKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in EstimatedSleepSession.where { $0.deviceID.eq(id) }.select { $0.onset } },
+            standaloneKeyed: {
+                EstimatedSleepSession.where { #sql("\($0.deviceID) IS NULL") }.select { $0.onset }
+            },
+            in: db
+        ))
+        for session in data.estimatedSessions {
+            if estimatedSessionKeys.contains(session.onset) { continue }
+            let persisted = EstimatedSleepSession(
+                onset: session.onset,
+                end: session.end,
+                inProgress: session.inProgress,
+                sleepMinutes: session.sleepMinutes,
+                awakeMinutes: session.awakeMinutes,
+                unknownMinutes: session.unknownMinutes,
+                deepThreshold: Double(session.deepThreshold),
+                remThreshold: Double(session.remThreshold),
+                deviceID: deviceID
+            )
+            try EstimatedSleepSession.insert { persisted }.execute(db)
+            for span in session.stages {
+                try EstimatedSleepStageSpan.insert {
+                    EstimatedSleepStageSpan(
+                        sessionID: persisted.id,
+                        startDate: span.start,
+                        endDate: span.end,
+                        stage: Self.mapEstimatedStage(span.stage)
+                    )
+                }
+                .execute(db)
+            }
+            estimatedSessionKeys.insert(session.onset)
+        }
+        var restlessKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in SleepRestlessMomentsSample.where { $0.deviceID.eq(id) }.select { $0.timestamp } },
+            standaloneKeyed: {
+                SleepRestlessMomentsSample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp }
+            },
+            in: db
+        ))
+        for sample in data.restlessMoments {
+            guard let timestamp = sample.timestamp else { continue }
+            if restlessKeys.contains(timestamp) { continue }
+            try SleepRestlessMomentsSample.insert {
+                SleepRestlessMomentsSample(
+                    timestamp: timestamp,
+                    restlessMomentsCount: sample.restlessMomentsCount,
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            restlessKeys.insert(timestamp)
+        }
+        // Q8: one row per minute of the raw sleep stream, keyed by time
+        // per device.
+        var rawMinuteKeys = try Set(existingKeys(
+            deviceID: deviceID,
+            keyed: { id in RawSleepMinute.where { $0.deviceID.eq(id) }.select { $0.time } },
+            standaloneKeyed: { RawSleepMinute.where { #sql("\($0.deviceID) IS NULL") }.select { $0.time } },
+            in: db
+        ))
+        for minute in data.rawMinutes {
+            if rawMinuteKeys.contains(minute.time) { continue }
+            guard let kind = RawSleepMinute.Kind(rawValue: minute.kind.rawValue) else { continue }
+            try RawSleepMinute.insert {
+                RawSleepMinute(
+                    time: minute.time,
+                    kind: kind,
+                    movement: Double(minute.movement),
+                    heartRate: minute.heartRate.map { Double($0) },
+                    deviceID: deviceID
+                )
+            }
+            .execute(db)
+            rawMinuteKeys.insert(minute.time)
         }
     }
 

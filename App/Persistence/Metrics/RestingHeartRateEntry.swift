@@ -1,6 +1,11 @@
 import Foundation
 import SQLiteData
 
+/// One resting heart-rate entry. Both properties stay individually optional;
+/// "at least one filled" (DM4) is enforced twice: the persist loop skips
+/// samples where both FIT values are nil, and the table carries a SQL CHECK
+/// constraint (`restingHeartRate IS NOT NULL OR currentDayRestingHeartRate IS
+/// NOT NULL`) as a backstop.
 @Table("resting_heart_rate_entries")
 public struct RestingHeartRateEntry: Equatable, Identifiable, Sendable {
     public let id: UUID

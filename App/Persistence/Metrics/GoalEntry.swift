@@ -6,8 +6,22 @@ import SQLiteData
 /// user's current targets, not history.
 @Table("goal_entries")
 public struct GoalEntry: Equatable, Identifiable, Sendable {
+    /// The FIT goal type, mirroring the seven valid FITSwiftSDK `Goal`
+    /// cases. `Goal.invalid` (0xFF) never reaches persistence: the SDK
+    /// getter returns nil and the persist loop skips nil types. The column
+    /// stays INTEGER.
+    public enum GoalType: Int, Sendable {
+        case time = 0
+        case distance = 1
+        case calories = 2
+        case frequency = 3
+        case steps = 4
+        case ascent = 5
+        case activeMinutes = 6
+    }
+
     public let id: UUID
-    public var type: Int
+    public var type: GoalType
     public var value: Double?
     public var targetValue: Double?
     public var recurrence: Int?
@@ -18,7 +32,7 @@ public struct GoalEntry: Equatable, Identifiable, Sendable {
     public var deviceID: Device.ID?
 
     public init(
-        type: Int,
+        type: GoalType,
         value: Double? = nil,
         targetValue: Double? = nil,
         recurrence: Int? = nil,
@@ -40,11 +54,9 @@ public struct GoalEntry: Equatable, Identifiable, Sendable {
         self.deviceID = deviceID
     }
 
-    /// GarminCore `Goal.steps` — the FIT goal type of a daily step goal.
-    public static let stepsTypeRawValue = 4
-    /// GarminCore `Goal.calories` — the FIT goal type of a daily calorie
-    /// goal, rendered against the active-energy gauge.
-    public static let caloriesTypeRawValue = 2
-    /// GarminCore `GoalRecurrence.daily`.
+    /// GarminCore `GoalRecurrence.daily`. `recurrence` stays an Int (out of
+    /// scope for the enum conversion).
     public static let dailyRecurrenceRawValue = 1
 }
+
+extension GoalEntry.GoalType: QueryBindable {}

@@ -55,7 +55,7 @@ extension SyncPersistenceService: MyDayStatsRepository {
             MyDayStatsSnapshot.SleepStageEvent(
                 startDate: $0.startDate,
                 endDate: $0.endDate,
-                stage: $0.stage
+                stage: $0.stage.rawValue
             )
         }
     }
@@ -86,9 +86,8 @@ extension SyncPersistenceService: MyDayStatsRepository {
             StressSample
                 .where { $0.deviceID.eq(uuid) && $0.timestamp >= from && $0.timestamp <= to }
                 .order { $0.timestamp.asc() }
-        ).compactMap {
-            guard let value = $0.value else { return nil }
-            return MyDayStatsSnapshot.StressPoint(timestamp: $0.timestamp, value: value)
+        ).map {
+            MyDayStatsSnapshot.StressPoint(timestamp: $0.timestamp, value: $0.value)
         }
     }
 
@@ -123,9 +122,8 @@ extension SyncPersistenceService: MyDayStatsRepository {
         return fetchRows(
             HrvSample.where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
                 .order { $0.timestamp.asc() }
-        ).compactMap {
-            guard let value = $0.value else { return nil }
-            return MyDayStatsSnapshot.HrvPoint(timestamp: $0.timestamp, value: value)
+        ).map {
+            MyDayStatsSnapshot.HrvPoint(timestamp: $0.timestamp, value: $0.value)
         }
     }
 
@@ -139,9 +137,9 @@ extension SyncPersistenceService: MyDayStatsRepository {
                     .dailyRecurrenceRawValue
             }
         let stepsGoal = goals
-            .first { $0.type == GoalEntry.stepsTypeRawValue }?.value.map { Int($0) }
+            .first { $0.type == .steps }?.value.map { Int($0) }
         let activeEnergyGoal = goals
-            .first { $0.type == GoalEntry.caloriesTypeRawValue }?.value.map { Int($0) }
+            .first { $0.type == .calories }?.value.map { Int($0) }
         guard stepsGoal != nil || activeEnergyGoal != nil else { return nil }
         return MyDayStatsSnapshot.Goals(stepsGoal: stepsGoal, activeEnergyGoal: activeEnergyGoal)
     }

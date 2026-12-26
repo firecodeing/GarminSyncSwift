@@ -18,7 +18,7 @@ Constraints are enforced in SQL (D3): `UNIQUE` on `devices.deviceId` and
 `pai_scores.date`, and foreign keys with `ON DELETE SET NULL` on every
 device and workout relationship, so deleting a device nulls the foreign keys
 of its child rows without deleting them. The models are plain storage types:
-mapping from the `FitMonitoring*` sample structs and the HealthKit export are
+mapping from the `FitMonitoring*` sample structs
 the follow-up items. Tests use an in-memory database queue for round trips
 and exercise the unique and foreign-key constraints directly against SQLite.
 

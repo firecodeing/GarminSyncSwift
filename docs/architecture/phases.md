@@ -8,7 +8,7 @@ Development roadmap and milestones:
    GFDI negotiation against a real watch.
 3. **Auth + file sync** — pairing/key storage (Keychain), file transfer
    handlers, monitoring FIT download.
-4. **Persistence + HealthKit** — SwiftData samples, HealthKit export,
+4. **Persistence** — SwiftData samples,
    background sync (`bluetooth-central` mode, `BGTaskScheduler`).
 5. **App UX** — scan/pair/dashboard/settings.
 6. **Advanced (backlog)** — realtime metrics, AGPS, weather, notifications

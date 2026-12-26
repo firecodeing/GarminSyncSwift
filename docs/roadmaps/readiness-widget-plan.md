@@ -84,8 +84,8 @@ before build starts.
   SPM products `Persistence` and `SQLiteData` and opens the shared database
   at the App Group container URL via `PersistenceDatabase.makeQueue(path:)`.
   The widget does **not** depend on the `Data` framework: `Data` pulls
-  `GarminCore`/`GarminProtobuf`/`BLEKit`/`HealthKitExport` (FIT SDK,
-  SwiftProtobuf, CoreBluetooth, HealthKit) into the widget, and
+  `GarminCore`/`GarminProtobuf`/`BLEKit` (FIT SDK,
+  SwiftProtobuf, CoreBluetooth) into the widget, and
   `SyncPersistenceService` has `fatalError` paths (lazy database creation)
   that are unacceptable in the widget, which must degrade to its placeholder
   on any store failure. Instead the widget implements a widget-local

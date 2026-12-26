@@ -29,7 +29,7 @@ conforming implementation and the model definitions are swapped.
 | Target | Path | Notes |
 | --- | --- | --- |
 | Domain (framework) | `App/Domain/` | No dependencies; repository protocols + entities only |
-| Data (framework) | `App/Data/` | Depends on Domain + SPM products GarminCore, GarminProtobuf, BLEKit, Persistence, HealthKitExport |
+| Data (framework) | `App/Data/` | Depends on Domain + SPM products GarminCore, GarminProtobuf, BLEKit, Persistence |
 | Presentation (framework) | `App/Presentation/` | Domain only; the only localizing layer |
 | GarminSyncIos (app) | `App/GarminSyncIos/` | DI composition root (`GarminSyncIosApp.swift` still exists) |
 | GarminSyncIosTests | `App/GarminSyncIosTests/` | Data/, Domain/, Presentation/ subdirs |
@@ -200,7 +200,7 @@ untouched.
 
 Local-only SQLite store in Application Support (D1); no CloudKit, no network
 persistence. Health data remains on device; the only export stays the
-existing user-toggle HealthKit export. No secrets, credentials, or
+existing data export features. No secrets, credentials, or
 configuration values are involved. The database file uses the platform
 default file protection; no change required.
 
@@ -221,7 +221,7 @@ pin accordingly.
 ## Validation
 
 - `swift build` and `swift test` on macOS (covers `PersistenceTests`,
-  `HealthKitExportTests`, and the rest of the SPM test suites).
+  and the rest of the SPM test suites).
 - `cd App && xcodegen` regenerates cleanly; build the app scheme and run
   `GarminSyncIosTests` via the Xcode MCP tools (never `xcodebuild` directly,
   per AGENTS.md).

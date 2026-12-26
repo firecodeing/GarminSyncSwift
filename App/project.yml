@@ -31,6 +31,7 @@ targets:
     platform: iOS
     sources:
       - path: Modules/Domain/Source
+        group: Modules/Domain
     # NO dependencies — Domain is the pure innermost layer (system modules only)
     settings:
       base:
@@ -46,6 +47,7 @@ targets:
     platform: iOS
     sources:
       - path: Modules/Persistence/Source
+        group: Modules/Persistence
     # Leaf infrastructure module: depends on the sqlite-data package
     # product plus GRDB and StructuredQueries, declared explicitly in the
     # packages section so the Xcode project links the full closure.
@@ -70,6 +72,7 @@ targets:
     platform: iOS
     sources:
       - path: Modules/Data/Source
+        group: Modules/Data
     dependencies:
       - target: Domain
       - target: Persistence
@@ -99,6 +102,7 @@ targets:
     platform: iOS
     sources:
       - path: Modules/Presentation/Source
+        group: Modules/Presentation
     dependencies:
       - target: Domain   # Domain only — no SPM products, no Data (strict CA)
     settings:
@@ -253,6 +257,7 @@ targets:
     platform: iOS
     sources:
       - path: Modules/Domain/Tests
+        group: Modules/Domain
       - path: TestSupport/TestSupport.swift
     dependencies:
       # Hosted in the app like the other test targets (TEST_HOST). Domain tests
@@ -271,6 +276,7 @@ targets:
     platform: iOS
     sources:
       - path: Modules/Data/Tests
+        group: Modules/Data
       - path: TestSupport/TestSupport.swift
     dependencies:
       - target: Data
@@ -301,6 +307,7 @@ targets:
     platform: iOS
     sources:
       - path: Modules/Presentation/Tests
+        group: Modules/Presentation
       - path: TestSupport/TestSupport.swift
     dependencies:
       - target: Presentation
@@ -324,6 +331,7 @@ targets:
     platform: iOS
     sources:
       - path: Modules/Persistence/Tests
+        group: Modules/Persistence
     dependencies:
       # Hosted in the app like the other test targets: an iOS unit-test
       # bundle needs a TEST_HOST to run in the simulator (the plan's

@@ -436,6 +436,148 @@ public enum PersistenceDatabase {
             )
             .execute(db)
         }
+        // Its own migration: a migration that already ran never re-runs, so
+        // the indexes live here instead of being appended to the table
+        // migrations above. Every read and every sync-time dedup check
+        // filters by device (and a time window), so each sample/entry table
+        // gets a secondary index on its device foreign key plus its time
+        // column; `workout_laps` is looked up per workout, not per device.
+        // Non-unique: the indexes only speed up lookups, they add no
+        // constraint.
+        migrator.registerMigration("Add device indexes") { db in
+            try #sql(
+                """
+                CREATE INDEX "idx_activity_samples_device_id_timestamp"
+                ON "activity_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_stress_samples_device_id_timestamp"
+                ON "stress_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_hrv_samples_device_id_timestamp"
+                ON "hrv_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_body_battery_samples_device_id_timestamp"
+                ON "body_battery_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_spo2_samples_device_id_timestamp"
+                ON "spo2_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_respiration_rate_samples_device_id_timestamp"
+                ON "respiration_rate_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_battery_samples_device_id_timestamp"
+                ON "battery_samples" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_activity_records_device_id_timestamp"
+                ON "activity_records" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_workout_time_in_zones_device_id_timestamp"
+                ON "workout_time_in_zones" ("deviceID", "timestamp")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_resting_heart_rate_entries_device_id_date"
+                ON "resting_heart_rate_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_resting_metabolic_rate_entries_device_id_date"
+                ON "resting_metabolic_rate_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_hrv_summary_entries_device_id_date"
+                ON "hrv_summary_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_weight_entries_device_id_date"
+                ON "weight_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_blood_pressure_entries_device_id_date"
+                ON "blood_pressure_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_sleep_assessment_entries_device_id_date"
+                ON "sleep_assessment_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_sleep_disruption_entries_device_id_date"
+                ON "sleep_disruption_entries" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_pai_scores_device_id_date"
+                ON "pai_scores" ("deviceID", "date")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_sleep_sessions_device_id_start_date"
+                ON "sleep_sessions" ("deviceID", "startDate")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_sleep_stage_events_device_id_start_date"
+                ON "sleep_stage_events" ("deviceID", "startDate")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_nap_entries_device_id_start_date"
+                ON "nap_entries" ("deviceID", "startDate")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_workouts_device_id_start_date"
+                ON "workouts" ("deviceID", "startDate")
+                """
+            ).execute(db)
+            try #sql(
+                """
+                CREATE INDEX "idx_workout_laps_workout_id"
+                ON "workout_laps" ("workoutID")
+                """
+            ).execute(db)
+        }
         try migrator.migrate(queue)
         return queue
     }

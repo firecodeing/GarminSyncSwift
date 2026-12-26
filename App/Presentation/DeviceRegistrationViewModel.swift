@@ -3,7 +3,10 @@ import Foundation
 
 @MainActor
 public final class DeviceRegistrationViewModel: ObservableObject {
-    @Published var isDeviceRegistered = false
+    /// Starts from the store's current value, so a launch with a
+    /// registered watch renders the main tab view on its first frame —
+    /// the async stream only carries later changes (pairing, forget).
+    @Published var isDeviceRegistered: Bool
 
     private let forgetDeviceUseCase: ForgetDeviceUseCaseProtocol
     /// Structured subscription to the registration stream; cancelled with
@@ -17,6 +20,7 @@ public final class DeviceRegistrationViewModel: ObservableObject {
     ) {
         self.forgetDeviceUseCase = forgetDeviceUseCase
         let snapshot = useCase.execute()
+        isDeviceRegistered = snapshot.isDeviceRegisteredNow
         stateTask = Task { [weak self] in
             for await value in snapshot.isDeviceRegistered {
                 self?.isDeviceRegistered = value

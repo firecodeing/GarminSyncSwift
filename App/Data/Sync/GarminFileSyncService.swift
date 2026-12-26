@@ -1230,6 +1230,17 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         // needed (the watch is told to stop serving the file next). The
         // removal hops to the file-copy executor, ordered after the write.
         removeDownloadedFileCopy(item)
+        // The still-active monitoring file (modified within the last day)
+        // keeps its synced flag OFF: the watch keeps appending today's
+        // activity to it, so leaving it un-flagged keeps it in every
+        // sync's file list and the current-day stats (steps, stress, body
+        // battery) re-download on each sync instead of going stale.
+        if GarminFileType.isActiveMonitoringFile(
+            GarminSyncFileTypeMapper.toCore(resolveFileType(for: item)),
+            modifiedTime: item.hasModifiedTime ? item.modifiedTime : nil
+        ) {
+            return
+        }
         guard let service = fileSyncHandler.markSynced(item) else { return }
         sendSmartFileAccess(service)
     }

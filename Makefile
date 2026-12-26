@@ -43,6 +43,8 @@ lint-fix: ## Apply SwiftLint autocorrections
 format-fix: ## Apply SwiftFormat formatting
 	$(SWIFTFORMAT) .
 
-mocks: ## Regenerate Sourcery test doubles for both test targets
+mocks: ## Regenerate Sourcery test doubles for the SPM package and each app framework test target
 	$(SOURCERY)
-	$(SOURCERY) --config .sourcery-app.yml
+	$(SOURCERY) --config .sourcery-domain.yml
+	$(SOURCERY) --config .sourcery-data.yml
+	$(SOURCERY) --config .sourcery-presentation.yml

@@ -16,7 +16,7 @@
 
 import Foundation
 import Testing
-@testable import BLEKit
+@testable import GarminCore
 
 /// ``BondReconnectGate`` is Foundation-only and CoreBluetooth-free by design,
 /// so these tests deliberately do not gate on `canImport(CoreBluetooth)`.

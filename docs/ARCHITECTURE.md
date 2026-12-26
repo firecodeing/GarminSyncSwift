@@ -26,7 +26,9 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 The app's Xcode targets — the four layer frameworks, the app target, and
 the home-screen widget extension — are generated from `App/project.yml`;
 the remaining packages above are products of the root SPM package
-(`Package.swift`).
+(`Package.swift`). Each app framework lives under `App/Modules/<Framework>/`
+with its sources in `Source/` and its tests in `Tests/`, and has a
+dedicated unit-test target; the app scheme runs every test bundle.
 
 ## Dependencies
 
@@ -147,7 +149,7 @@ implementation** — never a collection of unrelated types. Specifically:
 **Domain** groups files by feature:
 
 ```
-Domain/
+Modules/Domain/Source/
   Features/
     Insights/
       Entities/    — feature-specific entities and result types
@@ -166,7 +168,7 @@ directories.
 under `Screens/<Feature>/`, and holds shared concerns in top-level folders:
 
 ```
-Presentation/
+Modules/Presentation/Source/
   Screens/<Feature>/   — SwiftUI views and their view models, one folder
                           per feature area
   Theme/               — design-system tokens (colors, typography, layout
@@ -232,23 +234,21 @@ manual stub/mock classes — annotate the protocol and regenerate.
 
 ### Setup
 
-Two Sourcery configs exist:
-
-| Config | Sources | Output |
-|---|---|---|
-| `.sourcery.yml` | `Sources/GarminCore` | `Tests/GarminCoreTests/Generated` |
-| `.sourcery-app.yml` | `Sources/GarminCore`, `App/Domain`, `App/Data` | `App/GarminSyncIosTests/Generated` |
-
-Both use the `Templates/AutoMockable.stencil` template.
+Each test bundle generates its own mocks with a dedicated Sourcery config:
+the root package's tests use one config, and each app framework that needs
+doubles (Domain, Data, Presentation) has its own config writing to that
+framework's git-ignored `Tests/Generated/` directory. All configs use the
+`Templates/AutoMockable.stencil` template. `make mocks` regenerates every
+config; `make configure` runs it before generating the Xcode project.
 
 ### Usage
 
 1. Add `// sourcery: AutoMockable` above the protocol declaration.
 2. Keep the protocol free of main-actor isolation — state is exposed as
    async streams and commands as async methods.
-3. Run `sourcery --config .sourcery-app.yml` (or `.sourcery.yml`).
+3. Regenerate with `make mocks` (or run `sourcery` with the framework's
+   own config).
 4. Use the generated `...Mock` class in tests instead of a manual stub.
 
-Generated mocks are in `App/GarminSyncIosTests/Generated/AutoMockable.generated.swift`
-and `Tests/GarminCoreTests/Generated/AutoMockable.generated.swift`.
-Do not edit generated files — regenerate instead.
+Generated mocks are git-ignored — never commit or edit them; regenerate
+instead.

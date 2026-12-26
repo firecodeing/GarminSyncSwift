@@ -1,0 +1,16 @@
+sources:
+  - Sources/GarminCore
+  - App/Modules/Domain/Source
+  - App/Modules/Data/Source
+templates:
+  - Templates
+output: App/Modules/Data/Tests/Generated
+args:
+  autoMockableImports:
+    - GarminCore
+    - GarminEntities
+    - Combine
+    - BackgroundTasks
+  autoMockableTestableImports:
+    - Domain
+    - Data

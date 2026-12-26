@@ -30,7 +30,7 @@ targets:
     type: framework
     platform: iOS
     sources:
-      - path: Domain
+      - path: Modules/Domain/Source
     # NO dependencies — Domain is the pure innermost layer (system modules only)
     settings:
       base:
@@ -45,7 +45,7 @@ targets:
     type: framework
     platform: iOS
     sources:
-      - path: Persistence
+      - path: Modules/Persistence/Source
     # Leaf infrastructure module: depends on the sqlite-data package
     # product plus GRDB and StructuredQueries, declared explicitly in the
     # packages section so the Xcode project links the full closure.
@@ -69,7 +69,7 @@ targets:
     type: framework
     platform: iOS
     sources:
-      - path: Data
+      - path: Modules/Data/Source
     dependencies:
       - target: Domain
       - target: Persistence
@@ -98,7 +98,7 @@ targets:
     type: framework
     platform: iOS
     sources:
-      - path: Presentation
+      - path: Modules/Presentation/Source
     dependencies:
       - target: Domain   # Domain only — no SPM products, no Data (strict CA)
     settings:
@@ -153,6 +153,9 @@ targets:
         - GarminSyncIosTests
         - GarminSyncIosWidgetTests
         - PersistenceTests
+        - DomainTests
+        - DataTests
+        - PresentationTests
 
   GarminSyncIosWidget:
     type: app-extension
@@ -231,14 +234,49 @@ targets:
     platform: iOS
     sources:
       - path: GarminSyncIosTests
+      - path: TestSupport/TestSupport.swift
     dependencies:
       # target: GarminSyncIos stays — XcodeGen wires TEST_HOST (app as test host)
-      # from it; FieldTypeTests resolve UIAppFonts registered in the app's Info.plist
+      # from it. Only the app-owned WidgetReloadObserverTests remains here, and
+      # it imports GarminSyncIos and Domain only.
       - target: GarminSyncIos
       - target: Domain
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+
+  DomainTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Modules/Domain/Tests
+      - path: TestSupport/TestSupport.swift
+    dependencies:
+      # Hosted in the app like the other test targets (TEST_HOST). Domain tests
+      # import only Domain — no package products, keeping the layer direction.
+      - target: Domain
+      - target: GarminSyncIos
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+
+  DataTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Modules/Data/Tests
+      - path: TestSupport/TestSupport.swift
+    dependencies:
       - target: Data
-      - target: Presentation
+      - target: Domain
       - target: Persistence
+      - target: GarminSyncIos
       - package: GarminSync
         product: GarminCore
       - package: GarminSync
@@ -258,11 +296,34 @@ targets:
         Debug:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
 
+  PresentationTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Modules/Presentation/Tests
+      - path: TestSupport/TestSupport.swift
+    dependencies:
+      - target: Presentation
+      - target: Domain
+      # FitImportViewModelTests exercises the Data-layer GarminSyncFileTypeMapper
+      # and a GarminCore FIT fixture, so the test bundle (not the framework)
+      # carries those dependencies.
+      - target: Data
+      - target: GarminSyncIos
+      - package: GarminSync
+        product: GarminCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+
   PersistenceTests:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: PersistenceTests
+      - path: Modules/Persistence/Tests
     dependencies:
       # Hosted in the app like the other test targets: an iOS unit-test
       # bundle needs a TEST_HOST to run in the simulator (the plan's

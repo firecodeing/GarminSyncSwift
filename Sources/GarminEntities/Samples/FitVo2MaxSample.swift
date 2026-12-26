@@ -14,19 +14,24 @@
  You should have received a copy of the GNU Affero General Public License
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
-import FITSwiftSDK
 import Foundation
 
-public struct FitSpo2Sample: Equatable, Sendable {
+/// One `max_met_data` record: the watch's maximum oxygen uptake estimate and the sport category it belongs to.
+public struct FitVo2MaxSample: Equatable, Sendable {
+    /// The record's timestamp, when it resolves.
     public let timestamp: Date?
-    public let reading: UInt8?
-    public let confidence: UInt8?
-    public let mode: Spo2MeasurementType?
+    /// Milliliters of oxygen per kilogram per minute (scaled).
+    public let vo2Max: Double?
+    /// The sport category the estimate belongs to; nil when the raw value is unknown.
+    public let category: FitMaxMetCategory?
 
-    public init(timestamp: Date?, reading: UInt8?, confidence: UInt8?, mode: Spo2MeasurementType?) {
+    public init(
+        timestamp: Date?,
+        vo2Max: Double?,
+        category: FitMaxMetCategory?
+    ) {
         self.timestamp = timestamp
-        self.reading = reading
-        self.confidence = confidence
-        self.mode = mode
+        self.vo2Max = vo2Max
+        self.category = category
     }
 }

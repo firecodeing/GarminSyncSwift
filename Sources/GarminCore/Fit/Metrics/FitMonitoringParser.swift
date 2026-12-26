@@ -16,6 +16,7 @@
 
 import FITSwiftSDK
 import Foundation
+import GarminEntities
 
 public final class FitMonitoringParser {
     public private(set) var samples: [FitMonitoringSample] = []
@@ -27,6 +28,14 @@ public final class FitMonitoringParser {
     public private(set) var respirationRateSamples: [FitRespirationRateSample] = []
     public private(set) var hrvSamples: [FitHrvSample] = []
     public private(set) var batterySamples: [FitBatterySample] = []
+    public private(set) var vo2MaxSamples: [FitVo2MaxSample] = []
+    public private(set) var hillScores: [FitHillScoreSample] = []
+    public private(set) var trainingReadinessSamples: [FitTrainingReadinessSample] = []
+    public private(set) var recoveryTimeSamples: [FitRecoveryTimeSample] = []
+    public private(set) var enduranceScoreSamples: [FitEnduranceScoreSample] = []
+    public private(set) var functionalMetricsSamples: [FitFunctionalMetricsSample] = []
+    public private(set) var trainingStatusSamples: [FitTrainingStatusSample] = []
+    public private(set) var diveReadinessSamples: [FitDiveReadinessSample] = []
 
     public var data: FitMonitoringData {
         FitMonitoringData(
@@ -38,7 +47,15 @@ public final class FitMonitoringParser {
             spo2Samples: spo2Samples,
             respirationRateSamples: respirationRateSamples,
             hrvSamples: hrvSamples,
-            batterySamples: batterySamples
+            batterySamples: batterySamples,
+            vo2MaxSamples: vo2MaxSamples,
+            hillScores: hillScores,
+            trainingReadinessSamples: trainingReadinessSamples,
+            recoveryTimeSamples: recoveryTimeSamples,
+            enduranceScoreSamples: enduranceScoreSamples,
+            functionalMetricsSamples: functionalMetricsSamples,
+            trainingStatusSamples: trainingStatusSamples,
+            diveReadinessSamples: diveReadinessSamples
         )
     }
 
@@ -63,6 +80,8 @@ public final class FitMonitoringParser {
         broadcaster.addListener(self as HrvValueMesgListener)
         broadcaster.addListener(self as BeatIntervalsMesgListener)
         broadcaster.addListener(self as BatteryMesgListener)
+        broadcaster.addListener(self as MaxMetDataMesgListener)
+        broadcaster.addListener(self as MesgListener)
         try decoder.read()
     }
 
@@ -172,7 +191,7 @@ public final class FitMonitoringParser {
 
     /// The FIT-epoch seconds of a numeric field, robust to every base
     /// type the file may declare; nil when the field is absent.
-    private static func numericFieldValue(_ mesg: StressLevelMesg, fieldNum: UInt8) -> UInt32? {
+    private static func numericFieldValue(_ mesg: Mesg, fieldNum: UInt8) -> UInt32? {
         guard let raw = mesg.getFieldValue(fieldNum: fieldNum) else { return nil }
         if let value = raw as? UInt32 { return value }
         if let value = raw as? UInt16 { return UInt32(value) }
@@ -212,7 +231,7 @@ public final class FitMonitoringParser {
             timestamp: mesg.getTimestamp()?.date,
             reading: mesg.getReadingSpo2(),
             confidence: mesg.getReadingConfidence(),
-            mode: mesg.getMode()
+            mode: FitEnumMapping.map(mesg.getMode())
         ))
     }
 
@@ -240,6 +259,201 @@ public final class FitMonitoringParser {
             timestamp: mesg.getTimestamp()?.date,
             capacity: mesg.getCapacity()
         ))
+    }
+
+    // MARK: - Additional metric messages (Gadgetbridge generic metrics)
+
+    /// `max_met_data` (global 229, typed): vo2Max through the typed getter
+    /// (which applies the profile scale), category through the typed getter
+    /// mapped to the `GarminEntities` copy so an unknown raw value maps to
+    /// nil. The timestamp resolves from the message's update_time, then the
+    /// file's running reference (the message carries no field 253).
+    private func handleMaxMetData(_ mesg: MaxMetDataMesg) {
+        let date: Date?
+        if let updateTime = mesg.getUpdateTime() {
+            date = updateTime.date
+            lastMonitoringTimestamp = date
+        } else {
+            date = lastMonitoringTimestamp
+        }
+        guard let date else { return }
+        // Gadgetbridge's `addMetric` filter: vo2Max <= 0 or NaN drops the record.
+        guard let vo2Max = mesg.getVo2Max(), vo2Max > 0 else { return }
+        vo2MaxSamples.append(FitVo2MaxSample(
+            timestamp: date,
+            vo2Max: vo2Max,
+            category: FitEnumMapping.map(mesg.getMaxMetCategory())
+        ))
+    }
+
+    /// `hill_score` (global 402).
+    private func handleHillScore(_ mesg: Mesg) {
+        guard let date = resolvedGenericDate(mesg: mesg) else { return }
+        let hillScore = Self.filteredMetricValue(mesg, fieldNum: 0)
+        let hillStrength = Self.filteredMetricValue(mesg, fieldNum: 1)
+        let hillEndurance = Self.filteredMetricValue(mesg, fieldNum: 2)
+        let level = Self.rawIntValue(mesg, fieldNum: 4)
+        guard hillScore != nil || hillStrength != nil || hillEndurance != nil || level != nil else { return }
+        hillScores.append(FitHillScoreSample(
+            timestamp: date,
+            hillEndurance: hillEndurance,
+            hillScore: hillScore,
+            hillStrength: hillStrength,
+            level: level
+        ))
+    }
+
+    /// `training_readiness` (global 369).
+    private func handleTrainingReadiness(_ mesg: Mesg) {
+        guard let date = resolvedGenericDate(mesg: mesg) else { return }
+        let readiness = Self.filteredMetricValue(mesg, fieldNum: 0)
+        let level = Self.rawIntValue(mesg, fieldNum: 1)
+        guard readiness != nil || level != nil else { return }
+        trainingReadinessSamples.append(FitTrainingReadinessSample(
+            timestamp: date,
+            trainingReadiness: readiness,
+            level: level
+        ))
+    }
+
+    /// `metric_recovery` (global 284): carries no time field of its own, so
+    /// the timestamp resolves against the file's running reference. 0 is a
+    /// real reading ("fully recovered"), not a sentinel — only negative
+    /// values are filtered.
+    private func handleMetricRecovery(_ mesg: Mesg) {
+        guard let date = resolvedGenericDate(mesg: mesg) else { return }
+        guard let minutes = Self.rawIntValue(mesg, fieldNum: 0), minutes >= 0 else { return }
+        recoveryTimeSamples.append(FitRecoveryTimeSample(timestamp: date, recoveryMinutes: minutes))
+    }
+
+    /// `endurance_score` (global 403).
+    private func handleEnduranceScore(_ mesg: Mesg) {
+        guard let date = resolvedGenericDate(mesg: mesg) else { return }
+        let score = Self.filteredMetricValue(mesg, fieldNum: 0)
+        let level = Self.rawIntValue(mesg, fieldNum: 1)
+        guard score != nil || level != nil else { return }
+        enduranceScoreSamples.append(FitEnduranceScoreSample(
+            timestamp: date,
+            enduranceScore: score,
+            level: level
+        ))
+    }
+
+    /// `functional_metrics` (global 356).
+    private func handleFunctionalMetrics(_ mesg: Mesg) {
+        guard let date = resolvedGenericDate(mesg: mesg) else { return }
+        let ftp = Self.filteredMetricValue(mesg, fieldNum: 4)
+        let runningPower = Self.filteredMetricValue(mesg, fieldNum: 7)
+        let runningLthr = Self.filteredMetricValue(mesg, fieldNum: 8)
+        let cyclingLthr = Self.filteredMetricValue(mesg, fieldNum: 9)
+        guard ftp != nil || runningPower != nil || runningLthr != nil || cyclingLthr != nil else { return }
+        functionalMetricsSamples.append(FitFunctionalMetricsSample(
+            timestamp: date,
+            cyclingLactateThresholdHr: cyclingLthr,
+            functionalThresholdPower: ftp,
+            runningLactateThresholdHr: runningLthr,
+            runningThresholdPower: runningPower
+        ))
+    }
+
+    /// `load_history` (global 232). File raw status values 0...8 map via
+    /// `FitTrainingStatus(rawValue:)`; an unknown raw value maps to nil
+    /// instead of leaking through as a raw integer. The paused record
+    /// (status absent, field 9 present) is synthesized as `.paused`.
+    private func handleLoadHistory(_ mesg: Mesg) {
+        guard let date = resolvedGenericDate(mesg: mesg) else { return }
+        let pausedQualifier = mesg.getFieldValue(fieldNum: 9) != nil
+        let status: FitTrainingStatus?
+        if let rawStatus = Self.rawIntValue(mesg, fieldNum: 2) {
+            status = FitTrainingStatus(rawValue: rawStatus)
+        } else if pausedQualifier {
+            status = .paused
+        } else {
+            return
+        }
+        // An unknown raw status maps to nil; without the field-9 qualifier
+        // that leaves no surviving field, so the record produces no sample.
+        if status == nil && !pausedQualifier { return }
+        trainingStatusSamples.append(FitTrainingStatusSample(timestamp: date, status: status))
+    }
+
+    /// `dive_readiness` (global 418): the timestamp resolves from field 253,
+    /// then local_timestamp (field 1), then the file's running reference.
+    private func handleDiveReadiness(_ mesg: Mesg) {
+        guard let date = resolvedGenericDate(mesg: mesg, timeField: 1) else { return }
+        guard let readiness = Self.filteredMetricValue(mesg, fieldNum: 2) else { return }
+        diveReadinessSamples.append(FitDiveReadinessSample(timestamp: date, diveReadiness: readiness))
+    }
+
+    /// The generic message's timestamp: field 253, then the message's
+    /// designated time field, then the file's running reference. A timestamp
+    /// read from the message advances the running reference.
+    private func resolvedGenericDate(mesg: Mesg, timeField: UInt8? = nil) -> Date? {
+        if let seconds = Self.numericFieldValue(mesg, fieldNum: 253) {
+            let date = DateTime(timestamp: seconds).date
+            lastMonitoringTimestamp = date
+            return date
+        }
+        if let timeField, let seconds = Self.numericFieldValue(mesg, fieldNum: timeField) {
+            let date = DateTime(timestamp: seconds).date
+            lastMonitoringTimestamp = date
+            return date
+        }
+        return lastMonitoringTimestamp
+    }
+
+    /// A numeric field value as a Double, robust to every numeric base type;
+    /// nil when the field is absent.
+    private static func numericValue(_ mesg: Mesg, fieldNum: UInt8) -> Double? {
+        guard let raw = mesg.getFieldValue(fieldNum: fieldNum) else { return nil }
+        if let value = raw as? Double { return value }
+        if let value = raw as? Float { return Double(value) }
+        if let value = raw as? UInt8 { return Double(value) }
+        if let value = raw as? UInt16 { return Double(value) }
+        if let value = raw as? UInt32 { return Double(value) }
+        if let value = raw as? UInt64 { return Double(value) }
+        if let value = raw as? Int8 { return Double(value) }
+        if let value = raw as? Int16 { return Double(value) }
+        if let value = raw as? Int32 { return Double(value) }
+        if let value = raw as? Int64 { return Double(value) }
+        if let value = raw as? NSNumber { return value.doubleValue }
+        return nil
+    }
+
+    /// A metric value under Gadgetbridge's `addMetric` filter: nil when the
+    /// field is absent, <= 0, or NaN.
+    private static func filteredMetricValue(_ mesg: Mesg, fieldNum: UInt8) -> Int? {
+        guard let value = numericValue(mesg, fieldNum: fieldNum) else { return nil }
+        if value <= 0 || value.isNaN { return nil }
+        return Int(exactly: value)
+    }
+
+    /// A numeric field value as an Int, unfiltered; nil when absent or not
+    /// exactly representable.
+    private static func rawIntValue(_ mesg: Mesg, fieldNum: UInt8) -> Int? {
+        guard let value = numericValue(mesg, fieldNum: fieldNum) else { return nil }
+        return Int(exactly: value)
+    }
+}
+
+extension FitMonitoringParser: MaxMetDataMesgListener {
+    public func onMesg(_ mesg: MaxMetDataMesg) {
+        handleMaxMetData(mesg)
+    }
+}
+
+extension FitMonitoringParser: MesgListener {
+    public func onMesg(_ mesg: Mesg) {
+        switch mesg.mesgNum {
+        case 402: handleHillScore(mesg)
+        case 369: handleTrainingReadiness(mesg)
+        case 284: handleMetricRecovery(mesg)
+        case 403: handleEnduranceScore(mesg)
+        case 356: handleFunctionalMetrics(mesg)
+        case 232: handleLoadHistory(mesg)
+        case 418: handleDiveReadiness(mesg)
+        default: break
+        }
     }
 }
 

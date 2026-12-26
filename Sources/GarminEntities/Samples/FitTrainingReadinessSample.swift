@@ -14,17 +14,23 @@
  You should have received a copy of the GNU Affero General Public License
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
-import FITSwiftSDK
 import Foundation
 
-public struct FitActivityEvent: Equatable, Sendable {
+/// One `training_readiness` record: how ready the body is for training.
+public struct FitTrainingReadinessSample: Equatable, Sendable {
+    /// The record's timestamp, when it resolves.
     public let timestamp: Date?
-    public let event: Event?
-    public let eventType: EventType?
+    public let trainingReadiness: Int?
+    /// The record's level, stored raw (no defined value set).
+    public let level: Int?
 
-    public init(timestamp: Date?, event: Event?, eventType: EventType?) {
+    public init(
+        timestamp: Date?,
+        trainingReadiness: Int?,
+        level: Int?
+    ) {
         self.timestamp = timestamp
-        self.event = event
-        self.eventType = eventType
+        self.trainingReadiness = trainingReadiness
+        self.level = level
     }
 }

@@ -15,6 +15,7 @@
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
 import Foundation
+import GarminEntities
 
 public enum FitParserRegistry {
     /// Parses a downloaded FIT file with the typed parser registered for its

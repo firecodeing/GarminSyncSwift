@@ -4,6 +4,7 @@
 
 import FITSwiftSDK
 import Foundation
+import GarminEntities
 import Testing
 @testable import GarminCore
 
@@ -309,10 +310,10 @@ struct FitSleepParserTests {
 
         let first = try #require(parser.disruptions.first)
         #expect(first.date == Self.dateFromIso("2025-05-17T07:18:56Z"))
-        #expect(first.severity == SleepDisruptionSeverity.none)
+        #expect(first.severity == FitSleepDisruptionSeverity.none)
         #expect(first.overnight == true)
 
-        let lowDisruption = parser.disruptions.first { $0.severity == SleepDisruptionSeverity.low }
+        let lowDisruption = parser.disruptions.first { $0.severity == FitSleepDisruptionSeverity.low }
         #expect(lowDisruption != nil)
         #expect(lowDisruption?.date == Self.dateFromIso("2025-05-17T02:49:14Z"))
         #expect(lowDisruption?.overnight == false)

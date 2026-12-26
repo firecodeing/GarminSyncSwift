@@ -43,7 +43,7 @@ The app is split into four Xcode targets: the `Domain`, `Data`, and
 composition root and resources). `Domain` has no dependencies; `Presentation`
 depends on `Domain` only and is the only layer that localizes; `Data` depends
 on `Domain` plus the local package products `GarminCore`, `GarminProtobuf`,
-and `Persistence`; the app target depends on the three
+`GarminEntities`, and `Persistence`; the app target depends on the three
 frameworks and no package products.
 
 ## Building and testing the iOS app

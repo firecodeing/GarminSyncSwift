@@ -1,8 +1,7 @@
 # BLE Transport
 
 `BLEKit` wraps CoreBluetooth behind the same seams so everything above it stays
-testable; all sources are guarded with `#if canImport(CoreBluetooth)` so the
-module compiles (empty) on Linux. One public type per file:
+testable. One public type per file:
 
 - `GarminBLECentral` — `@MainActor` `CBCentralManager` wrapper: scan for the
   Garmin ML service, connect by device or persisted identifier (with

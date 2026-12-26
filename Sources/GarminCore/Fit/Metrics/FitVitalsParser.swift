@@ -16,6 +16,7 @@
 
 import FITSwiftSDK
 import Foundation
+import GarminEntities
 
 public final class FitVitalsParser {
     public private(set) var weights: [FitWeightSample] = []

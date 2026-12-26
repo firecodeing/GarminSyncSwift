@@ -21,7 +21,7 @@ public struct FitRestingHeartRateSample: Equatable, Sendable {
     public let restingHeartRate: UInt8?
     public let currentDayRestingHeartRate: UInt8?
 
-    init(date: Date?, restingHeartRate: UInt8?, currentDayRestingHeartRate: UInt8?) {
+    public init(date: Date?, restingHeartRate: UInt8?, currentDayRestingHeartRate: UInt8?) {
         self.date = date
         self.restingHeartRate = restingHeartRate
         self.currentDayRestingHeartRate = currentDayRestingHeartRate

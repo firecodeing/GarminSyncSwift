@@ -1,11 +1,10 @@
-import FITSwiftSDK
 import Foundation
 
 public struct FitWorkoutSession: Equatable, Sendable {
     public let startTime: Date?
     public let endTime: Date?
-    public let sport: Sport?
-    public let subSport: SubSport?
+    public let sport: FitSport?
+    public let subSport: FitSubSport?
     public let totalDistance: Double?
     public let totalElapsedTime: Double?
     public let averageHeartRate: UInt8?
@@ -26,13 +25,13 @@ public struct FitWorkoutSession: Equatable, Sendable {
     public init(
         startTime: Date?,
         endTime: Date?,
-        sport: Sport?,
+        sport: FitSport?,
         totalDistance: Double?,
         totalElapsedTime: Double?,
         averageHeartRate: UInt8?,
         maxHeartRate: UInt8?,
         totalCalories: UInt16?,
-        subSport: SubSport? = nil,
+        subSport: FitSubSport? = nil,
         averageSpeed: Double? = nil,
         maxSpeed: Double? = nil,
         averagePower: UInt16? = nil,

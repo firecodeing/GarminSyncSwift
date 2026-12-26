@@ -1,5 +1,6 @@
 import FITSwiftSDK
 import Foundation
+import GarminEntities
 
 /// Parses the SETTINGS FIT file the watch uploads when the user changes
 /// device settings, extracting the user-profile message: the physical
@@ -27,7 +28,7 @@ public final class FitSettingsParser {
         // settings sync, so no date is recorded.
         profile = FitUserProfileSample(
             date: nil,
-            gender: mesg.getGender(),
+            gender: FitEnumMapping.map(mesg.getGender()),
             age: mesg.getAge(),
             height: mesg.getHeight(),
             weight: mesg.getWeight(),

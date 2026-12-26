@@ -16,12 +16,21 @@
 
 import Foundation
 
-public struct FitRestingMetabolicRateSample: Equatable, Sendable {
-    public let date: Date?
-    public let restingMetabolicRate: UInt16?
+/// One `endurance_score` record: the aerobic endurance score of the last activity.
+public struct FitEnduranceScoreSample: Equatable, Sendable {
+    /// The record's timestamp, when it resolves.
+    public let timestamp: Date?
+    public let enduranceScore: Int?
+    /// The record's level, stored raw (no defined value set).
+    public let level: Int?
 
-    init(date: Date?, restingMetabolicRate: UInt16?) {
-        self.date = date
-        self.restingMetabolicRate = restingMetabolicRate
+    public init(
+        timestamp: Date?,
+        enduranceScore: Int?,
+        level: Int?
+    ) {
+        self.timestamp = timestamp
+        self.enduranceScore = enduranceScore
+        self.level = level
     }
 }

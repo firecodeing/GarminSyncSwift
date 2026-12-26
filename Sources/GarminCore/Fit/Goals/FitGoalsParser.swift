@@ -1,5 +1,6 @@
 import FITSwiftSDK
 import Foundation
+import GarminEntities
 
 /// Parses the GOALS FIT file the watch uploads when the user's goals change
 /// in Garmin Connect, so the dashboard's goal gauge can render against the
@@ -23,15 +24,15 @@ public final class FitGoalsParser {
 
     private func handleGoal(_ mesg: GoalMesg) {
         samples.append(FitGoalSample(
-            type: mesg.getType(),
+            type: FitEnumMapping.map(mesg.getType()),
             value: mesg.getValue(),
             targetValue: mesg.getTargetValue(),
-            recurrence: mesg.getRecurrence(),
+            recurrence: FitEnumMapping.map(mesg.getRecurrence()),
             enabled: mesg.getEnabled(),
             startDate: mesg.getStartDate()?.date,
             endDate: mesg.getEndDate()?.date,
-            sport: mesg.getSport(),
-            subSport: mesg.getSubSport()
+            sport: FitEnumMapping.map(mesg.getSport()),
+            subSport: FitEnumMapping.map(mesg.getSubSport())
         ))
     }
 }

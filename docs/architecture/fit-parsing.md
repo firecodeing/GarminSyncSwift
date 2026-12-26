@@ -6,6 +6,12 @@ for persistence. `FitParserRegistry` picks the parser
 for each downloaded file from its Garmin file type, so the sync flow never
 deals with file-type specifics itself.
 
+The parsed sample structs live in a dedicated `GarminEntities` library
+target that declares no dependencies of its own — not even the FIT SDK —
+so the models are plain data that any part of the package or app can use.
+The parser classes stay in `GarminCore` and map the SDK-decoded values
+into these models.
+
 ## Importing FIT files from device storage
 
 FIT files can also reach the app from the iOS device's own storage, not only
@@ -18,8 +24,8 @@ that opens a dedicated import screen where the user picks a `.fit` file.
 - Imported data is linked to a device so it appears alongside watch-synced
   data; when no device is registered or connected, the user chooses the
   source device (or explicitly imports without one).
-- Imported data is persisted locally
-  toggle on the import screen, matching the behavior of watch-synced data.
+- Imported data is persisted locally, matching the behavior of watch-synced
+  data.
 
 ## File types and parsers
 
@@ -49,6 +55,10 @@ Monitoring FIT files (types 128/28, 128/32, …) are decoded by
 - `FitRestingMetabolicRateSample` — from `MonitoringInfoMesg`.
 - Additional typed listeners cover stress, body battery, SpO2, respiration
   rate, HRV (value and beat intervals) and battery messages.
+- Beyond the basic samples, monitoring parsing also covers Garmin's
+  training and recovery metrics: Vo2 max, hill score, training readiness,
+  recovery time, endurance score, functional threshold metrics (cycling and
+  running), training status, and dive readiness.
 - The FIT spec leaves `timestamp_16` in monitoring messages to be resolved by
   the reader: the port of Android's `FitMonitoring.computeTimestamp` computes
   the sample date from the last full timestamp with signed 16-bit rollover
@@ -61,8 +71,13 @@ Sleep FIT files (type 128/49) are decoded by `FitSleepParser`:
 - Listens to `SleepLevelMesg` for sleep stage data (awake, light, deep, REM).
 - Listens to `EventMesg` for start/stop events marking the in-bed period.
 - Also listens to sleep-assessment, nap-event and sleep-disruption messages.
+- Also parses sleep restless-moments counts.
 - Builds a `FitSleepSession` with start/end dates and per-stage events, plus
   assessment, nap and disruption lists.
+- When a watch reports no real sleep stages, the parser falls back to
+  estimating the night from the raw sleep data the watch records (a port of
+  Gadgetbridge's sleep-stage estimation); estimated nights are kept separate
+  from watch-reported stages.
 
 ## Activity, HRV and vitals parsing
 
@@ -103,9 +118,6 @@ all existing rows.
   are discarded.
 - Parse failure → the item is left unsynced and retried on the next sync.
 - Success → the parsed result is persisted locally.
-  sleep sessions, HRV samples, and weight samples (body mass, body fat
-  percentage, body mass index). Blood pressure samples are persisted locally
-  only and are not exported.
 
 ## Design note
 

@@ -1,6 +1,7 @@
 import Domain
 import Foundation
 import GarminCore
+import GarminEntities
 
 /// FIT file import orchestration for files picked from device storage.
 ///

@@ -120,6 +120,11 @@ targets:
       - target: Domain
       - target: Data
       - target: Presentation
+      # The Data framework depends on Persistence via @rpath; the app must
+      # embed Persistence.framework or dyld fails with "library not loaded"
+      # at runtime (same reason as the widget's embed: true below).
+      - target: Persistence
+        embed: true
       # Embeds the widget extension into the app's PlugIns.
       - target: GarminSyncIosWidget
     settings:

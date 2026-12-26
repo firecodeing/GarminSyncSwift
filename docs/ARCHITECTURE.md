@@ -18,7 +18,6 @@ needed. MLR (multilink reassembly used for PRG/watch-app installs) is deferred.
 | `GarminDevice` (planned) | Session, auth negotiation, file sync engine (communicator v2 core already in `GarminCore`) | `GarminSupport.java`, `FileTransferHandler` |
 | `BLEKit` | CoreBluetooth central + ML transport (scan, connect, state restoration, reconnect backoff) | `service/btle/` |
 | `Persistence` | SQLiteData `@Table` models (device, activity samples and records, workouts and laps, sleep sessions and assessments, vitals such as stress, HRV, weight and blood pressure, PAI) | GreenDAO schema, `devices/garmin/*SampleProvider` |
-| `HealthKitExport` | HealthKit export of synced data to Apple Health (workouts, heart rate, steps, energy, distance, HRV, weight, body composition, sleep); iOS 18+, depends on `GarminCore` and `Persistence` | None — iOS HealthKit only |
 | `Domain` (app framework) | Innermost app layer: entities, use cases, repository protocols. Pure business logic, no dependencies | Android app module |
 | `Data` (app framework) | Repository and service implementations; depends on `Domain` plus the infrastructure packages | Android app module |
 | `Presentation` (app framework) | SwiftUI UI: scan/pair/dashboard/live metrics/settings; depends only on `Domain`; the only layer that localizes | Android app UI |

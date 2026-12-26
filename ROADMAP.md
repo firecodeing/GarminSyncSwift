@@ -152,7 +152,7 @@ calendar, watchapps, HTTP proxying) are out of scope.
       Classic Bluetooth RFCOMM link. Not portable to iOS (no Classic
       Bluetooth RFCOMM API) — document as a platform limitation
 
-## Phase 4 — Persistence + HealthKit
+## Phase 4 — Persistence
 
 - [x] SwiftData models: device, activity samples, workouts, sleep sessions,
       PAI — the `Persistence` module (`@Model` classes `Device`,
@@ -161,16 +161,6 @@ calendar, watchapps, HTTP proxying) are out of scope.
       sources are `#if canImport(SwiftData)`-guarded and `@available(iOS 17,
       macOS 14, *)`, so the module compiles empty on Linux and older
       deployment targets
-- [x] HealthKit export: workouts, heart rate, sleep, steps — the
-      `HealthKitExport` module (`HealthKitExporter`, `@unchecked Sendable`,
-      iOS-only) converts `Workout`/`ActivitySample`/`SleepSession` data into
-      `HKWorkout`/`HKQuantitySample`/`HKCategorySample` via value-parameter
-      export methods; wired into the sync flow through
-      `SyncPersistenceService` which persists samples to SwiftData and
-      exports them to HealthKit after each downloaded monitoring FIT file.
-      Sleep data is parsed from `.sleep` FIT files via `FitSleepParser`
-      (SleepLevelMesg + EventMesg) into `FitSleepEvent`/`FitSleepSession`
-      with proper timestamps, then exported as sleep analysis samples.
 - [x] Background sync: `bluetooth-central` background mode +
       `BGTaskScheduler`
 - [ ] Extended FIT parsing of synced files (beyond monitoring, from

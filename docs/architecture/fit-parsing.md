@@ -2,7 +2,7 @@
 
 Downloaded FIT files are decoded with the official `FITSwiftSDK` `Decoder`
 and reduced by typed parser classes (`GarminCore`) into plain sample structs
-for persistence and HealthKit export. `FitParserRegistry` picks the parser
+for persistence. `FitParserRegistry` picks the parser
 for each downloaded file from its Garmin file type, so the sync flow never
 deals with file-type specifics itself.
 
@@ -18,7 +18,7 @@ that opens a dedicated import screen where the user picks a `.fit` file.
 - Imported data is linked to a device so it appears alongside watch-synced
   data; when no device is registered or connected, the user chooses the
   source device (or explicitly imports without one).
-- Imported data can optionally be exported to HealthKit via a persisted
+- Imported data is persisted locally
   toggle on the import screen, matching the behavior of watch-synced data.
 
 ## File types and parsers
@@ -102,8 +102,7 @@ all existing rows.
 - No typed parser for the file type → the item is marked synced and the bytes
   are discarded.
 - Parse failure → the item is left unsynced and retried on the next sync.
-- Success → the parsed result is persisted locally; HealthKit export covers
-  the data types that have a HealthKit representation: monitoring samples,
+- Success → the parsed result is persisted locally.
   sleep sessions, HRV samples, and weight samples (body mass, body fat
   percentage, body mass index). Blood pressure samples are persisted locally
   only and are not exported.

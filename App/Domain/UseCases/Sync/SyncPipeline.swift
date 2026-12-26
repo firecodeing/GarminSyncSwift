@@ -143,7 +143,7 @@ public final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
             case .downloaded(let fileType):
                 if isFailureLatched(state) { return }
                 // Phase 1: the file is downloaded and saved locally; the import
-                // (persist, HealthKit) starts once the whole queue drained.
+                // (persist) starts once the whole queue drained.
                 state.downloadedFiles += 1
                 let stageFraction = state.totalFiles > 0
                     ? Double(state.downloadedFiles) / Double(state.totalFiles)
@@ -160,14 +160,6 @@ public final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
                 )
             case .persistedLocally(let fileType):
                 if isFailureLatched(state) { return }
-                emitProgress(
-                    in: &state,
-                    stage: .processingLocally(current: fileType, total: state.totalFiles),
-                    stageFraction: 0.5,
-                    overallFraction: 0.7
-                )
-            case .exportedToHealthKit(let fileType):
-                if isFailureLatched(state) { return }
                 state.processedFiles += 1
                 let stageFraction = state.totalFiles > 0
                     ? Double(state.processedFiles) / Double(state.totalFiles)
@@ -178,7 +170,7 @@ public final class SyncPipelineUseCase: SyncPipelineUseCaseProtocol {
                 } else {
                     emitProgress(
                         in: &state,
-                        stage: .exportingToHealthKit(current: fileType, total: state.totalFiles),
+                        stage: .processingLocally(current: fileType, total: state.totalFiles),
                         stageFraction: stageFraction,
                         overallFraction: overallFraction
                     )

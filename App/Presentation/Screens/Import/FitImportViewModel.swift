@@ -60,11 +60,6 @@ public final class FitImportViewModel: ObservableObject {
     /// model is per selection, so this is 0 outside an import.
     @Published private(set) var batchTotal = 0
 
-    /// Persisted HealthKit export toggle (A1, default on, matching the BLE
-    /// sync path which always exports). The Data layer never touches
-    /// `UserDefaults`: the value is passed to the import use case as a parameter.
-    @AppStorage("exportImportedFitToHealthKit") var exportToHealthKit = true
-
     /// The Domain import contract behind a thin use case, so the view model
     /// never references a repository protocol; the Data conformance keeps
     /// parsing and persisting behind coarse operations, so no GarminCore
@@ -362,8 +357,7 @@ public final class FitImportViewModel: ObservableObject {
         let outcome = await importUseCase.importFile(
             data: data,
             fileType: fileType,
-            to: device,
-            healthKitEnabled: exportToHealthKit
+            to: device
         )
         switch outcome {
         case .failure(let error):

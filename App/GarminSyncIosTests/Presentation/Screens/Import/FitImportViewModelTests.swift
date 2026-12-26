@@ -18,7 +18,6 @@ struct FitImportViewModelTests {
     /// message only, declaring the activity type) — used by the
     /// typed-parser option check below.
     private static let activityFitBase64 = "DiDnUgsAAAAuRklUjdlAAAAAAAEAAQAABFQv"
-    private static let healthKitToggleKey = "exportImportedFitToHealthKit"
     private static let fakeURL = URL(fileURLWithPath: "/tmp/fit-import-vm-tests.fit")
 
     private final class ReloadStatsBox: @unchecked Sendable {
@@ -54,14 +53,14 @@ struct FitImportViewModelTests {
 
         var importCallsCount: Int {
             repository
-                .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoHealthKitEnabledBoolResultVoidFitImportErrorCallsCount
+                .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoResultVoidFitImportErrorCallsCount
         }
 
         var lastImportArguments:
-            (data: [UInt8], fileType: GarminSyncFileType, device: DeviceInfo?, healthKitEnabled: Bool)?
+            (data: [UInt8], fileType: GarminSyncFileType, device: DeviceInfo?)?
         {
             repository
-                .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoHealthKitEnabledBoolResultVoidFitImportErrorReceivedArguments
+                .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoResultVoidFitImportErrorReceivedArguments
         }
     }
 
@@ -81,7 +80,7 @@ struct FitImportViewModelTests {
         repository.resolveDeviceImportDeviceResolutionReturnValue = resolution
         repository.knownDevicesDeviceInfoReturnValue = knownDevices
         repository
-            .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoHealthKitEnabledBoolResultVoidFitImportErrorReturnValue
+            .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoResultVoidFitImportErrorReturnValue
             = importResult
         let reloadBox = ReloadStatsBox()
         let sut = FitImportViewModel(
@@ -91,18 +90,12 @@ struct FitImportViewModelTests {
         return Fixture(sut: sut, repository: repository, reloadBox: reloadBox)
     }
 
-    private func resetHealthKitToggle() {
-        UserDefaults.standard.removeObject(forKey: Self.healthKitToggleKey)
-    }
-
     // MARK: - File picker closures (AC2)
 
     @Test
     func filePickerCompletionImportsAndSucceeds() async {
         let device = DeviceInfo(deviceId: "device-1", name: "Test Watch")
         let fixture = makeFixture(resolution: .device(device))
-        fixture.sut.exportToHealthKit = true
-        defer { resetHealthKitToggle() }
 
         fixture.sut.filePickerDidFinish(with: .success([Self.fakeURL]))
 
@@ -112,7 +105,6 @@ struct FitImportViewModelTests {
         #expect(fixture.lastImportArguments?.data == FitImportViewModelTestData.pickedBytes)
         #expect(fixture.lastImportArguments?.fileType == .activity)
         #expect(fixture.lastImportArguments?.device == device)
-        #expect(fixture.lastImportArguments?.healthKitEnabled == true)
         #expect(fixture.reloadBox.value == 1)
     }
 
@@ -157,7 +149,7 @@ struct FitImportViewModelTests {
         #expect(fixture.resolveDeviceCallsCount == 1)
         #expect(fixture.importCallsCount == 2)
         let devices = fixture.repository
-            .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoHealthKitEnabledBoolResultVoidFitImportErrorReceivedInvocations
+            .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoResultVoidFitImportErrorReceivedInvocations
             .map(\.device)
         #expect(devices == [stored, stored])
     }
@@ -238,7 +230,6 @@ struct FitImportViewModelTests {
             data: [UInt8],
             fileType: GarminSyncFileType,
             to device: DeviceInfo?,
-            healthKitEnabled: Bool
         ) async -> Result<Void, FitImportError> {
             lock.lock()
             defer { lock.unlock() }
@@ -377,8 +368,6 @@ struct FitImportViewModelTests {
             loadResult: .success(PickedFitFile(data: FitImportViewModelTestData.pickedBytes, detectedType: nil)),
             resolution: .device(device)
         )
-        fixture.sut.exportToHealthKit = false
-        defer { resetHealthKitToggle() }
 
         fixture.sut.filePickerDidFinish(with: .success([Self.fakeURL]))
         #expect(await waitUntil { fixture.sut.state == .awaitingTypeSelection })
@@ -423,8 +412,6 @@ struct FitImportViewModelTests {
     func deviceSelectionPersistsToSelectedDevice() async {
         let stored = DeviceInfo(deviceId: "device-1", name: "Stored Watch")
         let fixture = makeFixture(knownDevices: [stored])
-        fixture.sut.exportToHealthKit = false
-        defer { resetHealthKitToggle() }
 
         fixture.sut.filePickerDidFinish(with: .success([Self.fakeURL]))
         #expect(await waitUntil { fixture.sut.state == .awaitingDeviceSelection })
@@ -438,8 +425,6 @@ struct FitImportViewModelTests {
     @Test
     func noDeviceChoiceImportsStandalone() async {
         let fixture = makeFixture(knownDevices: [DeviceInfo(deviceId: "device-1", name: "Stored Watch")])
-        fixture.sut.exportToHealthKit = false
-        defer { resetHealthKitToggle() }
 
         fixture.sut.filePickerDidFinish(with: .success([Self.fakeURL]))
         #expect(await waitUntil { fixture.sut.state == .awaitingDeviceSelection })
@@ -474,34 +459,6 @@ struct FitImportViewModelTests {
 
         #expect(await waitUntil { fixture.sut.state == .failed(.saveFailed) })
         #expect(fixture.reloadBox.value == 0)
-    }
-
-    // MARK: - HealthKit export toggle (AC13)
-
-    @Test
-    func healthKitExportToggleEnabledIsPassedToImport() async {
-        let device = DeviceInfo(deviceId: "device-1", name: "Test Watch")
-        let fixture = makeFixture(resolution: .device(device))
-        fixture.sut.exportToHealthKit = true
-        defer { resetHealthKitToggle() }
-
-        fixture.sut.filePickerDidFinish(with: .success([Self.fakeURL]))
-
-        #expect(await waitUntil { fixture.sut.state == .succeeded })
-        #expect(fixture.lastImportArguments?.healthKitEnabled == true)
-    }
-
-    @Test
-    func healthKitExportToggleDisabledIsPassedToImport() async {
-        let device = DeviceInfo(deviceId: "device-1", name: "Test Watch")
-        let fixture = makeFixture(resolution: .device(device))
-        fixture.sut.exportToHealthKit = false
-        defer { resetHealthKitToggle() }
-
-        fixture.sut.filePickerDidFinish(with: .success([Self.fakeURL]))
-
-        #expect(await waitUntil { fixture.sut.state == .succeeded })
-        #expect(fixture.lastImportArguments?.healthKitEnabled == false)
     }
 
     private enum TestError: Error {

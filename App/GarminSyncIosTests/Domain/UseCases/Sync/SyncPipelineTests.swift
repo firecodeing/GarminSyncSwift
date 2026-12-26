@@ -37,8 +37,8 @@ struct SyncPipelineTests {
         )
         #expect(
             await sendEvent(
-                fixture, .exportedToHealthKit(fileType: .metrics),
-                expect: .exportingToHealthKit(current: .metrics, total: 2)
+                fixture, .persistedLocally(fileType: .metrics),
+                expect: .processingLocally(current: .metrics, total: 2)
             )
         )
 
@@ -52,7 +52,7 @@ struct SyncPipelineTests {
                 expect: .processingLocally(current: .activity, total: 2)
             )
         )
-        #expect(await sendEvent(fixture, .exportedToHealthKit(fileType: .activity), expect: .completed))
+        #expect(await sendEvent(fixture, .persistedLocally(fileType: .activity), expect: .completed))
     }
 
     @Test
@@ -67,14 +67,14 @@ struct SyncPipelineTests {
         )
         #expect(
             await sendEvent(
-                fixture, .exportedToHealthKit(fileType: .activity),
-                expect: .exportingToHealthKit(current: .activity, total: 2)
+                fixture, .persistedLocally(fileType: .activity),
+                expect: .processingLocally(current: .activity, total: 2)
             )
         )
         // A mid-sync update repeats the same cumulative count: it emits
         // nothing. The final export then completes the session.
         fixture.syncState.yield(.fileListReceived(2))
-        #expect(await sendEvent(fixture, .exportedToHealthKit(fileType: .weight), expect: .completed))
+        #expect(await sendEvent(fixture, .persistedLocally(fileType: .weight), expect: .completed))
 
         #expect(await waitUntil { fixture.stageValues.last == .completed })
         let downloadingStages = fixture.stageValues.filter { stage in
@@ -96,8 +96,8 @@ struct SyncPipelineTests {
         )
         #expect(
             await sendEvent(
-                fixture, .exportedToHealthKit(fileType: .activity),
-                expect: .exportingToHealthKit(current: .activity, total: 2)
+                fixture, .persistedLocally(fileType: .activity),
+                expect: .processingLocally(current: .activity, total: 2)
             )
         )
         // A pagination page extends the cumulative total after an export.
@@ -109,11 +109,11 @@ struct SyncPipelineTests {
         )
         #expect(
             await sendEvent(
-                fixture, .exportedToHealthKit(fileType: .weight),
-                expect: .exportingToHealthKit(current: .weight, total: 3)
+                fixture, .persistedLocally(fileType: .weight),
+                expect: .processingLocally(current: .weight, total: 3)
             )
         )
-        #expect(await sendEvent(fixture, .exportedToHealthKit(fileType: .sleep), expect: .completed))
+        #expect(await sendEvent(fixture, .persistedLocally(fileType: .sleep), expect: .completed))
     }
 
     @Test
@@ -126,7 +126,7 @@ struct SyncPipelineTests {
                 fixture, .fileListReceived(1), expect: .downloadingFiles(total: 1, current: nil, completed: 0)
             )
         )
-        #expect(await sendEvent(fixture, .exportedToHealthKit(fileType: .activity), expect: .completed))
+        #expect(await sendEvent(fixture, .persistedLocally(fileType: .activity), expect: .completed))
         // A newly discovered file arrives while the first export finished.
         #expect(
             await sendSyncState(
@@ -134,7 +134,7 @@ struct SyncPipelineTests {
                 expect: .downloadingFiles(total: 2, current: nil, completed: 0)
             )
         )
-        #expect(await sendEvent(fixture, .exportedToHealthKit(fileType: .weight), expect: .completed))
+        #expect(await sendEvent(fixture, .persistedLocally(fileType: .weight), expect: .completed))
 
         #expect(
             fixture.stageValues.contains(.downloadingFiles(total: 2, current: nil, completed: 0))
@@ -175,8 +175,8 @@ struct SyncPipelineTests {
         // latched they emit nothing, so .failed stays the last stage and no
         // .completed overwrites it. The suppressed inputs cross three
         // streams, so their processing is awaited out.
-        fixture.events.yield(.exportedToHealthKit(fileType: .activity))
-        fixture.events.yield(.exportedToHealthKit(fileType: .weight))
+        fixture.events.yield(.persistedLocally(fileType: .activity))
+        fixture.events.yield(.persistedLocally(fileType: .weight))
         fixture.syncState.yield(.fileListReceived(2))
         fixture.downloadProgress.yield(
             DownloadProgress(fileType: .activity, bytesReceived: 50, totalBytes: 100)
@@ -238,7 +238,7 @@ struct SyncPipelineTests {
             )
         )
         // The latched failure suppresses the later processing event.
-        fixture.events.yield(.exportedToHealthKit(fileType: .activity))
+        fixture.events.yield(.persistedLocally(fileType: .activity))
         await quiesce()
 
         #expect(fixture.stageValues.last == .failed(.connectionFailed(deviceName: "Watch")))
@@ -260,8 +260,8 @@ struct SyncPipelineTests {
         )
         // The failed session keeps delivering events; they must not complete
         // it.
-        fixture.events.yield(.exportedToHealthKit(fileType: .activity))
-        fixture.events.yield(.exportedToHealthKit(fileType: .weight))
+        fixture.events.yield(.persistedLocally(fileType: .activity))
+        fixture.events.yield(.persistedLocally(fileType: .weight))
         await quiesce()
 
         // A new session starts clean and completes normally.
@@ -272,7 +272,7 @@ struct SyncPipelineTests {
                 expect: .downloadingFiles(total: 1, current: nil, completed: 0)
             )
         )
-        #expect(await sendEvent(fixture, .exportedToHealthKit(fileType: .activity), expect: .completed))
+        #expect(await sendEvent(fixture, .persistedLocally(fileType: .activity), expect: .completed))
 
         #expect(fixture.stageValues.filter { $0 == .completed }.count == 1)
     }
@@ -316,7 +316,7 @@ struct SyncPipelineTests {
                 expect: .downloadingFiles(total: 1, current: nil, completed: 0)
             )
         )
-        #expect(await sendEvent(fixture, .exportedToHealthKit(fileType: .activity), expect: .completed))
+        #expect(await sendEvent(fixture, .persistedLocally(fileType: .activity), expect: .completed))
     }
 
     // MARK: - Drain

@@ -20,10 +20,6 @@ let package = Package(
             name: "Persistence",
             targets: ["Persistence"]
         ),
-        .library(
-            name: "HealthKitExport",
-            targets: ["HealthKitExport"]
-        ),
     ],
     dependencies: [
         .package(
@@ -60,10 +56,6 @@ let package = Package(
                 .product(name: "SQLiteData", package: "sqlite-data"),
             ]
         ),
-        .target(
-            name: "HealthKitExport",
-            dependencies: ["GarminCore", "Persistence"]
-        ),
         .testTarget(
             name: "GarminCoreTests",
             dependencies: ["GarminCore", "GarminProtobuf"],
@@ -77,10 +69,6 @@ let package = Package(
                 "Persistence",
                 .product(name: "SQLiteData", package: "sqlite-data"),
             ]
-        ),
-        .testTarget(
-            name: "HealthKitExportTests",
-            dependencies: ["HealthKitExport", "Persistence"]
         ),
     ]
 )

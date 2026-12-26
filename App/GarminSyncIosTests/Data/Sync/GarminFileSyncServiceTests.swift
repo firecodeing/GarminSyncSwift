@@ -36,19 +36,6 @@ struct GarminFileSyncServiceTests {
     }
 
     @Test
-    func requestFileListTriggersHealthKitAuthOnce() async {
-        let fixture = await makeFixture()
-        let healthKit = HealthKitRepositoryMock()
-        fixture.service.healthKitRepository = healthKit
-
-        await fixture.service.requestFileList()
-        await fixture.service.requestFileList()
-
-        #expect(await waitUntil { healthKit.requestAuthorizationVoidCallsCount == 1 })
-        #expect(healthKit.requestAuthorizationVoidCallsCount == 1)
-    }
-
-    @Test
     func handleGFIDPacketIgnoresInvalidPackets() async {
         let fixture = await makeFixture()
 
@@ -323,7 +310,6 @@ struct GarminFileSyncServiceTests {
         })
         #expect(!collector.values.contains { event in
             if case .persistedLocally = event { return true }
-            if case .exportedToHealthKit = event { return true }
             return false
         })
         #expect(await onBLEQueue(fixture.repository) { modifyFlagsRequests(fixture.transport).isEmpty })
@@ -357,61 +343,6 @@ struct GarminFileSyncServiceTests {
         #expect(flags.first?.setFlags.map { $0.mostSignificant } == [FileSyncServiceHandler.flagsSynced])
         #expect(flags.first?.clearFlags_p.isEmpty == true)
         #expect(await waitUntil { collector.values.contains { containsCompletionEvent($0) } })
-    }
-
-    @Test
-    func healthKitExportFailureStillMarksItemSyncedAndCompletesFile() async throws {
-        let fixture = await makeFixture()
-        let healthKit = HealthKitRepositoryMock()
-        healthKit.failActivitySampleExport()
-        fixture.service.healthKitRepository = healthKit
-        let handle: UInt32 = 42
-        let item = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
-        try await pairTransfer(fixture, handle: handle, item: item)
-
-        let collector = StreamCollector<FileProcessingEvent>()
-        _ = startCollecting(fixture.service.fileProcessingEvents, into: collector)
-        await settleCollector()
-
-        await fixture.service.completeTransferForTest(
-            handle: handle, item: item, data: Self.monitoringFitFile, success: true
-        )
-
-        // B2: HealthKit export is best-effort — the item is already marked
-        // synced and the file still counts as processed.
-        #expect(
-            await waitUntil {
-                await onBLEQueue(fixture.repository) { modifyFlagsRequests(fixture.transport).count == 1 }
-            }
-        )
-        #expect(await onBLEQueue(fixture.repository) { modifyFlagsRequests(fixture.transport).count } == 1)
-        #expect(await waitUntil { collector.values.contains { containsCompletionEvent($0) } })
-    }
-
-    @Test
-    func healthKitExportFailureForHrvStillCompletesFile() async throws {
-        let healthKit = HealthKitRepositoryMock()
-        healthKit.exportHrvSampleSampleExportedHrvSampleVoidThrowableError = TestError.testError
-        let events = try await downloadAndCollectEvents(
-            named: "fit_type_68",
-            data: Self.hrvFitFile,
-            healthKit: healthKit
-        )
-
-        #expect(events.contains { containsCompletionEvent($0) })
-    }
-
-    @Test
-    func healthKitExportFailureForWeightStillCompletesFile() async throws {
-        let healthKit = HealthKitRepositoryMock()
-        healthKit.exportWeightSampleSampleExportedWeightSampleVoidThrowableError = TestError.testError
-        let events = try await downloadAndCollectEvents(
-            named: "fit_type_9",
-            data: Self.weightFitFile,
-            healthKit: healthKit
-        )
-
-        #expect(events.contains { containsCompletionEvent($0) })
     }
 
     @Test
@@ -823,83 +754,45 @@ struct GarminFileSyncServiceTests {
         #expect(chunks.allSatisfy { $0.totalLength > 3 })
     }
 
-    // MARK: - HealthKit export
+    // MARK: - File processing events
 
     @Test
-    func sendsCompletionEventWhenHealthKitRepositoryIsNil() async throws {
-        // Without a HealthKit repository every parsed file still completes
-        // so the sync pipeline can advance.
-        let events = try await downloadAndCollectEvents(named: "fit_type_68", data: Self.emptyFitFile)
-
-        #expect(events.contains { containsCompletionEvent($0) })
-    }
-
-    @Test
-    func exportsHrvSamplesForHrvFile() async throws {
-        let healthKit = HealthKitRepositoryMock()
+    func processesHrvFile() async throws {
         let events = try await downloadAndCollectEvents(
             named: "fit_type_68",
-            data: Self.hrvFitFile,
-            healthKit: healthKit
+            data: Self.hrvFitFile
         )
 
-        #expect(healthKit.exportHrvSampleSampleExportedHrvSampleVoidCallsCount == 2)
         #expect(events.contains { containsCompletionEvent($0) })
     }
 
     @Test
-    func exportsWeightSamplesForWeightFile() async throws {
-        let healthKit = HealthKitRepositoryMock()
+    func processesWeightFile() async throws {
         let events = try await downloadAndCollectEvents(
             named: "fit_type_9",
-            data: Self.weightFitFile,
-            healthKit: healthKit
+            data: Self.weightFitFile
         )
 
-        #expect(healthKit.exportWeightSampleSampleExportedWeightSampleVoidCallsCount == 1)
         #expect(events.contains { containsCompletionEvent($0) })
     }
 
     @Test
-    func doesNotExportBloodPressureSamplesForBloodPressureFile() async throws {
-        // Blood pressure export is dropped: the file still completes, but no
-        // HealthKit export call is made for its samples.
-        let healthKit = HealthKitRepositoryMock()
+    func processesBloodPressureFile() async throws {
         let events = try await downloadAndCollectEvents(
             named: "fit_type_14",
-            data: Self.bloodPressureFitFile,
-            healthKit: healthKit
+            data: Self.bloodPressureFitFile
         )
 
-        #expect(healthKit.exportWeightSampleSampleExportedWeightSampleVoidCallsCount == 0)
-        #expect(healthKit.exportHrvSampleSampleExportedHrvSampleVoidCallsCount == 0)
-        #expect(healthKit.activitySampleExportCallsCount == 0)
         #expect(events.contains { containsCompletionEvent($0) })
     }
 
     @Test
     func sendsCompletionEventForMonitoringFileWithoutSamples() async throws {
-        let healthKit = HealthKitRepositoryMock()
         let events = try await downloadAndCollectEvents(
             named: "fit_type_32",
-            data: Self.emptyFitFile,
-            healthKit: healthKit
+            data: Self.emptyFitFile
         )
 
-        #expect(events.contains { containsCompletionEvent($0) })
-        #expect(healthKit.activitySampleExportCallsCount == 0)
-    }
-
-    @Test
-    func sendsCompletionEventAfterSuccessfulHealthKitExport() async throws {
-        let healthKit = HealthKitRepositoryMock()
-        let events = try await downloadAndCollectEvents(
-            named: "fit_type_32",
-            data: Self.monitoringFitFile,
-            healthKit: healthKit
-        )
-
-        #expect(healthKit.activitySampleExportCallsCount == 1)
         #expect(events.contains { containsCompletionEvent($0) })
     }
 
@@ -1226,13 +1119,9 @@ struct GarminFileSyncServiceTests {
     /// emitted file processing events.
     private func downloadAndCollectEvents(
         named typeName: String,
-        data: [UInt8],
-        healthKit: (any HealthKitRepository)? = nil
+        data: [UInt8]
     ) async throws -> [FileProcessingEvent] {
         let fixture = await makeFixture()
-        if let healthKit {
-            fixture.service.healthKitRepository = healthKit
-        }
         let collector = StreamCollector<FileProcessingEvent>()
         _ = startCollecting(fixture.service.fileProcessingEvents, into: collector)
         await settleCollector()
@@ -1535,15 +1424,4 @@ private func characteristicUUID(_ string: String) -> UUID {
         return UUID()
     }
     return uuid
-}
-
-extension HealthKitRepositoryMock {
-    fileprivate var activitySampleExportCallsCount: Int {
-        exportActivitySampleTimestampDateHeartRateIntCaloriesDoubleStepsIntDistanceDoubleActiveTimeDoubleVoidCallsCount
-    }
-
-    fileprivate func failActivitySampleExport() {
-        exportActivitySampleTimestampDateHeartRateIntCaloriesDoubleStepsIntDistanceDoubleActiveTimeDoubleVoidClosure =
-            { _, _, _, _, _, _ in throw TestError.testError }
-    }
 }

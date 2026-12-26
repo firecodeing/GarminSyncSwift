@@ -17,7 +17,6 @@ import SQLiteData
 /// service (the app constructs it on the Main actor).
 public actor SyncPersistenceService: GarminSyncPersistenceRepository {
     private var databaseStorage: DatabaseQueue?
-    private let healthKitRepository: (any HealthKitRepository)?
     /// Called after every successful database write so the app can reload
     /// the home-screen widget whenever new data is saved, regardless of the
     /// save path (BLE sync, FIT import, debug seed) (A8, R3.4). Set at
@@ -29,11 +28,9 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
     /// created lazily in the shared App Group container (D1).
     public init(
         database: DatabaseQueue? = nil,
-        healthKitRepository: (any HealthKitRepository)? = nil,
         onDataSaved: (@Sendable () -> Void)? = nil
     ) {
         databaseStorage = database
-        self.healthKitRepository = healthKitRepository
         self.onDataSaved = onDataSaved
     }
 

@@ -14,17 +14,20 @@
  You should have received a copy of the GNU Affero General Public License
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
-import FITSwiftSDK
 import Foundation
 
-public struct FitSleepDisruption: Equatable, Sendable {
-    public let date: Date?
-    public let severity: SleepDisruptionSeverity?
-    public let overnight: Bool
+/// One `metric_recovery` record: the recovery time in minutes. 0 is a valid reading ("fully recovered").
+public struct FitRecoveryTimeSample: Equatable, Sendable {
+    /// The record's timestamp, when it resolves.
+    public let timestamp: Date?
+    /// Minutes of recovery; 0 means fully recovered and is kept.
+    public let recoveryMinutes: Int?
 
-    public init(date: Date?, severity: SleepDisruptionSeverity?, overnight: Bool) {
-        self.date = date
-        self.severity = severity
-        self.overnight = overnight
+    public init(
+        timestamp: Date?,
+        recoveryMinutes: Int?
+    ) {
+        self.timestamp = timestamp
+        self.recoveryMinutes = recoveryMinutes
     }
 }

@@ -26,6 +26,14 @@ public struct FitMonitoringData: Equatable, Sendable {
     public let respirationRateSamples: [FitRespirationRateSample]
     public let hrvSamples: [FitHrvSample]
     public let batterySamples: [FitBatterySample]
+    public let vo2MaxSamples: [FitVo2MaxSample]
+    public let hillScores: [FitHillScoreSample]
+    public let trainingReadinessSamples: [FitTrainingReadinessSample]
+    public let recoveryTimeSamples: [FitRecoveryTimeSample]
+    public let enduranceScoreSamples: [FitEnduranceScoreSample]
+    public let functionalMetricsSamples: [FitFunctionalMetricsSample]
+    public let trainingStatusSamples: [FitTrainingStatusSample]
+    public let diveReadinessSamples: [FitDiveReadinessSample]
 
     public init(
         samples: [FitMonitoringSample],
@@ -36,7 +44,15 @@ public struct FitMonitoringData: Equatable, Sendable {
         spo2Samples: [FitSpo2Sample],
         respirationRateSamples: [FitRespirationRateSample],
         hrvSamples: [FitHrvSample],
-        batterySamples: [FitBatterySample]
+        batterySamples: [FitBatterySample],
+        vo2MaxSamples: [FitVo2MaxSample] = [],
+        hillScores: [FitHillScoreSample] = [],
+        trainingReadinessSamples: [FitTrainingReadinessSample] = [],
+        recoveryTimeSamples: [FitRecoveryTimeSample] = [],
+        enduranceScoreSamples: [FitEnduranceScoreSample] = [],
+        functionalMetricsSamples: [FitFunctionalMetricsSample] = [],
+        trainingStatusSamples: [FitTrainingStatusSample] = [],
+        diveReadinessSamples: [FitDiveReadinessSample] = []
     ) {
         self.samples = samples
         self.restingHeartRates = restingHeartRates
@@ -47,5 +63,13 @@ public struct FitMonitoringData: Equatable, Sendable {
         self.respirationRateSamples = respirationRateSamples
         self.hrvSamples = hrvSamples
         self.batterySamples = batterySamples
+        self.vo2MaxSamples = vo2MaxSamples
+        self.hillScores = hillScores
+        self.trainingReadinessSamples = trainingReadinessSamples
+        self.recoveryTimeSamples = recoveryTimeSamples
+        self.enduranceScoreSamples = enduranceScoreSamples
+        self.functionalMetricsSamples = functionalMetricsSamples
+        self.trainingStatusSamples = trainingStatusSamples
+        self.diveReadinessSamples = diveReadinessSamples
     }
 }

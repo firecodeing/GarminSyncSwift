@@ -16,21 +16,27 @@
 
 import Foundation
 
-public struct FitSleepData: Equatable, Sendable {
-    public let session: FitSleepSession?
-    public let assessments: [FitSleepAssessment]
-    public let naps: [FitNap]
-    public let disruptions: [FitSleepDisruption]
+/// One `hill_score` record: the hill score of the last activity with its strength and endurance.
+public struct FitHillScoreSample: Equatable, Sendable {
+    /// The record's timestamp, when it resolves.
+    public let timestamp: Date?
+    public let hillEndurance: Int?
+    public let hillScore: Int?
+    public let hillStrength: Int?
+    /// The record's level, stored raw (no defined value set).
+    public let level: Int?
 
     public init(
-        session: FitSleepSession?,
-        assessments: [FitSleepAssessment],
-        naps: [FitNap],
-        disruptions: [FitSleepDisruption]
+        timestamp: Date?,
+        hillEndurance: Int?,
+        hillScore: Int?,
+        hillStrength: Int?,
+        level: Int?
     ) {
-        self.session = session
-        self.assessments = assessments
-        self.naps = naps
-        self.disruptions = disruptions
+        self.timestamp = timestamp
+        self.hillEndurance = hillEndurance
+        self.hillScore = hillScore
+        self.hillStrength = hillStrength
+        self.level = level
     }
 }

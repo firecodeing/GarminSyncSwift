@@ -1,6 +1,7 @@
 import Domain
 import Foundation
 import GarminCore
+import GarminEntities
 
 // sourcery: AutoMockable
 /// Persistence repository contract. Every method is `async`: the

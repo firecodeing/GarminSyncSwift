@@ -14,14 +14,13 @@
  You should have received a copy of the GNU Affero General Public License
  along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 
-import FITSwiftSDK
 import Foundation
 
 public struct FitActivityData: Equatable, Sendable {
     public let sessions: [FitWorkoutSession]
     public let records: [FitActivityRecord]
     public let laps: [FitWorkoutLap]
-    public let sports: [Sport]
+    public let sports: [FitSport]
     public let events: [FitActivityEvent]
     public let timeInZones: [FitTimeInZone]
     /// The watch's heart-rate zone configuration when the file carries the
@@ -32,7 +31,7 @@ public struct FitActivityData: Equatable, Sendable {
         sessions: [FitWorkoutSession],
         records: [FitActivityRecord],
         laps: [FitWorkoutLap],
-        sports: [Sport],
+        sports: [FitSport],
         events: [FitActivityEvent],
         timeInZones: [FitTimeInZone],
         hrZoneConfig: FitHrZoneConfig? = nil

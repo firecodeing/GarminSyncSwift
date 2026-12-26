@@ -16,15 +16,30 @@
 
 import FITSwiftSDK
 import Foundation
+import GarminEntities
 
 public final class FitSleepParser {
     public private(set) var session: FitSleepSession?
     public private(set) var assessments: [FitSleepAssessment] = []
     public private(set) var naps: [FitNap] = []
     public private(set) var disruptions: [FitSleepDisruption] = []
+    /// The raw minute stream of a watch that does not stage sleep (#4048).
+    public private(set) var rawMinutes: [FitRawSleepMinute] = []
+    /// Nights estimated from the raw minute stream; empty when the file
+    /// reported real sleep stages.
+    public private(set) var estimatedSessions: [FitEstimatedSleepSession] = []
+    public private(set) var restlessMoments: [FitSleepRestlessMomentsSample] = []
 
     public var data: FitSleepData {
-        FitSleepData(session: session, assessments: assessments, naps: naps, disruptions: disruptions)
+        FitSleepData(
+            session: session,
+            assessments: assessments,
+            naps: naps,
+            disruptions: disruptions,
+            rawMinutes: rawMinutes,
+            estimatedSessions: estimatedSessions,
+            restlessMoments: restlessMoments
+        )
     }
 
     private var sleepLevelMessages: [(date: Date, level: SleepLevel)] = []
@@ -32,6 +47,13 @@ public final class FitSleepParser {
     private var inBedEndDate: Date?
     private var lastSleepLevelDate: Date?
     private var assessmentMessages: [SleepAssessmentMesg] = []
+    private let rawStream = FitRawSleepStream()
+    /// Whether any `sleep_level` message reported light, deep or rem — the
+    /// #4048 fallback trigger stays disarmed while the watch stages sleep.
+    private var reportedRealSleepStage = false
+    /// The file's running reference timestamp, threaded like the monitoring
+    /// parser's `lastMonitoringTimestamp`.
+    private var lastSleepTimestamp: Date?
 
     public init() {}
 
@@ -45,9 +67,21 @@ public final class FitSleepParser {
         broadcaster.addListener(self as NapEventMesgListener)
         broadcaster.addListener(self as SleepDisruptionSeverityPeriodMesgListener)
         broadcaster.addListener(self as SleepDisruptionOvernightSeverityMesgListener)
+        broadcaster.addListener(self as MesgListener)
         try decoder.read()
         buildSession()
         buildAssessments()
+        estimateRawSleepIfNeeded()
+        rawMinutes = rawStream.minutes()
+    }
+
+    /// The #4048 fallback (Gadgetbridge's `processRawSleepSamples`, scoped to
+    /// this file): when the file carried raw rows but no real sleep stage,
+    /// estimate the night from the raw minute stream.
+    private func estimateRawSleepIfNeeded() {
+        guard rawStream.rawCount > 0 else { return }
+        guard !reportedRealSleepStage else { return }
+        estimatedSessions = FitSleepStageEstimator.estimateAll(rawStream.minutes())
     }
 
     private func buildSession() {
@@ -138,6 +172,9 @@ public final class FitSleepParser {
     }
 
     private func handleNapEvent(_ mesg: NapEventMesg) {
+        if let start = mesg.getStartTime()?.date ?? mesg.getTimestamp()?.date {
+            lastSleepTimestamp = start
+        }
         naps.append(FitNap(
             startDate: mesg.getStartTime()?.date ?? mesg.getTimestamp()?.date,
             endDate: mesg.getEndTime()?.date
@@ -145,33 +182,191 @@ public final class FitSleepParser {
     }
 
     private func handleSleepDisruptionSeverityPeriod(_ mesg: SleepDisruptionSeverityPeriodMesg) {
+        if let date = mesg.getTimestamp()?.date {
+            lastSleepTimestamp = date
+        }
         disruptions.append(FitSleepDisruption(
             date: mesg.getTimestamp()?.date,
-            severity: mesg.getSeverity(),
+            severity: FitEnumMapping.map(mesg.getSeverity()),
             overnight: false
         ))
     }
 
     private func handleSleepDisruptionOvernightSeverity(_ mesg: SleepDisruptionOvernightSeverityMesg) {
+        if let date = mesg.getTimestamp()?.date {
+            lastSleepTimestamp = date
+        }
         disruptions.append(FitSleepDisruption(
             date: mesg.getTimestamp()?.date,
-            severity: mesg.getSeverity(),
+            severity: FitEnumMapping.map(mesg.getSeverity()),
             overnight: true
         ))
+    }
+
+    // MARK: - Untyped messages (Gadgetbridge #4048 raw sleep, restless moments)
+
+    /// `sleep_data_info` (global 273): sets the raw stream's start and step
+    /// when its timestamp resolves; without one the message is ignored. A
+    /// second info message resets the stream again.
+    private func handleSleepDataInfo(_ mesg: Mesg) {
+        guard let date = resolvedTimestamp(mesg: mesg, timeField: 2) else { return }
+        rawStream.onInfo(timestamp: date, sampleLength: Self.rawIntValue(mesg, fieldNum: 1))
+    }
+
+    /// `sleep_data_raw` (global 274): the row's 20 bytes decode ten
+    /// little-endian half-precision floats. A malformed row (byte count != 20)
+    /// yields no minute but still counts toward the raw count.
+    private func handleSleepDataRaw(_ mesg: Mesg) {
+        guard let bytes = Self.rawBytes(mesg, fieldNum: 0), bytes.count == 20 else {
+            rawStream.onMalformedRaw()
+            return
+        }
+        let features = (0..<10).map { index in
+            let bits = UInt16(bytes[2 * index]) | UInt16(bytes[2 * index + 1]) << 8
+            return Self.halfToFloat(bits)
+        }
+        // Movement is kept when finite and >= 0, heart rate only within
+        // 25...250 bpm (Gadgetbridge's `FitSleepDataRaw`).
+        let movement = features[8].isFinite && features[8] >= 0 ? features[8] : nil
+        let heartRate = (25...250).contains(features[9]) ? features[9] : nil
+        rawStream.onRaw(heartRate: heartRate, movement: movement)
+    }
+
+    /// `sleep_restless_moments` (global 382): the count is kept whenever
+    /// non-nil (0 included). The timestamp resolves from field 253, then
+    /// sleep_start (field 0), then the file's running reference.
+    private func handleSleepRestlessMoments(_ mesg: Mesg) {
+        guard let count = Self.rawIntValue(mesg, fieldNum: 1) else { return }
+        guard let date = resolvedTimestamp(mesg: mesg, timeField: 0) else { return }
+        restlessMoments.append(FitSleepRestlessMomentsSample(timestamp: date, restlessMomentsCount: count))
+    }
+
+    /// The message's timestamp: field 253, then the message's designated time
+    /// field, then the file's running reference. A timestamp read from the
+    /// message advances the running reference.
+    private func resolvedTimestamp(mesg: Mesg, timeField: UInt8? = nil) -> Date? {
+        if let seconds = Self.numericFieldValue(mesg, fieldNum: 253) {
+            let date = DateTime(timestamp: seconds).date
+            lastSleepTimestamp = date
+            return date
+        }
+        if let timeField, let seconds = Self.numericFieldValue(mesg, fieldNum: timeField) {
+            let date = DateTime(timestamp: seconds).date
+            lastSleepTimestamp = date
+            return date
+        }
+        return lastSleepTimestamp
+    }
+
+    /// The FIT-epoch seconds of a numeric field, robust to every base type
+    /// the file may declare; nil when the field is absent.
+    private static func numericFieldValue(_ mesg: Mesg, fieldNum: UInt8) -> UInt32? {
+        guard let raw = mesg.getFieldValue(fieldNum: fieldNum) else { return nil }
+        if let value = raw as? UInt32 { return value }
+        if let value = raw as? UInt16 { return UInt32(value) }
+        if let value = raw as? UInt8 { return UInt32(value) }
+        if let value = raw as? Int32 { return UInt32(bitPattern: value) }
+        if let value = raw as? Int16 { return UInt32(UInt16(bitPattern: value)) }
+        if let value = raw as? Int8 { return UInt32(UInt8(bitPattern: value)) }
+        if let value = raw as? Int64 { return UInt32(truncatingIfNeeded: value) }
+        if let value = raw as? UInt64 { return UInt32(truncatingIfNeeded: value) }
+        if let value = raw as? NSNumber { return value.uint32Value }
+        return nil
+    }
+
+    /// A numeric field value as a Double, robust to every numeric base type;
+    /// nil when the field is absent.
+    private static func numericValue(_ mesg: Mesg, fieldNum: UInt8) -> Double? {
+        guard let raw = mesg.getFieldValue(fieldNum: fieldNum) else { return nil }
+        if let value = raw as? Double { return value }
+        if let value = raw as? Float { return Double(value) }
+        if let value = raw as? UInt8 { return Double(value) }
+        if let value = raw as? UInt16 { return Double(value) }
+        if let value = raw as? UInt32 { return Double(value) }
+        if let value = raw as? UInt64 { return Double(value) }
+        if let value = raw as? Int8 { return Double(value) }
+        if let value = raw as? Int16 { return Double(value) }
+        if let value = raw as? Int32 { return Double(value) }
+        if let value = raw as? Int64 { return Double(value) }
+        if let value = raw as? NSNumber { return value.doubleValue }
+        return nil
+    }
+
+    /// A numeric field value as an Int, unfiltered; nil when absent or not
+    /// exactly representable.
+    private static func rawIntValue(_ mesg: Mesg, fieldNum: UInt8) -> Int? {
+        guard let value = numericValue(mesg, fieldNum: fieldNum) else { return nil }
+        return Int(exactly: value)
+    }
+
+    /// The raw values of a byte-array field, including bytes that equal the
+    /// invalid sentinel (0xFF is float data here, not a sentinel — as in
+    /// Gadgetbridge's `byteAt`). Nil when the field is absent.
+    private static func rawBytes(_ mesg: Mesg, fieldNum: UInt8) -> [UInt8]? {
+        guard let field = mesg.getField(fieldNum: fieldNum) else { return nil }
+        var bytes: [UInt8] = []
+        for index in 0..<256 {
+            guard let raw = field.getRawValue(index: index) else { break }
+            guard let byte = raw as? UInt8 else { break }
+            bytes.append(byte)
+        }
+        return bytes
+    }
+
+    /// IEEE 754 half precision to float (Gadgetbridge's
+    /// `FitSleepDataRaw.halfToFloat`).
+    private static func halfToFloat(_ bits: UInt16) -> Float {
+        let negative = (bits & 0x8000) != 0
+        let exponent = UInt32((bits >> 10) & 0x1F)
+        let mantissa = UInt32(bits & 0x3FF)
+        if exponent == 0 {
+            // Zero or subnormal: mantissa * 2^-24
+            let value = Float(mantissa) * 5.9604645e-8
+            return negative ? -value : value
+        }
+        if exponent == 0x1F {
+            if mantissa != 0 { return .nan }
+            return negative ? -Float.infinity : Float.infinity
+        }
+        // Rebias the exponent from 15 to 127
+        let bits32 = UInt32(bits & 0x8000) << 16 | ((exponent + 112) << 23) | (mantissa << 13)
+        return Float(bitPattern: bits32)
+    }
+}
+
+extension FitSleepParser: MesgListener {
+    public func onMesg(_ mesg: Mesg) {
+        switch mesg.mesgNum {
+        case 273: handleSleepDataInfo(mesg)
+        case 274: handleSleepDataRaw(mesg)
+        case 382: handleSleepRestlessMoments(mesg)
+        default: break
+        }
     }
 }
 
 extension FitSleepParser: SleepLevelMesgListener {
     public func onMesg(_ mesg: SleepLevelMesg) {
-        guard let timestamp = mesg.getTimestamp(), let level = mesg.getSleepLevel() else { return }
-        lastSleepLevelDate = timestamp.date
-        sleepLevelMessages.append((timestamp.date, level))
+        guard let level = mesg.getSleepLevel() else { return }
+        let date = mesg.getTimestamp()?.date
+        // The raw stream takes every level message (slot advance, and a
+        // minute for awake/unmeasurable), with or without a timestamp; the
+        // session building below keeps requiring one.
+        rawStream.onLevel(timestamp: date, level: level)
+        if [.light, .deep, .rem].contains(level) {
+            reportedRealSleepStage = true
+        }
+        guard let date else { return }
+        lastSleepLevelDate = date
+        lastSleepTimestamp = date
+        sleepLevelMessages.append((date, level))
     }
 }
 
 extension FitSleepParser: EventMesgListener {
     public func onMesg(_ mesg: EventMesg) {
         guard let timestamp = mesg.getTimestamp() else { return }
+        lastSleepTimestamp = timestamp.date
         guard let eventType = mesg.getEventType() else { return }
         switch eventType {
         case .start:

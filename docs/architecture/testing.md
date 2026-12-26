@@ -2,8 +2,8 @@
 
 Unit tests use [Swift Testing](https://github.com/swiftlang/swift-testing)
 (`import Testing`, `@Suite`/`@Test`, `#expect`), which is built into the
-Swift 6 toolchain and runs natively under `swift test` on both Linux and
-macOS; parameterized `@Test(arguments:)` is used for data-driven vectors.
+Swift 6 toolchain; parameterized `@Test(arguments:)` is used for
+data-driven vectors.
 
 **Never add test-only code (methods, properties, `#if DEBUG` blocks) to
 production source files.** Test scaffolding belongs in the test target —

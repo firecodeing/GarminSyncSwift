@@ -229,7 +229,7 @@ struct FitImportViewModelTests {
         public func importFile(
             data: [UInt8],
             fileType: GarminSyncFileType,
-            to device: DeviceInfo?,
+            to device: DeviceInfo?
         ) async -> Result<Void, FitImportError> {
             lock.lock()
             defer { lock.unlock() }

@@ -8,6 +8,7 @@ output: App/GarminSyncIosTests/Generated
 args:
   autoMockableImports:
     - GarminCore
+    - GarminEntities
     - Combine
     - BackgroundTasks
   autoMockableTestableImports:

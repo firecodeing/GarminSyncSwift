@@ -167,5 +167,4 @@ watch streams back, and on service close inflates them with `ZlibInflator`
 matching Gadgetbridge's `CompressionUtils.inflate`/`java.util.zip.Inflater`)
 into a `FileV2DownloadedData` result. Failed inflation surfaces as
 `success: false`; exhausting the six file-transfer services signals close
-without starting. The inflator is Apple-only; on Linux it is a stub, so the
-transfer-handler tests that need real inflation are compiled out there.
+without starting.

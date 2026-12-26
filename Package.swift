@@ -20,6 +20,10 @@ let package = Package(
             name: "Persistence",
             targets: ["Persistence"]
         ),
+        .library(
+            name: "GarminEntities",
+            targets: ["GarminEntities"]
+        ),
     ],
     dependencies: [
         .package(
@@ -39,9 +43,13 @@ let package = Package(
         .target(
             name: "GarminCore",
             dependencies: [
+                "GarminEntities",
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
                 .product(name: "FITSwiftSDK", package: "fit-swift-sdk"),
             ]
+        ),
+        .target(
+            name: "GarminEntities"
         ),
         .target(
             name: "GarminProtobuf",
@@ -58,7 +66,7 @@ let package = Package(
         ),
         .testTarget(
             name: "GarminCoreTests",
-            dependencies: ["GarminCore", "GarminProtobuf"],
+            dependencies: ["GarminCore", "GarminEntities", "GarminProtobuf"],
             resources: [
                 .copy("Fixtures"),
             ]

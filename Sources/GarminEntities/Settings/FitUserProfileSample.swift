@@ -1,4 +1,3 @@
-import FITSwiftSDK
 import Foundation
 
 /// The user profile from the watch's SETTINGS FIT file: the physical
@@ -7,7 +6,7 @@ import Foundation
 /// watch itself uses for zone calculations.
 public struct FitUserProfileSample: Equatable, Sendable {
     public let date: Date?
-    public let gender: Gender?
+    public let gender: FitGender?
     public let age: UInt8?
     public let height: Double?
     public let weight: Double?
@@ -18,7 +17,7 @@ public struct FitUserProfileSample: Equatable, Sendable {
 
     public init(
         date: Date?,
-        gender: Gender?,
+        gender: FitGender?,
         age: UInt8?,
         height: Double?,
         weight: Double?,

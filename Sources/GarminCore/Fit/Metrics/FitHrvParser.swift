@@ -16,6 +16,7 @@
 
 import FITSwiftSDK
 import Foundation
+import GarminEntities
 
 public final class FitHrvParser {
     public private(set) var summaries: [FitHrvSummary] = []

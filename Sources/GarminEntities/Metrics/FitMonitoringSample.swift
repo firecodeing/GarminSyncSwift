@@ -30,7 +30,7 @@ public struct FitMonitoringSample: Equatable, Sendable {
     public let moderateActivityMinutes: UInt16?
     public let vigorousActivityMinutes: UInt16?
 
-    init(
+    public init(
         date: Date?,
         heartRate: UInt8?,
         calories: UInt16?,

@@ -1,4 +1,5 @@
 import Foundation
+import GarminEntities
 import Persistence
 import SQLiteData
 import Testing

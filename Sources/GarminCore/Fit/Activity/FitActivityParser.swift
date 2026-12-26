@@ -16,6 +16,7 @@
 
 import FITSwiftSDK
 import Foundation
+import GarminEntities
 
 public final class FitActivityParser {
     public private(set) var sessions: [FitWorkoutSession] = []
@@ -49,7 +50,7 @@ public final class FitActivityParser {
             sessions: sessions,
             records: records,
             laps: laps,
-            sports: sports,
+            sports: sports.compactMap { FitEnumMapping.map($0) },
             events: events,
             timeInZones: timeInZones,
             hrZoneConfig: hrZoneConfig
@@ -92,13 +93,13 @@ public final class FitActivityParser {
         sessions.append(FitWorkoutSession(
             startTime: mesg.getStartTime()?.date,
             endTime: mesg.getTimestamp()?.date,
-            sport: mesg.getSport(),
+            sport: FitEnumMapping.map(mesg.getSport()),
             totalDistance: mesg.getTotalDistance(),
             totalElapsedTime: mesg.getTotalElapsedTime(),
             averageHeartRate: mesg.getAvgHeartRate(),
             maxHeartRate: mesg.getMaxHeartRate(),
             totalCalories: mesg.getTotalCalories(),
-            subSport: mesg.getSubSport(),
+            subSport: FitEnumMapping.map(mesg.getSubSport()),
             averageSpeed: mesg.getAvgSpeed(),
             maxSpeed: mesg.getMaxSpeed(),
             averagePower: mesg.getAvgPower(),
@@ -132,8 +133,8 @@ public final class FitActivityParser {
     private func handleEvent(_ mesg: EventMesg) {
         events.append(FitActivityEvent(
             timestamp: mesg.getTimestamp()?.date,
-            event: mesg.getEvent(),
-            eventType: mesg.getEventType()
+            event: FitEnumMapping.map(mesg.getEvent()),
+            eventType: FitEnumMapping.map(mesg.getEventType())
         ))
     }
 

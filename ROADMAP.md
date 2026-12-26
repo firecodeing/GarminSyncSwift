@@ -15,7 +15,7 @@ calendar, watchapps, HTTP proxying) are out of scope.
 
 - [x] Swift package layout with `GarminCore` library
 - [x] Dependencies wired: [apple/swift-protobuf](https://github.com/apple/swift-protobuf), [garmin/fit-swift-sdk](https://github.com/garmin/fit-swift-sdk)
-- [x] CI (`swift build` / `swift test` on macOS)
+- [x] CI (`swift build` / `swift test`)
 - [x] AGPL-3.0 license, README, architecture doc
 
 ## Phase 1 — Protocol core (offline) ✅
@@ -158,9 +158,8 @@ calendar, watchapps, HTTP proxying) are out of scope.
       PAI — the `Persistence` module (`@Model` classes `Device`,
       `ActivitySample`, `Workout`, `SleepSession`, `PaiScore`, with
       device relationships and unique `deviceId`/PAI date attributes);
-      sources are `#if canImport(SwiftData)`-guarded and `@available(iOS 17,
-      macOS 14, *)`, so the module compiles empty on Linux and older
-      deployment targets
+      sources are `#if canImport(SwiftData)`-guarded and `@available(iOS 17, *)`,
+      so the module compiles empty on older deployment targets
 - [x] Background sync: `bluetooth-central` background mode +
       `BGTaskScheduler`
 - [ ] Extended FIT parsing of synced files (beyond monitoring, from

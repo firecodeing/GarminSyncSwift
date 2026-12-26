@@ -120,6 +120,39 @@ struct FileSyncServiceHandlerTests {
     }
 
     @Test
+    func itemListResponseQueuesParseableTypesAndSkipsRecords() {
+        let handler = FileSyncServiceHandler()
+        var response = GDI_Proto_FileAccess_ItemListResponse()
+        response.status = .success
+        response.items = [
+            makeItem(uidMost: 1, gdxmlString: "FIT_TYPE_49"),
+            makeItem(uidMost: 2, gdxmlString: "FIT_TYPE_20"),
+            makeItem(uidMost: 3, gdxmlString: "FIT_TYPE_10"),
+            makeItem(uidMost: 4, gdxmlString: "FIT_TYPE_14"),
+            makeItem(uidMost: 5, gdxmlString: "FIT_TYPE_29"),
+        ]
+
+        var service = GDI_Proto_FileAccess_Service()
+        service.itemListResponse = response
+        _ = handler.handle(service)
+
+        // Sleep (49), summary (20), totals (10), and blood pressure (14)
+        // are parsed by the app, so the sync downloads them; records (29)
+        // has no parser and stays excluded from the pull allowlist.
+        #expect(handler.pendingDownloads.count == 4)
+        #expect(handler.pendingDownloads.map(\.uid.mostSignificant) == [1, 2, 3, 4])
+    }
+
+    @Test
+    func pullAllowlistCoversParseableTypesButNotRecords() {
+        #expect(GarminFileType.sleep.pull)
+        #expect(GarminFileType.summary.pull)
+        #expect(GarminFileType.totals.pull)
+        #expect(GarminFileType.bloodPressure.pull)
+        #expect(!GarminFileType.records.pull)
+    }
+
+    @Test
     func itemAddedNotificationQueuesPullableFiles() {
         let handler = FileSyncServiceHandler()
         var notification = GDI_Proto_FileAccess_ItemAddedNotification()

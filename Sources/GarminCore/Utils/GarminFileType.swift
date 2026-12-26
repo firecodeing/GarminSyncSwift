@@ -272,7 +272,8 @@ public enum GarminFileType: Equatable, Sendable {
              .sportsBackup, .device58, .ecg, .fitType66, .hrvStatus, .hsa,
              .comAct, .fbtBackup, .skinTemp, .fbtPtdBackup, .schedule,
              .slpDisr, .areaCourses, .errorShutdownReports, .iqErrorReports,
-             .golfScorecard, .ulfLogs, .kpi, .goals, .settings:
+             .golfScorecard, .ulfLogs, .kpi, .goals, .settings, .sleep,
+             .summary, .totals, .bloodPressure:
             return true
         default:
             return false

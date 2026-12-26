@@ -10,14 +10,35 @@ public protocol HealthInsightsUseCaseProtocol: Sendable {
 /// presentation invokes `execute` from a `Task { @concurrent }` scope so
 /// opening the Insights tab never aggregates a month of samples on the
 /// Main actor.
+///
+/// With a cache injected, the snapshot of one (device, day) key is
+/// returned until persisted data changes (the shared ``DataVersionStore``
+/// bumps on every write), so re-opening the Insights tab between syncs
+/// costs no database work. The four queries run as one parallel group.
 public struct HealthInsights: HealthInsightsUseCaseProtocol {
     private let repository: any HealthStatsRepository
+    private let cache: SnapshotCache<InsightsSnapshot>?
 
-    public init(repository: any HealthStatsRepository) {
+    public init(repository: any HealthStatsRepository, cache: SnapshotCache<InsightsSnapshot>? = nil) {
         self.repository = repository
+        self.cache = cache
     }
 
     public func execute(deviceId: String, now: Date) async -> InsightsSnapshot {
+        guard let cache else {
+            return await Self.compute(repository: repository, deviceId: deviceId, now: now)
+        }
+        let day = Calendar.current.startOfDay(for: now).timeIntervalSince1970
+        return await cache.value(forKey: "\(deviceId)|\(Int(day))") {
+            await Self.compute(repository: repository, deviceId: deviceId, now: now)
+        }
+    }
+
+    private static func compute(
+        repository: any HealthStatsRepository,
+        deviceId: String,
+        now: Date
+    ) async -> InsightsSnapshot {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
         // 30-day baseline window plus the 7-day comparison window.
@@ -25,16 +46,24 @@ public struct HealthInsights: HealthInsightsUseCaseProtocol {
             byAdding: .day, value: -InsightData.fetchDaysBack, to: today
         ) ?? today
 
-        let sessions = await repository.sleepSessionTotals(deviceId: deviceId, since: fetchSince)
+        async let loadedSessions = repository.sleepSessionTotals(deviceId: deviceId, since: fetchSince)
+        async let loadedHrvPoints = repository.hrvPoints(deviceId: deviceId, since: fetchSince)
+        async let loadedHeartRates = repository.heartRateHistory(deviceId: deviceId, since: fetchSince)
+        async let loadedActivity = repository.dailyActivityTotals(deviceId: deviceId, since: fetchSince)
+        let (sessionTotals, hrvTotals, heartRateTotals, activityTotals) = await (
+            loadedSessions, loadedHrvPoints, loadedHeartRates, loadedActivity
+        )
+
+        let sessions = sessionTotals
             .filter { $0.startDate >= fetchSince }
             .sorted { $0.startDate < $1.startDate }
-        let hrvPoints = await repository.hrvPoints(deviceId: deviceId, since: fetchSince)
+        let hrvPoints = hrvTotals
             .filter { $0.timestamp >= fetchSince }
             .sorted { $0.timestamp < $1.timestamp }
-        let heartRates = await repository.heartRateHistory(deviceId: deviceId, since: fetchSince)
+        let heartRates = heartRateTotals
             .filter { $0.timestamp >= fetchSince }
             .sorted { $0.timestamp < $1.timestamp }
-        let activity = await repository.dailyActivityTotals(deviceId: deviceId, since: fetchSince)
+        let activity = activityTotals
             .filter { $0.date >= fetchSince }
             .sorted { $0.date < $1.date }
 

@@ -56,11 +56,18 @@ struct GarminSyncIosApp: App {
         let healthStatsRepository: any HealthStatsRepository
         let myDayStatsRepository: any MyDayStatsRepository
         let healthKitService = HealthKitExportService()
+        // Bumped after every saved write (BLE sync, FIT import, debug
+        // seed): the snapshot caches of the dashboard/My Day/insights use
+        // cases recompute only when this version moves.
+        let dataVersion = DataVersionStore()
         // Reloads the home-screen widget after every saved write, on every
-        // save path (BLE sync, FIT import, debug seed) (A8, R3.4).
+        // save path (A8, R3.4).
         let service = SyncPersistenceService(
             healthKitRepository: healthKitService,
-            onDataSaved: { WidgetCenter.shared.reloadAllTimelines() }
+            onDataSaved: {
+                dataVersion.bump()
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         )
         let fitImportService = FitFileImportService(
             persistence: service,
@@ -93,9 +100,18 @@ struct GarminSyncIosApp: App {
         // The subscription task keeps running for the app's lifetime.
         WidgetReloadObserver().observe(progress: syncPipeline.progress)
         let resetSyncedFlagsUseCase = ResetSyncedFlagsUseCase(repository: fileSyncService)
-        let dashboardHealthStats = DashboardHealthStats(repository: healthStatsRepository)
-        let myDayStats = MyDayStats(repository: myDayStatsRepository)
-        let healthInsights = HealthInsights(repository: healthStatsRepository)
+        let dashboardHealthStats = DashboardHealthStats(
+            repository: healthStatsRepository,
+            cache: SnapshotCache(version: dataVersion)
+        )
+        let myDayStats = MyDayStats(
+            repository: myDayStatsRepository,
+            cache: SnapshotCache(version: dataVersion)
+        )
+        let healthInsights = HealthInsights(
+            repository: healthStatsRepository,
+            cache: SnapshotCache(version: dataVersion)
+        )
         let graphSeries = GraphSeries(
             healthStatsRepository: healthStatsRepository,
             myDayStatsRepository: myDayStatsRepository

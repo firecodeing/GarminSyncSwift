@@ -16,7 +16,6 @@
 
 import Foundation
 import OSLog
-import Synchronization
 
 /// File-backed debug logging for on-watch diagnosis sessions.
 ///
@@ -28,14 +27,16 @@ import Synchronization
 /// file shared afterwards.
 ///
 /// Concurrency model: `record` never performs file I/O on the calling
-/// thread. Lines are formatted and appended to a ``Mutex``-protected buffer;
+/// thread. Lines are formatted and appended to a lock-protected buffer;
 /// a dedicated serial executor (``fileQueue``) drains the buffer and writes
 /// to disk, so enabling the Settings toggle never stalls the UI or the
 /// sync path. Recording never throws and a failing write is dropped
-/// silently. All mutable state lives behind the mutex, so the recorder is
-/// plain `Sendable` — the previous `NSLock` + `@unchecked Sendable` pair is
-/// replaced by `Synchronization.Mutex` (available at the iOS 18.0 target).
-public final class DebugLogRecorder: Sendable {
+/// silently. All mutable state lives behind an `NSLock`, so the recorder is
+/// `@unchecked Sendable`. `NSLock` is used instead of
+/// `Synchronization.Mutex` because the package also builds for macOS,
+/// where `Mutex` requires macOS 15.0 while the package declares no macOS
+/// deployment target.
+public final class DebugLogRecorder: @unchecked Sendable {
     public static let shared = DebugLogRecorder()
     /// UserDefaults key backing the Settings toggle for debug logging.
     public static let enabledDefaultsKey = "debugLoggingEnabled"
@@ -50,7 +51,8 @@ public final class DebugLogRecorder: Sendable {
         var flushScheduled = false
     }
 
-    private let state = Mutex(State())
+    private let stateLock = NSLock()
+    private var state = State()
     /// Dedicated serial executor for every file operation (flush, rotation,
     /// clear). Serial, so flushes and clears keep their enqueue order.
     private let fileQueue = DispatchQueue(label: "com.garminsync.debuglog.file")
@@ -59,18 +61,25 @@ public final class DebugLogRecorder: Sendable {
 
     private init() {}
 
+    /// Runs `body` with exclusive access to the recorder state.
+    private func withState<T>(_ body: (inout State) -> T) -> T {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return body(&state)
+    }
+
     /// Whether debug logging is enabled. Defaults to off; the app sets this
     /// from the persisted Settings toggle at launch. When off, `SyncLogger`
     /// writes neither to os.log nor to the log file.
     public var isEnabled: Bool {
-        get { state.withLock { $0.enabled } }
-        set { state.withLock { $0.enabled = newValue } }
+        get { withState { $0.enabled } }
+        set { withState { $0.enabled = newValue } }
     }
 
     /// Test hook: redirects the log file into a temporary directory.
     internal var directoryOverride: URL? {
-        get { state.withLock { $0.directoryOverride } }
-        set { state.withLock { $0.directoryOverride = newValue } }
+        get { withState { $0.directoryOverride } }
+        set { withState { $0.directoryOverride = newValue } }
     }
 
     /// The file every enabled log line is appended to.
@@ -88,7 +97,7 @@ public final class DebugLogRecorder: Sendable {
     public func record(category: String, level: String, message: String) {
         let line = Self.formatLine(category: category, level: level, message: message)
         var shouldFlush = false
-        state.withLock { storage in
+        withState { storage in
             guard storage.enabled else { return }
             storage.pendingLines.append(line)
             if !storage.flushScheduled {
@@ -104,7 +113,7 @@ public final class DebugLogRecorder: Sendable {
     /// lines. The file removal runs on the dedicated file executor, after
     /// any flush queued before this call.
     public func clear() {
-        state.withLock { $0.pendingLines = [] }
+        withState { $0.pendingLines = [] }
         fileQueue.async { [self] in
             let url = logFileURL
             try? FileManager.default.removeItem(at: url)
@@ -122,7 +131,7 @@ public final class DebugLogRecorder: Sendable {
     /// on ``fileQueue`` — the single place where file I/O happens.
     private func flushPendingLines() {
         var lines: [String] = []
-        state.withLock { storage in
+        withState { storage in
             lines = storage.pendingLines
             storage.pendingLines = []
             storage.flushScheduled = false

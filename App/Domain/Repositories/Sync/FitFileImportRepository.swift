@@ -7,9 +7,9 @@ import Foundation
 /// ``GarminSyncFileType`` enum, ``DeviceInfo``, ``PickedFitFile``,
 /// ``ImportDeviceResolution``, and the pure Domain ``FitImportError`` —
 /// so neither `FitParseResult` nor GarminCore's `GarminFileType` ever
-/// crosses into Presentation. Parsing, persisting and the HealthKit export
-/// stay inside the Data conformance behind the coarse
-/// ``importFile(data:fileType:to:healthKitEnabled:)`` operation.
+/// crosses into Presentation. Parsing and persisting stay inside the Data
+/// conformance behind the coarse ``importFile(data:fileType:to:)``
+/// operation.
 ///
 /// All user-facing failure texts are produced in Presentation from
 /// ``FitImportError``; the enum carries no strings.
@@ -27,24 +27,21 @@ public protocol FitFileImportRepository: AnyObject, Sendable {
 
     /// Validates that the bytes parse with the resolved file type, without
     /// resolving a device, persisting, or exporting. Runs the same FIT
-    /// parsing as ``importFile(data:fileType:to:healthKitEnabled:)`` so a
-    /// parse error can surface before the device picker appears; the later
-    /// import operation may parse the bytes again.
+    /// parsing as ``importFile(data:fileType:to:)`` so a parse error can
+    /// surface before the device picker appears; the later import
+    /// operation may parse the bytes again.
     func validateImport(data: [UInt8], fileType: GarminSyncFileType) async -> Result<Void, FitImportError>
 
     /// Every device row stored in the local database, for the device picker.
     func knownDevices() async -> [DeviceInfo]
 
     /// Coarse import operation: parses the bytes with the resolved Domain
-    /// file type, persists the rows (linked to `device`, or standalone
-    /// when `device` is nil — the explicit "No device" choice), then runs
-    /// the best-effort HealthKit export. `FitParseResult` never leaves the
-    /// Data layer; an export failure never fails the import because
-    /// persistence already succeeded.
+    /// file type and persists the rows (linked to `device`, or standalone
+    /// when `device` is nil — the explicit "No device" choice).
+    /// `FitParseResult` never leaves the Data layer.
     func importFile(
         data: [UInt8],
         fileType: GarminSyncFileType,
-        to device: DeviceInfo?,
-        healthKitEnabled: Bool
+        to device: DeviceInfo?
     ) async -> Result<Void, FitImportError>
 }

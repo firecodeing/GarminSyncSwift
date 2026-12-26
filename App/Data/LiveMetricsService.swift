@@ -12,8 +12,7 @@ import UIKit
 /// there — no per-sample `Task { @MainActor }` hop — and published through
 /// async streams with thread-safe yield, consumed by Main-actor consumers.
 /// The session stops on user stop, on watch disconnect, and when the app is
-/// backgrounded. Live samples are display-only (no persistence, no HealthKit
-/// export).
+/// backgrounded. Live samples are display-only (no persistence).
 ///
 /// `@unchecked Sendable` with a documented safety invariant: every piece of
 /// mutable state is either confined to the BLE delegate queue (`session`,

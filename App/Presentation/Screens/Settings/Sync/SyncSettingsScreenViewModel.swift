@@ -145,10 +145,8 @@ public final class SyncSettingsScreenViewModel: ObservableObject {
             return 1
         case .processingLocally:
             return 2
-        case .exportingToHealthKit:
-            return 3
         case .completed:
-            return 4
+            return 3
         case .failed:
             return -1
         }
@@ -178,11 +176,6 @@ public final class SyncSettingsScreenViewModel: ObservableObject {
         case .processingLocally(let current, _):
             return String(
                 format: NSLocalizedString("Processing %@ locally…", comment: ""),
-                current.localizedDisplayName
-            )
-        case .exportingToHealthKit(let current, _):
-            return String(
-                format: NSLocalizedString("Exporting %@ to HealthKit…", comment: ""),
                 current.localizedDisplayName
             )
         case .completed:

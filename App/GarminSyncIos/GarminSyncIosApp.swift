@@ -63,7 +63,6 @@ struct GarminSyncIosApp: App {
 
         let healthStatsRepository: any HealthStatsRepository
         let myDayStatsRepository: any MyDayStatsRepository
-        let healthKitService = HealthKitExportService()
         // Bumped after every saved write (BLE sync, FIT import, debug
         // seed): the snapshot caches of the dashboard/My Day/insights use
         // cases recompute only when this version moves.
@@ -71,7 +70,6 @@ struct GarminSyncIosApp: App {
         // Reloads the home-screen widget after every saved write, on every
         // save path (A8, R3.4).
         let service = SyncPersistenceService(
-            healthKitRepository: healthKitService,
             onDataSaved: {
                 dataVersion.bump()
                 WidgetCenter.shared.reloadAllTimelines()
@@ -80,14 +78,12 @@ struct GarminSyncIosApp: App {
         let fitImportService = FitFileImportService(
             persistence: service,
             registrationStore: registrationStore,
-            deviceRepository: bleRepository,
-            healthKitRepository: healthKitService
+            deviceRepository: bleRepository
         )
         #if DEBUG
         persistenceService = service
         #endif
         fileSyncService.syncPersistenceService = service
-        fileSyncService.healthKitRepository = healthKitService
         healthStatsRepository = service
         myDayStatsRepository = service
 

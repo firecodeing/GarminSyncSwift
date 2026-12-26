@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// row. Hosts the `.fileImporter` document picker restricted to `.fit`
 /// files with multi-selection — the picked files import one at a time, in
 /// selection order — plus the import flow status, the manual type and
-/// device picker sheets, and the persisted HealthKit export toggle.
+/// device picker sheets.
 @MainActor
 struct FitImportScreen: View {
     @ObservedObject var viewModel: FitImportViewModel
@@ -16,10 +16,6 @@ struct FitImportScreen: View {
                 Button(String(localized: "Choose FIT file…")) {
                     viewModel.chooseFile()
                 }
-                Toggle(
-                    String(localized: "Export imported data to HealthKit"),
-                    isOn: $viewModel.exportToHealthKit
-                )
             }
             if !viewModel.fileStatuses.isEmpty {
                 Section(String(localized: "Files")) {

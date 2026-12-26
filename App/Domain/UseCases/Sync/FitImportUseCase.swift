@@ -9,15 +9,14 @@ public protocol FitImportUseCaseProtocol: Sendable {
     func importFile(
         data: [UInt8],
         fileType: GarminSyncFileType,
-        to device: DeviceInfo?,
-        healthKitEnabled: Bool
+        to device: DeviceInfo?
     ) async -> Result<Void, FitImportError>
 }
 
 // sourcery: AutoMockable
 /// Thin use case over the FIT file import repository: the presentation layer
-/// never references a repository protocol directly. Parsing, persisting and
-/// the HealthKit export stay behind the same coarse repository operations.
+/// never references a repository protocol directly. Parsing and persisting
+/// stay behind the same coarse repository operations.
 public struct FitImportUseCase: FitImportUseCaseProtocol {
     private let repository: any FitFileImportRepository
 
@@ -47,14 +46,12 @@ public struct FitImportUseCase: FitImportUseCaseProtocol {
     public func importFile(
         data: [UInt8],
         fileType: GarminSyncFileType,
-        to device: DeviceInfo?,
-        healthKitEnabled: Bool
+        to device: DeviceInfo?
     ) async -> Result<Void, FitImportError> {
         await repository.importFile(
             data: data,
             fileType: fileType,
-            to: device,
-            healthKitEnabled: healthKitEnabled
+            to: device
         )
     }
 }

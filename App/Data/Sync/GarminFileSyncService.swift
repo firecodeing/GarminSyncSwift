@@ -26,9 +26,9 @@ import UIKit
 ///   continuation exactly once when the work has run.
 /// - Heavy steps leave the queue via documented async bridges: the FIT parse
 ///   via `Task.detached` (the CPU-bound parse must not block packet
-///   processing), persistence via the persistence actor, HealthKit export
-///   via its async API, and file writes on background executors. Results
-///   are delivered back onto the queue via `bleQueue` (FIFO).
+///   processing), persistence via the persistence actor, and file writes on
+///   background executors. Results are delivered back onto the queue via
+///   `bleQueue` (FIFO).
 /// - UI-bound state publishes through async streams with thread-safe yield
 ///   (see `StreamState`/`EventStream`), consumed by Main-actor consumers.
 ///
@@ -154,8 +154,8 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
     private var transferHandlers: [UInt32: FileV2TransferHandler] = [:]
     public var transferHandleToItem: [UInt32: GDI_Proto_FileAccess_ItemReference] = [:]
     /// Files downloaded in phase 1, waiting for the download queue to drain
-    /// before the import phase processes them: persist, mark synced, export
-    /// to HealthKit. The raw bytes are mirrored to the pending directory on
+    /// before the import phase processes them: persist and mark synced.
+    /// The raw bytes are mirrored to the pending directory on
     /// disk as a local copy of the downloaded data.
     private var downloadedFiles: [(item: GDI_Proto_FileAccess_ItemReference, data: [UInt8])] = []
     /// Set once the import phase has started for this session, so the drain
@@ -191,17 +191,11 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
     /// the writes and reads happen on different threads. Only `Sendable`
     /// values cross into the queue-confined engine.
     private let persistenceStorage = StorageBox<(any GarminSyncPersistenceRepository)?>(nil)
-    private let healthKitStorage = StorageBox<(any HealthKitRepository)?>(nil)
     private let fileExportStorage = StorageBox<(any GarminFileExportRepository)?>(nil)
 
     public var syncPersistenceService: (any GarminSyncPersistenceRepository)? {
         get { persistenceStorage.value }
         set { persistenceStorage.value = newValue }
-    }
-
-    public var healthKitRepository: (any HealthKitRepository)? {
-        get { healthKitStorage.value }
-        set { healthKitStorage.value = newValue }
     }
 
     /// Background writer for non-FIT downloads (A5). The export store
@@ -224,8 +218,6 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         get { identityStorage.withLock { $0 } }
         set { identityStorage.withLock { $0 = newValue } }
     }
-
-    private var hasRequestedHealthKitAuth = false
 
     /// The trigger of a parked sync start (M3).
     private enum PendingSyncStart {
@@ -430,7 +422,6 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         downloadedFiles = []
         importPhaseStarted = false
         sweepDownloadedFileCopies()
-        requestHealthKitAuthIfNeeded()
         pendingSyncStart = .phoneButton
         tryRunPendingSyncStart()
     }
@@ -753,8 +744,8 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
             sendGFDI(SystemEventMessage(eventType: .syncComplete, value: nil))
             syncStateStorage.value = .idle
         } else {
-            // Every file is downloaded: the local import phase (persist,
-            // HealthKit) runs before the session completes.
+            // Every file is downloaded: the local import phase (persist)
+            // runs before the session completes.
             startImportPhase()
         }
     }
@@ -892,7 +883,7 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
     /// saved to the pending directory as the local copy of the download (the
     /// write hops to the file-copy executor — no disk I/O on the queue), and
     /// the item waits for the import phase — nothing is parsed, persisted,
-    /// marked synced, or exported to HealthKit yet, so the download queue
+    /// or marked synced yet, so the download queue
     /// keeps flowing. The drain check runs here because the last transfer no
     /// longer triggers any follow-up GFDI packet (mark-synced moved to the
     /// import phase).
@@ -935,7 +926,7 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
 
     /// Phase 2 of the sync flow: every file was downloaded, so import them in
     /// order — parse → persist (local store) or export-directory write (non-FIT,
-    /// A5) → mark synced (B2) → HealthKit export best-effort. Runs after the
+    /// A5) → mark synced (B2). Runs after the
     /// download queue drained. The watch may stream further file-list pages
     /// while the batch imports: instead of stranding those files, the import
     /// phase re-opens the download phase and the session continues. A new sync
@@ -1002,7 +993,6 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         }
         let uidString = item.hasUid ? Self.uuidString(item.uid) : nil
         let persistenceService = syncPersistenceService
-        let healthKit = healthKitRepository
         let exportRepository = fileExportRepository
         let device = bleRepository.currentConnectedDevice
         let deviceId = device?.id.uuidString ?? "unknown"
@@ -1022,7 +1012,6 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
                 fileDate: fileDate,
                 uidString: uidString,
                 persistenceService: persistenceService,
-                healthKitRepository: healthKit,
                 exportRepository: exportRepository,
                 deviceId: deviceId,
                 deviceName: deviceName
@@ -1045,7 +1034,6 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         fileDate: Date?,
         uidString: String?,
         persistenceService: (any GarminSyncPersistenceRepository)?,
-        healthKitRepository: (any HealthKitRepository)?,
         exportRepository: (any GarminFileExportRepository)?,
         deviceId: String,
         deviceName: String
@@ -1104,14 +1092,6 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
                     return .persistFailed(fileType: fileType)
                 }
             }
-            // B2: mark synced right after the successful download+import,
-            // regardless of the HealthKit outcome (applied queue-side).
-            // HealthKit export is best-effort (an iOS-only addition): the item
-            // is already marked synced whether it succeeds or not.
-            _ = await exportToHealthKit(
-                parsed,
-                healthKitRepository: healthKitRepository
-            )
             return .synced(fileType: fileType, persistedLocally: persistedLocally)
         } catch {
             // Parse exception: no mark-synced, item stays unsynced (B1/B2).
@@ -1134,7 +1114,6 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
                 fileProcessingEventsStorage.yield(.persistedLocally(fileType: fileType))
             }
             markItemSynced(item)
-            fileProcessingEventsStorage.yield(.exportedToHealthKit(fileType: fileType))
         case .persistFailed(let fileType):
             // FLAG-9: the persist section failed — emit the transient,
             // non-latching alert without latching the pipeline failure state,
@@ -1179,50 +1158,6 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
     /// wiring presents it on the Main actor.
     private func presentPersistFailureAlert(fileType: GarminSyncFileType) {
         transientAlertsStorage.yield(.persistFailed(fileType: fileType))
-    }
-
-    /// Exports the data types that already have a HealthKit representation.
-    /// New data types are persisted locally only. Returns true when the export
-    /// finished; failures are logged and are best-effort only.
-    private static func exportToHealthKit(
-        _ parsed: FitParseResult,
-        healthKitRepository: (any HealthKitRepository)?
-    ) async -> Bool {
-        guard let healthKit = healthKitRepository else { return true }
-        do {
-            switch parsed {
-            case .monitoring(let data):
-                for sample in data.samples {
-                    guard let date = sample.date else { continue }
-                    try await healthKit.exportActivitySample(
-                        timestamp: date,
-                        heartRate: sample.heartRate.map { Int($0) },
-                        calories: sample.calories.map { Double($0) },
-                        steps: sample.steps.map { Int($0) },
-                        distance: sample.distance,
-                        activeTime: sample.activeTime
-                    )
-                }
-            case .sleep(let data):
-                guard let session = data.session else { return true }
-                try await healthKit.exportSleepSession(exportedSleepSession(from: session))
-            case .hrv(let data):
-                for sample in data.hrvSamples {
-                    try await healthKit.exportHrvSample(exportedHrvSample(from: sample))
-                }
-            case .vitals(let data):
-                // Blood pressure samples are not exported to HealthKit;
-                // they stay persisted locally only.
-                for sample in data.weights {
-                    try await healthKit.exportWeightSample(exportedWeightSample(from: sample))
-                }
-            default:
-                break
-            }
-            return true
-        } catch {
-            return false
-        }
     }
 
     private func markItemSynced(_ item: GDI_Proto_FileAccess_ItemReference) {
@@ -1457,63 +1392,6 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
             }
         }
         return .unknown
-    }
-
-    // MARK: - HealthKit auth
-
-    private func requestHealthKitAuthIfNeeded() {
-        guard !hasRequestedHealthKitAuth, let healthKitRepository else { return }
-        hasRequestedHealthKitAuth = true
-        let useCase = RequestHealthKitAuthorizationUseCase(repository: healthKitRepository)
-        Task { @concurrent in
-            try? await useCase.execute()
-        }
-    }
-
-    // MARK: - HealthKit export mapping
-
-    /// Converts a parsed FIT sleep session into the domain entity exported
-    /// through `HealthKitRepository`, preserving every field losslessly.
-    private static func exportedSleepSession(from session: FitSleepSession) -> ExportedSleepSession {
-        ExportedSleepSession(
-            inBedStartDate: session.inBedStartDate,
-            inBedEndDate: session.inBedEndDate,
-            events: session.events.map { event in
-                ExportedSleepEvent(
-                    startDate: event.startDate,
-                    endDate: event.endDate,
-                    stage: exportedSleepStage(from: event.stage)
-                )
-            }
-        )
-    }
-
-    private static func exportedSleepStage(from stage: SleepStage) -> ExportedSleepStage {
-        switch stage {
-        case .awake:
-            return .awake
-        case .light:
-            return .light
-        case .deep:
-            return .deep
-        case .rem:
-            return .rem
-        }
-    }
-
-    private static func exportedHrvSample(from sample: FitHrvSample) -> ExportedHrvSample {
-        ExportedHrvSample(timestamp: sample.timestamp, value: sample.value)
-    }
-
-    private static func exportedWeightSample(from sample: FitWeightSample) -> ExportedWeightSample {
-        ExportedWeightSample(
-            date: sample.date,
-            weight: sample.weight,
-            percentFat: sample.percentFat,
-            bmi: sample.bmi,
-            muscleMass: sample.muscleMass,
-            boneMass: sample.boneMass
-        )
     }
 
     // MARK: - Export naming helpers

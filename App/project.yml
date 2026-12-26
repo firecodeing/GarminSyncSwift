@@ -43,8 +43,6 @@ targets:
         product: GarminProtobuf
       - package: GarminSync
         product: Persistence
-      - package: GarminSync
-        product: HealthKitExport
       - package: sqlite-data
         product: SQLiteData
     settings:

@@ -28,10 +28,17 @@ struct GarminSyncIosApp: App {
     private let fitImportViewModel: FitImportViewModel
     private let backgroundSyncManager: BackgroundSyncManager
     private let alertPresenter: TransientAlertRepository
+    private let alertsUseCase: TransientAlertsUseCaseProtocol
 
     init() {
-        let bleRepository = BLEGarminRepository()
+        // The registration store is created first: the BLE repository
+        // reads it to decide whether Bluetooth power-on may auto-connect
+        // an OS-connected watch. A fresh install (no registered device)
+        // must show the setup flow and wait for the user to explicitly
+        // select and pair the watch; a returning registered user keeps
+        // the automatic reconnect behavior.
         let registrationStore = DeviceRegistrationStore()
+        let bleRepository = BLEGarminRepository(shouldAutoConnect: { registrationStore.isDeviceRegistered })
         let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)
         // The device-information identity is read on the Main actor (UIDevice
         // is Main-actor-isolated) and cached behind a mutex for the
@@ -43,6 +50,7 @@ struct GarminSyncIosApp: App {
         fileSyncService.fileExportRepository = FileExportDirectoryStore()
         let alertPresenter = TransientAlertPresenter()
         self.alertPresenter = alertPresenter
+        alertsUseCase = TransientAlertsUseCase(repository: alertPresenter)
         // Forward the sync service's FLAG-9 transient alerts into the
         // UI-facing presenter. The forward needs no Main-actor access (the
         // presenter multicasts thread-safely), so the long-lived
@@ -85,7 +93,8 @@ struct GarminSyncIosApp: App {
 
         let startScanningUseCase = StartScanningUseCase(repository: bleRepository)
         let stopScanningUseCase = StopScanningUseCase(repository: bleRepository)
-        let connectUseCase = ConnectGarminDeviceUseCase(repository: bleRepository)
+        let startPairingUseCase = StartGarminPairingUseCase(repository: bleRepository)
+        let confirmPairingUseCase = ConfirmGarminPairingUseCase(repository: bleRepository)
         let disconnectUseCase = DisconnectGarminDeviceUseCase(repository: bleRepository)
         let reconnectLastDeviceUseCase = ReconnectLastDeviceUseCase(repository: bleRepository)
 
@@ -121,9 +130,7 @@ struct GarminSyncIosApp: App {
             myDayStatsRepository: myDayStatsRepository
         )
         let liveMetricsUseCase = LiveMetricsUseCase(repository: liveMetricsService)
-        liveScreenViewModel = LiveScreenViewModel(
-            useCase: liveMetricsUseCase
-        )
+        liveScreenViewModel = LiveScreenViewModel(useCase: liveMetricsUseCase)
 
         let deviceRegistrationUseCase = DeviceRegistrationUseCase(store: registrationStore)
         let forgetDeviceUseCase = ForgetDeviceUseCase(store: registrationStore)
@@ -136,7 +143,9 @@ struct GarminSyncIosApp: App {
             stateUseCase: scanStateUseCase,
             startScanningUseCase: startScanningUseCase,
             stopScanningUseCase: stopScanningUseCase,
-            connectUseCase: connectUseCase,
+            startPairingUseCase: startPairingUseCase,
+            confirmPairingUseCase: confirmPairingUseCase,
+            disconnectUseCase: disconnectUseCase,
             reconnectLastDeviceUseCase: reconnectLastDeviceUseCase
         )
         let dashboardViewModel = DashboardScreenViewModel(
@@ -154,9 +163,11 @@ struct GarminSyncIosApp: App {
         )
         deviceSettingsScreenViewModel = DeviceSettingsScreenViewModel(
             stateUseCase: dashboardStateUseCase,
+            scanStateUseCase: scanStateUseCase,
             disconnectUseCase: disconnectUseCase,
             forgetDeviceUseCase: forgetDeviceUseCase,
-            batteryHistoryUseCase: BatteryHistoryUseCase(repository: service)
+            batteryHistoryUseCase: BatteryHistoryUseCase(repository: service),
+            reconnectLastDeviceUseCase: reconnectLastDeviceUseCase
         )
         // Created before the import wiring so its reload can be captured
         // by the import's completion closure.
@@ -174,9 +185,15 @@ struct GarminSyncIosApp: App {
             }
         )
         #if DEBUG
+        // The controller's init performs the launch-time restore of the
+        // persisted debug-logging toggle; it is retained by the injected
+        // closure below for the lifetime of the debug view model.
+        let debugLoggingController = DebugLoggingController()
         debugSettingsScreenViewModel = DebugSettingsScreenViewModel(
             persistenceService: persistenceService,
-            reloadStats: { dashboardViewModel.loadHealthStats() }
+            reloadStats: { dashboardViewModel.loadHealthStats() },
+            debugLoggingEnabled: debugLoggingController.isEnabled,
+            onDebugLoggingChanged: { debugLoggingController.isEnabled = $0 }
         )
         #endif
         activityDetailScreenViewModel = ActivityDetailScreenViewModel(
@@ -239,7 +256,7 @@ struct GarminSyncIosApp: App {
                 liveScreenViewModel: liveScreenViewModel,
                 insightsScreenViewModel: insightsScreenViewModel,
                 registrationViewModel: registrationViewModel,
-                alertPresenter: alertPresenter
+                alertsUseCase: alertsUseCase
             )
             #else
             ContentView(
@@ -257,7 +274,7 @@ struct GarminSyncIosApp: App {
                 liveScreenViewModel: liveScreenViewModel,
                 insightsScreenViewModel: insightsScreenViewModel,
                 registrationViewModel: registrationViewModel,
-                alertPresenter: alertPresenter
+                alertsUseCase: alertsUseCase
             )
             #endif
         }

@@ -1,33 +1,22 @@
 import Foundation
 
-/// The live metrics state streams of the data device: the latest snapshot,
-/// the active state, and the metrics the watch rejected at registration.
-public struct LiveMetricsState {
+/// The live-metrics streams of a ``LiveMetricsRepository``, exposed as a
+/// single snapshot so a consumer subscribes once.
+public struct LiveMetricsStateSnapshot {
     public let snapshot: AsyncStream<LiveMetricsSnapshot?>
     public let isActive: AsyncStream<Bool>
+    /// Metrics the watch rejected at registration; their rows stay hidden.
     public let unsupportedMetrics: AsyncStream<Set<LiveMetric>>
-
-    public init(
-        snapshot: AsyncStream<LiveMetricsSnapshot?>,
-        isActive: AsyncStream<Bool>,
-        unsupportedMetrics: AsyncStream<Set<LiveMetric>>
-    ) {
-        self.snapshot = snapshot
-        self.isActive = isActive
-        self.unsupportedMetrics = unsupportedMetrics
-    }
 }
 
 // sourcery: AutoMockable
 public protocol LiveMetricsUseCaseProtocol: Sendable {
-    func execute() -> LiveMetricsState
+    func execute() -> LiveMetricsStateSnapshot
     func start() async
     func stop() async
 }
 
 // sourcery: AutoMockable
-/// Thin use case over the live metrics repository: the presentation layer
-/// never references a repository protocol directly.
 public struct LiveMetricsUseCase: LiveMetricsUseCaseProtocol {
     private let repository: any LiveMetricsRepository
 
@@ -35,8 +24,8 @@ public struct LiveMetricsUseCase: LiveMetricsUseCaseProtocol {
         self.repository = repository
     }
 
-    public func execute() -> LiveMetricsState {
-        LiveMetricsState(
+    public func execute() -> LiveMetricsStateSnapshot {
+        LiveMetricsStateSnapshot(
             snapshot: repository.snapshot,
             isActive: repository.isActive,
             unsupportedMetrics: repository.unsupportedMetrics

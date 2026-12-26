@@ -10,6 +10,9 @@ struct DebugSettingsScreen: View {
 
     var body: some View {
         Form {
+            Section(String(localized: "Debug Logging")) {
+                Toggle(String(localized: "Enable debug logging"), isOn: $viewModel.debugLoggingEnabled)
+            }
             Section("Debug Data") {
                 Button("Insert Example Data") {
                     Task { await viewModel.insertExampleData() }

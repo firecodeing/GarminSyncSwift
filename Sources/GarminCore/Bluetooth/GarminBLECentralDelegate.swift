@@ -21,6 +21,15 @@ public protocol GarminBLECentralDelegate: AnyObject {
         didFailToConnect device: DiscoveredGarminDevice,
         error: (any Error)?
     )
+    /// Reports that the initial setup write failed before the GFDI handle
+    /// was registered — typically the user declined the iOS system pair
+    /// prompt, so no secure session could be established. Delivered on the
+    /// central's delegate queue.
+    func garminCentral(
+        _ central: GarminBLECentral,
+        didReportPairingError connection: GarminPeripheralConnection,
+        error: (any Error)?
+    )
 }
 
 extension GarminBLECentralDelegate {
@@ -39,6 +48,12 @@ extension GarminBLECentralDelegate {
     public func garminCentral(
         _ central: GarminBLECentral,
         didFailToConnect device: DiscoveredGarminDevice,
+        error: (any Error)?
+    ) {}
+
+    public func garminCentral(
+        _ central: GarminBLECentral,
+        didReportPairingError connection: GarminPeripheralConnection,
         error: (any Error)?
     ) {}
 }

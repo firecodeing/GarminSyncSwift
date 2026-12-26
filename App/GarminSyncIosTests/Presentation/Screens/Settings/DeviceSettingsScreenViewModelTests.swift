@@ -162,15 +162,29 @@ struct DeviceSettingsScreenViewModelTests {
             batteryLevel: batteryLevel.stream,
             lastSyncDate: AsyncStream { _ in }
         )
+        let scanStateUseCase = ScanStateUseCaseProtocolMock()
+        scanStateUseCase.executeScanStateSnapshotReturnValue = ScanStateSnapshot(
+            bluetoothState: AsyncStream { _ in },
+            isScanning: AsyncStream { _ in },
+            discoveredDevices: AsyncStream { _ in },
+            connectedDevice: connectedDevice.stream,
+            connectionState: connectionState.stream,
+            error: AsyncStream { _ in },
+            hasLastKnownDevice: AsyncStream { _ in },
+            pairingState: AsyncStream { _ in }
+        )
         let disconnectUseCase = DisconnectGarminDeviceUseCaseProtocolMock()
         let forgetDeviceUseCase = ForgetDeviceUseCaseProtocolMock()
         let batteryHistoryUseCase = BatteryHistoryUseCaseProtocolMock()
         batteryHistoryUseCase.executeDeviceIdStringSinceDateWatchBatterySampleReturnValue = []
+        let reconnectLastDeviceUseCase = ReconnectLastDeviceUseCaseProtocolMock()
         let sut = DeviceSettingsScreenViewModel(
             stateUseCase: stateUseCase,
+            scanStateUseCase: scanStateUseCase,
             disconnectUseCase: disconnectUseCase,
             forgetDeviceUseCase: forgetDeviceUseCase,
-            batteryHistoryUseCase: batteryHistoryUseCase
+            batteryHistoryUseCase: batteryHistoryUseCase,
+            reconnectLastDeviceUseCase: reconnectLastDeviceUseCase
         )
         #expect(await connectionState.waitForSubscription())
         #expect(await connectedDevice.waitForSubscription())

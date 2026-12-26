@@ -11,7 +11,14 @@ struct HandleManagementMessageTests {
 
     @Test
     func closeAllServicesPacket() {
-        #expect(HandleManagementMessage.closeAllServices() == [0x00, 0x05] + clientIDBytes + [0x00, 0x00])
+        // Gadgetbridge CommunicatorV2 allocates 13 bytes: the 12 meaningful
+        // bytes plus a trailing zero pad byte, verified against the Java
+        // source (ByteBuffer.allocate(13) with 12 bytes written).
+        #expect(
+            HandleManagementMessage.closeAllServices()
+                == [0x00, 0x05] + clientIDBytes + [0x00, 0x00, 0x00]
+        )
+        #expect(HandleManagementMessage.closeAllServices().count == 13)
     }
 
     @Test

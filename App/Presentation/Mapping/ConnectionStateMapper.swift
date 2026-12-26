@@ -12,6 +12,8 @@ enum ConnectionStateMapper {
             return String(localized: "Reconnecting…")
         case .connecting:
             return String(localized: "Connecting…")
+        case .pairing:
+            return String(localized: "Pairing…")
         case .disconnected:
             return String(localized: "Disconnected")
         }
@@ -21,7 +23,7 @@ enum ConnectionStateMapper {
         switch state {
         case .connected:
             return .green
-        case .connecting, .reconnecting:
+        case .connecting, .pairing, .reconnecting:
             return .orange
         case .disconnected:
             return .gray

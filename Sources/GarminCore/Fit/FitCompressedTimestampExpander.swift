@@ -136,8 +136,7 @@ public enum FitCompressedTimestampExpander {
                 guard
                     let definition = MessageDefinition.parse(
                         data: data, at: position, recordsEnd: recordsEnd
-                    )
-                else { return data }
+                    ) else { return data }
                 definitions[definition.localType] = definition
                 // A redefinition of a slot currently serving as a variant
                 // target invalidates the emitted variant definition: it is
@@ -208,8 +207,7 @@ public enum FitCompressedTimestampExpander {
         guard
             let slot = (UInt8(4)...15).first(where: {
                 definitions[$0] == nil && variantSlotOwners[$0] == nil
-            })
-        else { return nil }
+            }) else { return nil }
         let variant = Variant(slot: slot)
         variantsByBaseType[baseType] = variant
         variantSlotOwners[slot] = baseType

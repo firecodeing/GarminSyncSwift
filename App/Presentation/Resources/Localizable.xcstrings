@@ -491,6 +491,12 @@
     "Components" : {
 
     },
+    "Confirm the pair request" : {
+
+    },
+    "Confirm the pair request on your iPhone and the watch screen." : {
+
+    },
     "Connect" : {
 
     },
@@ -516,6 +522,19 @@
           }
         }
       }
+    },
+    "Connecting to watch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting to watch"
+          }
+        }
+      }
+    },
+    "Connecting to your watch" : {
+
     },
     "Connecting…" : {
       "localizations" : {
@@ -869,6 +888,16 @@
     "In line with your 30-day average of %d." : {
       "comment" : "Resting takeaway: in line"
     },
+    "Initializing connection" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Initializing connection"
+          }
+        }
+      }
+    },
     "Insights" : {
 
     },
@@ -1114,7 +1143,32 @@
     "Pace Bands" : {
 
     },
+    "Pair" : {
+
+    },
+    "Pair with your watch?" : {
+
+    },
     "Pair your Garmin watch to sync workouts, health, and sleep data." : {
+
+    },
+    "Pairing failed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pairing failed"
+          }
+        }
+      }
+    },
+    "Pairing is required to sync with this watch. iOS shows a system pair request on your iPhone when the connection is secured." : {
+
+    },
+    "Pairing timed out. Confirm the pair request on your iPhone and the watch, then try again." : {
+
+    },
+    "Pairing…" : {
 
     },
     "Passive Calories" : {
@@ -1177,6 +1231,16 @@
     },
     "Reconnect" : {
 
+    },
+    "Reconnecting to watch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Reconnecting to watch"
+          }
+        }
+      }
     },
     "Reconnecting…" : {
       "localizations" : {
@@ -1457,6 +1521,9 @@
     "The imported data could not be saved." : {
 
     },
+    "The pair request was not confirmed on your iPhone or the watch. Try selecting the watch again." : {
+
+    },
     "The selected file could not be accessed." : {
 
     },
@@ -1464,6 +1531,9 @@
 
     },
     "The selected file is not a valid FIT file." : {
+
+    },
+    "The watch rejected the connection setup. Try pairing again." : {
 
     },
     "This file type isn't supported for import. Supported kinds: activity, monitoring, sleep, heart rate variability, weight and blood pressure." : {
@@ -1696,6 +1766,16 @@
     "Waiting for data…" : {
 
     },
+    "Waiting for pairing confirmation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Waiting for pairing confirmation"
+          }
+        }
+      }
+    },
     "Watch Not Connected" : {
 
     },
@@ -1830,6 +1910,16 @@
     "Your step count is steady while your vigorous minutes vary from day to day." : {
 
     },
+    "Your watch is ready to sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your watch is ready to sync"
+          }
+        }
+      }
+    },
     "Your workload is within your sustainable range." : {
 
     },
@@ -1862,6 +1952,9 @@
           }
         }
       }
+    },
+    "awake" : {
+
     },
     "balanced" : {
 

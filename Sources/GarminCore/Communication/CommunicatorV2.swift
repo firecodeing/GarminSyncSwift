@@ -24,6 +24,11 @@ public final class CommunicatorV2 {
     public private(set) var transmitCharacteristic: UUID?
     /// Called when the GFDI service handle is (re)registered and messages can be sent.
     public var onGFDIReady: (() -> Void)?
+    /// Called when the watch rejects the GFDI service registration (a
+    /// registerResponse with a non-zero status). Invoked on the BLE delegate
+    /// queue before the rejection is otherwise handled, so the pairing flow
+    /// can fail fast instead of only being caught by the pairing timeout.
+    public var onGFDIRegistrationFailed: ((UInt8) -> Void)?
 
     /// Whether the GFDI service currently has an allocated handle.
     public var hasGFDIHandle: Bool {
@@ -64,11 +69,16 @@ public final class CommunicatorV2 {
 
     @discardableResult
     public func start(discovered: DiscoveredMLCharacteristics) -> Bool {
-        guard let pair = discovered.selectPair() else { return false }
+        guard let pair = discovered.selectPair() else {
+            logger.log("start: no characteristic pair selected")
+            return false
+        }
         receiveCharacteristic = pair.receive
         transmitCharacteristic = pair.transmit
+        logger.log("start: pair selected receive=\(pair.receive) transmit=\(pair.transmit)")
         transport.enableNotifications(for: pair.receive)
         closingAll = true
+        logger.log("start: writing closeAllServices")
         transport.write(HandleManagementMessage.closeAllServices())
         return true
     }
@@ -84,6 +94,7 @@ public final class CommunicatorV2 {
         if let callback {
             pendingCallbacks[service] = callback
         }
+        logger.log("registerService: \(String(describing: service)) reliable=\(reliable)")
         transport.write(HandleManagementMessage.registerService(service, reliable: reliable))
     }
 
@@ -158,12 +169,25 @@ public final class CommunicatorV2 {
     }
 
     private func processHandleManagement(_ payload: [UInt8]) {
-        guard let response = try? HandleManagementMessage.parse(payload) else { return }
+        guard let response = try? HandleManagementMessage.parse(payload) else {
+            logger.log("handleManagement: unparseable payload \(HexEncoding.encode(payload.prefix(8)))")
+            return
+        }
         switch response {
         case .request, .unknownResponse:
             break
         case .registerResponse(let service, let status, let handle, let reliable):
+            logger.log(
+                "registerResponse: service=\(String(describing: service)) status=\(status) " +
+                    "handle=\(handle) reliable=\(reliable)"
+            )
             if status != 0 {
+                if service == .gfdi {
+                    // The GFDI registration was rejected: surface it so the
+                    // pairing flow can fail immediately instead of waiting
+                    // out the timeout.
+                    onGFDIRegistrationFailed?(status)
+                }
                 // The watch rejected the registration. A parked callback is
                 // unparked and told about the failure so it can react (for
                 // example mark the metric unsupported) instead of waiting
@@ -211,6 +235,7 @@ public final class CommunicatorV2 {
                 transport.write(HandleManagementMessage.closeService(service, handle: handle))
             }
             if service == .gfdi {
+                logger.log("onGFDIReady firing: gfdi handle \(handle) registered")
                 onGFDIReady?()
             }
         case .closeHandleResponse(let service, let handle, _):
@@ -223,6 +248,7 @@ public final class CommunicatorV2 {
                 registerService(.gfdi, reliable: true)
             }
         case .closeAllResponse:
+            logger.log("closeAllResponse received")
             closingAll = false
             serviceByHandle.removeAll()
             handleByService.removeAll()

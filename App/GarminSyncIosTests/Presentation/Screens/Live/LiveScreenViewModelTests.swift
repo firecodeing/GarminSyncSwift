@@ -205,12 +205,12 @@ struct LiveScreenViewModelTests {
         let snapshotSource = TestStreamSource<LiveMetricsSnapshot?>()
         let isActiveSource = TestStreamSource<Bool>()
         let unsupportedMetricsSource = TestStreamSource<Set<LiveMetric>>()
-        let state = LiveMetricsState(
+        let state = LiveMetricsStateSnapshot(
             snapshot: snapshotSource.stream,
             isActive: isActiveSource.stream,
             unsupportedMetrics: unsupportedMetricsSource.stream
         )
-        useCase.executeLiveMetricsStateReturnValue = state
+        useCase.executeLiveMetricsStateSnapshotReturnValue = state
         let sut = LiveScreenViewModel(useCase: useCase)
         #expect(await snapshotSource.waitForSubscription())
         #expect(await isActiveSource.waitForSubscription())

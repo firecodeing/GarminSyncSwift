@@ -3,6 +3,13 @@ import Foundation
 
 @MainActor
 public final class DeviceRegistrationViewModel: ObservableObject {
+    /// The app root the registration state selects: the setup scan flow
+    /// while no device is registered, the main tabs once one is.
+    enum RootScreen: Equatable {
+        case setupScan
+        case mainTabs
+    }
+
     /// Starts from the store's current value, so a launch with a
     /// registered watch renders the main tab view on its first frame —
     /// the async stream only carries later changes (pairing, forget).
@@ -26,6 +33,12 @@ public final class DeviceRegistrationViewModel: ObservableObject {
                 self?.isDeviceRegistered = value
             }
         }
+    }
+
+    /// The root screen derived from the registration state; the app root
+    /// switches on this instead of reading `isDeviceRegistered`.
+    var rootScreen: RootScreen {
+        isDeviceRegistered ? .mainTabs : .setupScan
     }
 
     func forgetDevice() {

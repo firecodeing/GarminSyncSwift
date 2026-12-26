@@ -1,4 +1,3 @@
-import Domain
 import Foundation
 import SwiftUI
 
@@ -13,8 +12,10 @@ struct ScanScreen: View {
         stateContent
             .cardPageBackground()
             .transparentNavigationBar()
-            .onChange(of: viewModel.connectedDevice) { _, device in
-                if device != nil {
+            .onChange(of: viewModel.isConnectionReady) { _, ready in
+                // Dismiss only once GFDI is ready (.connected): the screen
+                // stays up through the pairing step.
+                if ready {
                     dismiss()
                 }
             }
@@ -27,7 +28,7 @@ struct ScanScreen: View {
             .alert(String(localized: "Connection Error"), isPresented: errorBinding) {
                 Button(String(localized: "OK")) { viewModel.dismissError() }
             } message: {
-                Text(viewModel.errorMessage ?? "")
+                Text(viewModel.errorAlertMessage)
             }
     }
 
@@ -38,7 +39,7 @@ struct ScanScreen: View {
         )
     }
 
-    /// The four states of the scan screen, derived by the view model.
+    /// The states of the scan screen, derived by the view model.
     @ViewBuilder
     private var stateContent: some View {
         switch viewModel.scanState {
@@ -50,6 +51,8 @@ struct ScanScreen: View {
             scanningContent
         case .deviceList:
             deviceListContent
+        case .pairing:
+            pairingContent
         }
     }
 
@@ -91,6 +94,7 @@ struct ScanScreen: View {
                 }
                 .padding(VitalLayout.screenInset)
                 .frame(minHeight: geometry.size.height)
+                .frame(maxWidth: .infinity)
             }
         }
     }
@@ -102,7 +106,7 @@ struct ScanScreen: View {
             stepRow(number: 2, text: String(localized: "Wear your watch"))
             stepRow(number: 3, text: String(localized: "Tap scan"))
         }
-        .frame(maxWidth: 280, alignment: .leading)
+        .frame(maxWidth: 280)
     }
 
     private func stepRow(number: Int, text: String) -> some View {
@@ -154,6 +158,52 @@ struct ScanScreen: View {
         }
     }
 
+    // MARK: - Pairing
+
+    /// The pairing flow presentation, derived by the view model from the
+    /// pairing phase and the connection state: the bond-ask prompt with a
+    /// single "Pair" action (pairing is mandatory on explicit selection;
+    /// there is no skip action), the connecting/initializing/reconnecting
+    /// progress, the connected confirmation, or the failure. Each phase
+    /// renders one step line; the screen stays up until GFDI ready reports
+    /// the connection connected.
+    private var pairingContent: some View {
+        ScrollView {
+            VStack(alignment: .center, spacing: VitalLayout.sectionGap) {
+                // Guaranteed non-nil when scanState is .pairing.
+                if let presentation = viewModel.pairingPresentation {
+                    heading(
+                        title: presentation.title,
+                        subtitle: presentation.subtitle
+                    )
+                    .frame(maxWidth: .infinity)
+                    if let stepText = presentation.stepText {
+                        Text(stepText)
+                            .font(VitalType.bodyText)
+                            .foregroundStyle(VitalPalette.ink2)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                    }
+                    if presentation.showsPairButton {
+                        Button(String(localized: "Pair")) {
+                            viewModel.confirmPairing()
+                        }
+                        .font(VitalType.screenTitle)
+                        .frame(minHeight: 56)
+                        .prominentGlassButtonStyle()
+                    }
+                    if presentation.showsCancelButton {
+                        Button(String(localized: "Cancel")) {
+                            viewModel.cancelPairing()
+                        }
+                    }
+                }
+            }
+            .padding(VitalLayout.screenInset)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
     // MARK: - Device list
 
     /// At least one device discovered: the selection list of bare rows
@@ -170,9 +220,9 @@ struct ScanScreen: View {
                         .foregroundStyle(VitalPalette.ink2)
                 }
                 VStack(spacing: 0) {
-                    ForEach(Array(viewModel.discoveredDevices.enumerated()), id: \.offset) { index, device in
-                        deviceRow(for: device)
-                        if index + 1 < viewModel.discoveredDevices.count {
+                    ForEach(Array(viewModel.deviceRows.enumerated()), id: \.offset) { index, row in
+                        deviceRow(for: row)
+                        if index + 1 < viewModel.deviceRows.count {
                             hairlineDivider
                         }
                     }
@@ -187,26 +237,29 @@ struct ScanScreen: View {
 
     /// A discovered device row: watch icon, name, mono address, and a
     /// color-coded signal strength badge. Tapping connects to the device.
-    private func deviceRow(for device: GarminDevice) -> some View {
+    private func deviceRow(for row: ScannedDeviceRow) -> some View {
         Button {
-            viewModel.connect(to: device)
+            viewModel.connect(toRow: row)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "applewatch")
                     .font(.system(size: 24, weight: .medium))
                     .foregroundStyle(VitalPalette.ready)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(viewModel.displayName(for: device))
+                    Text(row.name)
                         .font(VitalType.bodyText)
                         .foregroundStyle(VitalPalette.ink)
-                    Text(device.id.uuidString)
+                    Text(row.idText)
                         .font(VitalType.tileValue.monospacedDigit())
                         .minimumScaleFactor(0.5)
                         .lineLimit(1)
                         .foregroundStyle(VitalPalette.ink2)
                 }
                 Spacer(minLength: 8)
-                viewModel.signalBadge(for: device)
+                StatusBadge(
+                    text: row.signalText,
+                    tint: SignalStrengthMapper.pillTint(for: row.rssi)
+                )
             }
             .frame(minHeight: 56)
             .contentShape(Rectangle())

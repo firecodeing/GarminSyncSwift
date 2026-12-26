@@ -21,7 +21,6 @@ import GarminEntities
 public final class FitSleepParser {
     public private(set) var session: FitSleepSession?
     public private(set) var assessments: [FitSleepAssessment] = []
-    public private(set) var naps: [FitNap] = []
     public private(set) var disruptions: [FitSleepDisruption] = []
     /// The raw minute stream of a watch that does not stage sleep (#4048).
     public private(set) var rawMinutes: [FitRawSleepMinute] = []
@@ -34,7 +33,6 @@ public final class FitSleepParser {
         FitSleepData(
             session: session,
             assessments: assessments,
-            naps: naps,
             disruptions: disruptions,
             rawMinutes: rawMinutes,
             estimatedSessions: estimatedSessions,
@@ -64,7 +62,6 @@ public final class FitSleepParser {
         broadcaster.addListener(self as SleepLevelMesgListener)
         broadcaster.addListener(self as EventMesgListener)
         broadcaster.addListener(self as SleepAssessmentMesgListener)
-        broadcaster.addListener(self as NapEventMesgListener)
         broadcaster.addListener(self as SleepDisruptionSeverityPeriodMesgListener)
         broadcaster.addListener(self as SleepDisruptionOvernightSeverityMesgListener)
         broadcaster.addListener(self as MesgListener)
@@ -169,16 +166,6 @@ public final class FitSleepParser {
                 recoveryScore: mesg.getSleepRecoveryScore()
             )
         }
-    }
-
-    private func handleNapEvent(_ mesg: NapEventMesg) {
-        if let start = mesg.getStartTime()?.date ?? mesg.getTimestamp()?.date {
-            lastSleepTimestamp = start
-        }
-        naps.append(FitNap(
-            startDate: mesg.getStartTime()?.date ?? mesg.getTimestamp()?.date,
-            endDate: mesg.getEndTime()?.date
-        ))
     }
 
     private func handleSleepDisruptionSeverityPeriod(_ mesg: SleepDisruptionSeverityPeriodMesg) {
@@ -384,12 +371,6 @@ extension FitSleepParser: EventMesgListener {
 extension FitSleepParser: SleepAssessmentMesgListener {
     public func onMesg(_ mesg: SleepAssessmentMesg) {
         assessmentMessages.append(mesg)
-    }
-}
-
-extension FitSleepParser: NapEventMesgListener {
-    public func onMesg(_ mesg: NapEventMesg) {
-        handleNapEvent(mesg)
     }
 }
 

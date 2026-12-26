@@ -38,6 +38,10 @@ struct GarminSyncIosApp: App {
         // select and pair the watch; a returning registered user keeps
         // the automatic reconnect behavior.
         let registrationStore = DeviceRegistrationStore()
+        // Seed the registration caches from the database row (Q7); the sync
+        // accessors lazy-load on first access, this just warms them at
+        // startup.
+        Task { await registrationStore.load() }
         let bleRepository = BLEGarminRepository(shouldAutoConnect: { registrationStore.isDeviceRegistered })
         let fileSyncService = GarminFileSyncService(bleRepository: bleRepository)
         // The device-information identity is read on the Main actor (UIDevice

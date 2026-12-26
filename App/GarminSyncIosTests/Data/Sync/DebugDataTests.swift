@@ -54,6 +54,47 @@ struct DebugDataTests {
         value.map { "\($0)" } ?? "nil"
     }
 
+    /// Inserts one row into every model that `clearAllData` must cover but
+    /// the example-data seed does not produce, so the cleared-count
+    /// assertions are not vacuous.
+    private func seedClearAllCoverageRows(_ service: SyncPersistenceService) async throws {
+        try await service.withDatabase { db in
+            let session = EstimatedSleepSession(onset: Date(), end: Date())
+            try EstimatedSleepSession.insert { session }.execute(db)
+            try EstimatedSleepStageSpan.insert {
+                EstimatedSleepStageSpan(
+                    sessionID: session.id,
+                    startDate: Date(),
+                    endDate: Date(),
+                    stage: .deep
+                )
+            }.execute(db)
+            try SleepRestlessMomentsSample.insert {
+                SleepRestlessMomentsSample(timestamp: Date())
+            }.execute(db)
+            try RawSleepMinute.insert { RawSleepMinute(time: Date(), kind: .raw) }.execute(db)
+            try WorkoutTimeInZone.insert { WorkoutTimeInZone() }.execute(db)
+            try HrZoneConfigEntry.insert { HrZoneConfigEntry() }.execute(db)
+            try DeviceBatterySampleEntry.insert {
+                DeviceBatterySampleEntry(timestamp: Date(), level: 80)
+            }.execute(db)
+            try GoalEntry.insert { GoalEntry(type: .steps) }.execute(db)
+            try UserProfileEntry.insert { UserProfileEntry() }.execute(db)
+            try Vo2MaxSample.insert { Vo2MaxSample(timestamp: Date()) }.execute(db)
+            try HillScoreSample.insert { HillScoreSample(timestamp: Date()) }.execute(db)
+            try TrainingReadinessSample.insert {
+                TrainingReadinessSample(timestamp: Date())
+            }.execute(db)
+            try RecoveryTimeSample.insert { RecoveryTimeSample(timestamp: Date()) }.execute(db)
+            try EnduranceScoreSample.insert { EnduranceScoreSample(timestamp: Date()) }.execute(db)
+            try FunctionalMetricsSample.insert {
+                FunctionalMetricsSample(timestamp: Date())
+            }.execute(db)
+            try TrainingStatusSample.insert { TrainingStatusSample(timestamp: Date()) }.execute(db)
+            try DiveReadinessSample.insert { DiveReadinessSample(timestamp: Date()) }.execute(db)
+        }
+    }
+
     @Test
     func seedingCreatesRowsInEverySeededModel() async throws {
         let service = try makeService()
@@ -104,7 +145,7 @@ struct DebugDataTests {
                 ($0.startDate, $0.endDate, $0.deepDuration, $0.lightDuration, $0.remDuration, $0.awakeDuration)
             }
             let events = try SleepStageEvent.all.fetchAll(db).map {
-                ($0.stage, $0.startDate, $0.endDate)
+                ($0.stage.rawValue, $0.startDate, $0.endDate)
             }
             return (sessions, events)
         }
@@ -247,7 +288,7 @@ struct DebugDataTests {
         })
         #expect(try await seededRows(SleepStageEvent.self, first: first, second: second) { event in
             [
-                debugString(event.startDate), debugString(event.endDate), event.stage,
+                debugString(event.startDate), debugString(event.endDate), event.stage.rawValue,
             ].joined(separator: "|")
         })
         #expect(try await seededRows(SleepAssessmentEntry.self, first: first, second: second) { entry in
@@ -326,6 +367,7 @@ struct DebugDataTests {
     func clearAllDataRemovesEveryRow() async throws {
         let service = try makeService()
         await seed(service)
+        try await seedClearAllCoverageRows(service)
 
         try await service.clearAllData()
 
@@ -345,31 +387,41 @@ struct DebugDataTests {
         #expect(try await rowCount(RestingHeartRateEntry.self, in: service) == 0)
         #expect(try await rowCount(RestingMetabolicRateEntry.self, in: service) == 0)
         #expect(try await rowCount(SleepAssessmentEntry.self, in: service) == 0)
-        #expect(try await rowCount(NapEntry.self, in: service) == 0)
         #expect(try await rowCount(SleepDisruptionEntry.self, in: service) == 0)
         #expect(try await rowCount(HrvSummaryEntry.self, in: service) == 0)
         #expect(try await rowCount(WeightEntry.self, in: service) == 0)
         #expect(try await rowCount(BloodPressureEntry.self, in: service) == 0)
+        #expect(try await rowCount(WorkoutTimeInZone.self, in: service) == 0)
+        #expect(try await rowCount(HrZoneConfigEntry.self, in: service) == 0)
+        #expect(try await rowCount(EstimatedSleepStageSpan.self, in: service) == 0)
+        #expect(try await rowCount(EstimatedSleepSession.self, in: service) == 0)
+        #expect(try await rowCount(SleepRestlessMomentsSample.self, in: service) == 0)
+        #expect(try await rowCount(RawSleepMinute.self, in: service) == 0)
+        #expect(try await rowCount(DeviceBatterySampleEntry.self, in: service) == 0)
+        #expect(try await rowCount(GoalEntry.self, in: service) == 0)
+        #expect(try await rowCount(UserProfileEntry.self, in: service) == 0)
+        #expect(try await rowCount(Vo2MaxSample.self, in: service) == 0)
+        #expect(try await rowCount(HillScoreSample.self, in: service) == 0)
+        #expect(try await rowCount(TrainingReadinessSample.self, in: service) == 0)
+        #expect(try await rowCount(RecoveryTimeSample.self, in: service) == 0)
+        #expect(try await rowCount(EnduranceScoreSample.self, in: service) == 0)
+        #expect(try await rowCount(FunctionalMetricsSample.self, in: service) == 0)
+        #expect(try await rowCount(TrainingStatusSample.self, in: service) == 0)
+        #expect(try await rowCount(DiveReadinessSample.self, in: service) == 0)
     }
 
     @Test
-    func clearAllDataClearsUserDefaultsState() async throws {
+    func clearAllDataClearsRegistrationState() async throws {
         let service = try makeService()
-        let defaults = UserDefaults.standard
         let store = DeviceRegistrationStore()
         store.lastConnectedDeviceId = UUID()
         await store.markDeviceRegistered()
-        defer {
-            defaults.removeObject(forKey: "lastConnectedDeviceId")
-            defaults.removeObject(forKey: "hasRegisteredDevice")
-        }
 
         try await service.clearAllData()
 
-        #expect(defaults.object(forKey: "lastConnectedDeviceId") == nil)
-        #expect(defaults.object(forKey: "hasRegisteredDevice") == nil)
         #expect(DeviceRegistrationStore().lastConnectedDeviceId == nil)
         #expect(!DeviceRegistrationStore().isDeviceRegistered)
+        await store.forgetDevice()
     }
 }
 #endif

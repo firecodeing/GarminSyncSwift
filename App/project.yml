@@ -13,6 +13,17 @@ packages:
   sqlite-data:
     url: https://github.com/pointfreeco/sqlite-data
     version: "1.13.0"
+  # Declared explicitly (not only transitively through sqlite-data) so the
+  # Xcode project links the full SQLiteData/GRDB closure: with only the
+  # sqlite-data product referenced, the build system does not add the
+  # cross-package products (GRDB, StructuredQueriesSQLite) to dependent
+  # targets' link phases.
+  GRDB.swift:
+    url: https://github.com/groue/GRDB.swift
+    version: "7.12.1"
+  swift-structured-queries:
+    url: https://github.com/pointfreeco/swift-structured-queries
+    version: "0.39.2"
 
 targets:
   Domain:
@@ -30,6 +41,30 @@ targets:
           ENABLE_TESTABILITY: YES
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
 
+  Persistence:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Persistence
+    # Leaf infrastructure module: depends on the sqlite-data package
+    # product plus GRDB and StructuredQueries, declared explicitly in the
+    # packages section so the Xcode project links the full closure.
+    dependencies:
+      - package: sqlite-data
+        product: SQLiteData
+      - package: GRDB.swift
+        product: GRDB
+      - package: swift-structured-queries
+        product: StructuredQueriesSQLite
+    settings:
+      base:
+        SWIFT_VERSION: 6.0
+        GENERATE_INFOPLIST_FILE: YES
+      configs:
+        Debug:
+          ENABLE_TESTABILITY: YES
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+
   Data:
     type: framework
     platform: iOS
@@ -37,16 +72,19 @@ targets:
       - path: Data
     dependencies:
       - target: Domain
+      - target: Persistence
       - package: GarminSync
         product: GarminCore
       - package: GarminSync
         product: GarminEntities
       - package: GarminSync
         product: GarminProtobuf
-      - package: GarminSync
-        product: Persistence
       - package: sqlite-data
         product: SQLiteData
+      - package: GRDB.swift
+        product: GRDB
+      - package: swift-structured-queries
+        product: StructuredQueriesSQLite
     settings:
       base:
         SWIFT_VERSION: 6.0
@@ -100,6 +138,7 @@ targets:
       testTargets:
         - GarminSyncIosTests
         - GarminSyncIosWidgetTests
+        - PersistenceTests
 
   GarminSyncIosWidget:
     type: app-extension
@@ -114,10 +153,16 @@ targets:
         embed: true
       - target: Presentation
         embed: true
-      - package: GarminSync
-        product: Persistence
+      # App extensions must embed the Persistence framework too (same dyld
+      # "library not loaded" reason as Domain/Presentation above).
+      - target: Persistence
+        embed: true
       - package: sqlite-data
         product: SQLiteData
+      - package: GRDB.swift
+        product: GRDB
+      - package: swift-structured-queries
+        product: StructuredQueriesSQLite
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.garminsync.GarminSyncIos.Widget
@@ -153,10 +198,13 @@ targets:
       - target: Domain
       - target: Data
       - target: Presentation
-      - package: GarminSync
-        product: Persistence
+      - target: Persistence
       - package: sqlite-data
         product: SQLiteData
+      - package: GRDB.swift
+        product: GRDB
+      - package: swift-structured-queries
+        product: StructuredQueriesSQLite
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -176,16 +224,43 @@ targets:
       - target: Domain
       - target: Data
       - target: Presentation
+      - target: Persistence
       - package: GarminSync
         product: GarminCore
       - package: GarminSync
         product: GarminEntities
       - package: GarminSync
         product: GarminProtobuf
-      - package: GarminSync
-        product: Persistence
       - package: sqlite-data
         product: SQLiteData
+      - package: GRDB.swift
+        product: GRDB
+      - package: swift-structured-queries
+        product: StructuredQueriesSQLite
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+
+  PersistenceTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PersistenceTests
+    dependencies:
+      # Hosted in the app like the other test targets: an iOS unit-test
+      # bundle needs a TEST_HOST to run in the simulator (the plan's
+      # documented fallback for the host-less variant).
+      - target: GarminSyncIos
+      - target: Persistence
+      - package: sqlite-data
+        product: SQLiteData
+      - package: GRDB.swift
+        product: GRDB
+      - package: swift-structured-queries
+        product: StructuredQueriesSQLite
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

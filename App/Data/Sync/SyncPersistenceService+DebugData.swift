@@ -7,9 +7,9 @@ import SQLiteData
 
 extension SyncPersistenceService: DebugDataStore {
     /// UUID string of the registered device, or nil when no device is
-    /// registered. The debug menu uses it to disable seeding. The registration
-    /// store is Main-actor-isolated until the stores phase, so the read hops
-    /// there.
+    /// registered. The debug menu uses it to disable seeding. The read
+    /// constructs a fresh store, whose sync accessor lazy-loads the
+    /// registration row from the database on first access.
     public var registeredDeviceId: String? {
         get async {
             await MainActor.run { DeviceRegistrationStore().lastConnectedDeviceId?.uuidString }
@@ -47,7 +47,7 @@ extension SyncPersistenceService: DebugDataStore {
     }
 
     /// Deletes every row of every registered model, then saves. Also clears
-    /// the remaining local storage: the device registration keys.
+    /// the device registration row through the registration store.
     /// Destructive: only reachable from the debug menu behind a confirmation
     /// dialog.
     public func clearAllData() async throws {
@@ -56,22 +56,38 @@ extension SyncPersistenceService: DebugDataStore {
             try deleteAllRows(Workout.self, in: db)
             try deleteAllRows(WorkoutLap.self, in: db)
             try deleteAllRows(ActivityRecord.self, in: db)
+            try deleteAllRows(WorkoutTimeInZone.self, in: db)
+            try deleteAllRows(HrZoneConfigEntry.self, in: db)
             try deleteAllRows(SleepSession.self, in: db)
             try deleteAllRows(SleepStageEvent.self, in: db)
+            try deleteAllRows(EstimatedSleepStageSpan.self, in: db)
+            try deleteAllRows(EstimatedSleepSession.self, in: db)
+            try deleteAllRows(SleepRestlessMomentsSample.self, in: db)
+            try deleteAllRows(RawSleepMinute.self, in: db)
             try deleteAllRows(PaiScore.self, in: db)
             try deleteAllRows(StressSample.self, in: db)
             try deleteAllRows(BodyBatterySample.self, in: db)
+            try deleteAllRows(DeviceBatterySampleEntry.self, in: db)
             try deleteAllRows(Spo2Sample.self, in: db)
             try deleteAllRows(RespirationRateSample.self, in: db)
             try deleteAllRows(HrvSample.self, in: db)
             try deleteAllRows(RestingHeartRateEntry.self, in: db)
             try deleteAllRows(RestingMetabolicRateEntry.self, in: db)
             try deleteAllRows(SleepAssessmentEntry.self, in: db)
-            try deleteAllRows(NapEntry.self, in: db)
             try deleteAllRows(SleepDisruptionEntry.self, in: db)
             try deleteAllRows(HrvSummaryEntry.self, in: db)
             try deleteAllRows(WeightEntry.self, in: db)
             try deleteAllRows(BloodPressureEntry.self, in: db)
+            try deleteAllRows(GoalEntry.self, in: db)
+            try deleteAllRows(UserProfileEntry.self, in: db)
+            try deleteAllRows(Vo2MaxSample.self, in: db)
+            try deleteAllRows(HillScoreSample.self, in: db)
+            try deleteAllRows(TrainingReadinessSample.self, in: db)
+            try deleteAllRows(RecoveryTimeSample.self, in: db)
+            try deleteAllRows(EnduranceScoreSample.self, in: db)
+            try deleteAllRows(FunctionalMetricsSample.self, in: db)
+            try deleteAllRows(TrainingStatusSample.self, in: db)
+            try deleteAllRows(DiveReadinessSample.self, in: db)
             try deleteAllRows(Device.self, in: db)
         }
 
@@ -180,17 +196,17 @@ extension SyncPersistenceService: DebugDataStore {
         now: Date,
         random: inout DebugRandom
     ) throws {
-        let baselineTemplate: [(stage: String, weight: Double)] = [
-            ("light", 0.04), ("deep", 0.13), ("light", 0.07), ("deep", 0.13),
-            ("light", 0.09), ("awake", 0.01), ("light", 0.13), ("rem", 0.10),
-            ("light", 0.07), ("rem", 0.12), ("light", 0.05), ("awake", 0.01),
-            ("rem", 0.08), ("light", 0.02),
+        let baselineTemplate: [(stage: SleepStageEvent.Stage, weight: Double)] = [
+            (.light, 0.04), (.deep, 0.13), (.light, 0.07), (.deep, 0.13),
+            (.light, 0.09), (.awake, 0.01), (.light, 0.13), (.rem, 0.10),
+            (.light, 0.07), (.rem, 0.12), (.light, 0.05), (.awake, 0.01),
+            (.rem, 0.08), (.light, 0.02),
         ]
-        let recentTemplate: [(stage: String, weight: Double)] = [
-            ("light", 0.08), ("deep", 0.04), ("light", 0.10), ("deep", 0.04),
-            ("light", 0.12), ("awake", 0.01), ("light", 0.16), ("rem", 0.10),
-            ("light", 0.09), ("rem", 0.12), ("light", 0.07), ("awake", 0.01),
-            ("rem", 0.08), ("light", 0.08),
+        let recentTemplate: [(stage: SleepStageEvent.Stage, weight: Double)] = [
+            (.light, 0.08), (.deep, 0.04), (.light, 0.10), (.deep, 0.04),
+            (.light, 0.12), (.awake, 0.01), (.light, 0.16), (.rem, 0.10),
+            (.light, 0.09), (.rem, 0.12), (.light, 0.07), (.awake, 0.01),
+            (.rem, 0.08), (.light, 0.08),
         ]
         for nightOffset in stride(from: debugSeedDaysBack - 1, through: 0, by: -1) {
             guard
@@ -229,11 +245,10 @@ extension SyncPersistenceService: DebugDataStore {
                     deviceID: device.id
                 ), in: db)
                 switch segment.stage {
-                case "deep": deepDuration += duration
-                case "light": lightDuration += duration
-                case "rem": remDuration += duration
-                case "awake": awakeDuration += duration
-                default: break
+                case .deep: deepDuration += duration
+                case .light: lightDuration += duration
+                case .rem: remDuration += duration
+                case .awake: awakeDuration += duration
                 }
                 cursor = end
             }

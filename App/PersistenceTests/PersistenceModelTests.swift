@@ -233,7 +233,7 @@ struct PersistenceModelTests {
         try db.write { db in
             try Device.insert { device }.execute(db)
             try SleepStageEvent.insert {
-                SleepStageEvent(startDate: startDate, endDate: endDate, stage: "deep", deviceID: device.id)
+                SleepStageEvent(startDate: startDate, endDate: endDate, stage: .deep, deviceID: device.id)
             }
             .execute(db)
         }
@@ -243,7 +243,7 @@ struct PersistenceModelTests {
         let event = try #require(events.first)
         #expect(event.startDate == startDate)
         #expect(event.endDate == endDate)
-        #expect(event.stage == "deep")
+        #expect(event.stage == .deep)
         #expect(event.deviceID == device.id)
     }
 
@@ -438,26 +438,6 @@ struct PersistenceModelTests {
     }
 
     @Test
-    func napEntryRoundTrip() throws {
-        let db = try makeDatabase()
-        let device = Device(deviceId: "watch-1", name: "My watch")
-        let startDate = Date(timeIntervalSince1970: 1_758_499_200)
-        let endDate = startDate.addingTimeInterval(1800)
-        try db.write { db in
-            try Device.insert { device }.execute(db)
-            try NapEntry.insert { NapEntry(startDate: startDate, endDate: endDate, deviceID: device.id) }
-                .execute(db)
-        }
-
-        let entries = try db.read { db in try NapEntry.all.fetchAll(db) }
-        #expect(entries.count == 1)
-        let entry = try #require(entries.first)
-        #expect(entry.startDate == startDate)
-        #expect(entry.endDate == endDate)
-        #expect(entry.deviceID == device.id)
-    }
-
-    @Test
     func sleepDisruptionEntryRoundTrip() throws {
         let db = try makeDatabase()
         let device = Device(deviceId: "watch-1", name: "My watch")
@@ -559,6 +539,284 @@ struct PersistenceModelTests {
         #expect(pressure.deviceID == device.id)
     }
 
+    @Test
+    func deviceBatterySampleEntryRoundTrip() throws {
+        let db = try makeDatabase()
+        let device = Device(deviceId: "watch-1", name: "My watch")
+        let timestamp = Date(timeIntervalSince1970: 1_758_499_200)
+        try db.write { db in
+            try Device.insert { device }.execute(db)
+            try DeviceBatterySampleEntry.insert {
+                DeviceBatterySampleEntry(timestamp: timestamp, level: 82, deviceID: device.id)
+            }
+            .execute(db)
+        }
+
+        let samples = try db.read { db in try DeviceBatterySampleEntry.all.fetchAll(db) }
+        #expect(samples.count == 1)
+        let sample = try #require(samples.first)
+        #expect(sample.timestamp == timestamp)
+        #expect(sample.level == 82)
+        #expect(sample.deviceID == device.id)
+    }
+
+    @Test
+    func goalEntryTypeEnumRoundTrip() throws {
+        let db = try makeDatabase()
+        let device = Device(deviceId: "watch-1", name: "My watch")
+        try db.write { db in
+            try Device.insert { device }.execute(db)
+            try GoalEntry.insert {
+                GoalEntry(type: .steps, value: 10_000, recurrence: 1, enabled: true, deviceID: device.id)
+            }
+            .execute(db)
+        }
+
+        let entries = try db.read { db in try GoalEntry.all.fetchAll(db) }
+        #expect(entries.count == 1)
+        let entry = try #require(entries.first)
+        #expect(entry.type == .steps)
+        #expect(entry.type.rawValue == 4)
+        #expect(entry.value == 10_000)
+        #expect(entry.deviceID == device.id)
+    }
+
+    @Test
+    func q8TablesRoundTrip() throws {
+        let db = try makeDatabase()
+        let device = Device(deviceId: "watch-1", name: "My watch")
+        let timestamp = Date(timeIntervalSince1970: 1_758_499_200)
+        try db.write { db in
+            try Device.insert { device }.execute(db)
+            try Vo2MaxSample.insert {
+                Vo2MaxSample(timestamp: timestamp, vo2Max: 52.5, category: .cycling, deviceID: device.id)
+            }
+            .execute(db)
+            try HillScoreSample.insert {
+                HillScoreSample(
+                    timestamp: timestamp, hillEndurance: 10, hillScore: 20, hillStrength: 30, level: 2,
+                    deviceID: device.id
+                )
+            }
+            .execute(db)
+            try TrainingReadinessSample.insert {
+                TrainingReadinessSample(timestamp: timestamp, trainingReadiness: 70, level: 3, deviceID: device.id)
+            }
+            .execute(db)
+            try RecoveryTimeSample.insert {
+                RecoveryTimeSample(timestamp: timestamp, recoveryMinutes: 24, deviceID: device.id)
+            }
+            .execute(db)
+            try EnduranceScoreSample.insert {
+                EnduranceScoreSample(timestamp: timestamp, enduranceScore: 80, level: 4, deviceID: device.id)
+            }
+            .execute(db)
+            try FunctionalMetricsSample.insert {
+                FunctionalMetricsSample(
+                    timestamp: timestamp,
+                    cyclingLactateThresholdHr: 150,
+                    functionalThresholdPower: 250,
+                    runningLactateThresholdHr: 160,
+                    runningThresholdPower: 280,
+                    deviceID: device.id
+                )
+            }
+            .execute(db)
+            try TrainingStatusSample.insert {
+                TrainingStatusSample(timestamp: timestamp, status: .productive, deviceID: device.id)
+            }
+            .execute(db)
+            try DiveReadinessSample.insert {
+                DiveReadinessSample(timestamp: timestamp, diveReadiness: 90, deviceID: device.id)
+            }
+            .execute(db)
+            let session = EstimatedSleepSession(
+                onset: timestamp,
+                end: timestamp.addingTimeInterval(28_800),
+                inProgress: false,
+                sleepMinutes: 420,
+                awakeMinutes: 30,
+                unknownMinutes: 10,
+                deepThreshold: 0.6,
+                remThreshold: 0.5,
+                deviceID: device.id
+            )
+            try EstimatedSleepSession.insert { session }.execute(db)
+            try EstimatedSleepStageSpan.insert {
+                EstimatedSleepStageSpan(
+                    sessionID: session.id,
+                    startDate: timestamp,
+                    endDate: timestamp.addingTimeInterval(3600),
+                    stage: .deep
+                )
+            }
+            .execute(db)
+            try SleepRestlessMomentsSample.insert {
+                SleepRestlessMomentsSample(timestamp: timestamp, restlessMomentsCount: 3, deviceID: device.id)
+            }
+            .execute(db)
+            try RawSleepMinute.insert {
+                RawSleepMinute(time: timestamp, kind: .awake, movement: 12.5, heartRate: 62, deviceID: device.id)
+            }
+            .execute(db)
+        }
+
+        let vo2Max = try db.read { db in try Vo2MaxSample.all.fetchAll(db) }
+        #expect(vo2Max.count == 1)
+        #expect(try #require(vo2Max.first).category == .cycling)
+        #expect(try #require(vo2Max.first).vo2Max == 52.5)
+
+        let hillScores = try db.read { db in try HillScoreSample.all.fetchAll(db) }
+        #expect(hillScores.count == 1)
+        #expect(try #require(hillScores.first).hillScore == 20)
+
+        let readiness = try db.read { db in try TrainingReadinessSample.all.fetchAll(db) }
+        #expect(readiness.count == 1)
+        #expect(try #require(readiness.first).trainingReadiness == 70)
+
+        let recovery = try db.read { db in try RecoveryTimeSample.all.fetchAll(db) }
+        #expect(recovery.count == 1)
+        #expect(try #require(recovery.first).recoveryMinutes == 24)
+
+        let endurance = try db.read { db in try EnduranceScoreSample.all.fetchAll(db) }
+        #expect(endurance.count == 1)
+        #expect(try #require(endurance.first).enduranceScore == 80)
+
+        let functional = try db.read { db in try FunctionalMetricsSample.all.fetchAll(db) }
+        #expect(functional.count == 1)
+        #expect(try #require(functional.first).functionalThresholdPower == 250)
+
+        let status = try db.read { db in try TrainingStatusSample.all.fetchAll(db) }
+        #expect(status.count == 1)
+        #expect(try #require(status.first).status == .productive)
+        #expect(try #require(status.first).status?.rawValue == 7)
+
+        let dive = try db.read { db in try DiveReadinessSample.all.fetchAll(db) }
+        #expect(dive.count == 1)
+        #expect(try #require(dive.first).diveReadiness == 90)
+
+        let sessions = try db.read { db in try EstimatedSleepSession.all.fetchAll(db) }
+        #expect(sessions.count == 1)
+        let session = try #require(sessions.first)
+        #expect(session.sleepMinutes == 420)
+        #expect(session.inProgress == false)
+        #expect(session.deepThreshold == 0.6)
+
+        let spans = try db.read { db in try EstimatedSleepStageSpan.all.fetchAll(db) }
+        #expect(spans.count == 1)
+        let span = try #require(spans.first)
+        #expect(span.stage == .deep)
+        #expect(span.stage.rawValue == 2)
+        #expect(span.sessionID == session.id)
+
+        let restless = try db.read { db in try SleepRestlessMomentsSample.all.fetchAll(db) }
+        #expect(restless.count == 1)
+        #expect(try #require(restless.first).restlessMomentsCount == 3)
+
+        let minutes = try db.read { db in try RawSleepMinute.all.fetchAll(db) }
+        #expect(minutes.count == 1)
+        let minute = try #require(minutes.first)
+        #expect(minute.kind == .awake)
+        #expect(minute.kind.rawValue == 1)
+        #expect(minute.movement == 12.5)
+        #expect(minute.heartRate == 62)
+    }
+
+    // MARK: - Schema definition
+
+    @Test
+    func schemaCreationIsIdempotentOnSameFile() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("persistence-tests-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        // Two `makeQueue(path:)` calls on the same file path both succeed:
+        // every statement is `.ifNotExists` (N1).
+        let first = try PersistenceDatabase.makeQueue(path: url.path)
+        let second = try PersistenceDatabase.makeQueue(path: url.path)
+        _ = first
+        _ = second
+
+        let tables = try second.read { db in
+            try String.fetchAll(
+                db,
+                sql: "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+            )
+        }
+        #expect(tables.count == 38)
+    }
+
+    @Test
+    func sqliteMasterListsExactlyTheFinalSchema() throws {
+        let db = try makeDatabase()
+        let tables = try db.read { db in
+            try String.fetchAll(
+                db,
+                sql: "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+            )
+        }
+        let expectedTables: Set = [
+            "activity_records", "activity_samples", "battery_samples", "blood_pressure_entries",
+            "body_battery_samples", "device_registration", "devices", "dive_readiness_samples",
+            "endurance_score_samples", "estimated_sleep_sessions", "estimated_sleep_stage_spans",
+            "functional_metrics_samples", "goal_entries", "hill_score_samples", "hrv_samples",
+            "hrv_summary_entries", "hr_zone_configs", "pai_scores", "raw_sleep_minutes",
+            "recovery_time_samples", "respiration_rate_samples", "resting_heart_rate_entries",
+            "resting_metabolic_rate_entries", "sleep_assessment_entries", "sleep_disruption_entries",
+            "sleep_restless_moments", "sleep_sessions", "sleep_stage_events", "spo2_samples",
+            "stress_samples", "training_readiness_samples", "training_status_samples",
+            "user_profile_entries", "vo2_max_samples", "weight_entries", "workout_laps",
+            "workout_time_in_zones", "workouts",
+        ]
+        #expect(Set(tables) == expectedTables)
+        #expect(tables.count == 38)
+        #expect(!tables.contains("nap_entries"))
+
+        let indexes = try db.read { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                SELECT name FROM sqlite_master
+                WHERE type = 'index' AND name NOT LIKE 'sqlite_autoindex%'
+                ORDER BY name
+                """
+            )
+        }
+        let expectedIndexes: Set = [
+            "idx_activity_records_device_id_timestamp", "idx_activity_samples_device_id_timestamp",
+            "idx_battery_samples_device_id_timestamp", "idx_blood_pressure_entries_device_id_date",
+            "idx_body_battery_samples_device_id_timestamp", "idx_dive_readiness_samples_device_id_timestamp",
+            "idx_endurance_score_samples_device_id_timestamp",
+            "idx_estimated_sleep_sessions_device_id_onset", "idx_estimated_sleep_stage_spans_session_id",
+            "idx_functional_metrics_samples_device_id_timestamp", "idx_hrv_samples_device_id_timestamp",
+            "idx_hrv_summary_entries_device_id_date", "idx_hill_score_samples_device_id_timestamp",
+            "idx_pai_scores_device_id_date", "idx_raw_sleep_minutes_device_id_time",
+            "idx_recovery_time_samples_device_id_timestamp",
+            "idx_respiration_rate_samples_device_id_timestamp",
+            "idx_resting_heart_rate_entries_device_id_date",
+            "idx_resting_metabolic_rate_entries_device_id_date",
+            "idx_sleep_assessment_entries_device_id_date", "idx_sleep_disruption_entries_device_id_date",
+            "idx_sleep_restless_moments_device_id_timestamp", "idx_sleep_sessions_device_id_start_date",
+            "idx_sleep_stage_events_device_id_start_date", "idx_spo2_samples_device_id_timestamp",
+            "idx_stress_samples_device_id_timestamp", "idx_training_readiness_samples_device_id_timestamp",
+            "idx_training_status_samples_device_id_timestamp", "idx_vo2_max_samples_device_id_timestamp",
+            "idx_weight_entries_device_id_date", "idx_workout_laps_workout_id",
+            "idx_workout_time_in_zones_device_id_timestamp", "idx_workouts_device_id_start_date",
+        ]
+        #expect(Set(indexes) == expectedIndexes)
+        #expect(indexes.count == 33)
+        #expect(!indexes.contains("idx_nap_entries_device_id_start_date"))
+    }
+
+    @Test
+    func foreignKeysAreEnabled() throws {
+        let db = try makeDatabase()
+        let enabled = try db.read { db in
+            try Int.fetchOne(db, sql: "PRAGMA foreign_keys")
+        }
+        #expect(enabled == 1)
+    }
+
     // MARK: - Constraints (D3)
 
     @Test
@@ -631,5 +889,82 @@ struct PersistenceModelTests {
         let workouts = try db.read { db in try Workout.all.fetchAll(db) }
         #expect(workouts.count == 1)
         #expect(workouts.first?.deviceID == nil)
+    }
+
+    // MARK: - Required columns (DM3) and the resting-HR CHECK (DM4)
+
+    @Test
+    func requiredColumnsRejectNull() throws {
+        let db = try makeDatabase()
+        let statements = [
+            "INSERT INTO stress_samples (id, timestamp, value) VALUES ('x1', '2025-01-01', NULL)",
+            "INSERT INTO hrv_samples (id, timestamp, value) VALUES ('x2', '2025-01-01', NULL)",
+            "INSERT INTO respiration_rate_samples (id, timestamp, rate) VALUES ('x3', '2025-01-01', NULL)",
+            """
+            INSERT INTO resting_metabolic_rate_entries (id, date, restingMetabolicRate)
+            VALUES ('x4', '2025-01-01', NULL)
+            """,
+            "INSERT INTO battery_samples (id, timestamp, level) VALUES ('x5', '2025-01-01', NULL)",
+        ]
+        for statement in statements {
+            do {
+                try db.write { db in try db.execute(sql: statement) }
+                Issue.record("expected a NOT NULL constraint violation: \(statement)")
+            } catch {
+                // Expected: the NOT NULL column rejects the row.
+            }
+        }
+    }
+
+    @Test
+    func restingHeartRateCheckRejectsBothNull() throws {
+        let db = try makeDatabase()
+        do {
+            try db.write { db in
+                try db.execute(
+                    sql: """
+                    INSERT INTO resting_heart_rate_entries (id, date, restingHeartRate, currentDayRestingHeartRate)
+                    VALUES ('x6', '2025-01-01', NULL, NULL)
+                    """
+                )
+            }
+            Issue.record("expected the at-least-one CHECK constraint to reject a both-null insert")
+        } catch {
+            // Expected: the CHECK constraint rejects the row.
+        }
+    }
+
+    @Test
+    func deletingEstimatedSleepSessionCascadesToSpans() throws {
+        let db = try makeDatabase()
+        let timestamp = Date(timeIntervalSince1970: 1_758_499_200)
+        var sessionID: EstimatedSleepSession.ID?
+        try db.write { db in
+            let session = EstimatedSleepSession(onset: timestamp, end: timestamp.addingTimeInterval(28_800))
+            try EstimatedSleepSession.insert { session }.execute(db)
+            sessionID = session.id
+            try EstimatedSleepStageSpan.insert {
+                EstimatedSleepStageSpan(
+                    sessionID: session.id,
+                    startDate: timestamp,
+                    endDate: timestamp.addingTimeInterval(3600),
+                    stage: .rem
+                )
+            }
+            .execute(db)
+        }
+        guard let id = sessionID else {
+            Issue.record("session id missing")
+            return
+        }
+        try db.write { db in
+            guard let session = try EstimatedSleepSession.where { $0.id.eq(id) }.fetchOne(db) else {
+                return
+            }
+            try EstimatedSleepSession.delete(session).execute(db)
+        }
+
+        let spans = try db.read { db in try EstimatedSleepStageSpan.all.fetchAll(db) }
+        #expect(spans.isEmpty)
     }
 }

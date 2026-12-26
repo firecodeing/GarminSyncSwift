@@ -157,11 +157,6 @@ struct SyncPersistenceServiceTests {
         }
         #expect(assessments == [80])
 
-        let napCount = try await service.withDatabase { db in
-            try NapEntry.all.fetchAll(db).count
-        }
-        #expect(napCount == 1)
-
         let disruptions = try await service.withDatabase { db in
             try SleepDisruptionEntry.all.fetchAll(db).map(\.overnight)
         }
@@ -256,7 +251,6 @@ struct SyncPersistenceServiceTests {
             result["HrvSample"] = try HrvSample.all.fetchAll(db).count
             result["SleepSession"] = try SleepSession.all.fetchAll(db).count
             result["SleepAssessmentEntry"] = try SleepAssessmentEntry.all.fetchAll(db).count
-            result["NapEntry"] = try NapEntry.all.fetchAll(db).count
             result["SleepDisruptionEntry"] = try SleepDisruptionEntry.all.fetchAll(db).count
             result["HrvSummaryEntry"] = try HrvSummaryEntry.all.fetchAll(db).count
             result["WeightEntry"] = try WeightEntry.all.fetchAll(db).count
@@ -277,7 +271,6 @@ struct SyncPersistenceServiceTests {
         #expect(counts["HrvSample"] == 2)
         #expect(counts["SleepSession"] == 1)
         #expect(counts["SleepAssessmentEntry"] == 1)
-        #expect(counts["NapEntry"] == 1)
         #expect(counts["SleepDisruptionEntry"] == 1)
         #expect(counts["HrvSummaryEntry"] == 1)
         #expect(counts["WeightEntry"] == 1)
@@ -348,6 +341,128 @@ struct SyncPersistenceServiceTests {
         #expect(weights.count == 2)
         #expect(weights.contains(true))
         #expect(weights.contains(false))
+    }
+
+    @Test
+    func persistsQ8MonitoringSamplesWithoutDuplicates() async throws {
+        let service = try makeService()
+        let result = q8MonitoringResult()
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+        // A second identical sync creates no duplicate rows (AC19).
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+
+        let counts = try await service.withDatabase { db -> [String: Int] in
+            var result: [String: Int] = [:]
+            result["Vo2MaxSample"] = try Vo2MaxSample.all.fetchAll(db).count
+            result["HillScoreSample"] = try HillScoreSample.all.fetchAll(db).count
+            result["TrainingReadinessSample"] = try TrainingReadinessSample.all.fetchAll(db).count
+            result["RecoveryTimeSample"] = try RecoveryTimeSample.all.fetchAll(db).count
+            result["EnduranceScoreSample"] = try EnduranceScoreSample.all.fetchAll(db).count
+            result["FunctionalMetricsSample"] = try FunctionalMetricsSample.all.fetchAll(db).count
+            result["TrainingStatusSample"] = try TrainingStatusSample.all.fetchAll(db).count
+            result["DiveReadinessSample"] = try DiveReadinessSample.all.fetchAll(db).count
+            result["DeviceBatterySampleEntry"] = try DeviceBatterySampleEntry.all.fetchAll(db).count
+            return result
+        }
+        for key in [
+            "Vo2MaxSample", "HillScoreSample", "TrainingReadinessSample", "RecoveryTimeSample",
+            "EnduranceScoreSample", "FunctionalMetricsSample", "TrainingStatusSample",
+            "DiveReadinessSample", "DeviceBatterySampleEntry",
+        ] {
+            #expect(counts[key] == 1, "expected one \(key) row after two identical syncs")
+        }
+
+        let vo2Max = try await service.withDatabase { db in
+            try Vo2MaxSample.all.fetchAll(db).map { ($0.vo2Max, $0.category) }
+        }
+        #expect(vo2Max.count == 1)
+        #expect(vo2Max.first?.0 == 52.5)
+        #expect(vo2Max.first?.1 == .cycling)
+
+        let status = try await service.withDatabase { db in
+            try TrainingStatusSample.all.fetchAll(db).map(\.status)
+        }
+        #expect(status == [.productive])
+
+        let battery = try await service.withDatabase { db in
+            try DeviceBatterySampleEntry.all.fetchAll(db).map(\.level)
+        }
+        #expect(battery == [77])
+    }
+
+    @Test
+    func skipsMonitoringSamplesWithMissingRequiredValues() async throws {
+        let service = try makeService()
+        let date = Date(timeIntervalSince1970: 6_000_000)
+        let result: FitParseResult = .monitoring(FitMonitoringData(
+            samples: [],
+            restingHeartRates: [FitRestingHeartRateSample(
+                date: date,
+                restingHeartRate: nil,
+                currentDayRestingHeartRate: nil
+            )],
+            restingMetabolicRates: [FitRestingMetabolicRateSample(date: date, restingMetabolicRate: nil)],
+            stresses: [FitStressSample(timestamp: date, value: nil)],
+            bodyBatterySamples: [],
+            spo2Samples: [],
+            respirationRateSamples: [FitRespirationRateSample(timestamp: date, rate: nil)],
+            hrvSamples: [],
+            batterySamples: [FitBatterySample(timestamp: date, capacity: nil)]
+        ))
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+
+        let counts = try await service.withDatabase { db -> [String: Int] in
+            var result: [String: Int] = [:]
+            result["RestingHeartRateEntry"] = try RestingHeartRateEntry.all.fetchAll(db).count
+            result["RestingMetabolicRateEntry"] = try RestingMetabolicRateEntry.all.fetchAll(db).count
+            result["StressSample"] = try StressSample.all.fetchAll(db).count
+            result["RespirationRateSample"] = try RespirationRateSample.all.fetchAll(db).count
+            result["DeviceBatterySampleEntry"] = try DeviceBatterySampleEntry.all.fetchAll(db).count
+            return result
+        }
+        for key in [
+            "RestingHeartRateEntry", "RestingMetabolicRateEntry", "StressSample",
+            "RespirationRateSample", "DeviceBatterySampleEntry",
+        ] {
+            #expect(counts[key] == 0, "expected no \(key) row for a missing required FIT value")
+        }
+    }
+
+    @Test
+    func persistsQ8SleepDataWithoutDuplicates() async throws {
+        let service = try makeService()
+        let result = q8SleepResult()
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+
+        let counts = try await service.withDatabase { db -> [String: Int] in
+            var result: [String: Int] = [:]
+            result["EstimatedSleepSession"] = try EstimatedSleepSession.all.fetchAll(db).count
+            result["EstimatedSleepStageSpan"] = try EstimatedSleepStageSpan.all.fetchAll(db).count
+            result["SleepRestlessMomentsSample"] = try SleepRestlessMomentsSample.all.fetchAll(db).count
+            result["RawSleepMinute"] = try RawSleepMinute.all.fetchAll(db).count
+            return result
+        }
+        #expect(counts["EstimatedSleepSession"] == 1)
+        #expect(counts["EstimatedSleepStageSpan"] == 2)
+        #expect(counts["SleepRestlessMomentsSample"] == 1)
+        #expect(counts["RawSleepMinute"] == 2)
+
+        let spans = try await service.withDatabase { db in
+            try EstimatedSleepStageSpan.all.fetchAll(db).map { ($0.stage, $0.sessionID) }
+        }
+        #expect(spans.map(\.0) == [.deep, .unknown])
+        let sessionIDs = Set(spans.map(\.1))
+        #expect(sessionIDs.count == 1)
+
+        let minutes = try await service.withDatabase { db in
+            try RawSleepMinute.all.fetchAll(db).map { ($0.kind, $0.movement, $0.heartRate) }
+        }
+        #expect(minutes.count == 2)
+        #expect(minutes.map(\.0) == [.raw, .awake])
+        #expect(minutes[0].1 == 5)
+        #expect(minutes[0].2 == 60)
+        #expect(minutes[1].2 == nil)
     }
 
     private func activityResult() -> FitParseResult {
@@ -477,10 +592,6 @@ struct SyncPersistenceServiceTests {
                 qualityScore: 85,
                 recoveryScore: 75
             )],
-            naps: [FitNap(
-                startDate: start.addingTimeInterval(40_000),
-                endDate: start.addingTimeInterval(41_800)
-            )],
             disruptions: [FitSleepDisruption(date: start, severity: .medium, overnight: true)]
         ))
     }
@@ -518,6 +629,76 @@ struct SyncPersistenceServiceTests {
                 meanArterialPressure: 93,
                 heartRate: 70
             )]
+        ))
+    }
+
+    private func q8MonitoringResult() -> FitParseResult {
+        let date = Date(timeIntervalSince1970: 6_000_000)
+        return .monitoring(FitMonitoringData(
+            samples: [],
+            restingHeartRates: [],
+            restingMetabolicRates: [],
+            stresses: [],
+            bodyBatterySamples: [],
+            spo2Samples: [],
+            respirationRateSamples: [],
+            hrvSamples: [],
+            batterySamples: [FitBatterySample(timestamp: date, capacity: 77)],
+            vo2MaxSamples: [FitVo2MaxSample(timestamp: date, vo2Max: 52.5, category: .cycling)],
+            hillScores: [FitHillScoreSample(
+                timestamp: date, hillEndurance: 10, hillScore: 20, hillStrength: 30, level: 2
+            )],
+            trainingReadinessSamples: [FitTrainingReadinessSample(
+                timestamp: date, trainingReadiness: 70, level: 3
+            )],
+            recoveryTimeSamples: [FitRecoveryTimeSample(timestamp: date, recoveryMinutes: 24)],
+            enduranceScoreSamples: [FitEnduranceScoreSample(
+                timestamp: date, enduranceScore: 80, level: 4
+            )],
+            functionalMetricsSamples: [FitFunctionalMetricsSample(
+                timestamp: date,
+                cyclingLactateThresholdHr: 150,
+                functionalThresholdPower: 250,
+                runningLactateThresholdHr: 160,
+                runningThresholdPower: 280
+            )],
+            trainingStatusSamples: [FitTrainingStatusSample(timestamp: date, status: .productive)],
+            diveReadinessSamples: [FitDiveReadinessSample(timestamp: date, diveReadiness: 90)]
+        ))
+    }
+
+    private func q8SleepResult() -> FitParseResult {
+        let start = Date(timeIntervalSince1970: 7_000_000)
+        let session = FitEstimatedSleepSession(
+            onset: start,
+            end: start.addingTimeInterval(28_800),
+            inProgress: false,
+            stages: [
+                FitEstimatedSleepStageSpan(
+                    start: start, end: start.addingTimeInterval(3_600), stage: .deep
+                ),
+                FitEstimatedSleepStageSpan(
+                    start: start.addingTimeInterval(3_600),
+                    end: start.addingTimeInterval(7_200),
+                    stage: .unknown
+                ),
+            ],
+            sleepMinutes: 420,
+            awakeMinutes: 30,
+            unknownMinutes: 10,
+            deepThreshold: 0.6,
+            remThreshold: 0.5
+        )
+        return .sleep(FitSleepData(
+            session: nil,
+            assessments: [],
+            disruptions: [],
+            rawMinutes: [
+                FitRawSleepMinute(time: start, kind: .raw, movement: 5, heartRate: 60),
+                FitRawSleepMinute(time: start.addingTimeInterval(60), kind: .awake, movement: 0, heartRate: nil),
+            ],
+            estimatedSessions: [session],
+            restlessMoments: [FitSleepRestlessMomentsSample(timestamp: start, restlessMomentsCount: 3)]
         ))
     }
 }

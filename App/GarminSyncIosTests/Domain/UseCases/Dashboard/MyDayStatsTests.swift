@@ -38,11 +38,7 @@ struct MyDayStatsTests {
         repository.lastSyncDateDeviceIdStringDateReturnValue = now
         repository.latestSleepSessionDeviceIdStringMyDayStatsSnapshotSleepSessionReturnValue = session
         repository.latestSleepAssessmentDeviceIdStringMyDayStatsSnapshotSleepAssessmentReturnValue = assessment
-        repository
-            .sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventReturnValue =
-            [
-                stageEvent,
-            ]
+        repository.stubSleepStageEvents([stageEvent])
         repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = [session]
         repository.bodyBatterySamplesDeviceIdStringSinceDateMyDayStatsSnapshotBodyBatteryPointReturnValue = [
             MyDayStatsSnapshot.BodyBatteryPoint(timestamp: now, level: 78),
@@ -98,9 +94,10 @@ struct MyDayStatsTests {
         )
         let repository = MyDayStatsRepositoryMock()
         repository.latestSleepSessionDeviceIdStringMyDayStatsSnapshotSleepSessionReturnValue = session
-        repository
-            .sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventReturnValue =
-            []
+        var queriedSessions: [MyDayStatsSnapshot.SleepSession] = []
+        repository.stubSleepStageEvents([], onQuery: { _, session in
+            queriedSessions.append(session)
+        })
         repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = []
         repository.bodyBatterySamplesDeviceIdStringSinceDateMyDayStatsSnapshotBodyBatteryPointReturnValue = []
         repository.stressSamplesDeviceIdStringFromDateToDateMyDayStatsSnapshotStressPointReturnValue = []
@@ -110,10 +107,8 @@ struct MyDayStatsTests {
 
         _ = await useCase.execute(deviceId: "device-1", now: now)
 
-        let invocations = repository
-            .sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventReceivedInvocations
-        #expect(invocations.count == 1)
-        #expect(invocations.first?.session == session)
+        #expect(repository.sleepStageEventsCallCount == 1)
+        #expect(queriedSessions == [session])
     }
 
     @Test
@@ -203,11 +198,7 @@ struct MyDayStatsTests {
         #expect(snapshot.stress.averageScore == nil)
         #expect(snapshot.hrv.summary == nil)
         // No session means no stage-event query and no fabricated values.
-        #expect(
-            repository
-                .sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventCallsCount
-                == 0
-        )
+        #expect(repository.sleepStageEventsCallCount == 0)
     }
 
     @Test
@@ -303,9 +294,7 @@ struct MyDayStatsTests {
         repository.lastSyncDateDeviceIdStringDateReturnValue = nil
         repository.latestSleepSessionDeviceIdStringMyDayStatsSnapshotSleepSessionReturnValue = nil
         repository.latestSleepAssessmentDeviceIdStringMyDayStatsSnapshotSleepAssessmentReturnValue = nil
-        repository
-            .sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventReturnValue =
-            []
+        repository.stubSleepStageEvents([])
         repository.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = []
         repository.bodyBatterySamplesDeviceIdStringSinceDateMyDayStatsSnapshotBodyBatteryPointReturnValue = []
         repository.stressSamplesDeviceIdStringFromDateToDateMyDayStatsSnapshotStressPointReturnValue = []
@@ -329,7 +318,7 @@ struct MyDayStatsTests {
                 uniqueKeysWithValues: (try Device.all.fetchAll(db)).map { ($0.id, $0.deviceId) }
             )
             return try SleepStageEvent.all.fetchAll(db).map {
-                (stage: $0.stage, deviceId: $0.deviceID.flatMap { deviceIds[$0] })
+                (stage: $0.stage.rawValue, deviceId: $0.deviceID.flatMap { deviceIds[$0] })
             }
         }
         #expect(events.count == 2)
@@ -401,8 +390,27 @@ struct MyDayStatsTests {
                 qualityScore: 85,
                 recoveryScore: 75
             )],
-            naps: [],
             disruptions: []
         ))
+    }
+}
+
+extension MyDayStatsRepositoryMock {
+    /// How many times the sleep-stage-events query was called.
+    fileprivate var sleepStageEventsCallCount: Int {
+        sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventCallsCount
+    }
+
+    /// Stubs the sleep-stage-events query to return `events`, reporting each
+    /// query through `onQuery` when provided.
+    fileprivate func stubSleepStageEvents(
+        _ events: [MyDayStatsSnapshot.SleepStageEvent],
+        onQuery: ((String, MyDayStatsSnapshot.SleepSession) -> Void)? = nil
+    ) {
+        sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventClosure =
+            { deviceId, session in
+                onQuery?(deviceId, session)
+                return events
+            }
     }
 }

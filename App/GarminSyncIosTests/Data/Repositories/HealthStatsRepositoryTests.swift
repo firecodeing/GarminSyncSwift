@@ -78,7 +78,7 @@ struct HealthStatsRepositoryTests {
         _ db: Database,
         device: Device,
         timestamp: Date,
-        value: Double?
+        value: Double
     ) throws {
         try HrvSample.insert { HrvSample(timestamp: timestamp, value: value, deviceID: device.id) }
             .execute(db)
@@ -136,14 +136,13 @@ struct HealthStatsRepositoryTests {
     }
 
     @Test
-    func hrvPointsAreAscendingAndSkipNilValues() async throws {
+    func hrvPointsAreAscending() async throws {
         let service = try makeService()
         let base = Date(timeIntervalSince1970: 1_000_000)
         try await service.withDatabase { db in
             let device = try insertDevice(db, deviceId: "device-1")
             try insertHrvSample(db, device: device, timestamp: base.addingTimeInterval(120), value: 55)
             try insertHrvSample(db, device: device, timestamp: base.addingTimeInterval(60), value: 48)
-            try insertHrvSample(db, device: device, timestamp: base.addingTimeInterval(180), value: nil)
         }
 
         let points = await service.hrvPoints(deviceId: "device-1", since: base)

@@ -1,0 +1,8 @@
+sources:
+  - App/Modules/Domain/Source
+templates:
+  - Templates
+output: App/Modules/Domain/Tests/Generated
+args:
+  autoMockableTestableImports:
+    - Domain

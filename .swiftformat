@@ -76,7 +76,9 @@
 --exclude .build
 --exclude Sources/GarminProtobuf/Generated
 --exclude Tests/GarminCoreTests/Generated
---exclude App/GarminSyncIosTests/Generated
+--exclude App/Modules/Domain/Tests/Generated
+--exclude App/Modules/Data/Tests/Generated
+--exclude App/Modules/Presentation/Tests/Generated
 --exclude .git
 --exclude .github
 --exclude .swiftpm

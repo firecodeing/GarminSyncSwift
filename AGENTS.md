@@ -29,8 +29,8 @@ next task.
 The iOS app Xcode project is generated, not hand-edited. The source of truth
 is `App/project.yml`; the generated `App/GarminSyncIos.xcodeproj` should not
 be committed. After changing `project.yml` or adding source files under
-`App/Domain/`, `App/Persistence/`, `App/Data/`, `App/Presentation/`, or
-`App/GarminSyncIos/`, regenerate with:
+`App/Modules/<Framework>/Source` (or a framework's `Tests/`),
+`App/TestSupport/`, or `App/GarminSyncIos/`, regenerate with:
 
 ```bash
 cd App && xcodegen
@@ -38,18 +38,34 @@ cd App && xcodegen
 
 Use `make configure` to regenerate.
 
-The app is split into six Xcode targets: the `Domain`, `Persistence`, `Data`,
-and `Presentation` frameworks, the thin `GarminSyncIos` app target (DI
-composition root and resources), and the home-screen widget extension.
+Each app framework lives under `App/Modules/<Framework>/` with `Source/` and
+`Tests/`. Every framework has a dedicated unit-test target (`DomainTests`,
+`DataTests`, `PresentationTests`, `PersistenceTests`) alongside
+`GarminSyncIosTests` and `GarminSyncIosWidgetTests`; all six are listed in the
+`GarminSyncIos` scheme's `testTargets`. Each framework test target depends on
+its own framework and the `GarminSyncIos` app target (wired as TEST_HOST);
+`PresentationTests` additionally depends on `Data`.
+
+The app is split into the `Domain`, `Persistence`, `Data`, and `Presentation`
+frameworks, the thin `GarminSyncIos` app target (DI composition root and
+resources), the home-screen widget extension, and the test bundles above.
 `Domain` has no dependencies; `Presentation` depends on `Domain` only and is
 the only layer that localizes; `Persistence` is a leaf infrastructure
-framework (sources at `App/Persistence/`) depending only on the sqlite-data
-package products (`SQLiteData`, `GRDB`, `StructuredQueriesSQLite`); `Data`
-depends on `Domain`, the `Persistence` framework, and the local package
+framework (sources at `App/Modules/Persistence/Source`) depending only on the
+sqlite-data package products (`SQLiteData`, `GRDB`, `StructuredQueriesSQLite`);
+`Data` depends on `Domain`, the `Persistence` framework, and the local package
 products `GarminCore`, `GarminProtobuf`, and `GarminEntities`; the app target
 depends on the frameworks and no package products. The sqlite-data, GRDB, and
 swift-structured-queries packages are declared only in `App/project.yml` — the
 root SPM package no longer depends on them.
+
+## SPM package notes
+
+The root package declares iOS only. `DebugLogRecorder` in
+`Sources/GarminCore/Utils/DebugLogging.swift` guards its state with `NSLock`
+on purpose: do not reintroduce platform-gated concurrency primitives (e.g.
+`Synchronization.Mutex`) there, or `swift build`/`swift test` on macOS break
+again. Both commands must keep passing on macOS.
 
 ## Building and testing the iOS app
 

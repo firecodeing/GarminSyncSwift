@@ -16,7 +16,7 @@
 
 import Foundation
 import Testing
-@testable import BLEKit
+@testable import GarminCore
 
 @Suite("Garmin advertisement filter")
 struct GarminAdvertisementFilterTests {

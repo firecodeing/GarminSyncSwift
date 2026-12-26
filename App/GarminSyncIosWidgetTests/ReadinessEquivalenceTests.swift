@@ -89,9 +89,13 @@ struct ReadinessEquivalenceTests {
     }
 
     private func insertNight(_ db: Database, device: Device, offset: Int, spec: NightSpec) throws {
+        let start = date(offset: offset, hour: 23)
         try SleepSession.insert {
             SleepSession(
-                startDate: date(offset: offset, hour: 23),
+                startDate: start,
+                // The session spans time-to-bed to wake-up; the insight
+                // night attribution reads both from the data.
+                endDate: start.addingTimeInterval(8 * 3_600),
                 deepDuration: spec.deep * 60,
                 lightDuration: spec.light * 60,
                 remDuration: spec.rem * 60,

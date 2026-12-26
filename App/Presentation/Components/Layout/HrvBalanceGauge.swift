@@ -117,13 +117,14 @@ struct HrvBalanceGauge: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     band(width: geo.size.width)
+                        .frame(height: Self.bandHeight)
                     if let fraction {
                         marker
                             .offset(x: geo.size.width * fraction)
                     }
                 }
             }
-            .frame(height: Self.bandHeight)
+            .frame(height: Self.bandHeight + 2 * Self.markerOverhang)
             captionRow
         }
         .accessibilityElement(children: .ignore)

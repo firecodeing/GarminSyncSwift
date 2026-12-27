@@ -235,7 +235,7 @@ struct HealthStatsRepositoryTests {
     }
 
     @Test
-    func dailyTotalsTakeDayMaximumCumulativeValue() async throws {
+    func dailyTotalsSumIntervalSamplesPerDay() async throws {
         let service = try makeService()
         let calendar = Calendar.current
         let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))
@@ -263,13 +263,32 @@ struct HealthStatsRepositoryTests {
 
         #expect(totals.count == 2)
         #expect(totals[0] == DailyActivityTotal(
-            date: day, steps: 250, calories: 30, activeCalories: 12,
-            moderateMinutes: 25, vigorousMinutes: 5, distance: 900, ascent: 45
+            date: day, steps: 350, calories: 40, activeCalories: 17,
+            moderateMinutes: 35, vigorousMinutes: 7, distance: 1_400, ascent: 65
         ))
         #expect(totals[1] == DailyActivityTotal(
             date: nextDay, steps: 50, calories: 5, activeCalories: 3,
             moderateMinutes: 4, vigorousMinutes: 1, distance: 200, ascent: 10
         ))
+    }
+
+    @Test
+    func dailyTotalsLeaveFieldsWithoutValuesNil() async throws {
+        let service = try makeService()
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(db, device: device, timestamp: day.addingTimeInterval(3_600), steps: 100)
+            try insertSample(db, device: device, timestamp: day.addingTimeInterval(7_200), calories: 10)
+        }
+
+        let totals = await service.dailyActivityTotals(deviceId: "device-1", since: day)
+
+        #expect(totals == [DailyActivityTotal(
+            date: day, steps: 100, calories: 10, activeCalories: nil,
+            moderateMinutes: nil, vigorousMinutes: nil, distance: nil, ascent: nil
+        )])
     }
 
     @Test

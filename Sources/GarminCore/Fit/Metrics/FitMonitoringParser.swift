@@ -27,6 +27,7 @@ public final class FitMonitoringParser {
     public private(set) var spo2Samples: [FitSpo2Sample] = []
     public private(set) var respirationRateSamples: [FitRespirationRateSample] = []
     public private(set) var hrvSamples: [FitHrvSample] = []
+    public private(set) var heartRateSamples: [FitHeartRateSample] = []
     public private(set) var batterySamples: [FitBatterySample] = []
     public private(set) var vo2MaxSamples: [FitVo2MaxSample] = []
     public private(set) var hillScores: [FitHillScoreSample] = []
@@ -55,7 +56,8 @@ public final class FitMonitoringParser {
             enduranceScoreSamples: enduranceScoreSamples,
             functionalMetricsSamples: functionalMetricsSamples,
             trainingStatusSamples: trainingStatusSamples,
-            diveReadinessSamples: diveReadinessSamples
+            diveReadinessSamples: diveReadinessSamples,
+            heartRateSamples: heartRateSamples
         )
     }
 
@@ -112,7 +114,13 @@ public final class FitMonitoringParser {
     }
 
     private func handleMonitoring(_ mesg: MonitoringMesg) {
-        let steps = (try? mesg.getSteps()) ?? nil
+        // Steps come from the main cycles field (field 3, profile scale 2):
+        // the SDK subfield getter gates on the activityType field, which
+        // totals files often omit, and Gadgetbridge derives steps the same
+        // way (round(cycles * 2)). When the subfield gate passes both
+        // derivations read the same raw value.
+        let cycles = mesg.getCycles()
+        let steps = cycles.map { UInt32(($0 * 2).rounded()) }
         samples.append(FitMonitoringSample(
             date: resolvedDate(mesg: mesg),
             heartRate: mesg.getHeartRate(),
@@ -120,7 +128,7 @@ public final class FitMonitoringParser {
             activeCalories: mesg.getActiveCalories(),
             steps: steps,
             distance: mesg.getDistance(),
-            cycles: mesg.getCycles(),
+            cycles: cycles,
             activeTime: mesg.getActiveTime(),
             ascent: mesg.getAscent(),
             descent: mesg.getDescent(),
@@ -385,6 +393,29 @@ public final class FitMonitoringParser {
         diveReadinessSamples.append(FitDiveReadinessSample(timestamp: date, diveReadiness: readiness))
     }
 
+    /// `hr` (global 132) inside a monitoring-family file: the anchor
+    /// filtered-bpm reading (field 6, index 0) at the message timestamp.
+    /// The full event-timestamp expansion (HrMesgUtil) is internal to the
+    /// FIT SDK and out of scope here.
+    private func handleHr(_ mesg: Mesg) {
+        guard
+            let date = resolvedGenericDate(mesg: mesg),
+            let bpm = Self.numericFieldValue(mesg, fieldNum: 6),
+            let heartRate = UInt8(exactly: bpm) else { return }
+        heartRateSamples.append(FitHeartRateSample(timestamp: date, heartRate: heartRate))
+    }
+
+    /// `record` (global 20) inside a monitoring-family file: the heart-rate
+    /// field (field 3) at the message timestamp. Activity files route to
+    /// FitActivityParser, so this capture is scoped to monitoring files.
+    private func handleRecord(_ mesg: Mesg) {
+        guard
+            let date = resolvedGenericDate(mesg: mesg),
+            let bpm = Self.numericFieldValue(mesg, fieldNum: 3),
+            let heartRate = UInt8(exactly: bpm) else { return }
+        heartRateSamples.append(FitHeartRateSample(timestamp: date, heartRate: heartRate))
+    }
+
     /// The generic message's timestamp: field 253, then the message's
     /// designated time field, then the file's running reference. A timestamp
     /// read from the message advances the running reference.
@@ -452,6 +483,8 @@ extension FitMonitoringParser: MesgListener {
         case 356: handleFunctionalMetrics(mesg)
         case 232: handleLoadHistory(mesg)
         case 418: handleDiveReadiness(mesg)
+        case 132: handleHr(mesg)
+        case 20: handleRecord(mesg)
         default: break
         }
     }

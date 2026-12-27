@@ -339,6 +339,60 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
         return workoutIDs.count == 1 ? workoutIDs.first : nil
     }
 
+    /// One incoming `activity_samples` column set keyed by timestamp: either
+    /// a full monitoring sample or a heart-rate-only sample captured from an
+    /// `hr`/`record` message. The persist merge fills NULL columns of an
+    /// existing row from the incoming values and never overwrites a stored
+    /// value (fill-only-nil per field).
+    private struct MonitoringSamplePatch {
+        let date: Date
+        let heartRate: Int?
+        let calories: Double?
+        let activeCalories: Int?
+        let steps: Int?
+        let distance: Double?
+        let activeTime: Double?
+        let cycles: Double?
+        let ascent: Double?
+        let descent: Double?
+        let moderateActivityMinutes: Int?
+        let vigorousActivityMinutes: Int?
+
+        init(
+            date: Date,
+            heartRate: Int? = nil,
+            calories: Double? = nil,
+            activeCalories: Int? = nil,
+            steps: Int? = nil,
+            distance: Double? = nil,
+            activeTime: Double? = nil,
+            cycles: Double? = nil,
+            ascent: Double? = nil,
+            descent: Double? = nil,
+            moderateActivityMinutes: Int? = nil,
+            vigorousActivityMinutes: Int? = nil
+        ) {
+            self.date = date
+            self.heartRate = heartRate
+            self.calories = calories
+            self.activeCalories = activeCalories
+            self.steps = steps
+            self.distance = distance
+            self.activeTime = activeTime
+            self.cycles = cycles
+            self.ascent = ascent
+            self.descent = descent
+            self.moderateActivityMinutes = moderateActivityMinutes
+            self.vigorousActivityMinutes = vigorousActivityMinutes
+        }
+
+        var hasValues: Bool {
+            heartRate != nil || calories != nil || activeCalories != nil || steps != nil
+                || distance != nil || activeTime != nil || cycles != nil || ascent != nil
+                || descent != nil || moderateActivityMinutes != nil || vigorousActivityMinutes != nil
+        }
+    }
+
     private static func persistMonitoring(_ data: FitMonitoringData, in db: Database, deviceID: Device.ID?) throws {
         var sampleKeys = try Set(existingKeys(
             deviceID: deviceID,
@@ -346,28 +400,59 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             standaloneKeyed: { ActivitySample.where { #sql("\($0.deviceID) IS NULL") }.select { $0.timestamp } },
             in: db
         ))
+        // One work list for both incoming sources: full monitoring samples
+        // (all columns) and heart-rate-only samples from hr/record messages.
+        var patches: [MonitoringSamplePatch] = []
         for sample in data.samples {
             guard let date = sample.date else { continue }
-            if sampleKeys.contains(date) { continue }
+            patches.append(MonitoringSamplePatch(
+                date: date,
+                heartRate: sample.heartRate.map { Int($0) },
+                calories: sample.calories.map { Double($0) },
+                activeCalories: sample.activeCalories.map { Int($0) },
+                steps: sample.steps.map { Int($0) },
+                distance: sample.distance,
+                activeTime: sample.activeTime,
+                cycles: sample.cycles,
+                ascent: sample.ascent,
+                descent: sample.descent,
+                moderateActivityMinutes: sample.moderateActivityMinutes.map { Int($0) },
+                vigorousActivityMinutes: sample.vigorousActivityMinutes.map { Int($0) }
+            ))
+        }
+        for sample in data.heartRateSamples {
+            guard let date = sample.timestamp else { continue }
+            patches.append(MonitoringSamplePatch(date: date, heartRate: Int(sample.heartRate)))
+        }
+        for patch in patches {
+            if sampleKeys.contains(patch.date) {
+                // Already stored: upgrade the row's NULL columns instead of
+                // skipping, so a previously persisted sparse sample picks up
+                // the values a later (richer) sync carries.
+                try mergeActivitySample(patch, deviceID: deviceID, in: db)
+                continue
+            }
             try ActivitySample.insert {
                 ActivitySample(
-                    timestamp: date,
-                    heartRate: sample.heartRate.map { Int($0) },
-                    calories: sample.calories.map { Double($0) },
-                    activeCalories: sample.activeCalories.map { Int($0) },
-                    steps: sample.steps.map { Int($0) },
-                    distance: sample.distance,
-                    activeTime: sample.activeTime,
-                    cycles: sample.cycles,
-                    ascent: sample.ascent,
-                    descent: sample.descent,
-                    moderateActivityMinutes: sample.moderateActivityMinutes.map { Int($0) },
-                    vigorousActivityMinutes: sample.vigorousActivityMinutes.map { Int($0) },
+                    timestamp: patch.date,
+                    heartRate: patch.heartRate,
+                    calories: patch.calories,
+                    activeCalories: patch.activeCalories,
+                    steps: patch.steps,
+                    distance: patch.distance,
+                    activeTime: patch.activeTime,
+                    cycles: patch.cycles,
+                    ascent: patch.ascent,
+                    descent: patch.descent,
+                    moderateActivityMinutes: patch.moderateActivityMinutes,
+                    vigorousActivityMinutes: patch.vigorousActivityMinutes,
                     deviceID: deviceID
                 )
             }
             .execute(db)
-            sampleKeys.insert(date)
+            // Later same-date patches inside one batch merge into the row
+            // inserted here instead of being dropped.
+            sampleKeys.insert(patch.date)
         }
         var restingHeartRateKeys = try Set(existingKeys(
             deviceID: deviceID,
@@ -680,6 +765,79 @@ public actor SyncPersistenceService: GarminSyncPersistenceRepository {
             }
             .execute(db)
             diveReadinessKeys.insert(timestamp)
+        }
+    }
+
+    /// Fills the NULL columns of the stored `activity_samples` row at
+    /// `patch.date` from the incoming patch. Stored non-NULL values always
+    /// win, so a re-sent sparse file never clobbers richer data and the
+    /// merge is order-independent within a batch. Pre-existing duplicate
+    /// rows at the same key merge into the first fetched row.
+    private static func mergeActivitySample(
+        _ patch: MonitoringSamplePatch,
+        deviceID: Device.ID?,
+        in db: Database
+    ) throws {
+        guard patch.hasValues else { return }
+        let rows = try domainRows(
+            deviceID: deviceID,
+            deviceRows: { id in
+                ActivitySample.where { $0.deviceID.eq(id) && $0.timestamp.eq(patch.date) }
+            },
+            standaloneRows: {
+                ActivitySample.where { #sql("\($0.deviceID) IS NULL") }
+                    .where { $0.timestamp.eq(patch.date) }
+            },
+            in: db
+        )
+        guard var row = rows.first else { return }
+        var changed = false
+        if row.heartRate == nil, let value = patch.heartRate {
+            row.heartRate = value
+            changed = true
+        }
+        if row.calories == nil, let value = patch.calories {
+            row.calories = value
+            changed = true
+        }
+        if row.activeCalories == nil, let value = patch.activeCalories {
+            row.activeCalories = value
+            changed = true
+        }
+        if row.steps == nil, let value = patch.steps {
+            row.steps = value
+            changed = true
+        }
+        if row.distance == nil, let value = patch.distance {
+            row.distance = value
+            changed = true
+        }
+        if row.activeTime == nil, let value = patch.activeTime {
+            row.activeTime = value
+            changed = true
+        }
+        if row.cycles == nil, let value = patch.cycles {
+            row.cycles = value
+            changed = true
+        }
+        if row.ascent == nil, let value = patch.ascent {
+            row.ascent = value
+            changed = true
+        }
+        if row.descent == nil, let value = patch.descent {
+            row.descent = value
+            changed = true
+        }
+        if row.moderateActivityMinutes == nil, let value = patch.moderateActivityMinutes {
+            row.moderateActivityMinutes = value
+            changed = true
+        }
+        if row.vigorousActivityMinutes == nil, let value = patch.vigorousActivityMinutes {
+            row.vigorousActivityMinutes = value
+            changed = true
+        }
+        if changed {
+            try ActivitySample.update(row).execute(db)
         }
     }
 

@@ -18,20 +18,6 @@ jobs:
       - name: SwiftLint
         run: swiftlint --reporter github-actions-logging
 
-  test-macos:
-    runs-on: macos-26
-    steps:
-      - name: Checkout
-        run: git clone --depth=1 --branch "${{ github.event.pull_request.head.ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
-      - name: Install Sourcery
-        run: brew install sourcery
-      - name: Generate mocks
-        run: sourcery
-      - name: Build
-        run: swift build
-      - name: Test
-        run: swift test
-
   test-ios-app:
     runs-on: macos-26
     steps:

@@ -48,6 +48,17 @@ updating.
 See [ROADMAP.md](ROADMAP.md) for the migration roadmap and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the target architecture.
 
+## Health stats
+
+Monitoring records synced from the watch carry **cumulative per-day
+counters** per activity bucket (steps, calories, distance, active time,
+and similar): each record re-states its bucket's running total since
+midnight, not a per-interval value. The app stores the raw records exactly
+as the watch sends them and derives everything at read time — a derived
+value of zero means no data (charts show gaps, never zero bars), and a
+day's total is the day's latest cumulative value, never a sum of the day's
+records. Heart rate remains a per-interval metric.
+
 ## Sync flow
 
 Watch-to-phone sync follows the Gadetbridge flow:

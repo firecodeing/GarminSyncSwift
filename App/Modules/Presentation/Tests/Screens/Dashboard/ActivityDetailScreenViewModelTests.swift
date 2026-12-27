@@ -65,9 +65,11 @@ struct ActivityDetailScreenViewModelTests {
         #expect(fixture.sut.selectedDate == calendar.startOfDay(for: selected))
         let requests = fixture.graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
-        // The Day range is anchored mid-day of the selected day so its
-        // single total is exactly that day.
-        let expectedAnchor = calendar.startOfDay(for: selected).addingTimeInterval(12 * 3_600)
+        // The Day range is anchored at the end of the selected day so its
+        // rolling 24 h window is exactly that calendar day.
+        let expectedAnchor = try #require(
+            calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: selected))
+        )
         #expect(requests.allSatisfy { $0.now == expectedAnchor })
     }
 
@@ -201,7 +203,7 @@ struct ActivityDetailScreenViewModelTests {
     // MARK: - Range cards
 
     @Test
-    func rangeTotalsFollowTheBucketedSeries() async {
+    func rangeTotalsFollowTheSnapshotTotalValue() async {
         let fixture = await makeViewModel()
         fixture.sut.selectedRange = .week
         fixture.sut.series = [
@@ -211,7 +213,8 @@ struct ActivityDetailScreenViewModelTests {
                 points: [
                     GraphSeriesSnapshot.Point(date: Date(), value: 1_000),
                     GraphSeriesSnapshot.Point(date: Date(), value: 2_500),
-                ]
+                ],
+                totalValue: 3_500
             ),
         ]
 
@@ -219,6 +222,43 @@ struct ActivityDetailScreenViewModelTests {
         #expect(fixture.sut.rangeTotalValue(for: .steps) == NumberFormatters.decimal0(3_500))
         #expect(fixture.sut.rangeTotalValue(for: .calories) == "—")
         #expect(fixture.sut.rangeLabel == "This week")
+    }
+
+    @Test
+    func rangeTotalDoesNotSumThePlottedCurvePoints() async {
+        let fixture = await makeViewModel()
+        // The Day range plots the cumulative curve; the card shows the
+        // snapshot's totalValue (the day's total), never the sum of the
+        // plotted points.
+        fixture.sut.selectedRange = .day
+        fixture.sut.series = [
+            .steps: GraphSeriesSnapshot(
+                metric: .steps,
+                range: .day,
+                points: [
+                    GraphSeriesSnapshot.Point(date: Date(), value: 336),
+                    GraphSeriesSnapshot.Point(date: Date(), value: 2_729),
+                ],
+                totalValue: 2_830
+            ),
+        ]
+
+        #expect(fixture.sut.rangeTotalValue(for: .steps) == NumberFormatters.decimal0(2_830))
+    }
+
+    @Test
+    func rangeTotalIsEmDashWithoutSnapshotTotal() async {
+        let fixture = await makeViewModel()
+        fixture.sut.selectedRange = .day
+        fixture.sut.series = [
+            .steps: GraphSeriesSnapshot(
+                metric: .steps,
+                range: .day,
+                points: [GraphSeriesSnapshot.Point(date: Date(), value: 336)]
+            ),
+        ]
+
+        #expect(fixture.sut.rangeTotalValue(for: .steps) == "—")
     }
 
     private func makeViewModel() async -> Fixture {

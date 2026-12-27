@@ -38,6 +38,12 @@ public struct GraphSeriesSnapshot: Equatable, Sendable {
     public let range: GraphRange
     /// Bucketed series ascending by date; empty when the range has no data.
     public let points: [Point]
+    /// The range's total for the metric: the day's total in the day range,
+    /// the sum of the daily bars in the week/month ranges, the sum of the
+    /// monthly bars in the year range. Nil when the range has no data —
+    /// never a fabricated 0. Computed by the use case, never by summing
+    /// plotted cumulative curve points.
+    public let totalValue: Double?
     /// Raw-sample statistics of the window (line metrics); nil when the
     /// window has no samples.
     public let rawStats: RawStats?
@@ -56,6 +62,7 @@ public struct GraphSeriesSnapshot: Equatable, Sendable {
         metric: Metric,
         range: GraphRange,
         points: [Point] = [],
+        totalValue: Double? = nil,
         rawStats: RawStats? = nil,
         hrvSummary: MyDayStatsSnapshot.HrvSummary? = nil,
         markers: [MyDayStatsSnapshot.ActivityMarker] = [],
@@ -66,6 +73,7 @@ public struct GraphSeriesSnapshot: Equatable, Sendable {
         self.metric = metric
         self.range = range
         self.points = points
+        self.totalValue = totalValue
         self.rawStats = rawStats
         self.hrvSummary = hrvSummary
         self.markers = markers

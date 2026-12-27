@@ -18,6 +18,12 @@ import Foundation
 
 public struct FitMonitoringSample: Equatable, Sendable {
     public let date: Date?
+    /// The record's activity bucket (Gadgetbridge's computed activity
+    /// type): the activityType field, else the low 5 bits of
+    /// currentActivityTypeIntensity, else nil (the NOT_MEASURED bucket).
+    /// Monitoring counters are cumulative per day per bucket, so the
+    /// bucket identifies which counter a record re-states.
+    public let activityType: Int?
     public let heartRate: UInt8?
     public let calories: UInt16?
     public let activeCalories: UInt16?
@@ -32,6 +38,7 @@ public struct FitMonitoringSample: Equatable, Sendable {
 
     public init(
         date: Date?,
+        activityType: Int?,
         heartRate: UInt8?,
         calories: UInt16?,
         activeCalories: UInt16?,
@@ -45,6 +52,7 @@ public struct FitMonitoringSample: Equatable, Sendable {
         vigorousActivityMinutes: UInt16?
     ) {
         self.date = date
+        self.activityType = activityType
         self.heartRate = heartRate
         self.calories = calories
         self.activeCalories = activeCalories

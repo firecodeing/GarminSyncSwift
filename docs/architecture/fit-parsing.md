@@ -49,7 +49,12 @@ Monitoring FIT files (types 128/28, 128/32, …) are decoded by
 
 - `FitMonitoringSample` — per-`MonitoringMesg` heart rate, calories, steps,
   distance, cycles, active time, ascent/descent and moderate/vigorous
-  intensity minutes.
+  intensity minutes. The activity counters are **cumulative per day per
+  activity bucket** (the record's activity type): each record re-states its
+  bucket's running total since midnight, not a per-interval value. Records
+  are kept raw with their activity bucket; values and daily totals are
+  derived at read time — see
+  [Health stats data](../ARCHITECTURE.md#health-stats-data).
 - `FitRestingHeartRateSample` — from `MonitoringHrDataMesg` (all-day and
   current-day resting heart rate); messages without any value are ignored.
 - `FitRestingMetabolicRateSample` — from `MonitoringInfoMesg`.

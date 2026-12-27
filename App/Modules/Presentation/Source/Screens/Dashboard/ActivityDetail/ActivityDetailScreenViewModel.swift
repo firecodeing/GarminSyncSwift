@@ -72,10 +72,10 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
 
     /// Loads the daily totals of the navigation window and the bucketed
     /// series of every chart metric for the selected range. The Day range
-    /// is anchored mid-day of the selected day so its single total is
-    /// exactly that day; the other ranges are rolling windows ending
-    /// today. The heavy aggregation runs in a `@concurrent` task so it
-    /// never occupies the Main actor.
+    /// is anchored at the end of the selected day so its rolling 24 h
+    /// window is exactly that calendar day; the other ranges are rolling
+    /// windows ending today. The heavy aggregation runs in a `@concurrent`
+    /// task so it never occupies the Main actor.
     func load() async {
         hasLoaded = true
         guard let deviceId = dataDeviceId else {
@@ -89,7 +89,7 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
         let windowStart = calendar.date(byAdding: .day, value: -Self.navigationWindowDays, to: today) ?? today
         let day = calendar.startOfDay(for: selectedDate)
         let anchor = selectedRange == .day
-            ? day.addingTimeInterval(12 * 3_600)
+            ? calendar.date(byAdding: .day, value: 1, to: day) ?? Date()
             : Date()
         let range = selectedRange
         let useCase = activityDetailUseCase
@@ -241,12 +241,14 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
         (series[metric]?.points ?? []).map { ChartPoint(date: $0.date, value: $0.value) }
     }
 
-    /// The range card's value for one metric: the range's total (the
-    /// selected day's single total in the Day range), or an em dash.
+    /// The range card's value for one metric: the range's total from the
+    /// snapshot (the selected day's total in the Day range, the window's
+    /// total otherwise), or an em dash. Never a sum of the plotted points:
+    /// in the Day range the plotted series is the cumulative curve, whose
+    /// sum would inflate the total.
     func rangeTotalValue(for metric: GraphSeriesSnapshot.Metric) -> String {
-        let values = metricPoints(for: metric).map(\.value)
-        guard !values.isEmpty else { return "—" }
-        return NumberFormatters.decimal0(values.reduce(0, +))
+        guard let total = series[metric]?.totalValue else { return "—" }
+        return NumberFormatters.decimal0(total)
     }
 
     /// The range card's label: "Today" / "This week" / "This month" /

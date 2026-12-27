@@ -894,6 +894,58 @@ struct PersistenceModelTests {
     // MARK: - Required columns (DM3) and the resting-HR CHECK (DM4)
 
     @Test
+    func activityTypeColumnIsAddedToAnExistingStore() throws {
+        // A store created by an older binary has activity_samples without
+        // the activityType column. Opening it through makeQueue applies the
+        // additive migration: the column appears, existing rows read it as
+        // NULL (the NOT_MEASURED bucket).
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent("persistence-migration-test-\(UUID().uuidString).sqlite")
+            .path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let oldQueue = try DatabaseQueue(path: path)
+        try oldQueue.write { db in
+            // The complete activity_samples schema of the older binary:
+            // every column except the newly added activityType.
+            try db.execute(
+                sql: """
+                CREATE TABLE activity_samples (
+                    id TEXT PRIMARY KEY,
+                    timestamp TEXT NOT NULL,
+                    heartRate INTEGER,
+                    calories REAL,
+                    activeCalories INTEGER,
+                    steps INTEGER,
+                    distance REAL,
+                    activeTime REAL,
+                    cycles REAL,
+                    ascent REAL,
+                    descent REAL,
+                    moderateActivityMinutes INTEGER,
+                    vigorousActivityMinutes INTEGER,
+                    deviceID TEXT
+                ) STRICT
+                """
+            )
+            try db.execute(
+                sql: "INSERT INTO activity_samples (id, timestamp) VALUES ('3F2504E0-4F89-41D3-9A0C-0305E82C3301', '2025-01-01 00:00:00.000')"
+            )
+        }
+
+        let queue = try PersistenceDatabase.makeQueue(path: path)
+        try queue.read { db in
+            let columns = try String.fetchAll(
+                db,
+                sql: "SELECT name FROM pragma_table_info('activity_samples')"
+            )
+            #expect(columns.contains("activityType"))
+            let samples = try ActivitySample.all.fetchAll(db)
+            #expect(samples.count == 1)
+            #expect(samples.first?.activityType == nil)
+        }
+    }
+
+    @Test
     func requiredColumnsRejectNull() throws {
         let db = try makeDatabase()
         let statements = [

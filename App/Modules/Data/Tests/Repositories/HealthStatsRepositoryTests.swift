@@ -24,6 +24,7 @@ struct HealthStatsRepositoryTests {
         _ db: Database,
         device: Device,
         timestamp: Date,
+        activityType: Int? = nil,
         heartRate: Int? = nil,
         steps: Int? = nil,
         calories: Double? = nil,
@@ -36,6 +37,7 @@ struct HealthStatsRepositoryTests {
         try ActivitySample.insert {
             ActivitySample(
                 timestamp: timestamp,
+                activityType: activityType,
                 heartRate: heartRate,
                 calories: calories,
                 activeCalories: activeCalories,
@@ -235,13 +237,15 @@ struct HealthStatsRepositoryTests {
     }
 
     @Test
-    func dailyTotalsSumIntervalSamplesPerDay() async throws {
+    func dailyTotalsTakeDayMaxOfCumulativeSamples() async throws {
         let service = try makeService()
         let calendar = Calendar.current
         let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))
         let nextDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day
         try await service.withDatabase { db in
             let device = try insertDevice(db, deviceId: "device-1")
+            // Cumulative per-day counters: the day's total is the day's
+            // max (the last cumulative value), never the sum (350).
             try insertSample(
                 db, device: device, timestamp: day.addingTimeInterval(3_600),
                 steps: 100, calories: 10, activeCalories: 5, moderateMinutes: 10,
@@ -263,13 +267,84 @@ struct HealthStatsRepositoryTests {
 
         #expect(totals.count == 2)
         #expect(totals[0] == DailyActivityTotal(
-            date: day, steps: 350, calories: 40, activeCalories: 17,
-            moderateMinutes: 35, vigorousMinutes: 7, distance: 1_400, ascent: 65
+            date: day, steps: 250, calories: 30, activeCalories: 12,
+            moderateMinutes: 25, vigorousMinutes: 5, distance: 900, ascent: 45
         ))
         #expect(totals[1] == DailyActivityTotal(
             date: nextDay, steps: 50, calories: 5, activeCalories: 3,
             moderateMinutes: 4, vigorousMinutes: 1, distance: 200, ascent: 10
         ))
+    }
+
+    @Test
+    func dailyTotalsOnFixtureLikeDayReturn2830NotTheRawSum() async throws {
+        let service = try makeService()
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            // The anonymized_WELLNESS fixture day, simplified: bucket 6
+            // rises cumulatively to 2729, bucket 1 reports 101, bucket 0
+            // carries zero-cycle records. The raw steps sum to 312704;
+            // the true day total is 2729 + 101 = 2830.
+            try insertSample(db, device: device, timestamp: day.addingTimeInterval(9 * 3600), activityType: 0, steps: 0)
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(9 * 3600),
+                activityType: 6,
+                steps: 336
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(9 * 3600 + 1800),
+                activityType: 6,
+                steps: 490
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(10 * 3600 + 1140),
+                activityType: 1,
+                steps: 101
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(12 * 3600 + 3300),
+                activityType: 6,
+                steps: 2729
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(13 * 3600 + 360),
+                activityType: 0,
+                steps: 0
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(13 * 3600 + 360),
+                activityType: 6,
+                steps: 2729
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(13 * 3600 + 360),
+                activityType: 1,
+                steps: 101
+            )
+        }
+
+        let totals = await service.dailyActivityTotals(deviceId: "device-1", since: day)
+
+        #expect(totals.count == 1)
+        let total = try #require(totals.first)
+        #expect(total.steps == 2830)
+        #expect(total.steps != 312704)
     }
 
     @Test
@@ -289,6 +364,93 @@ struct HealthStatsRepositoryTests {
             date: day, steps: 100, calories: 10, activeCalories: nil,
             moderateMinutes: nil, vigorousMinutes: nil, distance: nil, ascent: nil
         )])
+    }
+
+    // MARK: - activitySampleHistory (derived cumulative points)
+
+    @Test
+    func activitySampleHistoryDerivesCrossBucketSumsPerTimestamp() async throws {
+        let service = try makeService()
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            // Same-timestamp records from different activity buckets
+            // coexist as separate raw rows and derive one summed point.
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(13 * 3600 + 360),
+                activityType: 6,
+                steps: 2729
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(13 * 3600 + 360),
+                activityType: 1,
+                steps: 101
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(14 * 3600),
+                activityType: 6,
+                steps: 2800
+            )
+        }
+
+        let history = await service.activitySampleHistory(deviceId: "device-1", since: day)
+
+        #expect(history.count == 2)
+        #expect(history[0].timestamp == day.addingTimeInterval(13 * 3600 + 360))
+        #expect(history[0].steps == 2830)
+        #expect(history[1].timestamp == day.addingTimeInterval(14 * 3600))
+        #expect(history[1].steps == 2800 + 101)
+    }
+
+    @Test
+    func activitySampleHistorySkipsZeroOnlyTimestamps() async throws {
+        let service = try makeService()
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            // A zero-cycle record alone at 09:00 derives no point (gap);
+            // the real value at 10:00 does.
+            try insertSample(db, device: device, timestamp: day.addingTimeInterval(9 * 3600), activityType: 0, steps: 0)
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(10 * 3600),
+                activityType: 6,
+                steps: 336
+            )
+        }
+
+        let history = await service.activitySampleHistory(deviceId: "device-1", since: day)
+
+        #expect(history.count == 1)
+        #expect(history[0].timestamp == day.addingTimeInterval(10 * 3600))
+        #expect(history[0].steps == 336)
+    }
+
+    @Test
+    func activitySampleHistoryRespectsSinceWindowAndDevice() async throws {
+        let service = try makeService()
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        try await service.withDatabase { db in
+            let deviceOne = try insertDevice(db, deviceId: "device-1")
+            let deviceTwo = try insertDevice(db, deviceId: "device-2")
+            try insertSample(db, device: deviceOne, timestamp: base.addingTimeInterval(-60), steps: 10)
+            try insertSample(db, device: deviceOne, timestamp: base, steps: 20)
+            try insertSample(db, device: deviceTwo, timestamp: base, steps: 30)
+        }
+
+        let history = await service.activitySampleHistory(deviceId: "device-1", since: base)
+
+        #expect(history.count == 1)
+        #expect(history[0].steps == 20)
     }
 
     @Test
@@ -335,12 +497,14 @@ struct HealthStatsRepositoryTests {
         let point = await service.latestHeartRate(deviceId: "unknown")
         let history = await service.heartRateHistory(deviceId: "unknown", since: Date())
         let totals = await service.dailyActivityTotals(deviceId: "unknown", since: Date())
+        let samples = await service.activitySampleHistory(deviceId: "unknown", since: Date())
         let sleep = await service.sleepSessionTotals(deviceId: "unknown", since: Date())
         let hrv = await service.hrvPoints(deviceId: "unknown", since: Date())
 
         #expect(point == nil)
         #expect(history.isEmpty)
         #expect(totals.isEmpty)
+        #expect(samples.isEmpty)
         #expect(sleep.isEmpty)
         #expect(hrv.isEmpty)
     }

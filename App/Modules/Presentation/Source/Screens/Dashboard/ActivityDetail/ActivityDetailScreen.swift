@@ -8,8 +8,10 @@ import SwiftUI
 /// with the A8-goal takeaway and the day's steps chart) and the StatRow
 /// (active calories / distance / floors per A5 / intensive minutes — the
 /// activity-rings information moved into the StatRow). The Calories, Active
-/// Calories and Intensive Minutes cards each render their range series as a
-/// `MetricBarChart` in the activity accent.
+/// Calories and Intensive Minutes cards each render their range series in
+/// the activity accent: a `MetricBarChart` for the aggregated week/month/
+/// year ranges and a line/area `ActivityDayCurveChart` for the derived
+/// cumulative day series.
 /// The page mounts the activity mesh through `cardPageBackground`
 /// (AC-M1). Missing data renders em-dash paths — never a fabricated
 /// value.
@@ -60,7 +62,10 @@ struct ActivityDetailScreen: View {
             value: viewModel.rangeTotalValue(for: .steps),
             chart: {
                 if viewModel.selectedRange == .day {
-                    MetricBarChart(
+                    // The day range plots the derived cumulative series as
+                    // a line/area curve — per-point bars are impractical at
+                    // the minute-level density.
+                    ActivityDayCurveChart(
                         title: String(localized: "Steps"),
                         unit: String(localized: "steps"),
                         accent: MetricAccent.activity.color,
@@ -112,7 +117,10 @@ struct ActivityDetailScreen: View {
             unit: unit,
             chart: {
                 if viewModel.selectedRange == .day {
-                    MetricBarChart(
+                    // The day range plots the derived cumulative series as
+                    // a line/area curve — per-point bars are impractical at
+                    // the minute-level density.
+                    ActivityDayCurveChart(
                         title: label,
                         unit: unit,
                         accent: MetricAccent.activity.color,

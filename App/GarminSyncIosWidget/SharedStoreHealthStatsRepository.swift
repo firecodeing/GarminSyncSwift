@@ -59,29 +59,28 @@ struct SharedStoreHealthStatsRepository: HealthStatsRepository {
 
     func dailyActivityTotals(deviceId: String, since: Date) async -> [DailyActivityTotal] {
         guard let uuid = deviceUUID(deviceId: deviceId) else { return [] }
-        let calendar = Calendar.current
-        var samplesByDay: [Date: [ActivitySample]] = [:]
-        for sample in fetchRows(
-            ActivitySample.where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
-        ) {
-            let day = calendar.startOfDay(for: sample.timestamp)
-            samplesByDay[day, default: []].append(sample)
-        }
-        return samplesByDay.keys.sorted().map { day in
-            let samples = samplesByDay[day] ?? []
-            // Monitoring samples carry cumulative daily counters, so the day's
-            // total is the largest value of the day, not a sum.
-            return DailyActivityTotal(
-                date: day,
-                steps: samples.compactMap(\.steps).max(),
-                calories: samples.compactMap(\.calories).max(),
-                activeCalories: samples.compactMap(\.activeCalories).max().map { Double($0) },
-                moderateMinutes: samples.compactMap(\.moderateActivityMinutes).max(),
-                vigorousMinutes: samples.compactMap(\.vigorousActivityMinutes).max(),
-                distance: samples.compactMap(\.distance).max(),
-                ascent: samples.compactMap(\.ascent).max()
+        // Identical derivation to the app repository: the raw cumulative
+        // rows go through the ONE shared Domain derivation (max of the
+        // day's derived values per metric), so widget and app can never
+        // diverge.
+        let records = rawSamples(
+            fetchRows(
+                ActivitySample.where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
+                    .order { $0.timestamp.asc() }
             )
-        }
+        )
+        return MonitoringDerivation.dailyTotals(from: records)
+    }
+
+    func activitySampleHistory(deviceId: String, since: Date) async -> [ActivitySamplePoint] {
+        guard let uuid = deviceUUID(deviceId: deviceId) else { return [] }
+        let records = rawSamples(
+            fetchRows(
+                ActivitySample.where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
+                    .order { $0.timestamp.asc() }
+            )
+        )
+        return MonitoringDerivation.derivePoints(from: records)
     }
 
     func sleepSessionTotals(deviceId: String, since: Date) async -> [SleepSessionTotal] {
@@ -138,6 +137,26 @@ struct SharedStoreHealthStatsRepository: HealthStatsRepository {
         (try? queue.read { db in
             try Device.where { $0.deviceId.eq(deviceId) }.limit(1).fetchOne(db)?.id
         }) ?? nil
+    }
+
+    /// Mirrors the app repository's raw-row mapping to the Domain raw-record
+    /// type the shared derivation consumes.
+    private func rawSamples(_ samples: [ActivitySample]) -> [MonitoringRawSample] {
+        samples.map { sample in
+            MonitoringRawSample(
+                timestamp: sample.timestamp,
+                activityType: sample.activityType,
+                steps: sample.steps,
+                calories: sample.calories,
+                activeCalories: sample.activeCalories,
+                moderateMinutes: sample.moderateActivityMinutes,
+                vigorousMinutes: sample.vigorousActivityMinutes,
+                distance: sample.distance,
+                ascent: sample.ascent,
+                descent: sample.descent,
+                activeTime: sample.activeTime
+            )
+        }
     }
 
     /// Mirrors the app repository's typed fetch: every row of the query, or

@@ -101,6 +101,30 @@ widget extension instead of the app's private Application Support directory,
 so both targets open the same store. The move involved no data migration:
 existing on-device data is not carried over and users re-sync.
 
+### Health stats data
+
+Monitoring records synced from the watch carry cumulative per-day counters
+per activity bucket: each record re-states its bucket's running total since
+midnight (steps, calories, distance, active time, and similar) rather than
+a per-interval value. The store keeps the raw records exactly as the watch
+sends them, and one shared read-time derivation — used by the app, the
+home-screen widget, and the graph series so they cannot diverge — interprets
+them:
+
+- Values at a timestamp are combined across activity buckets.
+- A derived value of zero means no data: it is never plotted or counted,
+  so charts show gaps instead of zero bars.
+- Daily totals are the day's maximum (latest) cumulative value — never a
+  sum of the day's records.
+- Graph ranges follow the cumulative semantics: the day range plots the
+  rising cumulative curve, week and month plot daily bars of day totals,
+  and the year plots monthly sums of daily totals. Raw cumulative points
+  are never summed into any bucket or total.
+- Heart rate stays a per-interval metric and is not part of the derivation.
+
+Because the raw records are preserved as sent, the store can be wiped and
+re-synced at any time, and a future semantics fix needs no data migration.
+
 ### Concurrency model
 
 Each layer runs on its own execution domain so the UI never does background

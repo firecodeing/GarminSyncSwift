@@ -10,6 +10,10 @@ public protocol HealthStatsRepository: Sendable {
     func latestHeartRate(deviceId: String) async -> HeartRatePoint?
     /// Heart-rate samples at or after `since`, ascending by timestamp.
     func heartRateHistory(deviceId: String, since: Date) async -> [HeartRatePoint]
+    /// Raw activity samples at or after `since`, ascending by timestamp,
+    /// with same-timestamp stored rows constructed GB-style (the additive
+    /// fields summed across the rows sharing a timestamp).
+    func activitySampleHistory(deviceId: String, since: Date) async -> [ActivitySamplePoint]
     /// Per-calendar-day activity totals at or after `since`.
     func dailyActivityTotals(deviceId: String, since: Date) async -> [DailyActivityTotal]
     /// Sleep sessions at or after `since`, ascending by start date, with

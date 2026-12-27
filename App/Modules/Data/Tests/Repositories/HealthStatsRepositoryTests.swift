@@ -235,6 +235,94 @@ struct HealthStatsRepositoryTests {
     }
 
     @Test
+    func activitySampleHistoryIsAscendingAndRespectsSinceWindow() async throws {
+        let service = try makeService()
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(120), steps: 30)
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(-60), steps: 10)
+            try insertSample(db, device: device, timestamp: base, steps: 20)
+        }
+
+        let history = await service.activitySampleHistory(deviceId: "device-1", since: base)
+
+        #expect(history == [
+            ActivitySamplePoint(timestamp: base, steps: 20),
+            ActivitySamplePoint(timestamp: base.addingTimeInterval(120), steps: 30),
+        ])
+    }
+
+    @Test
+    func activitySampleHistorySumsSameTimestampRowsGBStyle() async throws {
+        let service = try makeService()
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            // Two rows share one timestamp (the schema permits duplicate
+            // timestamps): their additive fields are summed GB-style.
+            try insertSample(
+                db, device: device, timestamp: base,
+                steps: 100, calories: 10, activeCalories: 5,
+                moderateMinutes: 10, vigorousMinutes: 2, distance: 500, ascent: 20
+            )
+            try insertSample(
+                db, device: device, timestamp: base,
+                steps: 250, calories: 30, activeCalories: 12,
+                moderateMinutes: 25, vigorousMinutes: 5, distance: 900, ascent: 45
+            )
+            // A single-row timestamp passes through unchanged.
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(60), steps: 50)
+        }
+
+        let history = await service.activitySampleHistory(deviceId: "device-1", since: base)
+
+        #expect(history == [
+            ActivitySamplePoint(
+                timestamp: base,
+                steps: 350, calories: 40, activeCalories: 17,
+                moderateMinutes: 35, vigorousMinutes: 7, distance: 1_400, ascent: 65
+            ),
+            ActivitySamplePoint(timestamp: base.addingTimeInterval(60), steps: 50),
+        ])
+    }
+
+    @Test
+    func activitySampleHistorySumsToTheDailyTotalsPerDay() async throws {
+        // Both queries sum the same stored samples, so a day's summed raw
+        // samples equal the day's daily total (the graph month bucket and
+        // the hero read the same quantity).
+        let service = try makeService()
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(
+                db, device: device, timestamp: day.addingTimeInterval(3_600),
+                steps: 100, calories: 10, activeCalories: 5, moderateMinutes: 10,
+                vigorousMinutes: 2, distance: 500, ascent: 20
+            )
+            try insertSample(
+                db, device: device, timestamp: day.addingTimeInterval(7_200),
+                steps: 250, calories: 30, activeCalories: 12, moderateMinutes: 25,
+                vigorousMinutes: 5, distance: 900, ascent: 45
+            )
+        }
+
+        let history = await service.activitySampleHistory(deviceId: "device-1", since: day)
+        let totals = await service.dailyActivityTotals(deviceId: "device-1", since: day)
+
+        #expect(totals.count == 1)
+        #expect(totals[0].steps == history.compactMap(\.steps).reduce(0, +))
+        #expect(totals[0].calories == history.compactMap(\.calories).reduce(0.0, +))
+        #expect(totals[0].activeCalories == Double(history.compactMap(\.activeCalories).reduce(0, +)))
+        #expect(totals[0].moderateMinutes == history.compactMap(\.moderateMinutes).reduce(0, +))
+        #expect(totals[0].vigorousMinutes == history.compactMap(\.vigorousMinutes).reduce(0, +))
+        #expect(totals[0].distance == history.compactMap(\.distance).reduce(0.0, +))
+        #expect(totals[0].ascent == history.compactMap(\.ascent).reduce(0.0, +))
+    }
+
+    @Test
     func dailyTotalsSumIntervalSamplesPerDay() async throws {
         let service = try makeService()
         let calendar = Calendar.current
@@ -334,12 +422,14 @@ struct HealthStatsRepositoryTests {
 
         let point = await service.latestHeartRate(deviceId: "unknown")
         let history = await service.heartRateHistory(deviceId: "unknown", since: Date())
+        let samples = await service.activitySampleHistory(deviceId: "unknown", since: Date())
         let totals = await service.dailyActivityTotals(deviceId: "unknown", since: Date())
         let sleep = await service.sleepSessionTotals(deviceId: "unknown", since: Date())
         let hrv = await service.hrvPoints(deviceId: "unknown", since: Date())
 
         #expect(point == nil)
         #expect(history.isEmpty)
+        #expect(samples.isEmpty)
         #expect(totals.isEmpty)
         #expect(sleep.isEmpty)
         #expect(hrv.isEmpty)

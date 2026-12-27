@@ -33,6 +33,38 @@ extension SyncPersistenceService: HealthStatsRepository {
         }
     }
 
+    public func activitySampleHistory(deviceId: String, since: Date) async -> [ActivitySamplePoint] {
+        guard let uuid = await deviceUUID(deviceId: deviceId) else { return [] }
+        let rows = fetchRows(
+            ActivitySample
+                .where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
+                .order { $0.timestamp.asc() }
+        )
+        // Read-time GB-style construction: the schema permits duplicate
+        // timestamps (no UNIQUE on (deviceID, timestamp)), and
+        // Gadgetbridge merges same-timestamp records by summing the
+        // additive fields. Group by exact timestamp and sum each
+        // additive field across the group; a single-row timestamp
+        // passes through unchanged.
+        var rowsByTimestamp: [Date: [ActivitySample]] = [:]
+        for row in rows {
+            rowsByTimestamp[row.timestamp, default: []].append(row)
+        }
+        return rowsByTimestamp.keys.sorted().map { timestamp in
+            let group = rowsByTimestamp[timestamp] ?? []
+            return ActivitySamplePoint(
+                timestamp: timestamp,
+                steps: sumValues(group.compactMap(\.steps)),
+                calories: sumValues(group.compactMap(\.calories)),
+                activeCalories: sumValues(group.compactMap(\.activeCalories)),
+                moderateMinutes: sumValues(group.compactMap(\.moderateActivityMinutes)),
+                vigorousMinutes: sumValues(group.compactMap(\.vigorousActivityMinutes)),
+                distance: sumValues(group.compactMap(\.distance)),
+                ascent: sumValues(group.compactMap(\.ascent))
+            )
+        }
+    }
+
     public func dailyActivityTotals(deviceId: String, since: Date) async -> [DailyActivityTotal] {
         guard let uuid = await deviceUUID(deviceId: deviceId) else { return [] }
         let calendar = Calendar.current

@@ -14,11 +14,13 @@ public protocol GraphSeriesUseCaseProtocol: Sendable {
 
 /// Composes the existing range-capable repositories into per-range graph
 /// series: windowing, bucketing and aggregation live here so the detail
-/// views only render. Bucketing rules: the day range keeps raw samples
-/// (aggregated into hourly buckets past the raw threshold), the week range
-/// uses hourly buckets, the month range uses daily buckets, and the year
-/// range uses daily buckets for line metrics and monthly aggregates for
-/// bar metrics.
+/// views only render. Bucketing rules: line metrics keep raw samples for
+/// the day range below the raw threshold (hourly buckets past it), the
+/// week range uses hourly buckets, and the month and year ranges use
+/// daily buckets. Activity metrics plot the stored per-sample series:
+/// the day range always keeps the raw per-sample points at their native
+/// granularity, the week range sums into hourly buckets, the month range
+/// into daily buckets and the year range into monthly sums.
 ///
 /// Not Main-actor-isolated: bucketing and aggregation run on the caller's
 /// executor — presentation invokes `execute` from a `Task { @concurrent }`
@@ -26,7 +28,8 @@ public protocol GraphSeriesUseCaseProtocol: Sendable {
 /// samples on the Main actor.
 public struct GraphSeries: GraphSeriesUseCaseProtocol {
     /// Raw sample counts above this aggregate into buckets instead of
-    /// plotting raw points.
+    /// plotting raw points (line metrics only — activity metrics always
+    /// plot the raw per-sample series for the day range).
     private static let rawPointThreshold = 500
 
     private let healthStatsRepository: any HealthStatsRepository
@@ -163,12 +166,16 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
         )
     }
 
-    // MARK: - Activity totals (steps, calories, active calories, intensive minutes)
+    // MARK: - Activity samples (steps, calories, active calories, intensive minutes)
 
-    /// Activity bar series from the persisted daily totals. The day range
-    /// shows today's single total (no hourly activity data is persisted, so
-    /// no hourly breakdown is fabricated), the week and month ranges show
-    /// the daily bars, and the year range shows monthly sums.
+    /// Activity bar series from the stored per-sample history (constructed
+    /// GB-style by the repository: same-timestamp rows summed). The day
+    /// range always keeps the raw per-sample points at their native
+    /// minute-level granularity — never hourly buckets, a single daily
+    /// total, or a threshold fallback — the week range sums into hourly
+    /// buckets, the month range into daily buckets and the year range
+    /// into monthly sums. Samples lacking the metric's value produce no
+    /// point, never a fabricated zero.
     private func activitySnapshot(
         deviceId: String,
         metric: GraphSeriesSnapshot.Metric,
@@ -176,70 +183,52 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
         start: Date,
         now: Date
     ) async -> GraphSeriesSnapshot {
-        let totals = await healthStatsRepository.dailyActivityTotals(deviceId: deviceId, since: start)
-            .filter { $0.date >= start && $0.date <= now }
-            .sorted { $0.date < $1.date }
-        let points: [GraphSeriesSnapshot.Point]
+        let samples = await healthStatsRepository.activitySampleHistory(deviceId: deviceId, since: start)
+            .filter { $0.timestamp >= start && $0.timestamp <= now }
+            .sorted { $0.timestamp < $1.timestamp }
+        let raw = samples.compactMap { sample -> GraphSample? in
+            guard let value = activityValue(for: metric, of: sample) else { return nil }
+            return GraphSample(date: sample.timestamp, value: value)
+        }
+        let unit: BucketUnit
         switch range {
         case .day:
-            let today = Calendar.current.startOfDay(for: now)
-            points = totals.filter { $0.date == today }.compactMap { total in
-                activityValue(for: metric, of: total).map {
-                    GraphSeriesSnapshot.Point(date: today, value: $0)
-                }
-            }
-        case .week, .month:
-            points = totals.compactMap { total in
-                activityValue(for: metric, of: total).map {
-                    GraphSeriesSnapshot.Point(date: total.date, value: $0)
-                }
-            }
+            unit = .raw
+        case .week:
+            unit = .hour
+        case .month:
+            unit = .day
         case .year:
-            points = monthlyActivitySums(totals, metric: metric)
+            unit = .month
         }
-        return GraphSeriesSnapshot(metric: metric, range: range, points: points)
+        return GraphSeriesSnapshot(
+            metric: metric,
+            range: range,
+            points: aggregate(raw, unit: unit, aggregation: .sum)
+        )
     }
 
-    /// The persisted value of one daily total for the metric, or nil when
-    /// the day carries no value for it.
+    /// The value of one raw activity sample for the metric, or nil when
+    /// the sample carries no value for it (the sample then produces no
+    /// point — values are never fabricated).
     private func activityValue(
         for metric: GraphSeriesSnapshot.Metric,
-        of total: DailyActivityTotal
+        of sample: ActivitySamplePoint
     ) -> Double? {
         switch metric {
         case .steps:
-            return total.steps.map { Double($0) }
+            return sample.steps.map { Double($0) }
         case .calories:
-            return total.calories
+            return sample.calories
         case .activeCalories:
-            return total.activeCalories
+            return sample.activeCalories.map { Double($0) }
         case .intensiveMinutes:
-            if total.moderateMinutes == nil && total.vigorousMinutes == nil {
+            if sample.moderateMinutes == nil && sample.vigorousMinutes == nil {
                 return nil
             }
-            return Double((total.moderateMinutes ?? 0) + (total.vigorousMinutes ?? 0))
+            return Double((sample.moderateMinutes ?? 0) + (sample.vigorousMinutes ?? 0))
         default:
             return nil
-        }
-    }
-
-    /// Sums the daily totals per calendar month for the year range (12
-    /// bars). Months with no value for the metric are skipped, never
-    /// fabricated.
-    private func monthlyActivitySums(
-        _ totals: [DailyActivityTotal],
-        metric: GraphSeriesSnapshot.Metric
-    ) -> [GraphSeriesSnapshot.Point] {
-        let calendar = Calendar.current
-        var sums: [Date: Double] = [:]
-        for total in totals {
-            guard let value = activityValue(for: metric, of: total) else { continue }
-            let components = calendar.dateComponents([.year, .month], from: total.date)
-            guard let month = calendar.date(from: components) else { continue }
-            sums[month, default: 0] += value
-        }
-        return sums.keys.sorted().map { month in
-            GraphSeriesSnapshot.Point(date: month, value: sums[month] ?? 0)
         }
     }
 

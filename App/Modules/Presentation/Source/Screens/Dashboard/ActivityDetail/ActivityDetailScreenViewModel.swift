@@ -72,10 +72,10 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
 
     /// Loads the daily totals of the navigation window and the bucketed
     /// series of every chart metric for the selected range. The Day range
-    /// is anchored mid-day of the selected day so its single total is
-    /// exactly that day; the other ranges are rolling windows ending
-    /// today. The heavy aggregation runs in a `@concurrent` task so it
-    /// never occupies the Main actor.
+    /// is anchored at the end of the selected day so its rolling 24 h
+    /// window is exactly that day; the other ranges are rolling windows
+    /// ending today. The heavy aggregation runs in a `@concurrent` task so
+    /// it never occupies the Main actor.
     func load() async {
         hasLoaded = true
         guard let deviceId = dataDeviceId else {
@@ -89,7 +89,7 @@ public final class ActivityDetailScreenViewModel: ObservableObject {
         let windowStart = calendar.date(byAdding: .day, value: -Self.navigationWindowDays, to: today) ?? today
         let day = calendar.startOfDay(for: selectedDate)
         let anchor = selectedRange == .day
-            ? day.addingTimeInterval(12 * 3_600)
+            ? calendar.date(byAdding: .day, value: 1, to: day) ?? Date()
             : Date()
         let range = selectedRange
         let useCase = activityDetailUseCase

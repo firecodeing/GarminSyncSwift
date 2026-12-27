@@ -179,6 +179,26 @@ struct SharedStoreHealthStatsRepositoryTests {
     }
 
     @Test
+    func activitySampleHistorySumsSameTimestampRowsGBStyle() async throws {
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        let repo = try withSeededQueue { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            // Mirrors the app repository's read-time GB-style construction:
+            // same-timestamp rows are merged by summing the additive fields.
+            try insertSample(db, device: device, timestamp: base, steps: 100, calories: 10)
+            try insertSample(db, device: device, timestamp: base, steps: 250, calories: 30)
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(60), steps: 50)
+        }
+
+        let history = await repo.activitySampleHistory(deviceId: "device-1", since: base)
+
+        #expect(history == [
+            ActivitySamplePoint(timestamp: base, steps: 350, calories: 40),
+            ActivitySamplePoint(timestamp: base.addingTimeInterval(60), steps: 50),
+        ])
+    }
+
+    @Test
     func dailyTotalsTakeDayMaximumCumulativeValue() async throws {
         let calendar = Calendar.current
         let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))

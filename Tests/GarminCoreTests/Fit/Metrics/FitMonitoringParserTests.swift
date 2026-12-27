@@ -49,51 +49,99 @@ struct FitMonitoringParserTests {
     @Test
     func timestamp16ComputesFromLastFullTimestamp() throws {
         let parser = FitMonitoringParser()
-        try parser.parse(Self.monitoringFixture(
-            fullTimestamp: 3_600,
-            entries: [3_720]
-        ))
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(27, 60), // heart rate
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint16(26, 3_720), // timestamp16
+                FitTestMessageWriter.uint8(27, 62), // heart rate
+            ]),
+        ]))
 
         #expect(parser.samples.count == 2)
         let first = try #require(parser.samples.first)
         #expect(first.date == Date(timeIntervalSince1970: 3_600 + 631_065_600))
+        #expect(first.heartRate == 60)
         let second = try #require(parser.samples.last)
         #expect(second.date == Date(timeIntervalSince1970: 3_720 + 631_065_600))
+        #expect(second.heartRate == 62)
     }
 
     @Test
     func timestamp16RolloverAdvancesByWrappedDifference() throws {
         let parser = FitMonitoringParser()
-        try parser.parse(Self.monitoringFixture(
-            fullTimestamp: 131_072 + 60_000,
-            entries: [100]
-        ))
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 131_072 + 60_000), // timestamp
+                FitTestMessageWriter.uint8(27, 60), // heart rate
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint16(26, 100), // timestamp16
+                FitTestMessageWriter.uint8(27, 61), // heart rate
+            ]),
+        ]))
 
         #expect(parser.samples.count == 2)
         let second = try #require(parser.samples.last)
         #expect(second.date == Date(timeIntervalSince1970: 131_072 + 60_000 + 5_636 + 631_065_600))
+        #expect(second.heartRate == 61)
     }
 
     @Test
-    func monitoringWithoutTimestampInheritsLastTimestamp() throws {
+    func monitoringWithoutTimestampMergesIntoTheRunningReferenceSample() throws {
         let parser = FitMonitoringParser()
-        try parser.parse(Self.monitoringFixture(
-            fullTimestamp: 3_600,
-            entries: [nil]
-        ))
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(27, 60), // heart rate
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint16(19, 250), // active calories, no timestamp of its own
+            ]),
+        ]))
 
-        #expect(parser.samples.count == 2)
-        #expect(parser.samples.compactMap(\.date).count == 2)
-        #expect(parser.samples.last?.date == parser.samples.first?.date)
+        // The second record inherits the running reference (3_600) and
+        // merges into the same-timestamp sample instead of producing its
+        // own: one sample per resolved timestamp.
+        #expect(parser.samples.count == 1)
+        let sample = try #require(parser.samples.first)
+        #expect(sample.date == Self.date(3_600))
+        #expect(sample.heartRate == 60)
+        #expect(sample.activeCalories == 250)
     }
 
     @Test
-    func monitoringWithoutAnyTimestampHasNoDate() throws {
+    func monitoringWithoutAnyTimestampKeepsANilDateSample() throws {
         let parser = FitMonitoringParser()
-        try parser.parse(Self.monitoringFixture(fullTimestamp: nil, entries: [nil]))
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint8(27, 60), // heart rate, no timestamp anywhere
+            ]),
+        ]))
 
         #expect(parser.samples.count == 1)
-        #expect(parser.samples.first?.date == nil)
+        let sample = try #require(parser.samples.first)
+        #expect(sample.date == nil)
+        #expect(sample.heartRate == 60)
+    }
+
+    @Test
+    func monitoringRecordWithoutValuesIsSkipped() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp only, no values
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // same timestamp, still no values
+            ]),
+        ]))
+
+        // Gadgetbridge's "ignore empty samples": a constructed sample
+        // carrying no values at all produces no output.
+        #expect(parser.samples.isEmpty)
     }
 
     @Test
@@ -163,10 +211,16 @@ struct FitMonitoringParserTests {
     @Test
     func monitoringSampleWithoutActiveCaloriesFieldHasNil() throws {
         let parser = FitMonitoringParser()
-        try parser.parse(Self.monitoringFixture(
-            fullTimestamp: 3_600,
-            entries: [3_720]
-        ))
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(27, 60), // heart rate
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint16(26, 3_720), // timestamp16
+                FitTestMessageWriter.uint8(27, 62), // heart rate
+            ]),
+        ]))
 
         #expect(parser.samples.count == 2)
         #expect(parser.samples.allSatisfy { $0.activeCalories == nil })
@@ -385,7 +439,15 @@ struct FitMonitoringParserTests {
         let parser = FitMonitoringParser()
         try parser.parse([UInt8](data))
 
-        #expect(parser.samples.count == 230)
+        // The fixture's 230 monitoring records resolve to 171 distinct
+        // timestamps: records sharing a timestamp are merged GB-style
+        // into one sample each (the fixture carries up to four records
+        // at one timestamp), and empty constructed samples are skipped.
+        #expect(parser.samples.count == 171)
+        let dates = parser.samples.compactMap(\.date)
+        #expect(dates.count == parser.samples.count)
+        #expect(dates == dates.sorted())
+        #expect(Set(dates).count == dates.count)
         #expect(parser.restingHeartRates.count == 2)
         #expect(parser.restingMetabolicRates.count == 1)
         #expect(parser.stresses.count == 240)
@@ -445,6 +507,167 @@ struct FitMonitoringParserTests {
         #expect(sample.cycles == 150.0)
     }
 
+    // MARK: - GB-style same-timestamp construction
+
+    @Test
+    func sameTimestampRecordsFromDifferentActivityTypesAreSummed() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(5, 1, baseType: .enumType), // activityType: running
+                FitTestMessageWriter.uint32(3, 300), // cycles (scale 2) -> 150.0
+                FitTestMessageWriter.uint32(2, 20_000), // distance (scale 100) -> 200 m
+                FitTestMessageWriter.uint16(19, 100), // active calories
+                FitTestMessageWriter.uint8(27, 60), // heart rate
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // same timestamp
+                FitTestMessageWriter.uint8(5, 2, baseType: .enumType), // activityType: cycling
+                FitTestMessageWriter.uint32(3, 100), // cycles (scale 2) -> 50.0
+                FitTestMessageWriter.uint32(2, 10_000), // distance (scale 100) -> 100 m
+                FitTestMessageWriter.uint16(19, 50), // active calories
+                FitTestMessageWriter.uint8(27, 70), // heart rate
+            ]),
+        ]))
+
+        // One sample per timestamp: the per-activity-type values are
+        // summed across activity types (Gadgetbridge's maps).
+        #expect(parser.samples.count == 1)
+        let sample = try #require(parser.samples.first)
+        #expect(sample.steps == 400) // round((150 + 50) * 2)
+        #expect(sample.cycles == 200.0) // summed across the records
+        #expect(sample.distance == 300.0) // 200 m + 100 m
+        #expect(sample.activeCalories == 150)
+        #expect(sample.heartRate == 70) // last non-null
+    }
+
+    @Test
+    func sameTimestampRecordsFromOneActivityTypeKeepTheLatestCumulativeValues() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(5, 1, baseType: .enumType), // activityType: running
+                FitTestMessageWriter.uint32(3, 200), // cycles (scale 2) -> 100.0
+                FitTestMessageWriter.uint16(19, 100), // active calories
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // same timestamp, same activity
+                FitTestMessageWriter.uint8(5, 1, baseType: .enumType), // activityType: running
+                FitTestMessageWriter.uint32(3, 300), // cycles (scale 2) -> 150.0
+                FitTestMessageWriter.uint16(19, 160), // active calories
+            ]),
+        ]))
+
+        // Cycles and active calories are cumulative per activity: the
+        // latest value per activity type is kept, not summed.
+        #expect(parser.samples.count == 1)
+        let sample = try #require(parser.samples.first)
+        #expect(sample.steps == 300) // round(150 * 2), not (100 + 150) * 2
+        #expect(sample.activeCalories == 160)
+        #expect(sample.cycles == 250.0) // the sample's cycles field sums the records
+    }
+
+    @Test
+    func intensityMinutesAreSummedAcrossRecordsAtATimestamp() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint16(33, 10), // moderate minutes
+                FitTestMessageWriter.uint16(34, 5), // vigorous minutes
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // same timestamp
+                FitTestMessageWriter.uint16(33, 20), // moderate minutes
+                FitTestMessageWriter.uint16(34, 7), // vigorous minutes
+            ]),
+        ]))
+
+        #expect(parser.samples.count == 1)
+        let sample = try #require(parser.samples.first)
+        #expect(sample.moderateActivityMinutes == 30)
+        #expect(sample.vigorousActivityMinutes == 12)
+    }
+
+    @Test
+    func heartRateIsTheLastNonNullValueAtATimestamp() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(27, 60), // heart rate
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // same timestamp
+                FitTestMessageWriter.uint8(27, 70), // heart rate
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // same timestamp, no heart rate
+                FitTestMessageWriter.uint16(19, 50), // active calories
+            ]),
+        ]))
+
+        #expect(parser.samples.count == 1)
+        let sample = try #require(parser.samples.first)
+        #expect(sample.heartRate == 70) // a later record without a value does not clear it
+    }
+
+    @Test
+    func perActivityTypeCumulativeValuesCarryAcrossTimestamps() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(5, 1, baseType: .enumType), // activityType: running
+                FitTestMessageWriter.uint32(3, 300), // cycles (scale 2) -> 150.0
+                FitTestMessageWriter.uint8(27, 60), // heart rate
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_660), // later timestamp
+                FitTestMessageWriter.uint8(5, 1, baseType: .enumType), // activityType: running
+                FitTestMessageWriter.uint8(27, 62), // heart rate, no cycles
+            ]),
+        ]))
+
+        #expect(parser.samples.count == 2)
+        let later = try #require(parser.samples.last)
+        // Gadgetbridge's per-activity maps run across the whole file:
+        // the running total of steps carries into the later sample even
+        // though that record carries no cycles of its own.
+        #expect(later.steps == 300)
+        #expect(later.cycles == nil)
+        #expect(later.heartRate == 62)
+    }
+
+    @Test
+    func parsingTheSameFileTwiceProducesIdenticalSamples() throws {
+        let data = FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(5, 1, baseType: .enumType), // activityType: running
+                FitTestMessageWriter.uint32(3, 300), // cycles (scale 2) -> 150.0
+                FitTestMessageWriter.uint8(27, 60), // heart rate
+            ]),
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // same timestamp, other activity
+                FitTestMessageWriter.uint8(5, 2, baseType: .enumType), // activityType: cycling
+                FitTestMessageWriter.uint32(3, 100), // cycles (scale 2) -> 50.0
+            ]),
+        ])
+        let first = FitMonitoringParser()
+        try first.parse(data)
+        let second = FitMonitoringParser()
+        try second.parse(data)
+
+        // Deterministic construction: a re-import produces the same
+        // samples, so the timestamp-keyed, fill-only-nil persistence
+        // merge stays idempotent.
+        #expect(first.samples == second.samples)
+        #expect(first.samples.count == 1)
+    }
+
     // MARK: - Heart rate from hr/record messages in monitoring files
 
     @Test
@@ -464,6 +687,7 @@ struct FitMonitoringParserTests {
             ]),
             .init(globalNumber: 55, fields: [
                 FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(27, 60), // heart rate
             ]),
         ]))
 
@@ -476,6 +700,7 @@ struct FitMonitoringParserTests {
         #expect(record.heartRate == 95)
         // The hr/record messages do not add monitoring samples.
         #expect(parser.samples.count == 1)
+        #expect(parser.samples.first?.heartRate == 60)
     }
 
     @Test

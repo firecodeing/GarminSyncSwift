@@ -57,6 +57,34 @@ struct SharedStoreHealthStatsRepository: HealthStatsRepository {
         }
     }
 
+    func activitySampleHistory(deviceId: String, since: Date) async -> [ActivitySamplePoint] {
+        guard let uuid = deviceUUID(deviceId: deviceId) else { return [] }
+        let rows = fetchRows(
+            ActivitySample
+                .where { $0.deviceID.eq(uuid) && $0.timestamp >= since }
+                .order { $0.timestamp.asc() }
+        )
+        // Mirrors the app repository's read-time GB-style construction:
+        // same-timestamp rows are merged by summing the additive fields.
+        var rowsByTimestamp: [Date: [ActivitySample]] = [:]
+        for row in rows {
+            rowsByTimestamp[row.timestamp, default: []].append(row)
+        }
+        return rowsByTimestamp.keys.sorted().map { timestamp in
+            let group = rowsByTimestamp[timestamp] ?? []
+            return ActivitySamplePoint(
+                timestamp: timestamp,
+                steps: sumValues(group.compactMap(\.steps)),
+                calories: sumValues(group.compactMap(\.calories)),
+                activeCalories: sumValues(group.compactMap(\.activeCalories)),
+                moderateMinutes: sumValues(group.compactMap(\.moderateActivityMinutes)),
+                vigorousMinutes: sumValues(group.compactMap(\.vigorousActivityMinutes)),
+                distance: sumValues(group.compactMap(\.distance)),
+                ascent: sumValues(group.compactMap(\.ascent))
+            )
+        }
+    }
+
     func dailyActivityTotals(deviceId: String, since: Date) async -> [DailyActivityTotal] {
         guard let uuid = deviceUUID(deviceId: deviceId) else { return [] }
         let calendar = Calendar.current
@@ -129,6 +157,12 @@ struct SharedStoreHealthStatsRepository: HealthStatsRepository {
             .first { $0.type == .calories }?.value.map { Int($0) }
         guard stepsGoal != nil || activeEnergyGoal != nil else { return nil }
         return MyDayStatsSnapshot.Goals(stepsGoal: stepsGoal, activeEnergyGoal: activeEnergyGoal)
+    }
+
+    /// Sums per-interval values, yielding `nil` when the timestamp group
+    /// has no value for the field.
+    private func sumValues<T: Numeric>(_ values: [T]) -> T? {
+        values.isEmpty ? nil : values.reduce(.zero, +)
     }
 
     /// The UUID of the device row with the given `deviceId`, resolved with a

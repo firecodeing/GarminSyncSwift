@@ -65,9 +65,11 @@ struct ActivityDetailScreenViewModelTests {
         #expect(fixture.sut.selectedDate == calendar.startOfDay(for: selected))
         let requests = fixture.graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
-        // The Day range is anchored mid-day of the selected day so its
-        // single total is exactly that day.
-        let expectedAnchor = calendar.startOfDay(for: selected).addingTimeInterval(12 * 3_600)
+        // The Day range is anchored at the end of the selected day so its
+        // rolling 24 h window is exactly that day.
+        let expectedAnchor = try #require(
+            calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: selected))
+        )
         #expect(requests.allSatisfy { $0.now == expectedAnchor })
     }
 

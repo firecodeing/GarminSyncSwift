@@ -14,7 +14,10 @@ struct FitFileImportServiceTests {
     private static let noTypeFitBase64 = "DiDnUgcAAAAuRklUjYxAAAAAAAAAQcQ="
     /// A monitoring file (file_id + one monitoring message), parsed with
     /// the `.monitorDaily` type by the coarse import-operation tests.
-    private static let monitoringFitBase64 = "DiDnUhkAAAAuRklUDQxAAAAAAAEAAQAAD0AAADcAAf0EhgAARsMjuN8="
+    // A monitoringA file whose single monitoring record carries a
+    // timestamp and a heart rate — a record without values is dropped by
+    // the parser's GB-style empty-sample filter and persists nothing.
+    private static let monitoringFitBase64 = "DiDnUh0AAAAuRklUDP9AAAAAAAEAAQAAD0AAADcAAv0EhhsBAgAQDgAAPHxv"
 
     private struct Fixture {
         let service: FitFileImportService

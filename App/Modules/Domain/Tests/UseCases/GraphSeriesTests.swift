@@ -288,47 +288,85 @@ struct GraphSeriesTests {
         #expect(snapshot.markers.map(\.title) == ["Run"])
     }
 
-    // MARK: - Activity totals
+    // MARK: - Activity samples
 
     @Test
-    func activityDayRangeShowsTodaySingleTotal() async throws {
+    func activityDayRangeKeepsRawPerSamplePointsPastTheThreshold() async throws {
         let (useCase, healthStats, _) = makeUseCase()
         let now = fixedDate(hour: 12)
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
-        healthStats.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = [
-            DailyActivityTotal(date: yesterday, steps: 900, calories: 300),
-            DailyActivityTotal(date: today, steps: 500, calories: 120),
-        ]
+        // 600 minute-level samples across the day's first 10 hours —
+        // past the line metrics' 500-sample raw threshold.
+        let samples = (0..<600).map { minute in
+            ActivitySamplePoint(
+                timestamp: calendar.date(byAdding: .minute, value: minute, to: today) ?? today,
+                steps: 10 + minute
+            )
+        }
+        healthStats.activitySampleHistoryDeviceIdStringSinceDateActivitySamplePointReturnValue = samples
 
         let snapshot = await useCase.execute(deviceId: "device-1", metric: .steps, range: .day, now: now)
 
-        #expect(snapshot.points == [GraphSeriesSnapshot.Point(date: today, value: 500)])
+        // AC2.1: the day range always keeps the raw per-sample points —
+        // no hourly buckets, no single daily total, no threshold fallback.
+        #expect(snapshot.points.count == 600)
+        #expect(snapshot.points.first?.value == 10)
+        #expect(snapshot.points.last?.value == 609)
+        // The activity series no longer reads the daily totals.
+        #expect(healthStats.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalCallsCount == 0)
     }
 
     @Test
-    func activityWeekRangeShowsDailyBars() async throws {
+    func activityWeekRangeSumsIntoHourlyBuckets() async throws {
         let (useCase, healthStats, _) = makeUseCase()
         let now = fixedDate(hour: 12)
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
-        healthStats.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = [
-            DailyActivityTotal(date: yesterday, steps: 900, calories: 300),
-            DailyActivityTotal(date: today, steps: 500, calories: 120),
+        let hourA = calendar.date(byAdding: .hour, value: 8, to: today) ?? today
+        let hourB = calendar.date(byAdding: .hour, value: 9, to: today) ?? today
+        healthStats.activitySampleHistoryDeviceIdStringSinceDateActivitySamplePointReturnValue = [
+            ActivitySamplePoint(timestamp: hourA, steps: 100),
+            ActivitySamplePoint(timestamp: hourA.addingTimeInterval(60), steps: 50),
+            ActivitySamplePoint(timestamp: hourB, steps: 200),
         ]
 
         let snapshot = await useCase.execute(deviceId: "device-1", metric: .steps, range: .week, now: now)
 
+        // AC2.2: week points are hourly bucket starts with summed values.
+        #expect(snapshot.points.count == 2)
+        #expect(snapshot.points[0].date == hourA)
+        #expect(snapshot.points[0].value == 150)
+        #expect(snapshot.points[1].date == hourB)
+        #expect(snapshot.points[1].value == 200)
+    }
+
+    @Test
+    func activityMonthRangeSumsIntoDailyBuckets() async throws {
+        let (useCase, healthStats, _) = makeUseCase()
+        let now = fixedDate(hour: 12)
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        healthStats.activitySampleHistoryDeviceIdStringSinceDateActivitySamplePointReturnValue = [
+            ActivitySamplePoint(timestamp: today.addingTimeInterval(3_600), steps: 100),
+            ActivitySamplePoint(timestamp: today.addingTimeInterval(7_200), steps: 140),
+            ActivitySamplePoint(timestamp: yesterday.addingTimeInterval(3_600), steps: 80),
+        ]
+
+        let snapshot = await useCase.execute(deviceId: "device-1", metric: .steps, range: .month, now: now)
+
+        // AC2.2/AC2.4: month points are daily bucket starts; each bucket
+        // sums the day's samples — the same sum dailyActivityTotals
+        // reports for that day (both sum the same stored samples).
         #expect(snapshot.points == [
-            GraphSeriesSnapshot.Point(date: yesterday, value: 900),
-            GraphSeriesSnapshot.Point(date: today, value: 500),
+            GraphSeriesSnapshot.Point(date: yesterday, value: 80),
+            GraphSeriesSnapshot.Point(date: today, value: 240),
         ])
     }
 
     @Test
-    func activityYearRangeAggregatesMonthlySums() async throws {
+    func activityYearRangeSumsIntoMonthlyBuckets() async throws {
         let (useCase, healthStats, _) = makeUseCase()
         let now = fixedDate(hour: 12)
         let calendar = Calendar.current
@@ -348,14 +386,16 @@ struct GraphSeriesTests {
         let recentDay = calendar.date(
             from: DateComponents(year: recentComponents.year, month: recentComponents.month, day: 5)
         ) ?? recentMonth
-        healthStats.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = [
-            DailyActivityTotal(date: olderDay, steps: 100, calories: 40),
-            DailyActivityTotal(date: olderDayLater, steps: 200, calories: 60),
-            DailyActivityTotal(date: recentDay, steps: 50, calories: 30),
+        healthStats.activitySampleHistoryDeviceIdStringSinceDateActivitySamplePointReturnValue = [
+            ActivitySamplePoint(timestamp: olderDay, steps: 100),
+            ActivitySamplePoint(timestamp: olderDayLater, steps: 200),
+            ActivitySamplePoint(timestamp: recentDay, steps: 50),
         ]
 
         let snapshot = await useCase.execute(deviceId: "device-1", metric: .steps, range: .year, now: now)
 
+        // AC2.2/AC5.4: year points are monthly bucket starts (12 monthly
+        // bars at most), never daily points.
         let olderMonthStart = calendar.date(
             from: calendar.dateComponents([.year, .month], from: olderMonth)
         ) ?? olderMonth
@@ -369,32 +409,71 @@ struct GraphSeriesTests {
     }
 
     @Test
-    func intensiveMinutesCombinesModerateAndVigorous() async throws {
+    func activitySamplesWithoutTheMetricValueProduceNoPoint() async throws {
         let (useCase, healthStats, _) = makeUseCase()
         let now = fixedDate(hour: 12)
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
-        healthStats.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = [
-            DailyActivityTotal(date: yesterday, steps: 100, calories: 40),
-            DailyActivityTotal(
-                date: today,
-                steps: 500,
-                calories: 120,
-                moderateMinutes: 20,
-                vigorousMinutes: 5
-            ),
+        let withSteps = ActivitySamplePoint(
+            timestamp: today.addingTimeInterval(3_600),
+            steps: 100
+        )
+        let withCaloriesOnly = ActivitySamplePoint(
+            timestamp: today.addingTimeInterval(7_200),
+            calories: 40
+        )
+        healthStats.activitySampleHistoryDeviceIdStringSinceDateActivitySamplePointReturnValue = [
+            withSteps, withCaloriesOnly,
+        ]
+
+        // AC2.3: a sample lacking the metric's value produces no
+        // zero-valued point — values are never fabricated.
+        let stepsSnapshot = await useCase.execute(deviceId: "device-1", metric: .steps, range: .day, now: now)
+        #expect(stepsSnapshot.points == [
+            GraphSeriesSnapshot.Point(date: withSteps.timestamp, value: 100),
+        ])
+        let caloriesSnapshot = await useCase.execute(
+            deviceId: "device-1",
+            metric: .calories,
+            range: .day,
+            now: now
+        )
+        #expect(caloriesSnapshot.points == [
+            GraphSeriesSnapshot.Point(date: withCaloriesOnly.timestamp, value: 40),
+        ])
+    }
+
+    @Test
+    func activityIntensiveMinutesCombineModerateAndVigorousPerSample() async throws {
+        let (useCase, healthStats, _) = makeUseCase()
+        let now = fixedDate(hour: 12)
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        let withMinutes = ActivitySamplePoint(
+            timestamp: today.addingTimeInterval(3_600),
+            moderateMinutes: 20,
+            vigorousMinutes: 5
+        )
+        let withoutMinutes = ActivitySamplePoint(
+            timestamp: today.addingTimeInterval(7_200),
+            steps: 100
+        )
+        healthStats.activitySampleHistoryDeviceIdStringSinceDateActivitySamplePointReturnValue = [
+            withMinutes, withoutMinutes,
         ]
 
         let snapshot = await useCase.execute(
             deviceId: "device-1",
             metric: .intensiveMinutes,
-            range: .week,
+            range: .day,
             now: now
         )
 
-        // The day without any minutes value is skipped, never fabricated.
-        #expect(snapshot.points == [GraphSeriesSnapshot.Point(date: today, value: 25)])
+        // The sample without any minutes value is skipped, never
+        // fabricated as a zero point.
+        #expect(snapshot.points == [
+            GraphSeriesSnapshot.Point(date: withMinutes.timestamp, value: 25),
+        ])
     }
 
     // MARK: - Sleep
@@ -474,6 +553,7 @@ struct GraphSeriesTests {
     private func makeUseCase() -> (GraphSeries, HealthStatsRepositoryMock, MyDayStatsRepositoryMock) {
         let healthStats = HealthStatsRepositoryMock()
         healthStats.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReturnValue = []
+        healthStats.activitySampleHistoryDeviceIdStringSinceDateActivitySamplePointReturnValue = []
         healthStats.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = []
         let myDay = MyDayStatsRepositoryMock()
         myDay.bodyBatterySamplesDeviceIdStringSinceDateMyDayStatsSnapshotBodyBatteryPointReturnValue = []

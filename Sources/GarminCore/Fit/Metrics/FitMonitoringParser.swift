@@ -70,6 +70,7 @@ public final class FitMonitoringParser {
     public init() {}
 
     public func parse(_ data: [UInt8]) throws {
+        monitoringRecords = []
         let decoder = Decoder(stream: InputStream(data: Data(data)))
         let broadcaster = MesgBroadcaster()
         decoder.addMesgListener(broadcaster)
@@ -85,7 +86,33 @@ public final class FitMonitoringParser {
         broadcaster.addListener(self as MaxMetDataMesgListener)
         broadcaster.addListener(self as MesgListener)
         try decoder.read()
+        constructMonitoringSamples()
     }
+
+    /// One buffered monitoring record, awaiting the end-of-file GB-style
+    /// construction: records sharing a resolved timestamp are merged into
+    /// a single sample (Gadgetbridge's `activitySamplesPerTimestamp`).
+    private struct MonitoringRecord {
+        let date: Date?
+        /// The computed activity-type bucket (Gadgetbridge's
+        /// `getComputedActivityType`): the activityType field, else
+        /// currentActivityTypeIntensity & 0x1F; nil shares the
+        /// NOT_MEASURED bucket.
+        let activityType: Int?
+        let heartRate: UInt8?
+        let calories: UInt16?
+        let activeCalories: UInt16?
+        let cycles: Double?
+        let distance: Double?
+        let activeTime: Double?
+        let ascent: Double?
+        let descent: Double?
+        let moderateActivityMinutes: UInt16?
+        let vigorousActivityMinutes: UInt16?
+    }
+
+    /// The monitoring records of the file being parsed, in file order.
+    private var monitoringRecords: [MonitoringRecord] = []
 
     private func resolvedDate(mesg: MonitoringMesg) -> Date? {
         if let timestamp = mesg.getTimestamp() {
@@ -119,22 +146,150 @@ public final class FitMonitoringParser {
         // totals files often omit, and Gadgetbridge derives steps the same
         // way (round(cycles * 2)). When the subfield gate passes both
         // derivations read the same raw value.
-        let cycles = mesg.getCycles()
-        let steps = cycles.map { UInt32(($0 * 2).rounded()) }
-        samples.append(FitMonitoringSample(
+        monitoringRecords.append(MonitoringRecord(
             date: resolvedDate(mesg: mesg),
+            activityType: Self.computedActivityType(mesg),
             heartRate: mesg.getHeartRate(),
             calories: mesg.getCalories(),
             activeCalories: mesg.getActiveCalories(),
-            steps: steps,
+            cycles: mesg.getCycles(),
             distance: mesg.getDistance(),
-            cycles: cycles,
             activeTime: mesg.getActiveTime(),
             ascent: mesg.getAscent(),
             descent: mesg.getDescent(),
             moderateActivityMinutes: mesg.getModerateActivityMinutes(),
             vigorousActivityMinutes: mesg.getVigorousActivityMinutes()
         ))
+    }
+
+    /// The activity-type bucket of a monitoring record, Gadgetbridge's
+    /// `getComputedActivityType`: the activityType field when present,
+    /// else currentActivityTypeIntensity & 0x1F; nil when the record
+    /// carries neither (those records share the NOT_MEASURED bucket).
+    /// The typed SDK getters gate on the field's declared base type, so
+    /// the generic field accessor is the fallback for other widths — and
+    /// for activityType values outside the SDK enum (read raw, as
+    /// Gadgetbridge does).
+    private static func computedActivityType(_ mesg: MonitoringMesg) -> Int? {
+        if let activityType = mesg.getActivityType(), activityType != .invalid {
+            return Int(activityType.rawValue)
+        }
+        if let raw = numericFieldValue(mesg, fieldNum: MonitoringMesg.activityTypeFieldNum) {
+            return Int(raw)
+        }
+        if let intensity = mesg.getCurrentActivityTypeIntensity() {
+            return Int(intensity & 0x1F)
+        }
+        if let raw = numericFieldValue(mesg, fieldNum: MonitoringMesg.currentActivityTypeIntensityFieldNum) {
+            return Int(raw & 0x1F)
+        }
+        return nil
+    }
+
+    /// GB-style construction of the monitoring samples from the buffered
+    /// records: the records are grouped by resolved timestamp and each
+    /// group emits ONE sample, ascending by timestamp (Gadgetbridge's
+    /// `activitySamplesPerTimestamp`). Per activity type the latest
+    /// cycles, distance and activeCalories are kept — Gadgetbridge's
+    /// `stepsPerActivity`/`distancePerActivity`/`caloriesPerActivity`
+    /// maps, which run across the whole file because Garmin reports
+    /// cumulative per-activity counters — and summed across activity
+    /// types; the remaining additive fields are summed across the
+    /// group's records and the heart rate is the last non-null value.
+    /// Constructed samples carrying no values at all are skipped (GB's
+    /// "ignore empty samples").
+    private func constructMonitoringSamples() {
+        var recordsByDate: [Date?: [MonitoringRecord]] = [:]
+        for record in monitoringRecords {
+            recordsByDate[record.date, default: []].append(record)
+        }
+        // Gadgetbridge's per-activity cumulative maps, keyed by the
+        // computed activity-type bucket (nil = the NOT_MEASURED bucket).
+        var cyclesPerActivity: [Int?: Double] = [:]
+        var distancePerActivity: [Int?: Double] = [:]
+        var caloriesPerActivity: [Int?: Int] = [:]
+        let dates = recordsByDate.keys.sorted { lhs, rhs in
+            switch (lhs, rhs) {
+            case (let left?, let right?): return left < right
+            case (nil, nil): return false
+            case (nil, _): return true
+            case (_, nil): return false
+            }
+        }
+        for date in dates {
+            var heartRate: UInt8?
+            var calories: UInt16?
+            var activeTime: Double?
+            var ascent: Double?
+            var descent: Double?
+            var cyclesSum: Double?
+            var moderateMinutes: UInt16?
+            var vigorousMinutes: UInt16?
+            for record in recordsByDate[date] ?? [] {
+                if let value = record.heartRate {
+                    heartRate = value
+                }
+                Self.accumulate(&calories, record.calories)
+                Self.accumulate(&activeTime, record.activeTime)
+                Self.accumulate(&ascent, record.ascent)
+                Self.accumulate(&descent, record.descent)
+                Self.accumulate(&cyclesSum, record.cycles)
+                Self.accumulate(&moderateMinutes, record.moderateActivityMinutes)
+                Self.accumulate(&vigorousMinutes, record.vigorousActivityMinutes)
+                if let value = record.cycles {
+                    cyclesPerActivity[record.activityType] = value
+                }
+                if let value = record.distance {
+                    distancePerActivity[record.activityType] = value
+                }
+                if let value = record.activeCalories {
+                    caloriesPerActivity[record.activityType] = Int(value)
+                }
+            }
+            let steps: UInt32?
+            if cyclesPerActivity.isEmpty {
+                steps = nil
+            } else {
+                steps = UInt32((cyclesPerActivity.values.reduce(0, +) * 2).rounded())
+            }
+            let distance = distancePerActivity.isEmpty
+                ? nil
+                : distancePerActivity.values.reduce(0, +)
+            let activeCalories = caloriesPerActivity.isEmpty
+                ? nil
+                : UInt16(clamping: caloriesPerActivity.values.reduce(0, +))
+            let sample = FitMonitoringSample(
+                date: date,
+                heartRate: heartRate,
+                calories: calories,
+                activeCalories: activeCalories,
+                steps: steps,
+                distance: distance,
+                cycles: cyclesSum,
+                activeTime: activeTime,
+                ascent: ascent,
+                descent: descent,
+                moderateActivityMinutes: moderateMinutes,
+                vigorousActivityMinutes: vigorousMinutes
+            )
+            // Ignore empty samples: a constructed sample carrying no
+            // values at all produces no output.
+            let isEmpty = sample.heartRate == nil && sample.calories == nil
+                && sample.activeCalories == nil && sample.steps == nil
+                && sample.distance == nil && sample.cycles == nil
+                && sample.activeTime == nil && sample.ascent == nil
+                && sample.descent == nil && sample.moderateActivityMinutes == nil
+                && sample.vigorousActivityMinutes == nil
+            guard !isEmpty else { continue }
+            samples.append(sample)
+        }
+    }
+
+    /// Adds an optional value to an optional running sum: nil stays nil
+    /// until a value arrives.
+    private static func accumulate<T: Numeric>(_ sum: inout T?, _ value: T?) {
+        guard let value else { return }
+        sum = (sum ?? .zero) + value
     }
 
     private func handleRestingHeartRate(_ mesg: MonitoringHrDataMesg) {

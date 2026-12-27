@@ -45,18 +45,24 @@ extension SyncPersistenceService: HealthStatsRepository {
         }
         return samplesByDay.keys.sorted().map { day in
             let samples = samplesByDay[day] ?? []
-            // Monitoring samples carry cumulative daily counters, so the day's
-            // total is the largest value of the day, not a sum.
+            // Monitoring samples carry per-interval values (the FIT profile marks
+            // MonitoringMesg fields as not accumulated), so the day's total is the
+            // sum of the day's samples, not the largest value.
             return DailyActivityTotal(
                 date: day,
-                steps: samples.compactMap(\.steps).max(),
-                calories: samples.compactMap(\.calories).max(),
-                activeCalories: samples.compactMap(\.activeCalories).max().map { Double($0) },
-                moderateMinutes: samples.compactMap(\.moderateActivityMinutes).max(),
-                vigorousMinutes: samples.compactMap(\.vigorousActivityMinutes).max(),
-                distance: samples.compactMap(\.distance).max(),
-                ascent: samples.compactMap(\.ascent).max()
+                steps: sumValues(samples.compactMap(\.steps)),
+                calories: sumValues(samples.compactMap(\.calories)),
+                activeCalories: sumValues(samples.compactMap(\.activeCalories)).map { Double($0) },
+                moderateMinutes: sumValues(samples.compactMap(\.moderateActivityMinutes)),
+                vigorousMinutes: sumValues(samples.compactMap(\.vigorousActivityMinutes)),
+                distance: sumValues(samples.compactMap(\.distance)),
+                ascent: sumValues(samples.compactMap(\.ascent))
             )
         }
     }
+}
+
+/// Sums per-interval values, yielding `nil` when the day has no value for the field.
+private func sumValues<T: Numeric>(_ values: [T]) -> T? {
+    values.isEmpty ? nil : values.reduce(.zero, +)
 }

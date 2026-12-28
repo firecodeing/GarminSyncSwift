@@ -14,8 +14,10 @@ public struct InsightData {
     public let calendar: Calendar
     public let today: Date
     public let sessions: [SleepSessionTotal]
-    public let hrvPoints: [HrvPoint]
-    public let heartRates: [HeartRatePoint]
+    /// Watch-reported HRV summary entries, ascending by date.
+    public let watchHrvSummaries: [HrvSummaryPoint]
+    /// Watch-reported resting heart-rate entries, ascending by date.
+    public let watchRestingHeartRates: [MyDayStatsSnapshot.RestingHeartRateEntry]
     public let activity: [DailyActivityTotal]
 
     // MARK: - Night and day attribution
@@ -39,57 +41,53 @@ public struct InsightData {
         return result
     }
 
-    /// The night (keyed by the calendar day of the session's start) whose
-    /// session covers `timestamp`: from the recorded time-to-bed to the
-    /// recorded wake time, both taken from the data — never a fixed clock
-    /// window (user amendment: "sleep math should be done from time to
-    /// bed to the next morning, get both from the data"). Nil when no
-    /// session covers the timestamp.
-    public func nightCovering(_ timestamp: Date) -> Date? {
+    /// The night (keyed by the calendar day of the session's start) a
+    /// watch entry dated on calendar day D belongs to: the latest-starting
+    /// sleep session that started before the entry timestamp and whose
+    /// window reaches into day D (endDate at or after the start of day D,
+    /// computed through Calendar so DST stays safe). Watch entries are
+    /// dated by their morning FIT timestamp, which can fall after the
+    /// recorded wake time — the mapping is therefore day-level, not
+    /// timestamp coverage. Sessions without an end date never qualify.
+    /// Nil when no session qualifies.
+    public func nightForWatchEntry(_ entryDate: Date) -> Date? {
+        let entryDay = calendar.startOfDay(for: entryDate)
+        var latest: SleepSessionTotal?
         for session in sessions {
-            guard
-                let end = session.endDate,
-                session.startDate <= timestamp, timestamp <= end else
-            {
-                continue
-            }
-            return calendar.startOfDay(for: session.startDate)
+            guard let end = session.endDate else { continue }
+            guard session.startDate < entryDate, end >= entryDay else { continue }
+            if let current = latest, current.startDate >= session.startDate { continue }
+            latest = session
         }
-        return nil
+        guard let session = latest else { return nil }
+        return calendar.startOfDay(for: session.startDate)
     }
 
-    /// Median nocturnal HRV per night, over the samples inside each
-    /// night's session window (time-to-bed to wake time).
+    /// Watch-reported nightly HRV per night, keyed by the session-start
+    /// day: the `lastNightAverage` of the latest summary entry attributed
+    /// to each night (inputs ascend by date, so later entries overwrite
+    /// earlier ones). Nights without an attributable summary carry no
+    /// value.
     public var nightlyHrv: [Date: Double] {
-        var samplesByNight: [Date: [Double]] = [:]
-        for point in hrvPoints {
-            guard let night = nightCovering(point.timestamp) else { continue }
-            samplesByNight[night, default: []].append(point.value)
+        var result: [Date: Double] = [:]
+        for summary in watchHrvSummaries {
+            guard let value = summary.lastNightAverage else { continue }
+            guard let night = nightForWatchEntry(summary.date) else { continue }
+            result[night] = value
         }
-        return samplesByNight.mapValues { InsightStatistics.median($0) ?? 0 }
+        return result
     }
 
-    /// Lowest 30-minute rolling average of overnight heart rate per
-    /// night, over the samples inside each night's session window.
-    /// Requires at least two samples in the window.
+    /// Watch-reported nightly resting heart rate per night, keyed by the
+    /// session-start day: the `restingHeartRate` of the latest entry
+    /// attributed to each night. `currentDayRestingHeartRate` never
+    /// contributes. Nights without an attributable entry carry no value.
     public var nightlyRhr: [Date: Double] {
-        var samplesByNight: [Date: [HeartRatePoint]] = [:]
-        for point in heartRates {
-            guard let night = nightCovering(point.timestamp) else { continue }
-            samplesByNight[night, default: []].append(point)
-        }
         var result: [Date: Double] = [:]
-        for (night, samples) in samplesByNight where samples.count >= 2 {
-            let sorted = samples.sorted { $0.timestamp < $1.timestamp }
-            var lowest = Double.infinity
-            for index in sorted.indices {
-                let start = sorted[index].timestamp
-                let windowEnd = start.addingTimeInterval(30 * 60)
-                let window = sorted[index...].prefix { $0.timestamp < windowEnd }
-                let average = window.reduce(0) { $0 + Double($1.heartRate) } / Double(window.count)
-                lowest = min(lowest, average)
-            }
-            result[night] = lowest
+        for entry in watchRestingHeartRates {
+            guard let value = entry.restingHeartRate else { continue }
+            guard let night = nightForWatchEntry(entry.date) else { continue }
+            result[night] = Double(value)
         }
         return result
     }
@@ -138,9 +136,9 @@ public struct InsightData {
         }.count
     }
 
-    /// Suppressed nights in the trailing 7 days: nocturnal HRV median more
-    /// than 10% below the 30-night baseline median, falling 24–48h (one to
-    /// two calendar days) after a hard-training day.
+    /// Suppressed nights in the trailing 7 days: watch-reported nightly
+    /// HRV more than 10% below the 30-night baseline median, falling 24–48h
+    /// (one to two calendar days) after a hard-training day.
     public func suppressedNights(baselineHrv: Double) -> [Date] {
         trailingDays(7).filter { night in
             guard let hrv = nightlyHrv[night], hrv < baselineHrv * 0.9 else { return false }

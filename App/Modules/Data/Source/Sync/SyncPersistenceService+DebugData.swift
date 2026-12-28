@@ -28,8 +28,10 @@ extension SyncPersistenceService: DebugDataStore {
     /// fetch window: daily activity samples with cumulative daily counters,
     /// body battery, stress and HRV summary entries for every day, one sleep
     /// session with a hypnogram of stage events and a morning assessment per
-    /// night, nightly HRV samples, and overnight heart-rate rows so the
-    /// nightly resting heart rate is computable.
+    /// night, nightly HRV samples, overnight heart-rate rows, and the
+    /// watch-reported entries (HRV summaries with a suppressed-aware
+    /// last-night average and one morning-dated resting heart-rate entry
+    /// per night) that drive the insights pipeline.
     public func insertExampleData(deviceId: String, deviceName: String, now: Date) async {
         let calendar = Calendar.current
         try? write { db in
@@ -43,6 +45,7 @@ extension SyncPersistenceService: DebugDataStore {
             try seedBodyBattery(calendar: calendar, in: db, device: device, now: now, random: &random)
             try seedStress(calendar: calendar, in: db, device: device, now: now, random: &random)
             try seedHrv(calendar: calendar, in: db, device: device, now: now, random: &random)
+            try seedRestingHeartRates(calendar: calendar, in: db, device: device, now: now, random: &random)
         }
     }
 
@@ -393,9 +396,11 @@ extension SyncPersistenceService: DebugDataStore {
     }
 
     /// Hourly HRV samples during the night (23:00 to 05:00) for every night
-    /// of the fetch window, plus one summary entry per day with an ordered
-    /// baseline range. Nights of the comparison window that follow a hard
-    /// training day by one or two days get a suppressed HRV value.
+    /// of the fetch window (the dashboard still reads raw samples), plus one
+    /// summary entry per day with an ordered baseline range. The summary's
+    /// `lastNightAverage` — the value the insights pipeline reads — is
+    /// suppressed-aware: nights of the comparison window that follow a hard
+    /// training day by one or two days get a suppressed value.
     private func seedHrv(
         calendar: Calendar,
         in db: Database,
@@ -426,14 +431,45 @@ extension SyncPersistenceService: DebugDataStore {
         for dayOffset in stride(from: debugSeedDaysBack, through: 0, by: -1) {
             guard let day = calendar.date(byAdding: .day, value: -dayOffset, to: now) else { continue }
             let dayStart = calendar.startOfDay(for: day)
+            // The entry dated day D reports the night of evening D-1.
+            let suppressed = isSuppressedDebugNight(eveningOffset: -dayOffset - 1)
             let weeklyAverage = 45.0 + Double(random.next(16))
             try Self.insertRow(HrvSummaryEntry(
                 date: dayStart,
                 weeklyAverage: weeklyAverage,
-                lastNightAverage: 40.0 + Double(random.next(31)),
+                lastNightAverage: suppressed
+                    ? 25.0 + Double(random.next(11))
+                    : 55.0 + Double(random.next(11)),
                 baselineLowUpper: weeklyAverage - 10,
                 baselineBalancedLower: weeklyAverage - 5,
                 baselineBalancedUpper: weeklyAverage + 10,
+                deviceID: device.id
+            ), in: db)
+        }
+    }
+
+    /// One morning-dated resting heart-rate entry per night of the fetch
+    /// window, carrying the watch-reported nightly resting value the
+    /// insights pipeline reads. Entries dated after `now` (today's morning
+    /// when seeding early) are skipped rather than fabricated.
+    private func seedRestingHeartRates(
+        calendar: Calendar,
+        in db: Database,
+        device: Device,
+        now: Date,
+        random: inout DebugRandom
+    ) throws {
+        for nightOffset in stride(from: debugSeedDaysBack - 1, through: 0, by: -1) {
+            guard let morning = calendar.date(byAdding: .day, value: -nightOffset, to: now) else { continue }
+            let morningStart = calendar.startOfDay(for: morning)
+            guard
+                let timestamp = calendar.date(
+                    bySettingHour: 8, minute: 0, second: 0, of: morningStart
+                ) else { continue }
+            if timestamp > now { continue }
+            try Self.insertRow(RestingHeartRateEntry(
+                date: timestamp,
+                restingHeartRate: 45 + random.next(16),
                 deviceID: device.id
             ), in: db)
         }

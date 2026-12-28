@@ -16,7 +16,9 @@ stages are persisted too, so sleep history renders in the app. The SwiftUI app
 shell with scan, a My Day–style summary dashboard, live metrics, insights, and
 settings screens exists. The dashboard and the HRV detail screen both show the
 same night's HRV average as reported by the watch; nights the watch did not
-report show no value. Still to come: background sync and a real-watch smoke test.
+report show no value. Insights and the readiness score read the same
+watch-reported nightly HRV and resting heart rate, and likewise show no value
+for nights without a watch report. Still to come: background sync and a real-watch smoke test.
 
 - [x] COBS codec (Garmin framing variant) — `Sources/GarminCore/CobsCoDec.swift`
 - [x] GFDI/FIT CRC-16 — `Sources/GarminCore/ChecksumCalculator.swift`

@@ -48,28 +48,37 @@ struct HealthInsightsTests {
         )
     }
 
-    /// Nocturnal HRV samples for the night of day `offset` (23:00 that
-    /// evening through 05:00 the next morning), all with the given value.
-    private func hrvNight(_ offset: Int, value: Double) -> [HrvPoint] {
-        [
-            HrvPoint(timestamp: date(offset: offset, hour: 23), value: value),
-            HrvPoint(timestamp: date(offset: offset + 1, hour: 1), value: value),
-            HrvPoint(timestamp: date(offset: offset + 1, hour: 3), value: value),
-            HrvPoint(timestamp: date(offset: offset + 1, hour: 5), value: value),
-        ]
+    /// Watch HRV summary for the night of day `offset`: dated the morning
+    /// of the following day, after the session's wake time (as the watch's
+    /// FIT timestamp is).
+    private func hrvSummary(_ offset: Int, value: Double?) -> HrvSummaryPoint {
+        HrvSummaryPoint(date: date(offset: offset + 1, hour: 8), lastNightAverage: value)
     }
 
-    /// Overnight heart-rate samples for the night of day `offset`: hourly
-    /// from 23:00 through 05:00 at a constant heart rate, so every 30-minute
-    /// rolling average equals that heart rate.
-    private func hrNight(_ offset: Int, heartRate: Int) -> [HeartRatePoint] {
-        let start = date(offset: offset, hour: 23)
-        return (0...6).map { step in
-            HeartRatePoint(
-                timestamp: start.addingTimeInterval(Double(step * 3600)),
-                heartRate: heartRate
-            )
-        }
+    /// Watch resting heart-rate entry for the night of day `offset`: dated
+    /// the morning of the following day.
+    private func rhrEntry(
+        _ offset: Int,
+        restingHeartRate: Int?,
+        currentDayRestingHeartRate: Int? = nil
+    ) -> MyDayStatsSnapshot.RestingHeartRateEntry {
+        rhrEntryAt(
+            date(offset: offset + 1, hour: 8),
+            restingHeartRate: restingHeartRate,
+            currentDayRestingHeartRate: currentDayRestingHeartRate
+        )
+    }
+
+    private func rhrEntryAt(
+        _ date: Date,
+        restingHeartRate: Int?,
+        currentDayRestingHeartRate: Int? = nil
+    ) -> MyDayStatsSnapshot.RestingHeartRateEntry {
+        MyDayStatsSnapshot.RestingHeartRateEntry(
+            date: date,
+            restingHeartRate: restingHeartRate,
+            currentDayRestingHeartRate: currentDayRestingHeartRate
+        )
     }
 
     private func activityDay(
@@ -89,27 +98,50 @@ struct HealthInsightsTests {
         )
     }
 
+    /// Direct `InsightData` construction for attribution tests.
+    private func makeData(
+        sessions: [SleepSessionTotal] = [],
+        watchHrvSummaries: [HrvSummaryPoint] = [],
+        watchRestingHeartRates: [MyDayStatsSnapshot.RestingHeartRateEntry] = [],
+        activity: [DailyActivityTotal] = []
+    ) -> InsightData {
+        InsightData(
+            calendar: calendar,
+            today: calendar.startOfDay(for: now),
+            sessions: sessions,
+            watchHrvSummaries: watchHrvSummaries,
+            watchRestingHeartRates: watchRestingHeartRates,
+            activity: activity
+        )
+    }
+
     private func makeRepository(
         sessions: [SleepSessionTotal] = [],
-        hrv: [HrvPoint] = [],
-        heartRates: [HeartRatePoint] = [],
+        watchHrvSummaries: [HrvSummaryPoint] = [],
+        watchRestingHeartRates: [MyDayStatsSnapshot.RestingHeartRateEntry] = [],
         activity: [DailyActivityTotal] = []
     ) -> HealthStatsRepositoryMock {
         let repository = HealthStatsRepositoryMock()
         repository.sleepSessionTotalsDeviceIdStringSinceDateSleepSessionTotalReturnValue = sessions
-        repository.hrvPointsDeviceIdStringSinceDateHrvPointReturnValue = hrv
-        repository.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReturnValue = heartRates
+        repository.hrvSummaryEntriesDeviceIdStringSinceDateHrvSummaryPointReturnValue = watchHrvSummaries
+        repository.restingHeartRateEntriesDeviceIdStringSinceDateMyDayStatsSnapshotRestingHeartRateEntryReturnValue =
+            watchRestingHeartRates
         repository.dailyActivityTotalsDeviceIdStringSinceDateDailyActivityTotalReturnValue = activity
         return repository
     }
 
     private func execute(
         sessions: [SleepSessionTotal] = [],
-        hrv: [HrvPoint] = [],
-        heartRates: [HeartRatePoint] = [],
+        watchHrvSummaries: [HrvSummaryPoint] = [],
+        watchRestingHeartRates: [MyDayStatsSnapshot.RestingHeartRateEntry] = [],
         activity: [DailyActivityTotal] = []
     ) async -> InsightsSnapshot {
-        let repository = makeRepository(sessions: sessions, hrv: hrv, heartRates: heartRates, activity: activity)
+        let repository = makeRepository(
+            sessions: sessions,
+            watchHrvSummaries: watchHrvSummaries,
+            watchRestingHeartRates: watchRestingHeartRates,
+            activity: activity
+        )
         return await HealthInsights(repository: repository).execute(deviceId: "device-1", now: now)
     }
 
@@ -118,6 +150,135 @@ struct HealthInsightsTests {
         -> [SleepSessionTotal]
     {
         stride(from: -36, through: -7, by: 1).map { session($0, deep: deep, light: light, rem: rem) }
+    }
+
+    // MARK: - Watch-entry night attribution
+
+    @Test
+    func watchEntryDatedInsideSessionWindowAttributesToEveningNight() {
+        // Entry dated 02:00 on day 0, inside the session window (22:00 on
+        // day -1 to 06:00 on day 0): attributes to the evening-keyed night.
+        let data = makeData(
+            sessions: [session(-1, hour: 22, deep: 100, light: 300, rem: 100)],
+            watchHrvSummaries: [HrvSummaryPoint(date: date(offset: 0, hour: 2), lastNightAverage: 80)]
+        )
+
+        #expect(data.nightlyHrv == [day(-1): 80])
+    }
+
+    @Test
+    func watchEntryDatedAfterWakeAttributesToEveningNight() {
+        // Fixture case: the watch summary is dated after the recorded wake
+        // time; day-level attribution still maps it to the evening night.
+        let data = makeData(
+            sessions: [session(-1, hour: 22, deep: 100, light: 300, rem: 100)],
+            watchHrvSummaries: [hrvSummary(-1, value: 80)],
+            watchRestingHeartRates: [rhrEntry(-1, restingHeartRate: 50)]
+        )
+
+        #expect(data.nightlyHrv == [day(-1): 80])
+        #expect(data.nightlyRhr == [day(-1): 50])
+    }
+
+    @Test
+    func postMidnightSessionAttributesToItsStartDayNight() {
+        // A session started 00:30 on day 0 with its entry dated that
+        // morning attributes to the night keyed day 0 (the start day).
+        let data = makeData(
+            sessions: [session(0, hour: 0, minute: 30, deep: 100, light: 300, rem: 100)],
+            watchHrvSummaries: [HrvSummaryPoint(date: date(offset: 0, hour: 8), lastNightAverage: 80)]
+        )
+
+        #expect(data.nightlyHrv == [day(0): 80])
+    }
+
+    @Test
+    func watchEntryWithoutSessionYieldsNoValue() {
+        let data = makeData(
+            watchHrvSummaries: [hrvSummary(-1, value: 80)],
+            watchRestingHeartRates: [rhrEntry(-1, restingHeartRate: 50)]
+        )
+
+        #expect(data.nightlyHrv.isEmpty)
+        #expect(data.nightlyRhr.isEmpty)
+    }
+
+    @Test
+    func watchEntryWithSessionWithoutEndDateYieldsNoValue() {
+        // Sessions without an end date never qualify for attribution.
+        let sessionWithoutEnd = SleepSessionTotal(
+            startDate: date(offset: -1, hour: 22),
+            endDate: nil,
+            deepMinutes: 100,
+            lightMinutes: 300,
+            remMinutes: 100
+        )
+        let data = makeData(
+            sessions: [sessionWithoutEnd],
+            watchHrvSummaries: [hrvSummary(-1, value: 80)],
+            watchRestingHeartRates: [rhrEntry(-1, restingHeartRate: 50)]
+        )
+
+        #expect(data.nightlyHrv.isEmpty)
+        #expect(data.nightlyRhr.isEmpty)
+    }
+
+    @Test
+    func watchEntryWithNilValueYieldsNoNightlyValue() {
+        let data = makeData(
+            sessions: [session(-1, hour: 22, deep: 100, light: 300, rem: 100)],
+            watchHrvSummaries: [hrvSummary(-1, value: nil)],
+            watchRestingHeartRates: [rhrEntry(-1, restingHeartRate: nil)]
+        )
+
+        #expect(data.nightlyHrv.isEmpty)
+        #expect(data.nightlyRhr.isEmpty)
+    }
+
+    @Test
+    func currentDayRestingHeartRateAloneYieldsNoNightlyRhr() {
+        let data = makeData(
+            sessions: [session(-1, hour: 22, deep: 100, light: 300, rem: 100)],
+            watchRestingHeartRates: [
+                rhrEntry(-1, restingHeartRate: nil, currentDayRestingHeartRate: 62),
+            ]
+        )
+
+        #expect(data.nightlyRhr.isEmpty)
+    }
+
+    @Test
+    func latestValueCarryingEntryWinsForOneNight() {
+        // Two entries attributed to the same night: the later one carrying
+        // a value wins (inputs ascend by date).
+        let data = makeData(
+            sessions: [session(-1, hour: 22, deep: 100, light: 300, rem: 100)],
+            watchHrvSummaries: [
+                HrvSummaryPoint(date: date(offset: 0, hour: 6), lastNightAverage: 80),
+                HrvSummaryPoint(date: date(offset: 0, hour: 9), lastNightAverage: 90),
+            ],
+            watchRestingHeartRates: [
+                rhrEntryAt(date(offset: 0, hour: 6), restingHeartRate: 55),
+                rhrEntryAt(date(offset: 0, hour: 9), restingHeartRate: 48),
+            ]
+        )
+
+        #expect(data.nightlyHrv == [day(-1): 90])
+        #expect(data.nightlyRhr == [day(-1): 48])
+    }
+
+    @Test
+    func laterEntryWithoutValueKeepsEarlierValue() {
+        // An entry without a value does not overwrite the earlier value.
+        let data = makeData(
+            sessions: [session(-1, hour: 22, deep: 100, light: 300, rem: 100)],
+            watchHrvSummaries: [
+                HrvSummaryPoint(date: date(offset: 0, hour: 6), lastNightAverage: 80),
+                HrvSummaryPoint(date: date(offset: 0, hour: 9), lastNightAverage: nil),
+            ]
+        )
+
+        #expect(data.nightlyHrv == [day(-1): 80])
     }
 
     // MARK: - S1 Deep Sleep Debt
@@ -391,36 +552,39 @@ struct HealthInsightsTests {
 
     // MARK: - A3 Recovery Gap
 
-    /// Baseline nights (offsets -36..-7) with nocturnal HRV 100, hard days
-    /// at offsets -8..-2, and per-night HRV for the trailing nights. Every
-    /// night carries a session so the HRV samples fall inside a session
-    /// window — night attribution reads time-to-bed to wake time from the
-    /// data, never a fixed clock window.
+    /// Baseline nights (offsets -36..-7) with watch-reported nightly HRV
+    /// 100, hard days at offsets -8..-2, and per-night watch HRV for the
+    /// trailing nights. Every night carries a session so the watch entries
+    /// (dated the following morning) attribute to it.
     private func recoveryData(trailingHrv: [Int: Double]) -> (
         sessions: [SleepSessionTotal],
-        hrv: [HrvPoint],
+        watchHrvSummaries: [HrvSummaryPoint],
         activity: [DailyActivityTotal]
     ) {
         var sessions: [SleepSessionTotal] = []
-        var hrv: [HrvPoint] = []
+        var summaries: [HrvSummaryPoint] = []
         for offset in stride(from: -36, through: -7, by: 1) {
             sessions.append(session(offset, deep: 100, light: 300, rem: 100))
-            hrv.append(contentsOf: hrvNight(offset, value: 100))
+            summaries.append(hrvSummary(offset, value: 100))
         }
         for offset in stride(from: -6, through: 0, by: 1) {
             sessions.append(session(offset, deep: 100, light: 300, rem: 100))
-            hrv.append(contentsOf: hrvNight(offset, value: trailingHrv[offset] ?? 100))
+            summaries.append(hrvSummary(offset, value: trailingHrv[offset] ?? 100))
         }
         let activity = stride(from: -8, through: -2, by: 1).map {
             activityDay($0, moderate: 10, vigorous: 40) // vigorous > 30: hard day
         }
-        return (sessions, hrv, activity)
+        return (sessions, summaries, activity)
     }
 
     @Test
     func recoveryGapFiresAt3SuppressedNights() async throws {
         let data = recoveryData(trailingHrv: [-6: 80, -5: 80, -4: 80])
-        let snapshot = await execute(sessions: data.sessions, hrv: data.hrv, activity: data.activity)
+        let snapshot = await execute(
+            sessions: data.sessions,
+            watchHrvSummaries: data.watchHrvSummaries,
+            activity: data.activity
+        )
 
         let result = try #require(snapshot.recoveryGap)
         #expect(result.suppressedNights == 3)
@@ -430,7 +594,11 @@ struct HealthInsightsTests {
     @Test
     func recoveryGapDoesNotFireAt2SuppressedNights() async throws {
         let data = recoveryData(trailingHrv: [-6: 80, -5: 80])
-        let snapshot = await execute(sessions: data.sessions, hrv: data.hrv, activity: data.activity)
+        let snapshot = await execute(
+            sessions: data.sessions,
+            watchHrvSummaries: data.watchHrvSummaries,
+            activity: data.activity
+        )
 
         #expect(snapshot.recoveryGap == nil)
     }
@@ -552,46 +720,46 @@ struct HealthInsightsTests {
     }
 
     /// Standard readiness fixture: 30 baseline nights (offsets -36..-7) with
-    /// deep 100 / light 300 / rem 100, nocturnal HRV 100 and overnight HR 50;
-    /// recent nights (offsets -6..-1) overridable per night; 28 activity days
-    /// (offsets -27..0) with chronic/acute workloads; `hardDays` are activity
-    /// days flagged with active calories above 500 (hard without changing
-    /// workload).
+    /// deep 100 / light 300 / rem 100, watch-reported nightly HRV 100 and
+    /// resting heart rate 50; recent nights (offsets -6..-1) overridable per
+    /// night; 28 activity days (offsets -27..0) with chronic/acute
+    /// workloads; `hardDays` are activity days flagged with active calories
+    /// above 500 (hard without changing workload).
     private func readinessData(
         chronicWorkload: Int = 50,
         acuteWorkload: Int = 50,
         hardDays: Set<Int> = [],
         includeHrv: Bool = true,
         recentNights: [Int: NightSpec] = [:],
-        customHeartRates: [Int: [HeartRatePoint]] = [:]
+        customRestingHeartRates: [Int: MyDayStatsSnapshot.RestingHeartRateEntry] = [:]
     )
         -> (
             sessions: [SleepSessionTotal],
-            hrv: [HrvPoint],
-            heartRates: [HeartRatePoint],
+            watchHrvSummaries: [HrvSummaryPoint],
+            watchRestingHeartRates: [MyDayStatsSnapshot.RestingHeartRateEntry],
             activity: [DailyActivityTotal]
         )
     {
         var sessions: [SleepSessionTotal] = []
-        var hrv: [HrvPoint] = []
-        var heartRates: [HeartRatePoint] = []
+        var summaries: [HrvSummaryPoint] = []
+        var restingRates: [MyDayStatsSnapshot.RestingHeartRateEntry] = []
         for offset in stride(from: -36, through: -7, by: 1) {
             sessions.append(session(offset, deep: 100, light: 300, rem: 100))
             if includeHrv {
-                hrv.append(contentsOf: hrvNight(offset, value: 100))
+                summaries.append(hrvSummary(offset, value: 100))
             }
-            heartRates.append(contentsOf: hrNight(offset, heartRate: 50))
+            restingRates.append(rhrEntry(offset, restingHeartRate: 50))
         }
         for offset in stride(from: -6, through: -1, by: 1) {
             let spec = recentNights[offset] ?? NightSpec()
             sessions.append(session(offset, deep: spec.deep, light: spec.light, rem: spec.rem))
             if includeHrv, let hrvValue = spec.hrv {
-                hrv.append(contentsOf: hrvNight(offset, value: hrvValue))
+                summaries.append(hrvSummary(offset, value: hrvValue))
             }
-            if let samples = customHeartRates[offset] {
-                heartRates.append(contentsOf: samples)
+            if let entry = customRestingHeartRates[offset] {
+                restingRates.append(entry)
             } else if let rhr = spec.rhr {
-                heartRates.append(contentsOf: hrNight(offset, heartRate: rhr))
+                restingRates.append(rhrEntry(offset, restingHeartRate: rhr))
             }
         }
         var activity: [DailyActivityTotal] = []
@@ -606,7 +774,7 @@ struct HealthInsightsTests {
                 )
             )
         }
-        return (sessions, hrv, heartRates, activity)
+        return (sessions, summaries, restingRates, activity)
     }
 
     @Test
@@ -623,8 +791,8 @@ struct HealthInsightsTests {
         let data = readinessData(recentNights: [-1: lastNight])
         let snapshot = await execute(
             sessions: data.sessions,
-            hrv: data.hrv,
-            heartRates: data.heartRates,
+            watchHrvSummaries: data.watchHrvSummaries,
+            watchRestingHeartRates: data.watchRestingHeartRates,
             activity: data.activity
         )
 
@@ -658,8 +826,8 @@ struct HealthInsightsTests {
         )
         let snapshot = await execute(
             sessions: data.sessions,
-            hrv: data.hrv,
-            heartRates: data.heartRates,
+            watchHrvSummaries: data.watchHrvSummaries,
+            watchRestingHeartRates: data.watchRestingHeartRates,
             activity: data.activity
         )
 
@@ -691,8 +859,8 @@ struct HealthInsightsTests {
         )
         let snapshot = await execute(
             sessions: data.sessions,
-            hrv: data.hrv,
-            heartRates: data.heartRates,
+            watchHrvSummaries: data.watchHrvSummaries,
+            watchRestingHeartRates: data.watchRestingHeartRates,
             activity: data.activity
         )
 
@@ -748,8 +916,7 @@ struct HealthInsightsTests {
         let data = readinessData(includeHrv: false)
         let snapshot = await execute(
             sessions: data.sessions,
-            hrv: data.hrv,
-            heartRates: data.heartRates,
+            watchRestingHeartRates: data.watchRestingHeartRates,
             activity: data.activity
         )
 
@@ -758,29 +925,18 @@ struct HealthInsightsTests {
     }
 
     @Test
-    func readinessRhrUsesLowestThirtyMinuteOvernightAverage() async throws {
-        // Last night's overnight samples: 23:00 HR 80, then 40s every 15
-        // minutes. The 30-minute rolling windows starting at 23:15 and later
-        // average 40, so the nightly RHR is 40 (not the sample mean).
-        // Baseline nightly RHR is 50: ratio 0.8 inverted -> sub-score 90.
-        // With ACWR 1.5 (load 50) and everything else neutral (50), the
-        // composite is 0.3*50 + 0.2*90 + 0.25*50 + 0.15*50 + 0.1*100 = 63.
-        var samples: [HeartRatePoint] = [
-            HeartRatePoint(timestamp: date(offset: -1, hour: 23), heartRate: 80),
-        ]
-        var timestamp = date(offset: -1, hour: 23).addingTimeInterval(15 * 60)
-        while timestamp < date(offset: 0, hour: 6) {
-            samples.append(HeartRatePoint(timestamp: timestamp, heartRate: 40))
-            timestamp = timestamp.addingTimeInterval(15 * 60)
-        }
-        let data = readinessData(
-            acuteWorkload: 90,
-            customHeartRates: [-1: samples]
-        )
+    func readinessRhrUsesWatchReportedRestingHeartRate() async throws {
+        // Last night's watch entry reports 40 against a 50 baseline:
+        // inverted ratio 0.8 -> sub-score 90. With ACWR 1.5 (load 50) and
+        // everything else neutral (50), the composite is
+        // 0.3*50 + 0.2*90 + 0.25*50 + 0.15*50 + 0.1*100 = 63.
+        var lastNight = NightSpec()
+        lastNight.rhr = 40
+        let data = readinessData(acuteWorkload: 90, recentNights: [-1: lastNight])
         let snapshot = await execute(
             sessions: data.sessions,
-            hrv: data.hrv,
-            heartRates: data.heartRates,
+            watchHrvSummaries: data.watchHrvSummaries,
+            watchRestingHeartRates: data.watchRestingHeartRates,
             activity: data.activity
         )
 
@@ -790,28 +946,44 @@ struct HealthInsightsTests {
         #expect(readiness.band == .moderate)
     }
 
-    // MARK: - Nocturnal filtering and missing data
+    // MARK: - Nocturnal chart and missing data
 
     @Test
-    func nocturnalHrvFiltersDaytimeSamplesAndAttributesNights() async throws {
-        // Night of day -1: 23:00 sample (80) and 01:00 next-day sample (100)
-        // both belong to night -1 (median 90); the 12:00 sample is daytime
-        // and excluded. The night's session spans 22:00 to 06:00, so both
-        // nocturnal samples fall inside its window and the chart stamps the
+    func nocturnalHrvChartStampsNightAtSessionStart() async throws {
+        // The watch summary for the night of day -1 is dated the morning of
+        // day 0, after the session's 06:00 wake time: day-level attribution
+        // maps it to the evening-keyed night -1, and the chart stamps the
         // night at the actual time-to-bed.
-        let hrv = [
-            HrvPoint(timestamp: date(offset: -1, hour: 23), value: 80),
-            HrvPoint(timestamp: date(offset: 0, hour: 1), value: 100),
-            HrvPoint(timestamp: date(offset: 0, hour: 12), value: 999),
-        ]
         let snapshot = await execute(
             sessions: [session(-1, hour: 22, deep: 100, light: 300, rem: 100)],
-            hrv: hrv
+            watchHrvSummaries: [hrvSummary(-1, value: 90)]
         )
 
         #expect(snapshot.nocturnalHrv == [
             ChartPoint(date: date(offset: -1, hour: 22), value: 90),
         ])
+    }
+
+    @Test
+    func rawSamplesAloneProduceNoNightlyValues() async throws {
+        // The pipeline no longer fetches raw samples: stubbing them has no
+        // effect, and without watch entries no nightly values exist.
+        let data = readinessData()
+        let repository = makeRepository(sessions: data.sessions, activity: data.activity)
+        repository.hrvPointsDeviceIdStringSinceDateHrvPointReturnValue = [
+            HrvPoint(timestamp: date(offset: -1, hour: 23), value: 50),
+        ]
+        repository.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReturnValue = [
+            HeartRatePoint(timestamp: date(offset: -1, hour: 23), heartRate: 50),
+        ]
+
+        let snapshot = await HealthInsights(repository: repository).execute(deviceId: "device-1", now: now)
+
+        #expect(!repository.hrvPointsDeviceIdStringSinceDateHrvPointCalled)
+        #expect(!repository.heartRateHistoryDeviceIdStringSinceDateHeartRatePointCalled)
+        #expect(snapshot.baselineComplete == true)
+        #expect(snapshot.readiness == nil)
+        #expect(snapshot.nocturnalHrv.isEmpty)
     }
 
     @Test

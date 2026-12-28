@@ -40,15 +40,18 @@ struct FitSleepParserTests {
         let session = try #require(parser.session)
         #expect(session.inBedStartDate == Self.date(3_600))
         #expect(session.inBedEndDate == Self.date(7_200))
-        // Awake 60-120, light 120-180, and the trailing deep block closed
-        // at the wake event (180-7200) — the bedtime-to-wake window is
-        // fully covered by the stage events.
+        // Upper-bound semantics: each message ends its span, first span
+        // starts at the in-bed start event.
         #expect(session.events.count == 3)
         #expect(session.events[0].stage == .awake)
+        #expect(session.events[0].startDate == Self.date(3_600))
+        #expect(session.events[0].endDate == Self.date(3_600 + 60))
         #expect(session.events[1].stage == .light)
+        #expect(session.events[1].startDate == Self.date(3_600 + 60))
+        #expect(session.events[1].endDate == Self.date(3_600 + 120))
         #expect(session.events[2].stage == .deep)
-        #expect(session.events[2].startDate == Self.date(3_600 + 180))
-        #expect(session.events[2].endDate == Self.date(7_200))
+        #expect(session.events[2].startDate == Self.date(3_600 + 120))
+        #expect(session.events[2].endDate == Self.date(3_600 + 180))
     }
 
     @Test
@@ -75,12 +78,12 @@ struct FitSleepParserTests {
         try parser.parse([UInt8](encoder.close()))
 
         let session = try #require(parser.session)
-        // The single REM stage has no successor message: it is closed at
-        // the wake event instead of being dropped.
+        // Upper-bound semantics: the single REM message ends its span at
+        // its own timestamp; the tail after the last message is uncovered.
         #expect(session.events.count == 1)
         #expect(session.events[0].stage == .rem)
-        #expect(session.events[0].startDate == Self.date(60))
-        #expect(session.events[0].endDate == Self.date(4_000))
+        #expect(session.events[0].startDate == Self.date(0))
+        #expect(session.events[0].endDate == Self.date(60))
     }
 
     @Test
@@ -116,15 +119,20 @@ struct FitSleepParserTests {
         try parser.parse([UInt8](encoder.close()))
 
         let session = try #require(parser.session)
-        #expect(session.events.count == 2)
+        // Upper-bound semantics: each measurable message ends its own
+        // span. The unmeasurable message advances the boundary without
+        // emitting; that period (3720-3780) stays uncovered, and the REM
+        // span starts at the unmeasurable message's timestamp.
+        #expect(session.events.count == 3)
         #expect(session.events[0].stage == .light)
-        // The light block ends at the unmeasurable message, not at the
-        // next stage message.
-        #expect(session.events[0].startDate == Self.date(3_600 + 60))
-        #expect(session.events[0].endDate == Self.date(3_600 + 180))
-        #expect(session.events[1].stage == .rem)
-        #expect(session.events[1].startDate == Self.date(3_600 + 240))
-        #expect(session.events[1].endDate == Self.date(7_200))
+        #expect(session.events[0].startDate == Self.date(3_600))
+        #expect(session.events[0].endDate == Self.date(3_600 + 60))
+        #expect(session.events[1].stage == .light)
+        #expect(session.events[1].startDate == Self.date(3_600 + 60))
+        #expect(session.events[1].endDate == Self.date(3_600 + 120))
+        #expect(session.events[2].stage == .rem)
+        #expect(session.events[2].startDate == Self.date(3_600 + 180))
+        #expect(session.events[2].endDate == Self.date(3_600 + 240))
     }
 
     @Test
@@ -261,7 +269,7 @@ struct FitSleepParserTests {
         let session = try #require(parser.session)
         #expect(session.inBedStartDate == Self.dateFromIso("2025-05-16T21:52:56Z"))
         #expect(session.inBedEndDate == Self.dateFromIso("2025-05-17T07:18:56Z"))
-        #expect(session.events.count == 30)
+        #expect(session.events.count == 31)
 
         #expect(parser.assessments.count == 1)
         let assessment = try #require(parser.assessments.first)

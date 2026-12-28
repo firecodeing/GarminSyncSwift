@@ -11,7 +11,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     /// at the end of the selected day so the day range covers exactly
     /// that calendar day.
     @Published var series: GraphSeriesSnapshot?
-    /// The derived 30-day resting heart rate series shown by the trend
+    /// The watch-reported 30-day resting heart rate series shown by the trend
     /// chart, anchored at `trendWindowEnd` (paging re-anchors it).
     @Published var restingSnapshot: RestingHeartRateSnapshot?
     /// The resting series the hero's selected-day lookups read: anchored
@@ -351,7 +351,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     }
 
     /// The resting value of the selected date from the 30-day resting
-    /// series, or nil when the day has no derived resting point. The
+    /// series, or nil when the day has no watch-reported resting point. The
     /// lookup rule lives in the domain computer.
     var restingValueForSelectedDate: Int? {
         guard let snapshot = heroRestingSnapshot else { return nil }

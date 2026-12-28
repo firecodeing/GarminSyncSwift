@@ -14,7 +14,8 @@ The protocol core, BLE transport, communicator v2, file sync, FIT parsing
 models are implemented and unit-tested. Synced sleep
 stages are persisted too, so sleep history renders in the app. The SwiftUI app
 shell with scan, a My Day–style summary dashboard, live metrics, insights, and
-settings screens exists. Still
+settings screens exists. The Heart Rate detail screen shows the resting heart
+rate reported by the watch; days the watch did not report show no value. Still
 to come: background sync and a real-watch smoke test.
 
 - [x] COBS codec (Garmin framing variant) — `Sources/GarminCore/CobsCoDec.swift`

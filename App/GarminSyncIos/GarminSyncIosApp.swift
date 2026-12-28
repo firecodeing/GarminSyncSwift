@@ -126,7 +126,6 @@ struct GarminSyncIosApp: App {
             myDayStatsRepository: myDayStatsRepository
         )
         let restingHeartRateStats = RestingHeartRateStats(
-            healthStatsRepository: healthStatsRepository,
             myDayStatsRepository: myDayStatsRepository
         )
         let liveMetricsUseCase = LiveMetricsUseCase(repository: liveMetricsService)

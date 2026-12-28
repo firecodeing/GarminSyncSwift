@@ -96,6 +96,18 @@ public final class InsightsScreenViewModel: ObservableObject {
         snapshot.intensityDays.reduce(0) { $0 + $1.moderateMinutes + $1.vigorousMinutes }
     }
 
+    /// Whether the Activity section is absent for lack of input rather than
+    /// a genuinely empty result: no activity insight fired and the snapshot
+    /// records no positive activity minutes (missing minute fields or an
+    /// all-zero week). The section then needs an explanatory note. When
+    /// positive minutes exist but no threshold crossed, the absence needs
+    /// none. recoveryGap is HRV-driven and can fire without any minutes, so
+    /// the decision keys on section absence plus a zero minute total, not
+    /// on minutes alone.
+    func shouldExplainMissingActivitySection(for snapshot: InsightsSnapshot) -> Bool {
+        !hasActivityInsights(for: snapshot) && totalRecordedActivityMinutes(for: snapshot) == 0
+    }
+
     /// Baseline progress under the header, e.g. "20 of 14 days".
     func baselineProgressText(days: Int, target: Int) -> String {
         String(

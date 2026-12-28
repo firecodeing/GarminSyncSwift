@@ -51,6 +51,7 @@ Detailed architecture topics are split into focused documents:
 | [Localization](architecture/localization.md) | String translatability requirements and String Catalog usage |
 | [Testing](architecture/testing.md) | Test strategy, frameworks, and coverage |
 | [Design System](architecture/design-system.md) | Vital palette roles, system typography, the card grammar, the HTML-parity principle, and its recorded deviations |
+| [Insights](architecture/insights.md) | How insights are computed from synced daily totals, and the honest empty states when the input is missing |
 | [Phases](architecture/phases.md) | Development roadmap and milestones |
 
 ## App architecture (clean architecture)

@@ -2,36 +2,99 @@ import SwiftUI
 
 /// The dashboard's merged concentric goal gauge (Q15/Q16: "make the 2
 /// guages merge them to 1.", "You should use the guage that is in the
-/// ios project."), built on the SAME ring technique and documented
-/// geometry as `GaugeRingView`: a hairline track circle plus arcs drawn
-/// via `Circle().trim(from: 0, to:)` with `StrokeStyle` round line
-/// caps, the whole gauge rotated −90 degrees so the arcs start at 12
-/// o'clock — never a conic-gradient or CSS-style flat-edge ring.
+/// ios project."), restyled to the PR #53 presentation: the 118 pt
+/// concentric rings with a per-ring legend either beside them (the
+/// default, used by the widget faces) or below them (`detailsBelow`,
+/// the dashboard/summary screen).
+///
+/// Built on the SAME ring technique and documented geometry as
+/// `GaugeRingView`: a hairline track circle plus arcs drawn via
+/// `Circle().trim(from: 0, to:)` with `StrokeStyle` round line caps, the
+/// whole gauge rotated −90 degrees so the arcs start at 12 o'clock —
+/// never a conic-gradient or CSS-style flat-edge ring.
 ///
 /// Geometry (documented in `VitalLayout`, shared with `GaugeRingView`
 /// so the two cannot desync): 118 pt gauge; the outer arc is active
 /// energy vs goal in the `battery` gold accent with a 10 pt stroke
 /// (`gaugeStroke`); the inner arc is steps vs goal in the `energy`
 /// green accent, concentric inside the outer arc with a 7 pt stroke
-/// (`goalGaugeInnerStroke`). The active-energy value sits inside the
-/// ring with a small unit caption; the two-item legend is rendered by
-/// the caller beneath it. Each arc's trim fraction is value ÷ goal
-/// clamped to 0...1 (capped at 100 %); a nil value or a zero goal
-/// renders an empty hairline track with an em-dash value — never a
-/// fabricated percent. Static (no animation).
+/// (`goalGaugeInnerStroke`). The legend carries each ring's uppercased
+/// label in the ring's text-safe tint above a "value/goal" readout with
+/// its unit caption; there is no center value, so a value is never
+/// fabricated — a nil value or a non-positive goal renders an empty
+/// track with an em-dash readout and the goal still visible. When both
+/// ring values are nil, a "No synced data yet" caption renders below.
+///
+/// The arcs fill with a 0.9 s easeOut animation on appear unless the
+/// caller opts out (`animatesAppear`, used by the widgets, whose
+/// snapshot rendering may not run `onAppear` reliably) or the user
+/// reduces motion. The gauge collapses into one VoiceOver element
+/// announcing both goals, with the legend children ignored to avoid a
+/// double announcement.
 public struct GoalGaugeView: View {
     let activeEnergy: Int?
     let activeEnergyGoal: Int
     let steps: Int?
     let stepsGoal: Int
+    let showsLegend: Bool
+    /// False (default): the legend sits beside the rings; true: the
+    /// legend details stack below the rings (dashboard/summary screen).
+    let detailsBelow: Bool
+    let animatesAppear: Bool
+
+    /// One legend ring: the localized label, the value against the goal,
+    /// the unit caption, the ring stroke color (graphic accent) and the
+    /// text-safe variant of that accent for the legend label (the raw
+    /// accents are below the small-text contrast bar on the light card).
+    struct Ring: Identifiable {
+        let label: String
+        let value: Int?
+        let goal: Int
+        let unit: String
+        /// The ring stroke color.
+        let color: Color
+        /// The text-safe variant of `color` for the legend label.
+        let labelColor: Color
+
+        var id: String { label }
+
+        /// The arc fill fraction: value ÷ goal clamped to 0...1; a nil
+        /// value or a non-positive goal renders an empty track (0) —
+        /// never a fabricated percent.
+        var progress: Double {
+            guard let value, goal > 0 else {
+                return 0
+            }
+            return min(max(Double(value) / Double(goal), 0), 1)
+        }
+    }
+
+    @State private var animate = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Public so the widget extension reuses the app's gauge (the medium
-    /// readiness widget renders it in place of the score).
-    public init(activeEnergy: Int?, activeEnergyGoal: Int, steps: Int?, stepsGoal: Int) {
+    /// readiness widget renders it in place of the score, the small
+    /// activity widget in rings-only mode). `showsLegend` hides the
+    /// per-ring legend rows (the small face keeps its own compact
+    /// legend rows); `detailsBelow` stacks the legend below the rings
+    /// instead of beside them; `animatesAppear` skips the appear fill
+    /// animation.
+    public init(
+        activeEnergy: Int?,
+        activeEnergyGoal: Int,
+        steps: Int?,
+        stepsGoal: Int,
+        showsLegend: Bool = true,
+        detailsBelow: Bool = false,
+        animatesAppear: Bool = true
+    ) {
         self.activeEnergy = activeEnergy
         self.activeEnergyGoal = activeEnergyGoal
         self.steps = steps
         self.stepsGoal = stepsGoal
+        self.showsLegend = showsLegend
+        self.detailsBelow = detailsBelow
+        self.animatesAppear = animatesAppear
     }
 
     /// The inner (steps) ring frame: sized so that, with the circle
@@ -51,14 +114,45 @@ public struct GoalGaugeView: View {
         return min(max(Double(value) / Double(goal), 0), 1)
     }
 
-    /// The value the gauge center displays: the active-energy value with
-    /// a percent is never fabricated — nil or a zero goal renders an em
-    /// dash.
-    public static func displayedValue(activeEnergy: Int?, activeEnergyGoal: Int) -> String {
-        guard let activeEnergy, activeEnergyGoal > 0 else {
-            return "—"
+    /// The legend readout "612/700". A nil value or a non-positive goal
+    /// renders "—/700" — the goal stays visible, the missing value is
+    /// never fabricated.
+    public static func legendValueText(value: Int?, goal: Int) -> String {
+        let goalText = NumberFormatters.integer(goal)
+        guard let value, goal > 0 else {
+            return "—/\(goalText)"
         }
-        return NumberFormatters.integer(activeEnergy)
+        return "\(NumberFormatters.integer(value))/\(goalText)"
+    }
+
+    /// The rings, built outer-first: active energy on the outer arc in
+    /// the `battery` gold family (unit "kcal"), steps on the inner arc
+    /// in the `energy` green family (unit "steps"). Labels and units are
+    /// localized — Presentation is the localizing layer.
+    static func rings(
+        activeEnergy: Int?,
+        activeEnergyGoal: Int,
+        steps: Int?,
+        stepsGoal: Int
+    ) -> [Ring] {
+        [
+            Ring(
+                label: String(localized: "Active energy"),
+                value: activeEnergy,
+                goal: activeEnergyGoal,
+                unit: String(localized: "kcal"),
+                color: VitalPalette.battery,
+                labelColor: VitalPalette.batteryText
+            ),
+            Ring(
+                label: String(localized: "Steps"),
+                value: steps,
+                goal: stepsGoal,
+                unit: String(localized: "steps"),
+                color: VitalPalette.energy,
+                labelColor: VitalPalette.energyText
+            ),
+        ]
     }
 
     /// The single VoiceOver value announcing both goals, e.g.
@@ -85,50 +179,43 @@ public struct GoalGaugeView: View {
         )
     }
 
+    /// The appear-fill scale: 1 when the caller opted out of the
+    /// animation, the fill has run, or the user reduces motion; 0
+    /// before the appear animation starts (the arcs then trim to
+    /// nothing and the hairline tracks show).
+    private var fillScale: Double {
+        !animatesAppear || animate || reduceMotion ? 1 : 0
+    }
+
     public var body: some View {
-        ZStack {
-            outerTracks
-            if let energyFraction = Self.fillFraction(value: activeEnergy, goal: activeEnergyGoal) {
-                Circle()
-                    // Inset by half the stroke so the arc's outer edge
-                    // stays inside the 118 pt frame (visible band
-                    // 49-59, the HTML radius 54 arc).
-                    .inset(by: VitalLayout.gaugeStroke / 2)
-                    .trim(from: 0, to: energyFraction)
-                    .stroke(
-                        VitalPalette.battery,
-                        style: StrokeStyle(lineWidth: VitalLayout.gaugeStroke, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
+        let rings = Self.rings(
+            activeEnergy: activeEnergy,
+            activeEnergyGoal: activeEnergyGoal,
+            steps: steps,
+            stepsGoal: stepsGoal
+        )
+        return VStack(spacing: 10) {
+            if !showsLegend {
+                ringsView(rings)
+            } else if detailsBelow {
+                VStack(spacing: 10) {
+                    ringsView(rings)
+                    legendView(rings)
+                }
+            } else {
+                HStack(spacing: 22) {
+                    ringsView(rings)
+                    legendView(rings)
+                }
             }
-            innerTracks
-            if let stepsFraction = Self.fillFraction(value: steps, goal: stepsGoal) {
-                Circle()
-                    // Inset by half the stroke so the arc stays inside
-                    // its frame (visible band 36-43, the HTML radius
-                    // 39.5 arc).
-                    .inset(by: VitalLayout.goalGaugeInnerStroke / 2)
-                    .trim(from: 0, to: stepsFraction)
-                    .stroke(
-                        VitalPalette.energy,
-                        style: StrokeStyle(lineWidth: VitalLayout.goalGaugeInnerStroke, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: Self.innerRingSize, height: Self.innerRingSize)
-            }
-            VStack(spacing: 0) {
-                Text(Self.displayedValue(activeEnergy: activeEnergy, activeEnergyGoal: activeEnergyGoal))
-                    // HTML gauge center: 19 pt bold value with a 9 pt
-                    // ink3 unit caption, both Dynamic-Type scaled.
-                    .font(VitalType.gaugeValue)
-                    .monospacedDigit()
-                    .foregroundStyle(VitalPalette.ink)
-                Text("kcal")
-                    .font(VitalType.gaugeUnit)
+            if showsLegend && rings.allSatisfy({ $0.value == nil }) {
+                Text(String(localized: "No synced data yet"))
+                    .font(VitalType.caption)
                     .foregroundStyle(VitalPalette.ink3)
             }
         }
-        .frame(width: VitalLayout.gaugeSize, height: VitalLayout.gaugeSize)
+        // One combined VoiceOver element for both goals; the legend
+        // children stay ignored so VoiceOver never double-announces.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "Activity goals"))
         .accessibilityValue(
@@ -139,21 +226,94 @@ public struct GoalGaugeView: View {
                 stepsGoal: stepsGoal
             )
         )
+        .onAppear {
+            guard !reduceMotion else {
+                return
+            }
+            withAnimation(.easeOut(duration: 0.9)) {
+                animate = true
+            }
+        }
     }
 
-    /// The hairline tracks: the outer full circle plus the inner
-    /// concentric circle, each inset by half its stroke so every ring
-    /// stays inside the 118 pt frame.
-    private var outerTracks: some View {
-        Circle()
-            .inset(by: VitalLayout.gaugeStroke / 2)
-            .stroke(VitalPalette.hairline, lineWidth: VitalLayout.gaugeStroke)
+    /// The 118 pt concentric rings: the hairline tracks plus the two
+    /// arcs. `rings` is built outer-first, so index 0 draws with the
+    /// outer geometry and index 1 with the inner geometry.
+    @ViewBuilder
+    private func ringsView(_ rings: [Ring]) -> some View {
+        ZStack {
+            Circle()
+                .inset(by: VitalLayout.gaugeStroke / 2)
+                .stroke(VitalPalette.hairline, lineWidth: VitalLayout.gaugeStroke)
+            Circle()
+                .inset(by: VitalLayout.goalGaugeInnerStroke / 2)
+                .stroke(VitalPalette.hairline, lineWidth: VitalLayout.goalGaugeInnerStroke)
+                .frame(width: Self.innerRingSize, height: Self.innerRingSize)
+            if rings.count == 2 {
+                ringArc(
+                    rings[0],
+                    strokeWidth: VitalLayout.gaugeStroke,
+                    frameSize: VitalLayout.gaugeSize
+                )
+                ringArc(
+                    rings[1],
+                    strokeWidth: VitalLayout.goalGaugeInnerStroke,
+                    frameSize: Self.innerRingSize
+                )
+            }
+        }
+        .frame(width: VitalLayout.gaugeSize, height: VitalLayout.gaugeSize)
     }
 
-    private var innerTracks: some View {
-        Circle()
-            .inset(by: VitalLayout.goalGaugeInnerStroke / 2)
-            .stroke(VitalPalette.hairline, lineWidth: VitalLayout.goalGaugeInnerStroke)
-            .frame(width: Self.innerRingSize, height: Self.innerRingSize)
+    /// One arc: the ring's progress scaled by the appear-fill scale,
+    /// drawn with the shared ring technique (round caps, −90° rotation,
+    /// inset by half the stroke so the band stays inside its frame). A
+    /// zero scaled fraction renders nothing, leaving the hairline track
+    /// visible — an empty track, never a fabricated arc.
+    @ViewBuilder
+    private func ringArc(_ ring: Ring, strokeWidth: CGFloat, frameSize: CGFloat) -> some View {
+        let fraction = ring.progress * fillScale
+        if fraction > 0 {
+            Circle()
+                .inset(by: strokeWidth / 2)
+                .trim(from: 0, to: fraction)
+                .stroke(
+                    ring.color,
+                    style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .frame(width: frameSize, height: frameSize)
+        }
+    }
+
+    /// The per-ring legend rows: each ring's uppercased tracked label
+    /// in the ring's text-safe tint above a "value/goal" readout with
+    /// its unit caption.
+    @ViewBuilder
+    private func legendView(_ rings: [Ring]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(rings) { ring in
+                legendRow(ring)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func legendRow(_ ring: Ring) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(ring.label.uppercased())
+                .font(VitalType.gaugeRingLabel)
+                .tracking(0.6)
+                .foregroundStyle(ring.labelColor)
+            HStack(spacing: 4) {
+                Text(Self.legendValueText(value: ring.value, goal: ring.goal))
+                    .font(VitalType.metric)
+                    .monospacedDigit()
+                    .foregroundStyle(VitalPalette.ink)
+                Text(ring.unit)
+                    .font(VitalType.gaugeUnit)
+                    .foregroundStyle(VitalPalette.ink3)
+            }
+        }
     }
 }

@@ -6,10 +6,11 @@ import UIKit
 
 /// Locks the merged goal gauge (AC-T6, AC-T3): both arcs clamp their
 /// trim fractions to 0...1, a nil value or a zero goal renders empty
-/// hairline tracks with an em-dash value (never a fabricated percent),
-/// the geometry matches the documented `VitalLayout` constants shared
-/// with `GaugeRingView` (118 pt, outer stroke 10, inner stroke 7), and
-/// the gauge collapses into one VoiceOver element announcing both
+/// hairline tracks with an em-dash legend readout (never a fabricated
+/// percent), the geometry matches the documented `VitalLayout` constants
+/// shared with `GaugeRingView` (118 pt, outer stroke 10, inner stroke 7),
+/// the rings are built outer-first in the shared battery/energy accents,
+/// and the gauge collapses into one VoiceOver element announcing both
 /// goals.
 @MainActor
 struct GoalGaugeViewTests {
@@ -29,10 +30,61 @@ struct GoalGaugeViewTests {
     }
 
     @Test
-    func nilValueOrZeroGoalDisplaysAnEmDash() {
-        #expect(GoalGaugeView.displayedValue(activeEnergy: nil, activeEnergyGoal: 700) == "—")
-        #expect(GoalGaugeView.displayedValue(activeEnergy: 612, activeEnergyGoal: 0) == "—")
-        #expect(GoalGaugeView.displayedValue(activeEnergy: 612, activeEnergyGoal: 700) == "612")
+    func legendValueTextFormatsValueOverGoal() {
+        #expect(GoalGaugeView.legendValueText(value: 612, goal: 700) == "612/700")
+        // NumberFormatter follows the current locale, so derive the
+        // expected grouped values through the same shared formatter.
+        #expect(
+            GoalGaugeView.legendValueText(value: 8_432, goal: 10_000)
+                == "\(NumberFormatters.integer(8_432))/\(NumberFormatters.integer(10_000))"
+        )
+    }
+
+    @Test
+    func legendValueTextKeepsTheGoalVisibleWithoutAValue() {
+        #expect(GoalGaugeView.legendValueText(value: nil, goal: 700) == "—/700")
+        #expect(GoalGaugeView.legendValueText(value: 612, goal: 0) == "—/0")
+        #expect(GoalGaugeView.legendValueText(value: nil, goal: 0) == "—/0")
+    }
+
+    @Test
+    func ringProgressIsZeroForNilValueOrNonPositiveGoal() {
+        #expect(makeRing(value: nil, goal: 700).progress == 0)
+        #expect(makeRing(value: 612, goal: 0).progress == 0)
+        #expect(makeRing(value: 612, goal: -700).progress == 0)
+        #expect(makeRing(value: -5, goal: 700).progress == 0)
+    }
+
+    @Test
+    func ringProgressIsValueOverGoalClampedToOne() {
+        #expect(makeRing(value: 612, goal: 700).progress == 612.0 / 700.0)
+        #expect(makeRing(value: 8_432, goal: 10_000).progress == 0.8432)
+        #expect(makeRing(value: 1_400, goal: 700).progress == 1)
+    }
+
+    @Test
+    func ringsAreBuiltOuterFirstWithTheSharedAccents() {
+        let rings = GoalGaugeView.rings(
+            activeEnergy: 612,
+            activeEnergyGoal: 700,
+            steps: 8_432,
+            stepsGoal: 10_000
+        )
+        #expect(rings.count == 2)
+        // Outer ring first: active energy in the battery gold family.
+        #expect(rings[0].label == String(localized: "Active energy"))
+        #expect(rings[0].value == 612)
+        #expect(rings[0].goal == 700)
+        #expect(rings[0].unit == String(localized: "kcal"))
+        #expect(sameColor(rings[0].color, VitalPalette.battery))
+        #expect(sameColor(rings[0].labelColor, VitalPalette.batteryText))
+        // Inner ring: steps in the energy green family.
+        #expect(rings[1].label == String(localized: "Steps"))
+        #expect(rings[1].value == 8_432)
+        #expect(rings[1].goal == 10_000)
+        #expect(rings[1].unit == String(localized: "steps"))
+        #expect(sameColor(rings[1].color, VitalPalette.energy))
+        #expect(sameColor(rings[1].labelColor, VitalPalette.energyText))
     }
 
     @Test
@@ -44,6 +96,35 @@ struct GoalGaugeViewTests {
         )
         #expect(image.size.width > 0)
         #expect(image.size.height > 0)
+    }
+
+    @Test
+    func detailsBelowStacksTheLegendUnderTheRings() throws {
+        let beside = try #require(
+            ImageRenderer(
+                content: GoalGaugeView(
+                    activeEnergy: 612,
+                    activeEnergyGoal: 700,
+                    steps: 8_432,
+                    stepsGoal: 10_000
+                )
+            ).uiImage
+        )
+        let below = try #require(
+            ImageRenderer(
+                content: GoalGaugeView(
+                    activeEnergy: 612,
+                    activeEnergyGoal: 700,
+                    steps: 8_432,
+                    stepsGoal: 10_000,
+                    detailsBelow: true
+                )
+            ).uiImage
+        )
+        // Stacking the legend beneath the rings makes the gauge taller
+        // and narrower than the beside layout the widget faces keep.
+        #expect(below.size.height > beside.size.height)
+        #expect(below.size.width < beside.size.width)
     }
 
     @Test
@@ -104,5 +185,32 @@ struct GoalGaugeViewTests {
     func activityGoalsMatchTheDesignConstants() {
         #expect(ActivityGoals.steps == 10_000)
         #expect(ActivityGoals.activeEnergyCalories == 700)
+    }
+
+    private func makeRing(value: Int?, goal: Int) -> GoalGaugeView.Ring {
+        GoalGaugeView.Ring(
+            label: "Active energy",
+            value: value,
+            goal: goal,
+            unit: "kcal",
+            color: .red,
+            labelColor: .red
+        )
+    }
+
+    /// Resolves a SwiftUI color to its UIKit components in the current
+    /// appearance so two palette tokens can be compared.
+    private func sameColor(_ lhs: Color, _ rhs: Color) -> Bool {
+        components(of: lhs) == components(of: rhs)
+    }
+
+    private func components(of color: Color) -> (Double, Double, Double, Double) {
+        let uiColor = UIColor(color)
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return (red, green, blue, alpha)
     }
 }

@@ -230,33 +230,6 @@ struct DashboardCardContent {
         myDayStats.goals?.activeEnergyGoal ?? ActivityGoals.activeEnergyCalories
     }
 
-    /// The goal gauge's energy legend, e.g. "612 of 700 kcal"; the value
-    /// renders as an em dash when today has no active-energy total.
-    var activeEnergyLegend: String {
-        let value = todaysActiveEnergy.map { NumberFormatters.integer($0) } ?? "—"
-        return String(
-            format: NSLocalizedString(
-                "%@ of %@ kcal",
-                comment: "Goal gauge legend: active energy of the goal"
-            ),
-            value,
-            NumberFormatters.integer(activeEnergyGoal)
-        )
-    }
-
-    /// The goal gauge's steps legend, e.g. "8,432 of 10,000 steps".
-    var stepsLegend: String {
-        let value = todaysSteps.map { NumberFormatters.integer($0) } ?? "—"
-        return String(
-            format: NSLocalizedString(
-                "%@ of %@ steps",
-                comment: "Goal gauge legend: steps of the goal"
-            ),
-            value,
-            NumberFormatters.integer(stepsGoal)
-        )
-    }
-
     // MARK: - Sleep card
 
     /// Last night's asleep duration (deep + light + REM, awake

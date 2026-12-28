@@ -27,9 +27,6 @@ struct ReadinessWidgetView: View {
     /// Shared widget palette, owned by the view model.
     private typealias Palette = ReadinessWidgetViewModel.WidgetPalette
 
-    /// Medium gauge accents, owned by the view model.
-    private typealias ActivityPalette = ReadinessWidgetViewModel.ActivityPalette
-
     private var viewModel: ReadinessWidgetViewModel {
         ReadinessWidgetViewModel(entry: entry)
     }
@@ -73,13 +70,8 @@ struct ReadinessWidgetView: View {
     @ViewBuilder
     private var mediumBody: some View {
         switch viewModel.mediumDisplayState {
-        case .activityGauge(let activeEnergy, let steps, let activeEnergyLegend, let stepsLegend):
-            mediumContent(
-                activeEnergy: activeEnergy,
-                steps: steps,
-                activeEnergyLegend: activeEnergyLegend,
-                stepsLegend: stepsLegend
-            )
+        case .activityGauge(let activeEnergy, let steps, _, _):
+            mediumContent(activeEnergy: activeEnergy, steps: steps)
         case .placeholder(let title, let hint):
             placeholderContent(title: title, hint: hint)
         }
@@ -102,45 +94,21 @@ struct ReadinessWidgetView: View {
     }
 
     /// systemMedium (D2): the app's `GoalGaugeView` with active energy on
-    /// the outer arc and steps on the inner arc (D1), plus the legend column.
-    /// Rendered in the dark color scheme so the app palette's dark variants
-    /// match the instrument face. Nil values render empty tracks and em-dash
-    /// legends — never fabricated numbers.
-    private func mediumContent(
-        activeEnergy: Int?,
-        steps: Int?,
-        activeEnergyLegend: String,
-        stepsLegend: String
-    ) -> some View {
-        HStack(spacing: 14) {
-            GoalGaugeView(
-                activeEnergy: activeEnergy,
-                activeEnergyGoal: entry.goals?.activeEnergyGoal ?? ActivityGoals.activeEnergyCalories,
-                steps: steps,
-                stepsGoal: entry.goals?.stepsGoal ?? ActivityGoals.steps
-            )
-            Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 8) {
-                legendItem(dot: ActivityPalette.activeEnergy, text: activeEnergyLegend)
-                legendItem(dot: ActivityPalette.steps, text: stepsLegend)
-            }
-        }
+    /// the outer arc and steps on the inner arc (D1), its per-ring legend
+    /// beside the rings. Rendered in the dark color scheme so the app
+    /// palette's dark variants match the instrument face. Nil values
+    /// render empty tracks and em-dash readouts — never fabricated
+    /// numbers. The appear fill does not animate: WidgetKit snapshot
+    /// rendering may not run `onAppear` reliably.
+    private func mediumContent(activeEnergy: Int?, steps: Int?) -> some View {
+        GoalGaugeView(
+            activeEnergy: activeEnergy,
+            activeEnergyGoal: entry.goals?.activeEnergyGoal ?? ActivityGoals.activeEnergyCalories,
+            steps: steps,
+            stepsGoal: entry.goals?.stepsGoal ?? ActivityGoals.steps,
+            animatesAppear: false
+        )
         .environment(\.colorScheme, .dark)
-    }
-
-    /// One legend item: the gauge accent as a rounded-square dot with the
-    /// value-vs-goal text owned by the view model, in the 12 pt caption
-    /// style.
-    private func legendItem(dot: Color, text: String) -> some View {
-        HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(dot)
-                .frame(width: 9, height: 9)
-            Text(text)
-                .font(VitalType.caption)
-                .monospacedDigit()
-                .foregroundStyle(ActivityPalette.legend)
-        }
     }
 
     /// Placeholder when the shared store has no computable readiness (D3,

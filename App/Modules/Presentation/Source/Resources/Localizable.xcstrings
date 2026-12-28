@@ -30,28 +30,6 @@
     "%@ is your strongest component." : {
       "comment" : "Readiness takeaway: strongest sub-score"
     },
-    "%@ of %@ kcal" : {
-      "comment" : "Goal gauge legend: active energy of the goal",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ of %2$@ kcal"
-          }
-        }
-      }
-    },
-    "%@ of %@ steps" : {
-      "comment" : "Goal gauge legend: steps of the goal",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ of %2$@ steps"
-          }
-        }
-      }
-    },
     "%@ of your %@ step goal — %@ to go." : {
       "comment" : "Activity detail: steps vs goal",
       "localizations" : {
@@ -320,6 +298,9 @@
 
     },
     "Active calories" : {
+
+    },
+    "Active energy" : {
 
     },
     "Active energy %@ of %@ kcal; steps %@ of %@" : {

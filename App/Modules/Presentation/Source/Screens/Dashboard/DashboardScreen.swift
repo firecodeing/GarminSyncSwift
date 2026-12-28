@@ -24,6 +24,7 @@ struct DashboardScreen: View {
                 stressCard
                 hrvCard
                 bodyBatteryCard
+                vo2MaxCard
                 heartRateEntryRow
                 liveMetricsEntryRow
             }
@@ -269,6 +270,18 @@ struct DashboardScreen: View {
             },
             takeaway: viewModel.cardContent.bodyBatteryTakeaway,
             destination: BodyBatteryDetailScreen(viewModel: bodyBatteryDetailViewModel)
+        )
+    }
+
+    /// VO2 Max card: the latest estimate with its sport-category label
+    /// as the secondary line. No chart and no destination yet — the
+    /// card is informational only.
+    private var vo2MaxCard: some View {
+        MetricCard(
+            label: String(localized: "VO2 Max"),
+            value: viewModel.cardContent.vo2MaxValue,
+            secondaryLine: viewModel.cardContent.vo2MaxCategoryLabel,
+            chart: { EmptyView() }
         )
     }
 

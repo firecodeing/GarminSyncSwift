@@ -16,9 +16,11 @@ stages are persisted too, so sleep history renders in the app. The SwiftUI app
 shell with scan, a My Day–style summary dashboard, live metrics, insights, and
 settings screens exists. The dashboard and the HRV detail screen both show the
 same night's HRV average as reported by the watch; nights the watch did not
-report show no value. Insights and the readiness score read the same
-watch-reported nightly HRV and resting heart rate, and likewise show no value
-for nights without a watch report. Still to come: background sync and a real-watch smoke test.
+report show no value. The dashboard also shows a VO2 Max card with the latest
+watch-reported estimate (ml/kg/min) and its sport category; when the watch has
+not reported one, the card shows a placeholder. Still to come: background sync
+and a real-watch smoke test.
+
 
 - [x] COBS codec (Garmin framing variant) — `Sources/GarminCore/CobsCoDec.swift`
 - [x] GFDI/FIT CRC-16 — `Sources/GarminCore/ChecksumCalculator.swift`
@@ -30,8 +32,8 @@ for nights without a watch report. Still to come: background sync and a real-wat
       following the Gadetbridge flow — see [Sync flow](#sync-flow)), FIT
       parsing (activities, monitoring, sleep, HRV, vitals)
 - [x] SQLite persistence models (`Persistence`, via SQLiteData)
-- [x] App UI: SwiftUI shell with scan, summary dashboard, live metrics,
-      insights, and settings screens
+- [x] App UI: SwiftUI shell with scan, summary dashboard (including a VO2 Max
+      estimate card), live metrics, insights, and settings screens
 - [x] Live metrics: on-demand realtime streams from the watch during
       user-started sessions (heart rate, steps, calories, floors, body
       battery; display-only). Metrics the watch does not support are

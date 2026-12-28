@@ -179,6 +179,47 @@ struct SyncPersistenceServiceTests {
         #expect(entries.isEmpty)
     }
 
+    // MARK: - latest VO2 Max query
+
+    @Test
+    func latestVo2MaxReturnsNewestValuedEstimateWithItsCategory() async throws {
+        let service = try makeService()
+        let older = Date(timeIntervalSince1970: 6_000_000)
+        let newer = older.addingTimeInterval(86_400)
+        try await service.persist(
+            monitoringResultWithVo2Max([
+                FitVo2MaxSample(timestamp: older, vo2Max: 48, category: .generic),
+                FitVo2MaxSample(timestamp: newer, vo2Max: 52.5, category: .cycling),
+                // Newer than both but without a value: it carries no
+                // estimate and must not hide the newest real one.
+                FitVo2MaxSample(timestamp: newer.addingTimeInterval(3_600), vo2Max: nil, category: .generic),
+            ]),
+            deviceId: deviceId, deviceName: deviceName
+        )
+        // A newer estimate of another device must not leak in.
+        try await service.persist(
+            monitoringResultWithVo2Max([
+                FitVo2MaxSample(timestamp: newer.addingTimeInterval(172_800), vo2Max: 60, category: .cycling),
+            ]),
+            deviceId: "device-2", deviceName: "Other Watch"
+        )
+
+        let latest = await service.latestVo2Max(deviceId: deviceId)
+
+        let entry = try #require(latest)
+        #expect(entry.value == 52.5)
+        #expect(entry.category == .cycling)
+    }
+
+    @Test
+    func latestVo2MaxUnknownDeviceReturnsNil() async throws {
+        let service = try makeService()
+
+        let entry = await service.latestVo2Max(deviceId: "unknown-device")
+
+        #expect(entry == nil)
+    }
+
     @Test
     func persistsSleepResult() async throws {
         let service = try makeService()
@@ -1023,6 +1064,21 @@ struct SyncPersistenceServiceTests {
                 meanArterialPressure: 93,
                 heartRate: 70
             )]
+        ))
+    }
+
+    private func monitoringResultWithVo2Max(_ vo2MaxSamples: [FitVo2MaxSample]) -> FitParseResult {
+        .monitoring(FitMonitoringData(
+            samples: [],
+            restingHeartRates: [],
+            restingMetabolicRates: [],
+            stresses: [],
+            bodyBatterySamples: [],
+            spo2Samples: [],
+            respirationRateSamples: [],
+            hrvSamples: [],
+            batterySamples: [],
+            vo2MaxSamples: vo2MaxSamples
         ))
     }
 

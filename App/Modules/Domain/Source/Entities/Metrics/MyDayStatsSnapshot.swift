@@ -257,12 +257,35 @@ public struct MyDayStatsSnapshot: Equatable, Sendable {
         }
     }
 
+    /// The sport category of a VO2 Max estimate, mirroring the watch's
+    /// `max_met_data` category.
+    public enum Vo2MaxCategory: Equatable, Sendable {
+        case generic
+        case cycling
+    }
+
+    /// One watch-reported VO2 Max estimate (FIT `max_met_data`).
+    public struct Vo2MaxEntry: Equatable, Sendable {
+        /// Milliliters of oxygen per kilogram per minute.
+        public let value: Double
+        /// The sport category the estimate belongs to, or nil when the
+        /// watch reported no category.
+        public let category: Vo2MaxCategory?
+
+        public init(value: Double, category: Vo2MaxCategory? = nil) {
+            self.value = value
+            self.category = category
+        }
+    }
+
     /// Last sync date for the Summary header subtitle (D9), or nil.
     public let lastSyncDate: Date?
     public let sleep: SleepStats
     public let bodyBattery: BodyBatteryStats
     public let stress: StressStats
     public let hrv: HrvStats
+    /// The latest VO2 Max estimate, or nil when none is persisted.
+    public let vo2Max: Vo2MaxEntry?
     /// The user's synced daily goals, or nil when none are persisted.
     public let goals: Goals?
 
@@ -272,6 +295,7 @@ public struct MyDayStatsSnapshot: Equatable, Sendable {
         bodyBattery: BodyBatteryStats = BodyBatteryStats(),
         stress: StressStats = StressStats(),
         hrv: HrvStats = HrvStats(),
+        vo2Max: Vo2MaxEntry? = nil,
         goals: Goals? = nil
     ) {
         self.lastSyncDate = lastSyncDate
@@ -279,6 +303,7 @@ public struct MyDayStatsSnapshot: Equatable, Sendable {
         self.bodyBattery = bodyBattery
         self.stress = stress
         self.hrv = hrv
+        self.vo2Max = vo2Max
         self.goals = goals
     }
 }

@@ -42,4 +42,7 @@ public protocol MyDayStatsRepository: Sendable {
     /// The user's daily goals synced by the watch in its GOALS file, or
     /// nil when none are persisted.
     func latestGoals(deviceId: String) async -> MyDayStatsSnapshot.Goals?
+    /// The most recent VO2 Max estimate with a value, or nil when none
+    /// is persisted.
+    func latestVo2Max(deviceId: String) async -> MyDayStatsSnapshot.Vo2MaxEntry?
 }

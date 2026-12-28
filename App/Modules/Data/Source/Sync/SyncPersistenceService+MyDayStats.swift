@@ -174,6 +174,31 @@ extension SyncPersistenceService: MyDayStatsRepository {
         return MyDayStatsSnapshot.Goals(stepsGoal: stepsGoal, activeEnergyGoal: activeEnergyGoal)
     }
 
+    public func latestVo2Max(deviceId: String) async -> MyDayStatsSnapshot.Vo2MaxEntry? {
+        guard let uuid = await deviceUUID(deviceId: deviceId) else { return nil }
+        // Newest first; records without a value carry no estimate, so
+        // they are skipped rather than allowed to hide an older value.
+        let entries = fetchRows(
+            Vo2MaxSample.where { $0.deviceID.eq(uuid) }.order { $0.timestamp.desc() }
+        ).compactMap { sample -> MyDayStatsSnapshot.Vo2MaxEntry? in
+            guard let value = sample.vo2Max else { return nil }
+            return MyDayStatsSnapshot.Vo2MaxEntry(
+                value: value,
+                category: sample.category.flatMap { Self.mapVo2MaxCategory($0) }
+            )
+        }
+        return entries.first
+    }
+
+    private static func mapVo2MaxCategory(_ category: Vo2MaxSample.Category) -> MyDayStatsSnapshot.Vo2MaxCategory {
+        switch category {
+        case .generic:
+            return .generic
+        case .cycling:
+            return .cycling
+        }
+    }
+
     private static func mapHrvSummary(_ entry: HrvSummaryEntry) -> MyDayStatsSnapshot.HrvSummary {
         MyDayStatsSnapshot.HrvSummary(
             weeklyAverage: entry.weeklyAverage,

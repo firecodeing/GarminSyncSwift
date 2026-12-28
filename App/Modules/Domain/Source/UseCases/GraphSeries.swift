@@ -18,7 +18,13 @@ public protocol GraphSeriesUseCaseProtocol: Sendable {
 /// (aggregated into hourly buckets past the raw threshold), the week range
 /// uses hourly buckets, the month range uses daily buckets, and the year
 /// range uses daily buckets for line metrics and monthly aggregates for
-/// bar metrics.
+/// bar metrics. Activity metrics (steps, calories, active calories,
+/// intensive minutes) follow the cumulative-counter rules of
+/// ``MonitoringDerivation`` instead: the day range plots the derived
+/// cumulative curve of the selected day, the week/month ranges plot daily
+/// bars of the day totals, and the year range plots monthly sums of the
+/// daily totals — raw cumulative points are never summed into any bucket
+/// or total.
 ///
 /// Not Main-actor-isolated: bucketing and aggregation run on the caller's
 /// executor — presentation invokes `execute` from a `Task { @concurrent }`
@@ -163,12 +169,19 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
         )
     }
 
-    // MARK: - Activity totals (steps, calories, active calories, intensive minutes)
+    // MARK: - Activity metrics (steps, calories, active calories, intensive minutes)
 
-    /// Activity bar series from the persisted daily totals. The day range
-    /// shows today's single total (no hourly activity data is persisted, so
-    /// no hourly breakdown is fabricated), the week and month ranges show
-    /// the daily bars, and the year range shows monthly sums.
+    /// Activity series under the cumulative-counter semantics. INVARIANT:
+    /// raw/derived cumulative points are NEVER summed into any bucket,
+    /// point or total; only derived DAILY TOTALS (per-interval quantities,
+    /// valid because the counters reset at midnight) are summed, and only
+    /// across days. Range rules: the day range plots the derived cumulative
+    /// curve of the selected calendar day (the window is exactly that day —
+    /// the caller anchors `now` at its end), the week and month ranges plot
+    /// daily bars of the day totals, and the year range plots monthly bars
+    /// of the summed daily totals. The snapshot's totalValue is the day's
+    /// total (day range) or the sum of the plotted bars — never a sum of
+    /// the plotted cumulative curve.
     private func activitySnapshot(
         deviceId: String,
         metric: GraphSeriesSnapshot.Metric,
@@ -176,18 +189,14 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
         start: Date,
         now: Date
     ) async -> GraphSeriesSnapshot {
+        if range == .day {
+            return await activityDaySnapshot(deviceId: deviceId, metric: metric, start: start, now: now)
+        }
         let totals = await healthStatsRepository.dailyActivityTotals(deviceId: deviceId, since: start)
             .filter { $0.date >= start && $0.date <= now }
             .sorted { $0.date < $1.date }
         let points: [GraphSeriesSnapshot.Point]
         switch range {
-        case .day:
-            let today = Calendar.current.startOfDay(for: now)
-            points = totals.filter { $0.date == today }.compactMap { total in
-                activityValue(for: metric, of: total).map {
-                    GraphSeriesSnapshot.Point(date: today, value: $0)
-                }
-            }
         case .week, .month:
             points = totals.compactMap { total in
                 activityValue(for: metric, of: total).map {
@@ -196,8 +205,42 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
             }
         case .year:
             points = monthlyActivitySums(totals, metric: metric)
+        case .day:
+            points = []
         }
-        return GraphSeriesSnapshot(metric: metric, range: range, points: points)
+        // The range total is the sum of the plotted daily/monthly bars
+        // (per-interval quantities); nil when the range has no data.
+        let totalValue = points.isEmpty ? nil : points.reduce(0) { $0 + $1.value }
+        return GraphSeriesSnapshot(metric: metric, range: range, points: points, totalValue: totalValue)
+    }
+
+    /// The day range of an activity metric: the derived cumulative curve of
+    /// the selected calendar day — every derived point carrying a value for
+    /// the metric, at raw minute-level granularity with no bucketing; no-data
+    /// (nil) values are skipped so gaps stay gaps and zero-cycle records are
+    /// never plotted. The snapshot's totalValue is the day's total from the
+    /// daily totals (the same value the hero card shows), never the sum of
+    /// the plotted curve points.
+    private func activityDaySnapshot(
+        deviceId: String,
+        metric: GraphSeriesSnapshot.Metric,
+        start: Date,
+        now: Date
+    ) async -> GraphSeriesSnapshot {
+        let calendar = Calendar.current
+        let history = await healthStatsRepository.activitySampleHistory(deviceId: deviceId, since: start)
+        let points = history
+            .filter { $0.timestamp >= start && $0.timestamp <= now }
+            .sorted { $0.timestamp < $1.timestamp }
+            .compactMap { point in
+                activityValue(for: metric, of: point).map {
+                    GraphSeriesSnapshot.Point(date: point.timestamp, value: $0)
+                }
+            }
+        let day = calendar.startOfDay(for: start)
+        let totals = await healthStatsRepository.dailyActivityTotals(deviceId: deviceId, since: start)
+        let totalValue = totals.first { $0.date == day }.flatMap { activityValue(for: metric, of: $0) }
+        return GraphSeriesSnapshot(metric: metric, range: .day, points: points, totalValue: totalValue)
     }
 
     /// The persisted value of one daily total for the metric, or nil when
@@ -218,6 +261,30 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
                 return nil
             }
             return Double((total.moderateMinutes ?? 0) + (total.vigorousMinutes ?? 0))
+        default:
+            return nil
+        }
+    }
+
+    /// The value of one derived cumulative point for the metric, or nil
+    /// when the point carries no value for it (a no-data gap — skipped,
+    /// never plotted as a zero).
+    private func activityValue(
+        for metric: GraphSeriesSnapshot.Metric,
+        of point: ActivitySamplePoint
+    ) -> Double? {
+        switch metric {
+        case .steps:
+            return point.steps.map { Double($0) }
+        case .calories:
+            return point.calories
+        case .activeCalories:
+            return point.activeCalories.map { Double($0) }
+        case .intensiveMinutes:
+            if point.moderateMinutes == nil && point.vigorousMinutes == nil {
+                return nil
+            }
+            return Double((point.moderateMinutes ?? 0) + (point.vigorousMinutes ?? 0))
         default:
             return nil
         }

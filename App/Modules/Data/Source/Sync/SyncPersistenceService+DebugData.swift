@@ -149,7 +149,12 @@ extension SyncPersistenceService: DebugDataStore {
             switch debugDayKind(offsetFromToday: -dayOffset) {
             case .rest:
                 activeCaloriesTotal = 200 + random.next(100)
-                moderateTotal = 0
+                // Rest days still carry light daily-movement minutes: a
+                // derived value of 0 is no-data under the read-time
+                // derivation (D2), so an explicit zero would leave the
+                // day without minutes data and the workload insights
+                // could not count it.
+                moderateTotal = 8 + random.next(8)
                 vigorousTotal = 0
             case .moderate:
                 activeCaloriesTotal = 300 + random.next(150)

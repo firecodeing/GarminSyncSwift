@@ -119,10 +119,19 @@ public final class FitMonitoringParser {
         // totals files often omit, and Gadgetbridge derives steps the same
         // way (round(cycles * 2)). When the subfield gate passes both
         // derivations read the same raw value.
+        //
+        // The FIT SDK profile marks cycles/distance accumulated: false,
+        // but executed watch data carries CUMULATIVE per-day per-activity-
+        // bucket counters: each record re-states its bucket's running
+        // total since midnight. The raw value is emitted as-is (one sample
+        // per record, no parse-time merge); the per-day total is derived
+        // at read time in Domain's shared derivation (max/last cumulative
+        // value per day per metric, never a sum of the day's records).
         let cycles = mesg.getCycles()
         let steps = cycles.map { UInt32(($0 * 2).rounded()) }
         samples.append(FitMonitoringSample(
             date: resolvedDate(mesg: mesg),
+            activityType: Self.computedActivityType(mesg),
             heartRate: mesg.getHeartRate(),
             calories: mesg.getCalories(),
             activeCalories: mesg.getActiveCalories(),
@@ -135,6 +144,22 @@ public final class FitMonitoringParser {
             moderateActivityMinutes: mesg.getModerateActivityMinutes(),
             vigorousActivityMinutes: mesg.getVigorousActivityMinutes()
         ))
+    }
+
+    /// Gadgetbridge's `getComputedActivityType`: the record's activityType
+    /// field, else the activity type packed into the low 5 bits of
+    /// currentActivityTypeIntensity, else nil (the NOT_MEASURED bucket).
+    /// Both fields are read through the generic numeric field accessor so
+    /// a record declaring either with a different base type still yields
+    /// its bucket.
+    private static func computedActivityType(_ mesg: MonitoringMesg) -> Int? {
+        if let raw = numericFieldValue(mesg, fieldNum: MonitoringMesg.activityTypeFieldNum) {
+            return Int(raw)
+        }
+        if let intensity = numericFieldValue(mesg, fieldNum: MonitoringMesg.currentActivityTypeIntensityFieldNum) {
+            return Int(intensity & 0x1F)
+        }
+        return nil
     }
 
     private func handleRestingHeartRate(_ mesg: MonitoringHrDataMesg) {

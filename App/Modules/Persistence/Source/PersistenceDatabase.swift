@@ -13,6 +13,11 @@ import SQLiteData
 /// to the `@Table` structs they constrain. The `@Table` macros stay the
 /// type-safe query/mapping layer; they cannot express constraints.
 ///
+/// Columns added to an existing table after the store was created are
+/// applied by the additive, idempotent `migrateSchema` step (the
+/// `.ifNotExists` creation never alters an existing table); existing rows
+/// read a newly added column as NULL.
+///
 /// Every statement uses the `.ifNotExists` option (N1): the app and the
 /// widget extension share the same `persistence.sqlite` file and both call
 /// `makeQueue(path:)`, so re-running the schema definition on an
@@ -45,8 +50,25 @@ public enum PersistenceDatabase {
         // processes under SQLite locking with the busy timeout.
         try queue.write { db in
             try createSchema(in: db)
+            try migrateSchema(in: db)
         }
         return queue
+    }
+
+    /// Additive, idempotent schema migrations for stores created by an
+    /// older binary: the `.ifNotExists` table creation never alters an
+    /// existing table, so a column added after the store existed is applied
+    /// here. SQLite supports ADD COLUMN on STRICT tables; existing rows read
+    /// the new column as NULL.
+    private static func migrateSchema(in db: Database) throws {
+        let columns = try String.fetchAll(
+            db,
+            sql: "SELECT name FROM pragma_table_info('activity_samples')"
+        )
+        guard !columns.contains("activityType") else { return }
+        try db.alter(table: "activity_samples") { t in
+            t.add(column: "activityType", .integer)
+        }
     }
 
     /// The complete store schema: 38 tables and 33 indexes. Every table is
@@ -73,6 +95,7 @@ public enum PersistenceDatabase {
         try db.create(table: "activity_samples", options: [.strict, .ifNotExists]) { t in
             t.primaryKey("id", .text)
             t.column("timestamp", .text).notNull()
+            t.column("activityType", .integer)
             t.column("heartRate", .integer)
             t.column("calories", .real)
             t.column("activeCalories", .integer)

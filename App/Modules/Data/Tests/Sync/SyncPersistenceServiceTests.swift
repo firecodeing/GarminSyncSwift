@@ -617,8 +617,75 @@ struct SyncPersistenceServiceTests {
         #expect(sample.steps == 300)
     }
 
+    @Test
+    func sameTimestampDifferentBucketsCoexistAsSeparateRows() async throws {
+        let service = try makeService()
+        let date = Date(timeIntervalSince1970: 8_000_000)
+        // Same-timestamp records from DIFFERENT activity buckets are
+        // distinct raw rows under the (timestamp, activityType) dedupe
+        // key: each bucket's cumulative counter survives.
+        let result = monitoringSamplesResult(samples: [
+            monitoringSample(date: date, activityType: 6, steps: 2729),
+            monitoringSample(date: date, activityType: 1, steps: 101),
+            monitoringSample(date: date, activityType: 0, steps: 0),
+        ])
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+
+        let samples = try await service.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).map { (activityType: $0.activityType, steps: $0.steps) }
+        }
+        #expect(samples.count == 3)
+        #expect(samples.contains { $0.activityType == 6 && $0.steps == 2729 })
+        #expect(samples.contains { $0.activityType == 1 && $0.steps == 101 })
+        #expect(samples.contains { $0.activityType == 0 && $0.steps == 0 })
+    }
+
+    @Test
+    func reImportOfMultiBucketFileInsertsNoDuplicateRows() async throws {
+        let service = try makeService()
+        let date = Date(timeIntervalSince1970: 8_000_000)
+        let result = monitoringSamplesResult(samples: [
+            monitoringSample(date: date, activityType: 6, steps: 2729),
+            monitoringSample(date: date, activityType: 1, steps: 101),
+        ])
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+        try await service.persist(result, deviceId: deviceId, deviceName: deviceName)
+
+        let count = try await service.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).count
+        }
+        #expect(count == 2)
+    }
+
+    @Test
+    func sameKeyPatchMergesIntoExistingBucketRow() async throws {
+        let service = try makeService()
+        let date = Date(timeIntervalSince1970: 8_000_000)
+        // A richer re-sync of the same (timestamp, bucket) upgrades the
+        // row's NULL columns instead of inserting a duplicate row.
+        try await service.persist(
+            monitoringSamplesResult(samples: [monitoringSample(date: date, activityType: 6)]),
+            deviceId: deviceId, deviceName: deviceName
+        )
+        try await service.persist(
+            monitoringSamplesResult(samples: [
+                monitoringSample(date: date, activityType: 6, heartRate: 120, steps: 300),
+            ]),
+            deviceId: deviceId, deviceName: deviceName
+        )
+
+        let samples = try await service.withDatabase { db in
+            try ActivitySample.all.fetchAll(db).map { (heartRate: $0.heartRate, steps: $0.steps) }
+        }
+        #expect(samples.count == 1)
+        let sample = try #require(samples.first)
+        #expect(sample.heartRate == 120)
+        #expect(sample.steps == 300)
+    }
+
     private func monitoringSample(
         date: Date,
+        activityType: Int? = nil,
         heartRate: UInt8? = nil,
         calories: UInt16? = nil,
         activeCalories: UInt16? = nil,
@@ -633,6 +700,7 @@ struct SyncPersistenceServiceTests {
     ) -> FitMonitoringSample {
         FitMonitoringSample(
             date: date,
+            activityType: activityType,
             heartRate: heartRate,
             calories: calories,
             activeCalories: activeCalories,
@@ -722,6 +790,7 @@ struct SyncPersistenceServiceTests {
         return .monitoring(FitMonitoringData(
             samples: [FitMonitoringSample(
                 date: date,
+                activityType: nil,
                 heartRate: 120,
                 calories: 10,
                 activeCalories: 75,

@@ -1,3 +1,4 @@
+import Data
 import Domain
 import Foundation
 import Persistence
@@ -33,6 +34,7 @@ struct SharedStoreHealthStatsRepositoryTests {
         _ db: Database,
         device: Device,
         timestamp: Date,
+        activityType: Int? = nil,
         heartRate: Int? = nil,
         steps: Int? = nil,
         calories: Double? = nil,
@@ -45,6 +47,7 @@ struct SharedStoreHealthStatsRepositoryTests {
         try ActivitySample.insert {
             ActivitySample(
                 timestamp: timestamp,
+                activityType: activityType,
                 heartRate: heartRate,
                 calories: calories,
                 activeCalories: activeCalories,
@@ -216,6 +219,134 @@ struct SharedStoreHealthStatsRepositoryTests {
     }
 
     @Test
+    func widgetAndAppDerivationsAgreeOnIdenticalRows() async throws {
+        // AC6 parity: the widget's repository and the app's repository run
+        // the SAME shared derivation on identical rows, so their daily
+        // totals and derived histories can never diverge. The seeded rows
+        // mimic the fixture day: cumulative per-bucket counters, a
+        // same-timestamp multi-bucket record set and zero-cycle records.
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))
+        let queue = try seedFixtureDayQueue(day: day)
+        let widgetRepo = SharedStoreHealthStatsRepository(queue: queue)
+        let appRepo = try SyncPersistenceService(database: queue)
+
+        let widgetTotals = await widgetRepo.dailyActivityTotals(deviceId: "device-1", since: day)
+        let appTotals = await appRepo.dailyActivityTotals(deviceId: "device-1", since: day)
+        #expect(widgetTotals == appTotals)
+        #expect(appTotals.count == 1)
+        #expect(try #require(appTotals.first).steps == 2830)
+
+        let widgetHistory = await widgetRepo.activitySampleHistory(deviceId: "device-1", since: day)
+        let appHistory = await appRepo.activitySampleHistory(deviceId: "device-1", since: day)
+        #expect(widgetHistory == appHistory)
+        #expect(appHistory.last?.steps == 2830)
+    }
+
+    /// An in-memory store seeded with the fixture-like day (cumulative
+    /// per-bucket counters, a same-timestamp multi-bucket record set and
+    /// zero-cycle records). Seeding runs in a sync context so the queue's
+    /// synchronous `write` is used.
+    private func seedFixtureDayQueue(day: Date) throws -> DatabaseQueue {
+        let queue = try PersistenceDatabase.makeQueue()
+        try queue.write { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(db, device: device, timestamp: day.addingTimeInterval(9 * 3600), activityType: 0, steps: 0)
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(9 * 3600),
+                activityType: 6,
+                steps: 336
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(9 * 3600 + 1800),
+                activityType: 6,
+                steps: 490
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(10 * 3600 + 1140),
+                activityType: 1,
+                steps: 101
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(12 * 3600 + 3300),
+                activityType: 6,
+                steps: 2729
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(13 * 3600 + 360),
+                activityType: 0,
+                steps: 0
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(13 * 3600 + 360),
+                activityType: 6,
+                steps: 2729
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(13 * 3600 + 360),
+                activityType: 1,
+                steps: 101
+            )
+        }
+        return queue
+    }
+
+    @Test
+    func activitySampleHistoryDerivesCumulativePoints() async throws {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_000_000))
+        let repo = try withSeededQueue { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(db, device: device, timestamp: day.addingTimeInterval(9 * 3600), activityType: 0, steps: 0)
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(10 * 3600),
+                activityType: 6,
+                steps: 336
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(13 * 3600 + 360),
+                activityType: 6,
+                steps: 2729
+            )
+            try insertSample(
+                db,
+                device: device,
+                timestamp: day.addingTimeInterval(13 * 3600 + 360),
+                activityType: 1,
+                steps: 101
+            )
+        }
+
+        let history = await repo.activitySampleHistory(deviceId: "device-1", since: day)
+
+        // The zero-cycle-only 09:00 timestamp derives no point (gap); the
+        // 13:06 point sums the two buckets: 2729 + 101.
+        #expect(history.count == 2)
+        #expect(history[0].timestamp == day.addingTimeInterval(10 * 3600))
+        #expect(history[0].steps == 336)
+        #expect(history[1].timestamp == day.addingTimeInterval(13 * 3600 + 360))
+        #expect(history[1].steps == 2830)
+    }
+
+    @Test
     func queriesAreIsolatedPerDevice() async throws {
         let timestamp = Date(timeIntervalSince1970: 1_000_000)
         let repo = try withSeededQueue { db in
@@ -258,12 +389,14 @@ struct SharedStoreHealthStatsRepositoryTests {
         let point = await repo.latestHeartRate(deviceId: "unknown")
         let history = await repo.heartRateHistory(deviceId: "unknown", since: Date())
         let totals = await repo.dailyActivityTotals(deviceId: "unknown", since: Date())
+        let samples = await repo.activitySampleHistory(deviceId: "unknown", since: Date())
         let sleep = await repo.sleepSessionTotals(deviceId: "unknown", since: Date())
         let hrv = await repo.hrvPoints(deviceId: "unknown", since: Date())
 
         #expect(point == nil)
         #expect(history.isEmpty)
         #expect(totals.isEmpty)
+        #expect(samples.isEmpty)
         #expect(sleep.isEmpty)
         #expect(hrv.isEmpty)
     }

@@ -443,6 +443,108 @@ struct FitMonitoringParserTests {
         // raw value.
         #expect(sample.steps == 300)
         #expect(sample.cycles == 150.0)
+        #expect(sample.activityType == 1)
+    }
+
+    // MARK: - Activity bucket capture
+
+    @Test
+    func monitoringSampleCapturesActivityTypeBucket() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(5, 6, baseType: .enumType), // activityType
+            ]),
+        ]))
+
+        #expect(parser.samples.count == 1)
+        #expect(try #require(parser.samples.first).activityType == 6)
+    }
+
+    @Test
+    func monitoringSampleDerivesBucketFromCurrentActivityTypeIntensity() throws {
+        // Field 24 (currentActivityTypeIntensity, base type BYTE which the
+        // SDK decodes as UInt8): the activity type in the low 5 bits, the
+        // intensity in the high 3 — 0x21 yields bucket 1.
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(24, 0x21, baseType: .byte),
+            ]),
+        ]))
+
+        #expect(parser.samples.count == 1)
+        #expect(try #require(parser.samples.first).activityType == 1)
+    }
+
+    @Test
+    func monitoringSampleWithoutActivityTypeFieldsHasNilBucket() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint32(3, 300), // cycles
+            ]),
+        ]))
+
+        #expect(parser.samples.count == 1)
+        #expect(try #require(parser.samples.first).activityType == nil)
+    }
+
+    @Test
+    func activityTypeFieldWinsOverCurrentActivityTypeIntensity() throws {
+        let parser = FitMonitoringParser()
+        try parser.parse(FitTestMessageWriter.fitFile(messages: [
+            .init(globalNumber: 55, fields: [
+                FitTestMessageWriter.uint32(253, 3_600), // timestamp
+                FitTestMessageWriter.uint8(5, 6, baseType: .enumType), // activityType
+                FitTestMessageWriter.uint8(24, 0x21, baseType: .byte), // intensity bucket 1
+            ]),
+        ]))
+
+        #expect(try #require(parser.samples.first).activityType == 6)
+    }
+
+    @Test
+    func wellnessFixtureKeepsSameTimestampMultiBucketRecordsRaw() throws {
+        guard let url = Bundle.module.url(
+            forResource: "anonymized_WELLNESS",
+            withExtension: "fit",
+            subdirectory: "Fixtures/monitoring"
+        ) else {
+            Issue.record("fixture not found")
+            return
+        }
+        let data = try Data(contentsOf: url)
+        let parser = FitMonitoringParser()
+        try parser.parse([UInt8](data))
+
+        // Raw per-record emission is preserved: one sample per record,
+        // including the six records the watch wrote at 13:06.
+        let at1306 = parser.samples.filter {
+            $0.date == Self.dateFromIso("2025-05-17T13:06:00Z")
+        }
+        #expect(at1306.count == 6)
+        // The three step-carrying records are DISTINCT activity buckets
+        // (0 = zero-cycle, 6 = the day's main counter, 1 = a second
+        // activity); no parse-time merge collapses them.
+        let stepRecords = at1306.compactMap { sample -> (Int?, UInt32)? in
+            guard let steps = sample.steps else { return nil }
+            return (sample.activityType, steps)
+        }
+        #expect(stepRecords.count == 3)
+        #expect(Set(stepRecords.map { $0.0 }).count == 3)
+        #expect(stepRecords.map { $0.1 }.sorted() == [0, 101, 2729])
+        #expect(stepRecords.contains { $0.0 == 6 && $0.1 == 2729 })
+        #expect(stepRecords.contains { $0.0 == 1 && $0.1 == 101 })
+        // Zero-cycle records are present raw (bucket 0, cycles 0).
+        #expect(
+            parser.samples.contains {
+                $0.activityType == 0 && $0.cycles == 0 && $0.steps == 0
+            }
+        )
     }
 
     // MARK: - Heart rate from hr/record messages in monitoring files

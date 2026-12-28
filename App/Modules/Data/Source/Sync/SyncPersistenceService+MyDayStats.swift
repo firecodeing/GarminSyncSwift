@@ -138,6 +138,24 @@ extension SyncPersistenceService: MyDayStatsRepository {
         }
     }
 
+    public func restingHeartRateEntries(
+        deviceId: String,
+        since: Date
+    ) async -> [MyDayStatsSnapshot.RestingHeartRateEntry] {
+        guard let uuid = await deviceUUID(deviceId: deviceId) else { return [] }
+        return fetchRows(
+            RestingHeartRateEntry
+                .where { $0.deviceID.eq(uuid) && $0.date >= since }
+                .order { $0.date.asc() }
+        ).map {
+            MyDayStatsSnapshot.RestingHeartRateEntry(
+                date: $0.date,
+                restingHeartRate: $0.restingHeartRate,
+                currentDayRestingHeartRate: $0.currentDayRestingHeartRate
+            )
+        }
+    }
+
     public func latestGoals(deviceId: String) async -> MyDayStatsSnapshot.Goals? {
         guard let uuid = await deviceUUID(deviceId: deviceId) else { return nil }
         // Daily goals only: an explicitly disabled or non-daily goal never

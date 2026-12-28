@@ -221,6 +221,29 @@ public struct MyDayStatsSnapshot: Equatable, Sendable {
         }
     }
 
+    /// One watch-reported resting heart-rate entry (FIT
+    /// `monitoring_hr_data`): the nightly resting value and the live
+    /// current-day value, each individually optional.
+    public struct RestingHeartRateEntry: Equatable, Sendable {
+        /// The entry's timestamp; it maps to the calendar day of the
+        /// watch report.
+        public let date: Date
+        /// The watch's nightly resting heart rate, or nil.
+        public let restingHeartRate: Int?
+        /// The watch's live current-day resting value, or nil.
+        public let currentDayRestingHeartRate: Int?
+
+        public init(
+            date: Date,
+            restingHeartRate: Int? = nil,
+            currentDayRestingHeartRate: Int? = nil
+        ) {
+            self.date = date
+            self.restingHeartRate = restingHeartRate
+            self.currentDayRestingHeartRate = currentDayRestingHeartRate
+        }
+    }
+
     /// The user's daily goals synced by the watch in its GOALS file:
     /// the targets configured in Garmin Connect, or nil fields when the
     /// watch has not synced a goal of that kind.

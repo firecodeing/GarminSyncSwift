@@ -7,8 +7,8 @@ import Foundation
 /// values only — Presentation maps them to localized strings and
 /// status badges.
 public enum HeartRateTrendComputer {
-    /// The resting value of `date` from the derived 30-day series, or
-    /// nil when the day has no derived resting point.
+    /// The resting value of `date` from the watch-reported 30-day series, or
+    /// nil when the day has no watch-reported resting point.
     public static func restingValue(
         snapshot: RestingHeartRateSnapshot,
         on date: Date,
@@ -21,7 +21,7 @@ public enum HeartRateTrendComputer {
     }
 
     /// The resting delta vs the previous calendar day, nil when either
-    /// day has no derived resting point — never a fabricated comparison.
+    /// day has no watch-reported resting point — never a fabricated comparison.
     public static func restingDelta(
         snapshot: RestingHeartRateSnapshot,
         on date: Date,

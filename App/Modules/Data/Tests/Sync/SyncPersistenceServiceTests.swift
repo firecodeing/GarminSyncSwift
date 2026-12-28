@@ -130,6 +130,55 @@ struct SyncPersistenceServiceTests {
         #expect(hrvSamples == [55.5])
     }
 
+    // MARK: - resting heart rate entries query
+
+    @Test
+    func restingHeartRateEntriesAreDeviceScopedSinceFilteredAndAscending() async throws {
+        let service = try makeService()
+        let day1 = Date(timeIntervalSince1970: 2_000_000)
+        let day2 = day1.addingTimeInterval(86_400)
+        let day3 = day2.addingTimeInterval(86_400)
+        try await service.persist(
+            restingHeartRatesResult([
+                FitRestingHeartRateSample(date: day1, restingHeartRate: 52, currentDayRestingHeartRate: 53),
+                FitRestingHeartRateSample(date: day2, restingHeartRate: 55, currentDayRestingHeartRate: nil),
+                FitRestingHeartRateSample(date: day3, restingHeartRate: nil, currentDayRestingHeartRate: 57),
+            ]),
+            deviceId: "device-1", deviceName: deviceName
+        )
+        try await service.persist(
+            restingHeartRatesResult([
+                FitRestingHeartRateSample(date: day2, restingHeartRate: 70, currentDayRestingHeartRate: 71),
+            ]),
+            deviceId: "device-2", deviceName: "Other Watch"
+        )
+
+        let sinceDay2 = await service.restingHeartRateEntries(deviceId: "device-1", since: day2)
+
+        #expect(sinceDay2.map(\.date) == [day2, day3])
+        let second = try #require(sinceDay2.first { $0.date == day2 })
+        #expect(second.restingHeartRate == 55)
+        #expect(second.currentDayRestingHeartRate == nil)
+        let third = try #require(sinceDay2.first { $0.date == day3 })
+        #expect(third.restingHeartRate == nil)
+        #expect(third.currentDayRestingHeartRate == 57)
+
+        let all = await service.restingHeartRateEntries(deviceId: "device-1", since: day1)
+        #expect(all.map(\.date) == [day1, day2, day3])
+    }
+
+    @Test
+    func restingHeartRateEntriesUnknownDeviceReturnsEmpty() async throws {
+        let service = try makeService()
+
+        let entries = await service.restingHeartRateEntries(
+            deviceId: "unknown-device",
+            since: Date(timeIntervalSince1970: 0)
+        )
+
+        #expect(entries.isEmpty)
+    }
+
     @Test
     func persistsSleepResult() async throws {
         let service = try makeService()
@@ -842,6 +891,20 @@ struct SyncPersistenceServiceTests {
             sports: [],
             events: [],
             timeInZones: []
+        ))
+    }
+
+    private func restingHeartRatesResult(_ samples: [FitRestingHeartRateSample]) -> FitParseResult {
+        .monitoring(FitMonitoringData(
+            samples: [],
+            restingHeartRates: samples,
+            restingMetabolicRates: [],
+            stresses: [],
+            bodyBatterySamples: [],
+            spo2Samples: [],
+            respirationRateSamples: [],
+            hrvSamples: [],
+            batterySamples: []
         ))
     }
 

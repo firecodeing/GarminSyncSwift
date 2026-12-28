@@ -99,7 +99,7 @@ struct GoalGaugeViewTests {
     }
 
     @Test
-    func detailsBelowStacksTheLegendUnderTheRings() throws {
+    func detailsBelowPlacesTheLegendRowsSideBySideUnderTheRings() throws {
         let beside = try #require(
             ImageRenderer(
                 content: GoalGaugeView(
@@ -121,10 +121,33 @@ struct GoalGaugeViewTests {
                 )
             ).uiImage
         )
-        // Stacking the legend beneath the rings makes the gauge taller
-        // and narrower than the beside layout the widget faces keep.
-        #expect(below.size.height > beside.size.height)
+        let ringsOnly = try #require(
+            ImageRenderer(
+                content: GoalGaugeView(
+                    activeEnergy: 612,
+                    activeEnergyGoal: 700,
+                    steps: 8_432,
+                    stepsGoal: 10_000,
+                    showsLegend: false
+                )
+            ).uiImage
+        )
+        // Rings-only mode is exactly the 118 pt gauge.
+        #expect(ringsOnly.size.width == VitalLayout.gaugeSize)
+        #expect(ringsOnly.size.height == VitalLayout.gaugeSize)
+        // The legend renders beneath the rings...
+        #expect(below.size.height > ringsOnly.size.height)
+        // ...with the two rows side by side: the below layout ends up
+        // wider than it is tall, and wider than the rings alone. With
+        // the rows stacked vertically (the old arrangement) the narrow
+        // legend column under the 118 pt rings would render taller than
+        // wide instead, at exactly the rings-only width.
+        #expect(below.size.width > below.size.height)
+        #expect(below.size.width > ringsOnly.size.width)
+        // The beside layout the widget faces keep stays wider than the
+        // below layout and shorter than it.
         #expect(below.size.width < beside.size.width)
+        #expect(below.size.height > beside.size.height)
     }
 
     @Test

@@ -4,8 +4,8 @@ import SwiftUI
 /// guages merge them to 1.", "You should use the guage that is in the
 /// ios project."), restyled to the PR #53 presentation: the 118 pt
 /// concentric rings with a per-ring legend either beside them (the
-/// default, used by the widget faces) or below them (`detailsBelow`,
-/// the dashboard/summary screen).
+/// default, used by the widget faces) or with its two rows side by
+/// side below them (`detailsBelow`, the dashboard/summary screen).
 ///
 /// Built on the SAME ring technique and documented geometry as
 /// `GaugeRingView`: a hairline track circle plus arcs drawn via
@@ -38,7 +38,8 @@ public struct GoalGaugeView: View {
     let stepsGoal: Int
     let showsLegend: Bool
     /// False (default): the legend sits beside the rings; true: the
-    /// legend details stack below the rings (dashboard/summary screen).
+    /// two legend rows render side by side below the rings, centered
+    /// beneath them (dashboard/summary screen).
     let detailsBelow: Bool
     let animatesAppear: Bool
 
@@ -76,9 +77,9 @@ public struct GoalGaugeView: View {
     /// readiness widget renders it in place of the score, the small
     /// activity widget in rings-only mode). `showsLegend` hides the
     /// per-ring legend rows (the small face keeps its own compact
-    /// legend rows); `detailsBelow` stacks the legend below the rings
-    /// instead of beside them; `animatesAppear` skips the appear fill
-    /// animation.
+    /// legend rows); `detailsBelow` places the two legend rows side by
+    /// side below the rings instead of beside them; `animatesAppear`
+    /// skips the appear fill animation.
     public init(
         activeEnergy: Int?,
         activeEnergyGoal: Int,
@@ -200,7 +201,7 @@ public struct GoalGaugeView: View {
             } else if detailsBelow {
                 VStack(spacing: 10) {
                     ringsView(rings)
-                    legendView(rings)
+                    legendRowsBelow(rings)
                 }
             } else {
                 HStack(spacing: 22) {
@@ -286,12 +287,26 @@ public struct GoalGaugeView: View {
         }
     }
 
-    /// The per-ring legend rows: each ring's uppercased tracked label
-    /// in the ring's text-safe tint above a "value/goal" readout with
-    /// its unit caption.
+    /// The per-ring legend rows stacked as a vertical column: each
+    /// ring's uppercased tracked label in the ring's text-safe tint
+    /// above a "value/goal" readout with its unit caption. Used beside
+    /// the rings (the default layout).
     @ViewBuilder
     private func legendView(_ rings: [Ring]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            ForEach(rings) { ring in
+                legendRow(ring)
+            }
+        }
+    }
+
+    /// The per-ring legend rows side by side below the rings
+    /// (`detailsBelow`): both rows render beside each other, centered
+    /// beneath the gauge by the surrounding VStack, instead of stacked
+    /// as a vertical column.
+    @ViewBuilder
+    private func legendRowsBelow(_ rings: [Ring]) -> some View {
+        HStack(alignment: .top, spacing: 16) {
             ForEach(rings) { ring in
                 legendRow(ring)
             }

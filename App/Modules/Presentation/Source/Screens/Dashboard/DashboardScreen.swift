@@ -116,25 +116,19 @@ struct DashboardScreen: View {
 
     /// The merged concentric goal gauge (Q15/Q16): outer arc active
     /// energy vs goal in battery gold, inner arc steps vs goal in energy
-    /// green, the active-calories value inside, and the two-item legend
-    /// below. Tapping the section pushes the activity detail — the gauge
-    /// renders today's activity totals. The quick-stat grid is removed.
+    /// green, with the per-ring legend rendered inside the gauge.
+    /// Tapping the section pushes the activity detail — the gauge renders
+    /// today's activity totals. The quick-stat grid is removed.
     private var goalGaugeSection: some View {
         NavigationLink {
             ActivityDetailScreen(viewModel: activityDetailViewModel)
         } label: {
-            VStack(spacing: 10) {
-                GoalGaugeView(
-                    activeEnergy: viewModel.todaysActiveEnergy,
-                    activeEnergyGoal: viewModel.activeEnergyGoal,
-                    steps: viewModel.todaysSteps,
-                    stepsGoal: viewModel.stepsGoal
-                )
-                HStack(spacing: 16) {
-                    legendItem(dot: VitalPalette.battery, text: viewModel.activeEnergyLegend)
-                    legendItem(dot: VitalPalette.energy, text: viewModel.stepsLegend)
-                }
-            }
+            GoalGaugeView(
+                activeEnergy: viewModel.todaysActiveEnergy,
+                activeEnergyGoal: viewModel.activeEnergyGoal,
+                steps: viewModel.todaysSteps,
+                stepsGoal: viewModel.stepsGoal
+            )
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
@@ -143,20 +137,6 @@ struct DashboardScreen: View {
         // spacing contributes, the remainder as bottom padding (the
         // banner itself has no extra top margin).
         .padding(.bottom, 2)
-    }
-
-    /// One legend item (the HTML `.goal-legend`): a 9 × 9 pt rounded-square
-    /// dot (radius 3) plus the 12 pt semibold `ink2` value-vs-goal text.
-    private func legendItem(dot: Color, text: String) -> some View {
-        HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(dot)
-                .frame(width: 9, height: 9)
-            Text(text)
-                .font(VitalType.caption)
-                .monospacedDigit()
-                .foregroundStyle(VitalPalette.ink2)
-        }
     }
 
     /// The readiness option-D gradient banner (Q16), tappable to the

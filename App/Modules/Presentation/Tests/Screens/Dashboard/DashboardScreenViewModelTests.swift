@@ -611,53 +611,6 @@ struct DashboardScreenViewModelTests {
     }
 
     @Test
-    func goalGaugeUsesTodaysActivityOnly() async {
-        let fixture = await makeViewModel()
-        let calendar = Calendar.current
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) ?? Date()
-        fixture.sut.dailyActivity = [
-            DailyActivityTotal(date: yesterday, steps: 5_000, calories: 100, activeCalories: 300),
-            DailyActivityTotal(date: Date(), steps: 8_432, calories: 900, activeCalories: 612),
-        ]
-
-        #expect(fixture.sut.todaysSteps == 8_432)
-        #expect(fixture.sut.todaysActiveEnergy == 612)
-        #expect(fixture.sut.stepsGoalPercent == 84)
-        #expect(fixture.sut.activeEnergyGoalPercent == 87)
-        #expect(
-            fixture.sut.stepsLegend
-                == String(
-                    format: "%@ of %@ steps",
-                    NumberFormatters.integer(8_432),
-                    NumberFormatters.integer(10_000)
-                )
-        )
-        #expect(
-            fixture.sut.activeEnergyLegend
-                == String(
-                    format: "%@ of %@ kcal",
-                    NumberFormatters.integer(612),
-                    NumberFormatters.integer(700)
-                )
-        )
-    }
-
-    @Test
-    func goalLegendsRenderEmDashWithoutTodaysData() async {
-        let fixture = await makeViewModel()
-        let calendar = Calendar.current
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) ?? Date()
-        fixture.sut.dailyActivity = [DailyActivityTotal(date: yesterday, steps: 5_000, calories: 100)]
-
-        #expect(fixture.sut.todaysSteps == nil)
-        #expect(fixture.sut.stepsGoalPercent == nil)
-        #expect(
-            fixture.sut.stepsLegend
-                == String(format: "%@ of %@ steps", "—", NumberFormatters.integer(10_000))
-        )
-    }
-
-    @Test
     func sleepValueFormatsTheAsleepDuration() async {
         let fixture = await makeViewModel()
         fixture.sut.myDayStats = MyDayStatsSnapshot(

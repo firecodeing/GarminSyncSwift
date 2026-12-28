@@ -21,7 +21,11 @@ struct ActivityGaugeWidgetView: View {
 
     /// `GoalGaugeView` draws at the documented 118 pt `VitalLayout.gaugeSize`;
     /// the small face scales it down so the square fits the gauge plus the
-    /// two legend rows inside the widget's content area.
+    /// two legend rows inside the widget's content area. The gauge renders
+    /// in rings-only mode (`showsLegend: false`) — a side legend cannot fit
+    /// the small face at a readable text size — and without the appear
+    /// animation, because WidgetKit snapshot rendering may not run
+    /// `onAppear` reliably.
     private static let gaugeScale: CGFloat = 0.68
 
     private var viewModel: ReadinessWidgetViewModel {
@@ -69,7 +73,9 @@ struct ActivityGaugeWidgetView: View {
                 activeEnergy: activeEnergy,
                 activeEnergyGoal: entry.goals?.activeEnergyGoal ?? ActivityGoals.activeEnergyCalories,
                 steps: steps,
-                stepsGoal: entry.goals?.stepsGoal ?? ActivityGoals.steps
+                stepsGoal: entry.goals?.stepsGoal ?? ActivityGoals.steps,
+                showsLegend: false,
+                animatesAppear: false
             )
             .scaleEffect(Self.gaugeScale)
             .frame(

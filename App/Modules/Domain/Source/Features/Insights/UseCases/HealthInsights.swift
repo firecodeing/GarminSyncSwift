@@ -47,22 +47,24 @@ public struct HealthInsights: HealthInsightsUseCaseProtocol {
         ) ?? today
 
         async let loadedSessions = repository.sleepSessionTotals(deviceId: deviceId, since: fetchSince)
-        async let loadedHrvPoints = repository.hrvPoints(deviceId: deviceId, since: fetchSince)
-        async let loadedHeartRates = repository.heartRateHistory(deviceId: deviceId, since: fetchSince)
+        async let loadedHrvSummaries = repository.hrvSummaryEntries(deviceId: deviceId, since: fetchSince)
+        async let loadedRestingHeartRates = repository.restingHeartRateEntries(
+            deviceId: deviceId, since: fetchSince
+        )
         async let loadedActivity = repository.dailyActivityTotals(deviceId: deviceId, since: fetchSince)
-        let (sessionTotals, hrvTotals, heartRateTotals, activityTotals) = await (
-            loadedSessions, loadedHrvPoints, loadedHeartRates, loadedActivity
+        let (sessionTotals, hrvSummaryTotals, restingHeartRateTotals, activityTotals) = await (
+            loadedSessions, loadedHrvSummaries, loadedRestingHeartRates, loadedActivity
         )
 
         let sessions = sessionTotals
             .filter { $0.startDate >= fetchSince }
             .sorted { $0.startDate < $1.startDate }
-        let hrvPoints = hrvTotals
-            .filter { $0.timestamp >= fetchSince }
-            .sorted { $0.timestamp < $1.timestamp }
-        let heartRates = heartRateTotals
-            .filter { $0.timestamp >= fetchSince }
-            .sorted { $0.timestamp < $1.timestamp }
+        let watchHrvSummaries = hrvSummaryTotals
+            .filter { $0.date >= fetchSince }
+            .sorted { $0.date < $1.date }
+        let watchRestingHeartRates = restingHeartRateTotals
+            .filter { $0.date >= fetchSince }
+            .sorted { $0.date < $1.date }
         let activity = activityTotals
             .filter { $0.date >= fetchSince }
             .sorted { $0.date < $1.date }
@@ -71,8 +73,8 @@ public struct HealthInsights: HealthInsightsUseCaseProtocol {
             calendar: calendar,
             today: today,
             sessions: sessions,
-            hrvPoints: hrvPoints,
-            heartRates: heartRates,
+            watchHrvSummaries: watchHrvSummaries,
+            watchRestingHeartRates: watchRestingHeartRates,
             activity: activity
         )
         let sleep = SleepInsightComputer(data: data)

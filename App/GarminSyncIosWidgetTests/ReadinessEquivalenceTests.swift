@@ -32,31 +32,13 @@ struct ReadinessEquivalenceTests {
         return calendar.date(from: components) ?? day(offset)
     }
 
-    /// Nocturnal HRV samples for the night of day `offset` (23:00 that
-    /// evening through 05:00 the next morning), all with the given value.
-    private func hrvNight(_ offset: Int, value: Double) -> [(Date, Double)] {
-        [
-            (date(offset: offset, hour: 23), value),
-            (date(offset: offset + 1, hour: 1), value),
-            (date(offset: offset + 1, hour: 3), value),
-            (date(offset: offset + 1, hour: 5), value),
-        ]
-    }
-
-    /// Overnight heart-rate samples for the night of day `offset`: hourly
-    /// from 23:00 through 05:00 at a constant heart rate.
-    private func hrNight(_ offset: Int, heartRate: Int) -> [(Date, Int)] {
-        let start = date(offset: offset, hour: 23)
-        return (0...6).map { step in
-            (start.addingTimeInterval(Double(step * 3600)), heartRate)
-        }
-    }
-
     /// Seeds the shared-store fixture: 30 baseline nights (offsets -36..-7)
-    /// with deep 100 / light 300 / rem 100 minutes, nocturnal HRV 100 and
-    /// overnight HR 50; recent nights (offsets -6..-2) unchanged; the last
-    /// night (offset -1) stronger; 28 activity days (offsets -27..0) with
-    /// moderate workload 50. Durations are persisted in seconds.
+    /// with deep 100 / light 300 / rem 100 minutes, watch-reported nightly
+    /// HRV 100 and resting heart rate 50; recent nights (offsets -6..-2)
+    /// unchanged; the last night (offset -1) stronger; 28 activity days
+    /// (offsets -27..0) with moderate workload 50. Durations are persisted
+    /// in seconds. The watch entries are dated the morning of the following
+    /// day, after the session's wake time.
     private func seed(_ db: Database) throws {
         let device = Device(deviceId: deviceId, name: "Test Watch")
         try Device.insert { device }.execute(db)
@@ -103,16 +85,15 @@ struct ReadinessEquivalenceTests {
             )
         }
         .execute(db)
-        for (timestamp, value) in hrvNight(offset, value: spec.hrv) {
-            try HrvSample.insert { HrvSample(timestamp: timestamp, value: value, deviceID: device.id) }
-                .execute(db)
+        let morning = date(offset: offset + 1, hour: 8)
+        try HrvSummaryEntry.insert {
+            HrvSummaryEntry(date: morning, lastNightAverage: spec.hrv, deviceID: device.id)
         }
-        for (timestamp, heartRate) in hrNight(offset, heartRate: spec.rhr) {
-            try ActivitySample.insert {
-                ActivitySample(timestamp: timestamp, heartRate: heartRate, deviceID: device.id)
-            }
-            .execute(db)
+        .execute(db)
+        try RestingHeartRateEntry.insert {
+            RestingHeartRateEntry(date: morning, restingHeartRate: spec.rhr, deviceID: device.id)
         }
+        .execute(db)
     }
 
     /// Seeds a fresh in-memory store with the fixture. Sync context so the

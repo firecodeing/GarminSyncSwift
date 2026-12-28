@@ -21,6 +21,7 @@ watch-reported estimate (ml/kg/min) and its sport category; when the watch has
 not reported one, the card shows a placeholder. Still to come: background sync
 and a real-watch smoke test.
 
+
 - [x] COBS codec (Garmin framing variant) — `Sources/GarminCore/CobsCoDec.swift`
 - [x] GFDI/FIT CRC-16 — `Sources/GarminCore/ChecksumCalculator.swift`
 - [x] XXTEA (little-endian words, 128-bit key) — `Sources/GarminCore/Xxtea.swift`

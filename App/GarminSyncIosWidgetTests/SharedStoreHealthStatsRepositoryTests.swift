@@ -96,6 +96,36 @@ struct SharedStoreHealthStatsRepositoryTests {
             .execute(db)
     }
 
+    private func insertHrvSummary(
+        _ db: Database,
+        device: Device,
+        date: Date,
+        lastNightAverage: Double? = nil
+    ) throws {
+        try HrvSummaryEntry.insert {
+            HrvSummaryEntry(date: date, lastNightAverage: lastNightAverage, deviceID: device.id)
+        }
+        .execute(db)
+    }
+
+    private func insertRestingHeartRate(
+        _ db: Database,
+        device: Device,
+        date: Date,
+        restingHeartRate: Int? = nil,
+        currentDayRestingHeartRate: Int? = nil
+    ) throws {
+        try RestingHeartRateEntry.insert {
+            RestingHeartRateEntry(
+                date: date,
+                restingHeartRate: restingHeartRate,
+                currentDayRestingHeartRate: currentDayRestingHeartRate,
+                deviceID: device.id
+            )
+        }
+        .execute(db)
+    }
+
     @Test
     func sleepSessionTotalsConvertDurationsToMinutesAndSortAscending() async throws {
         let base = Date(timeIntervalSince1970: 1_000_000)
@@ -382,6 +412,64 @@ struct SharedStoreHealthStatsRepositoryTests {
         #expect(hrv == [HrvPoint(timestamp: timestamp, value: 45)])
     }
 
+    // MARK: - Watch-reported nightly entries (insights pipeline inputs)
+
+    @Test
+    func hrvSummaryEntriesAreAscendingSinceFilteredAndDeviceScoped() async throws {
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        let repo = try withSeededQueue { db in
+            let deviceOne = try insertDevice(db, deviceId: "device-1")
+            let deviceTwo = try insertDevice(db, deviceId: "device-2")
+            try insertHrvSummary(db, device: deviceOne, date: base.addingTimeInterval(-60), lastNightAverage: 40)
+            try insertHrvSummary(db, device: deviceOne, date: base.addingTimeInterval(120), lastNightAverage: 55)
+            try insertHrvSummary(db, device: deviceOne, date: base.addingTimeInterval(60), lastNightAverage: 48)
+            try insertHrvSummary(db, device: deviceOne, date: base.addingTimeInterval(180))
+            try insertHrvSummary(db, device: deviceTwo, date: base.addingTimeInterval(60), lastNightAverage: 60)
+        }
+
+        let entries = await repo.hrvSummaryEntries(deviceId: "device-1", since: base)
+
+        #expect(entries == [
+            HrvSummaryPoint(date: base.addingTimeInterval(60), lastNightAverage: 48),
+            HrvSummaryPoint(date: base.addingTimeInterval(120), lastNightAverage: 55),
+            HrvSummaryPoint(date: base.addingTimeInterval(180), lastNightAverage: nil),
+        ])
+    }
+
+    @Test
+    func restingHeartRateEntriesAreAscendingSinceFilteredAndDeviceScoped() async throws {
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        let repo = try withSeededQueue { db in
+            let deviceOne = try insertDevice(db, deviceId: "device-1")
+            let deviceTwo = try insertDevice(db, deviceId: "device-2")
+            try insertRestingHeartRate(
+                db, device: deviceOne, date: base.addingTimeInterval(-60), restingHeartRate: 44
+            )
+            try insertRestingHeartRate(
+                db, device: deviceOne, date: base.addingTimeInterval(120), restingHeartRate: 52
+            )
+            try insertRestingHeartRate(
+                db, device: deviceOne, date: base.addingTimeInterval(60),
+                restingHeartRate: 48, currentDayRestingHeartRate: 60
+            )
+            try insertRestingHeartRate(db, device: deviceTwo, date: base.addingTimeInterval(60), restingHeartRate: 70)
+        }
+
+        let entries = await repo.restingHeartRateEntries(deviceId: "device-1", since: base)
+
+        #expect(entries == [
+            MyDayStatsSnapshot.RestingHeartRateEntry(
+                date: base.addingTimeInterval(60),
+                restingHeartRate: 48,
+                currentDayRestingHeartRate: 60
+            ),
+            MyDayStatsSnapshot.RestingHeartRateEntry(
+                date: base.addingTimeInterval(120),
+                restingHeartRate: 52
+            ),
+        ])
+    }
+
     @Test
     func unknownDeviceReturnsEmptyResults() async throws {
         let repo = try makeRepository()
@@ -392,6 +480,8 @@ struct SharedStoreHealthStatsRepositoryTests {
         let samples = await repo.activitySampleHistory(deviceId: "unknown", since: Date())
         let sleep = await repo.sleepSessionTotals(deviceId: "unknown", since: Date())
         let hrv = await repo.hrvPoints(deviceId: "unknown", since: Date())
+        let summaries = await repo.hrvSummaryEntries(deviceId: "unknown", since: Date())
+        let restingRates = await repo.restingHeartRateEntries(deviceId: "unknown", since: Date())
 
         #expect(point == nil)
         #expect(history.isEmpty)
@@ -399,6 +489,8 @@ struct SharedStoreHealthStatsRepositoryTests {
         #expect(samples.isEmpty)
         #expect(sleep.isEmpty)
         #expect(hrv.isEmpty)
+        #expect(summaries.isEmpty)
+        #expect(restingRates.isEmpty)
     }
 
     @Test

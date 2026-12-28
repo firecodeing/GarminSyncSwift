@@ -53,6 +53,18 @@ struct HealthStatsRepositoryTests {
         .execute(db)
     }
 
+    private func insertRecord(
+        _ db: Database,
+        device: Device?,
+        timestamp: Date,
+        heartRate: Int? = nil
+    ) throws {
+        try ActivityRecord.insert {
+            ActivityRecord(timestamp: timestamp, heartRate: heartRate, deviceID: device?.id)
+        }
+        .execute(db)
+    }
+
     private func insertSleepSession(
         _ db: Database,
         device: Device,
@@ -287,6 +299,118 @@ struct HealthStatsRepositoryTests {
         let history = await service.heartRateHistory(deviceId: "device-1", since: base)
 
         #expect(history == [HeartRatePoint(timestamp: base, heartRate: 120)])
+    }
+
+    // MARK: - Unified heart-rate reads (monitoring samples + workout records)
+
+    @Test
+    func heartRateHistoryReturnsWorkoutRecordPointsForWorkoutOnlyDay() async throws {
+        let service = try makeService()
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            // A workout-only day: per-second HR records up to 140 bpm and
+            // zero monitoring samples.
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(60), heartRate: 130)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(120), heartRate: 140)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(180))
+        }
+
+        let history = await service.heartRateHistory(deviceId: "device-1", since: base)
+
+        #expect(history == [
+            HeartRatePoint(timestamp: base.addingTimeInterval(60), heartRate: 130),
+            HeartRatePoint(timestamp: base.addingTimeInterval(120), heartRate: 140),
+        ])
+    }
+
+    @Test
+    func heartRateHistoryMaxReflectsWorkoutEffortOnMixedDay() async throws {
+        let service = try makeService()
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            // Monitoring samples top out at 101 bpm; the workout records
+            // reach 140 bpm. The merged history is sorted ascending across
+            // both sources and its max is the workout's 140.
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(60), heartRate: 101)
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(90), heartRate: 98)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(120), heartRate: 140)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(150), heartRate: 135)
+        }
+
+        let history = await service.heartRateHistory(deviceId: "device-1", since: base)
+
+        #expect(history == [
+            HeartRatePoint(timestamp: base.addingTimeInterval(60), heartRate: 101),
+            HeartRatePoint(timestamp: base.addingTimeInterval(90), heartRate: 98),
+            HeartRatePoint(timestamp: base.addingTimeInterval(120), heartRate: 140),
+            HeartRatePoint(timestamp: base.addingTimeInterval(150), heartRate: 135),
+        ])
+        #expect(history.map(\.heartRate).max() == 140)
+    }
+
+    @Test
+    func latestHeartRateReturnsNewerWorkoutRecord() async throws {
+        let service = try makeService()
+        let older = Date(timeIntervalSince1970: 1_000_000)
+        let newer = older.addingTimeInterval(60)
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(db, device: device, timestamp: older, heartRate: 100)
+            try insertRecord(db, device: device, timestamp: newer, heartRate: 140)
+        }
+
+        let point = await service.latestHeartRate(deviceId: "device-1")
+
+        #expect(point == HeartRatePoint(timestamp: newer, heartRate: 140))
+    }
+
+    @Test
+    func latestHeartRateReturnsNewerMonitoringSample() async throws {
+        let service = try makeService()
+        let older = Date(timeIntervalSince1970: 1_000_000)
+        let newer = older.addingTimeInterval(60)
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertRecord(db, device: device, timestamp: older, heartRate: 140)
+            try insertSample(db, device: device, timestamp: newer, heartRate: 100)
+        }
+
+        let point = await service.latestHeartRate(deviceId: "device-1")
+
+        #expect(point == HeartRatePoint(timestamp: newer, heartRate: 100))
+    }
+
+    @Test
+    func heartRateHistoryAppliesSincePerSourceAndExcludesStandaloneRows() async throws {
+        let service = try makeService()
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            // Before the window in both sources: excluded.
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(-60), heartRate: 90)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(-30), heartRate: 130)
+            // Inside the window in both sources: included.
+            try insertSample(db, device: device, timestamp: base, heartRate: 100)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(30), heartRate: 140)
+            // Standalone (deviceID NULL) rows stay excluded from both sources.
+            try ActivitySample.insert {
+                ActivitySample(timestamp: base.addingTimeInterval(60), heartRate: 150)
+            }
+            .execute(db)
+            try ActivityRecord.insert {
+                ActivityRecord(timestamp: base.addingTimeInterval(90), heartRate: 150)
+            }
+            .execute(db)
+        }
+
+        let history = await service.heartRateHistory(deviceId: "device-1", since: base)
+
+        #expect(history == [
+            HeartRatePoint(timestamp: base, heartRate: 100),
+            HeartRatePoint(timestamp: base.addingTimeInterval(30), heartRate: 140),
+        ])
     }
 
     @Test

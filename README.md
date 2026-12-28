@@ -62,7 +62,10 @@ midnight, not a per-interval value. The app stores the raw records exactly
 as the watch sends them and derives everything at read time — a derived
 value of zero means no data (charts show gaps, never zero bars), and a
 day's total is the day's latest cumulative value, never a sum of the day's
-records. Heart rate remains a per-interval metric.
+records. Heart rate remains a per-interval metric. Its history combines
+monitoring samples with per-second workout records, so the heart-rate
+chart and the latest reading include workout efforts alongside routine
+monitoring readings.
 
 ## Sync flow
 

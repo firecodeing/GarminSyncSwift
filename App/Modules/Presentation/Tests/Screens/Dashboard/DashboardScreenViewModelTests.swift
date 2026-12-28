@@ -348,6 +348,29 @@ struct DashboardScreenViewModelTests {
     }
 
     @Test
+    func vo2MaxCardContentReflectsTheMyDaySnapshot() async {
+        let fixture = await makeViewModel()
+        let deviceId = UUID().uuidString
+        let entry = MyDayStatsSnapshot.Vo2MaxEntry(value: 52.4, category: .cycling)
+        fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue =
+            MyDayStatsSnapshot(vo2Max: entry)
+
+        fixture.dataDeviceId.yield(deviceId)
+        #expect(await waitUntil { fixture.sut.myDayStats.vo2Max == entry })
+
+        #expect(fixture.sut.cardContent.vo2MaxValue == "52")
+        #expect(fixture.sut.cardContent.vo2MaxCategoryLabel == "Cycling")
+    }
+
+    @Test
+    func vo2MaxCardContentStaysEmptyWithoutEstimate() async {
+        let fixture = await makeViewModel()
+
+        #expect(fixture.sut.cardContent.vo2MaxValue == "—")
+        #expect(fixture.sut.cardContent.vo2MaxCategoryLabel == nil)
+    }
+
+    @Test
     func readinessLoadsFromInsightsPipeline() async {
         let fixture = await makeViewModel()
         let score = ReadinessScore(

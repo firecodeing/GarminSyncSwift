@@ -55,6 +55,8 @@ struct MyDayStatsTests {
         repository.hrvSamplesDeviceIdStringSinceDateMyDayStatsSnapshotHrvPointReturnValue = [
             MyDayStatsSnapshot.HrvPoint(timestamp: now, value: 48),
         ]
+        repository.latestVo2MaxDeviceIdStringMyDayStatsSnapshotVo2MaxEntryReturnValue = MyDayStatsSnapshot
+            .Vo2MaxEntry(value: 52.5, category: .cycling)
         let useCase = MyDayStats(repository: repository)
 
         let snapshot = await useCase.execute(deviceId: "device-1", now: now)
@@ -71,8 +73,13 @@ struct MyDayStatsTests {
         #expect(snapshot.stress.markers.count == 1)
         #expect(snapshot.hrv.summary?.lastNightAverage == 48)
         #expect(snapshot.hrv.samples.count == 1)
+        #expect(snapshot.vo2Max?.value == 52.5)
+        #expect(snapshot.vo2Max?.category == .cycling)
         let invocations = repository.latestSleepSessionDeviceIdStringMyDayStatsSnapshotSleepSessionReceivedInvocations
         #expect(invocations == ["device-1"])
+        let vo2MaxInvocations = repository
+            .latestVo2MaxDeviceIdStringMyDayStatsSnapshotVo2MaxEntryReceivedInvocations
+        #expect(vo2MaxInvocations == ["device-1"])
     }
 
     @Test
@@ -296,6 +303,7 @@ struct MyDayStatsTests {
         repository.activityMarkersDeviceIdStringFromDateToDateMyDayStatsSnapshotActivityMarkerReturnValue = []
         repository.latestHrvSummaryDeviceIdStringMyDayStatsSnapshotHrvSummaryReturnValue = nil
         repository.hrvSamplesDeviceIdStringSinceDateMyDayStatsSnapshotHrvPointReturnValue = []
+        repository.latestVo2MaxDeviceIdStringMyDayStatsSnapshotVo2MaxEntryReturnValue = nil
         return repository
     }
 }

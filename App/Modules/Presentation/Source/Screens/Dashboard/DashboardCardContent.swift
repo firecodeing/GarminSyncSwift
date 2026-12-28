@@ -528,4 +528,29 @@ struct DashboardCardContent {
             drop.high
         )
     }
+
+    // MARK: - VO2 Max card
+
+    /// The latest VO2 Max estimate in whole ml/kg/min, or an em dash.
+    var vo2MaxValue: String {
+        guard let entry = myDayStats.vo2Max else { return "—" }
+        return "\(Int(entry.value.rounded()))"
+    }
+
+    /// The sport-category label of the latest estimate, or nil when the
+    /// watch reported no category — the line stays hidden rather than
+    /// guessing a sport.
+    var vo2MaxCategoryLabel: String? {
+        myDayStats.vo2Max?.category.map { categoryLabel(for: $0) }
+    }
+
+    /// The VO2 Max sport-category label.
+    private func categoryLabel(for category: MyDayStatsSnapshot.Vo2MaxCategory) -> String {
+        switch category {
+        case .generic:
+            return String(localized: "Generic")
+        case .cycling:
+            return String(localized: "Cycling")
+        }
+    }
 }

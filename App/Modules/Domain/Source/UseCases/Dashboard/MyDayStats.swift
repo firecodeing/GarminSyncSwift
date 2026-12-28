@@ -13,7 +13,7 @@ public protocol MyDayStatsUseCaseProtocol: Sendable {
 /// until persisted data changes (the shared ``DataVersionStore`` bumps on
 /// every write), so repeated screen appearances between syncs cost no
 /// database work. The independent repository fetches run as one parallel
-/// group instead of eleven sequential round-trips.
+/// group instead of twelve sequential round-trips.
 public struct MyDayStats: MyDayStatsUseCaseProtocol {
     private let repository: any MyDayStatsRepository
     private let cache: SnapshotCache<MyDayStatsSnapshot>?
@@ -60,6 +60,7 @@ public struct MyDayStats: MyDayStatsUseCaseProtocol {
         async let hrvSummary = repository.latestHrvSummary(deviceId: deviceId)
         async let hrvSamples = repository.hrvSamples(deviceId: deviceId, since: navigationStart)
         async let goals = repository.latestGoals(deviceId: deviceId)
+        async let vo2Max = repository.latestVo2Max(deviceId: deviceId)
 
         let (
             syncDate,
@@ -71,10 +72,11 @@ public struct MyDayStats: MyDayStatsUseCaseProtocol {
             activityMarkers,
             summary,
             hrvSampleValues,
-            userGoals
+            userGoals,
+            vo2MaxEntry
         ) = await (
             lastSyncDate, session, assessment, recentSessions, bodyBatterySamples,
-            stressSamples, markers, hrvSummary, hrvSamples, goals
+            stressSamples, markers, hrvSummary, hrvSamples, goals, vo2Max
         )
         var stageEvents: [MyDayStatsSnapshot.SleepStageEvent] = []
         if let sleepSession {
@@ -107,6 +109,7 @@ public struct MyDayStats: MyDayStatsUseCaseProtocol {
                 markers: activityMarkers
             ),
             hrv: MyDayStatsSnapshot.HrvStats(summary: summary, samples: hrvSampleValues),
+            vo2Max: vo2MaxEntry,
             goals: userGoals
         )
     }

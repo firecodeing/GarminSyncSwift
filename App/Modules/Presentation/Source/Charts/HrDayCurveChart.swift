@@ -8,8 +8,8 @@ import SwiftUI
 /// tinted per zone at the HTML fill opacities, a fixed reference band for
 /// the elevated-and-abear zone at a 7% heart tint (A6), the day's low and
 /// peak marked with bold point annotations in their zone's color — both
-/// labels above the dot — and the HTML time labels 6:00 / 10:00 / 14:00
-/// / 18:00 / 21:00. The band boundaries default to the HTML design
+/// labels above the dot — and the HTML time labels 0:00 / 3:00 / 6:00 /
+/// 10:00 / 14:00 / 18:00 / 21:00 / 23:59. The band boundaries default to the HTML design
 /// constants but follow the user's real watch zones when synced
 /// (``HeartRateZone.Boundaries.fromZones``); the y domain keeps the
 /// design 44-150 span and extends to the watch's zone top when higher,
@@ -265,15 +265,20 @@ struct HrDayCurveChart: View {
         return (min: minPoint, max: maxPoint)
     }
 
-    /// The HTML time axis labels 6:00 / 10:00 / 14:00 / 18:00 / 21:00 on
-    /// the day of the first plotted point.
+    /// The HTML time axis labels 0:00 / 3:00 / 6:00 / 10:00 / 14:00 /
+    /// 18:00 / 21:00 plus the end-of-day 23:59 label, on the day of the
+    /// first plotted point.
     static func timeAxisLabels(from anchor: Date?) -> [Date] {
         guard let anchor else { return [] }
         let calendar = Calendar.current
         let day = calendar.startOfDay(for: anchor)
-        return [6, 10, 14, 18, 21].compactMap { hour in
+        let hours = [0, 3, 6, 10, 14, 18, 21].compactMap { hour in
             calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)
         }
+        guard let endOfDay = calendar.date(byAdding: .second, value: 86_399, to: day) else {
+            return hours
+        }
+        return hours + [endOfDay]
     }
 
     /// The "H:mm" time label format of the HTML axis (e.g. "6:00").

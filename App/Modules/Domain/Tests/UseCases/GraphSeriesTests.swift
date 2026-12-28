@@ -118,12 +118,14 @@ struct GraphSeriesTests {
     }
 
     @Test
-    func dayRangeAggregatesIntoHourlyBucketsPastThreshold() async throws {
+    func dayRangeAggregatesIntoTenMinuteBucketsPastThreshold() async throws {
         let (useCase, healthStats, _) = makeUseCase()
         let now = fixedDate(hour: 12)
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
-        // 600 samples across today's first 12 hours (50 per hour).
+        // 600 samples across today's first 12 hours (50 per hour): past the
+        // raw threshold, so the day range buckets into ten-minute units —
+        // minutes 0-49 of each hour fill the five buckets :00 through :40.
         let samples = (0..<12).flatMap { hour in
             (0..<50).map { minute in
                 HeartRatePoint(
@@ -136,12 +138,41 @@ struct GraphSeriesTests {
 
         let snapshot = await useCase.execute(deviceId: "device-1", metric: .heartRate, range: .day, now: now)
 
-        #expect(snapshot.points.count == 12)
+        #expect(snapshot.points.count == 60)
         for (index, point) in snapshot.points.enumerated() {
-            #expect(calendar.component(.hour, from: point.date) == index)
-            #expect(calendar.component(.minute, from: point.date) == 0)
-            #expect(point.value == Double(index * 100) + 24.5)
+            let hour = index / 5
+            let bucket = index % 5
+            #expect(calendar.component(.hour, from: point.date) == hour)
+            #expect(calendar.component(.minute, from: point.date) == bucket * 10)
+            #expect(point.value == Double(hour * 100 + bucket * 10) + 4.5)
         }
+    }
+
+    @Test
+    func dayRangeRoundsPastThresholdSamplesDownToTenMinuteStarts() async throws {
+        let (useCase, healthStats, _) = makeUseCase()
+        let now = fixedDate(hour: 12)
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        let at = { hour, minute in
+            calendar.date(bySettingHour: hour, minute: minute, second: 0, of: today) ?? today
+        }
+        // 501 filler samples pass the raw threshold, so the day range
+        // buckets: 10:07 and 10:09 fall into the 10:00 bucket, 10:15 and
+        // 10:19 into the 10:10 bucket.
+        var samples = (0..<501).map { _ in HeartRatePoint(timestamp: at(9, 0), heartRate: 90) }
+        samples.append(HeartRatePoint(timestamp: at(10, 7), heartRate: 100))
+        samples.append(HeartRatePoint(timestamp: at(10, 9), heartRate: 120))
+        samples.append(HeartRatePoint(timestamp: at(10, 15), heartRate: 130))
+        samples.append(HeartRatePoint(timestamp: at(10, 19), heartRate: 150))
+        healthStats.heartRateHistoryDeviceIdStringSinceDateHeartRatePointReturnValue = samples
+
+        let snapshot = await useCase.execute(deviceId: "device-1", metric: .heartRate, range: .day, now: now)
+
+        #expect(snapshot.points.count == 3)
+        #expect(snapshot.points.map { calendar.component(.hour, from: $0.date) } == [9, 10, 10])
+        #expect(snapshot.points.map { calendar.component(.minute, from: $0.date) } == [0, 0, 10])
+        #expect(snapshot.points.map(\.value) == [90, 110, 140])
     }
 
     @Test

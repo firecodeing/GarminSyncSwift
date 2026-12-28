@@ -108,13 +108,24 @@ extension SyncPersistenceService: MyDayStatsRepository {
             let entry = fetchRows(
                 HrvSummaryEntry.where { $0.deviceID.eq(uuid) }.order { $0.date.desc() }.limit(1)
             ).first else { return nil }
-        return MyDayStatsSnapshot.HrvSummary(
-            weeklyAverage: entry.weeklyAverage,
-            lastNightAverage: entry.lastNightAverage,
-            baselineLowUpper: entry.baselineLowUpper,
-            baselineBalancedLower: entry.baselineBalancedLower,
-            baselineBalancedUpper: entry.baselineBalancedUpper
-        )
+        return Self.mapHrvSummary(entry)
+    }
+
+    public func hrvSummary(deviceId: String, forDay day: Date) async -> MyDayStatsSnapshot.HrvSummary? {
+        guard let uuid = await deviceUUID(deviceId: deviceId) else { return nil }
+        // The summary belongs to the calendar day of its FIT timestamp; the
+        // day arithmetic goes through Calendar so DST transitions stay safe.
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: day)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
+        guard
+            let entry = fetchRows(
+                HrvSummaryEntry
+                    .where { $0.deviceID.eq(uuid) && $0.date >= start && $0.date < end }
+                    .order { $0.date.desc() }
+                    .limit(1)
+            ).first else { return nil }
+        return Self.mapHrvSummary(entry)
     }
 
     public func hrvSamples(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.HrvPoint] {
@@ -143,6 +154,16 @@ extension SyncPersistenceService: MyDayStatsRepository {
             .first { $0.type == .calories }.flatMap { ($0.value ?? $0.targetValue).map { Int($0) } }
         guard stepsGoal != nil || activeEnergyGoal != nil else { return nil }
         return MyDayStatsSnapshot.Goals(stepsGoal: stepsGoal, activeEnergyGoal: activeEnergyGoal)
+    }
+
+    private static func mapHrvSummary(_ entry: HrvSummaryEntry) -> MyDayStatsSnapshot.HrvSummary {
+        MyDayStatsSnapshot.HrvSummary(
+            weeklyAverage: entry.weeklyAverage,
+            lastNightAverage: entry.lastNightAverage,
+            baselineLowUpper: entry.baselineLowUpper,
+            baselineBalancedLower: entry.baselineBalancedLower,
+            baselineBalancedUpper: entry.baselineBalancedUpper
+        )
     }
 
     private static func mapSleepSession(_ session: SleepSession) -> MyDayStatsSnapshot.SleepSession {

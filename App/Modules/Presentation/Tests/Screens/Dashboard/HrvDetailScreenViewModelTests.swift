@@ -7,12 +7,16 @@ import Testing
 struct HrvDetailScreenViewModelTests {
     @Test
     func loadPopulatesDataForDataDeviceWithoutConnection() async {
-        let (sut, myDayStatsUseCase, graphSeriesUseCase, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, myDayStatsUseCase, graphSeriesUseCase, hrvNightSummaryUseCase, dataDeviceIdSubject) =
+            await makeViewModel()
         let deviceId = UUID().uuidString
         let summary = MyDayStatsSnapshot.HrvSummary(lastNightAverage: 48.5)
         myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = MyDayStatsSnapshot(
             hrv: MyDayStatsSnapshot.HrvStats(summary: summary)
         )
+        let nightSummary = MyDayStatsSnapshot.HrvSummary(lastNightAverage: 47)
+        hrvNightSummaryUseCase.forDayDeviceIdStringDayDateMyDayStatsSnapshotHrvSummaryReturnValue =
+            nightSummary
         let series = GraphSeriesSnapshot(metric: .hrv, range: .day)
         graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
@@ -25,6 +29,8 @@ struct HrvDetailScreenViewModelTests {
         await sut.load()
 
         #expect(sut.hrvSummary == summary)
+        #expect(sut.selectedNightSummary == nightSummary)
+        #expect(sut.selectedNightAverage == 47)
         #expect(sut.series == series)
         let requests = graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
@@ -33,17 +39,23 @@ struct HrvDetailScreenViewModelTests {
         #expect(requests.map { $0.deviceId } == [deviceId, deviceId])
         #expect(requests.map { $0.metric } == [.hrv, .hrv])
         #expect(requests.map { $0.range } == [.day, .month])
+        let nightRequests = hrvNightSummaryUseCase
+            .forDayDeviceIdStringDayDateMyDayStatsSnapshotHrvSummaryReceivedInvocations
+        #expect(nightRequests.map { $0.deviceId } == [deviceId])
+        #expect(nightRequests.map { $0.day } == [Calendar.current.startOfDay(for: sut.selectedDate)])
     }
 
     @Test
     func loadWithoutDataDeviceClearsData() async {
-        let (sut, _, _, _) = await makeViewModel()
+        let (sut, _, _, _, _) = await makeViewModel()
         sut.hrvSummary = MyDayStatsSnapshot.HrvSummary(lastNightAverage: 48.5)
+        sut.selectedNightSummary = MyDayStatsSnapshot.HrvSummary(lastNightAverage: 47)
         sut.series = GraphSeriesSnapshot(metric: .hrv, range: .day)
 
         await sut.load()
 
         #expect(sut.hrvSummary == nil)
+        #expect(sut.selectedNightSummary == nil)
         #expect(sut.series == nil)
     }
 
@@ -51,7 +63,7 @@ struct HrvDetailScreenViewModelTests {
 
     @Test
     func loadForAnchorsTheDaySeriesAtTheSelectedDay() async throws {
-        let (sut, _, graphSeriesUseCase, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, _, graphSeriesUseCase, hrvNightSummaryUseCase, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         dataDeviceIdSubject.yield(deviceId)
         #expect(await waitUntil { sut.dataDeviceId == deviceId })
@@ -72,11 +84,15 @@ struct HrvDetailScreenViewModelTests {
         #expect(dayRequest.now == expectedEnd)
         let trendRequest = try #require(requests.first { $0.range == .month })
         #expect(trendRequest.now == sut.trendWindowEnd)
+        // The selected night's summary is fetched for the selected day.
+        let nightRequests = hrvNightSummaryUseCase
+            .forDayDeviceIdStringDayDateMyDayStatsSnapshotHrvSummaryReceivedInvocations
+        #expect(nightRequests.map { $0.day } == [calendar.startOfDay(for: selected)])
     }
 
     @Test
     func loadForClampsAtTodayAndTheWindowStart() async {
-        let (sut, _, _, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, _, _, _, dataDeviceIdSubject) = await makeViewModel()
         dataDeviceIdSubject.yield(UUID().uuidString)
         #expect(await waitUntil { sut.dataDeviceId != nil })
 
@@ -91,7 +107,7 @@ struct HrvDetailScreenViewModelTests {
 
     @Test
     func navigatedDayWithoutSamplesRendersEmDashes() async {
-        let (sut, _, _, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, _, _, _, dataDeviceIdSubject) = await makeViewModel()
         dataDeviceIdSubject.yield(UUID().uuidString)
         #expect(await waitUntil { sut.dataDeviceId != nil })
 
@@ -106,7 +122,7 @@ struct HrvDetailScreenViewModelTests {
 
     @Test
     func heroDerivationsFollowTheSelectedNight() async {
-        let (sut, _, _, _) = await makeViewModel()
+        let (sut, _, _, _, _) = await makeViewModel()
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         sut.selectedDate = today
@@ -116,16 +132,10 @@ struct HrvDetailScreenViewModelTests {
             baselineBalancedLower: 45,
             baselineBalancedUpper: 60
         )
-        sut.series = GraphSeriesSnapshot(
-            metric: .hrv,
-            range: .day,
-            points: [
-                GraphSeriesSnapshot.Point(date: today.addingTimeInterval(3_600), value: 46),
-                GraphSeriesSnapshot.Point(date: today.addingTimeInterval(7_200), value: 50),
-            ]
-        )
+        // The watch-reported night average comes from the persisted
+        // summary, not from the plotted raw samples.
+        sut.selectedNightSummary = MyDayStatsSnapshot.HrvSummary(lastNightAverage: 48)
 
-        // Average of 46 and 50 = 48, inside the 45–60 baseline.
         #expect(sut.heroValue == "48")
         #expect(sut.hrvBadge?.text == "balanced")
         #expect(sut.hrvBadge?.tint == .good)
@@ -140,8 +150,32 @@ struct HrvDetailScreenViewModelTests {
     }
 
     @Test
+    func rawSamplesWithoutPersistedSummaryRenderEmDash() async {
+        let (sut, _, _, _, _) = await makeViewModel()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        sut.selectedDate = today
+        sut.hrvSummary = MyDayStatsSnapshot.HrvSummary(
+            baselineBalancedLower: 45,
+            baselineBalancedUpper: 60
+        )
+        // Raw samples exist for the selected night, but the watch reported
+        // no summary for it: no local-computation fallback of any kind.
+        sut.series = GraphSeriesSnapshot(
+            metric: .hrv,
+            range: .day,
+            points: [GraphSeriesSnapshot.Point(date: today.addingTimeInterval(3_600), value: 46)]
+        )
+
+        #expect(sut.heroValue == "—")
+        #expect(sut.hrvBadge == nil)
+        #expect(sut.heroTakeaway == nil)
+        #expect(sut.insightMessage == nil)
+    }
+
+    @Test
     func statRowRendersEmDashesWithoutSummary() async {
-        let (sut, _, _, _) = await makeViewModel()
+        let (sut, _, _, _, _) = await makeViewModel()
 
         #expect(sut.weeklyAverageValue == "—")
         #expect(sut.baselineLowValue == "—")
@@ -150,7 +184,7 @@ struct HrvDetailScreenViewModelTests {
 
     @Test
     func insightFollowsTheBaselinePosition() async {
-        let (sut, _, _, _) = await makeViewModel()
+        let (sut, _, _, _, _) = await makeViewModel()
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         sut.selectedDate = today
@@ -159,18 +193,10 @@ struct HrvDetailScreenViewModelTests {
             baselineBalancedUpper: 60
         )
 
-        sut.series = GraphSeriesSnapshot(
-            metric: .hrv,
-            range: .day,
-            points: [GraphSeriesSnapshot.Point(date: today, value: 30)]
-        )
+        sut.selectedNightSummary = MyDayStatsSnapshot.HrvSummary(lastNightAverage: 30)
         #expect(sut.insightMessage?.contains("below your baseline band") == true)
 
-        sut.series = GraphSeriesSnapshot(
-            metric: .hrv,
-            range: .day,
-            points: [GraphSeriesSnapshot.Point(date: today, value: 90)]
-        )
+        sut.selectedNightSummary = MyDayStatsSnapshot.HrvSummary(lastNightAverage: 90)
         #expect(sut.insightMessage?.contains("above your baseline band") == true)
 
         // No baseline → no insight.
@@ -182,7 +208,7 @@ struct HrvDetailScreenViewModelTests {
 
     @Test
     func pagingStepsTheTrendWindowBack() async throws {
-        let (sut, _, graphSeriesUseCase, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, _, graphSeriesUseCase, _, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         dataDeviceIdSubject.yield(deviceId)
         #expect(await waitUntil { sut.dataDeviceId == deviceId })
@@ -203,7 +229,7 @@ struct HrvDetailScreenViewModelTests {
 
     @Test
     func pagingClampsForwardAtToday() async {
-        let (sut, _, graphSeriesUseCase, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, _, graphSeriesUseCase, _, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         dataDeviceIdSubject.yield(deviceId)
         #expect(await waitUntil { sut.dataDeviceId != nil })
@@ -223,7 +249,7 @@ struct HrvDetailScreenViewModelTests {
 
     @Test
     func pagingStopsAfterAnEmptyPagedWindow() async {
-        let (sut, _, graphSeriesUseCase, dataDeviceIdSubject) = await makeViewModel()
+        let (sut, _, graphSeriesUseCase, _, dataDeviceIdSubject) = await makeViewModel()
         let deviceId = UUID().uuidString
         dataDeviceIdSubject.yield(deviceId)
         #expect(await waitUntil { sut.dataDeviceId != nil })
@@ -244,6 +270,7 @@ struct HrvDetailScreenViewModelTests {
         HrvDetailScreenViewModel,
         MyDayStatsUseCaseProtocolMock,
         GraphSeriesUseCaseProtocolMock,
+        HrvNightSummaryUseCaseProtocolMock,
         TestStreamSource<String?>
     ) {
         let dataDeviceIdSubject = TestStreamSource<String?>()
@@ -266,12 +293,14 @@ struct HrvDetailScreenViewModelTests {
         graphSeriesUseCase
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
             GraphSeriesSnapshot(metric: .hrv, range: .day)
+        let hrvNightSummaryUseCase = HrvNightSummaryUseCaseProtocolMock()
         let sut = HrvDetailScreenViewModel(
             stateUseCase: stateUseCase,
             myDayStatsUseCase: myDayStatsUseCase,
-            graphSeriesUseCase: graphSeriesUseCase
+            graphSeriesUseCase: graphSeriesUseCase,
+            hrvNightSummaryUseCase: hrvNightSummaryUseCase
         )
         #expect(await dataDeviceIdSubject.waitForSubscription())
-        return (sut, myDayStatsUseCase, graphSeriesUseCase, dataDeviceIdSubject)
+        return (sut, myDayStatsUseCase, graphSeriesUseCase, hrvNightSummaryUseCase, dataDeviceIdSubject)
     }
 }

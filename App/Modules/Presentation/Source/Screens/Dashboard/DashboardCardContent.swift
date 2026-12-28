@@ -10,6 +10,10 @@ import Foundation
 /// hidden — never a fabricated value.
 struct DashboardCardContent {
     let myDayStats: MyDayStatsSnapshot
+    /// The latest watch-reported HRV summary, loaded through the shared
+    /// HrvNightSummary use case so the dashboard and the HRV detail screen
+    /// show the same night average.
+    let hrvNightSummary: MyDayStatsSnapshot.HrvSummary?
     let readiness: ReadinessScore?
     let dailyActivity: [DailyActivityTotal]
     let pipelineProgress: PipelineProgress
@@ -18,6 +22,7 @@ struct DashboardCardContent {
 
     init(
         myDayStats: MyDayStatsSnapshot,
+        hrvNightSummary: MyDayStatsSnapshot.HrvSummary?,
         readiness: ReadinessScore?,
         dailyActivity: [DailyActivityTotal],
         pipelineProgress: PipelineProgress,
@@ -25,6 +30,7 @@ struct DashboardCardContent {
         bluetoothState: BluetoothState
     ) {
         self.myDayStats = myDayStats
+        self.hrvNightSummary = hrvNightSummary
         self.readiness = readiness
         self.dailyActivity = dailyActivity
         self.pipelineProgress = pipelineProgress
@@ -177,7 +183,7 @@ struct DashboardCardContent {
 
     var hrvRowValue: String {
         guard
-            let summary = myDayStats.hrv.summary,
+            let summary = hrvNightSummary,
             let lastNight = summary.lastNightAverage else { return "—" }
         return "\(Int(lastNight.rounded())) ms · \(HrvStatusMapper.shortStatus(lastNight: lastNight, summary: summary))"
     }
@@ -405,7 +411,7 @@ struct DashboardCardContent {
     /// Last night's HRV average in whole milliseconds, or an em dash.
     var hrvValue: String {
         guard
-            let summary = myDayStats.hrv.summary,
+            let summary = hrvNightSummary,
             let lastNight = summary.lastNightAverage else { return "—" }
         return "\(Int(lastNight.rounded()))"
     }
@@ -414,12 +420,12 @@ struct DashboardCardContent {
     /// chart slot; nil when no baseline exists — the gauge is omitted
     /// rather than filled with a fabricated band.
     var hrvBaseline: (lower: Double, upper: Double)? {
-        HrvBalanceGauge.baseline(from: myDayStats.hrv.summary)
+        HrvBalanceGauge.baseline(from: hrvNightSummary)
     }
 
     /// Last night's HRV average for the gauge's marker; nil without data.
     var hrvLastNightAverage: Double? {
-        myDayStats.hrv.summary?.lastNightAverage
+        hrvNightSummary?.lastNightAverage
     }
 
     /// The HRV card's status badge from `HrvStatusMapper`, tinted by the
@@ -428,7 +434,7 @@ struct DashboardCardContent {
     /// classification lives in the domain.
     var hrvBadge: StatusBadge? {
         guard
-            let summary = myDayStats.hrv.summary,
+            let summary = hrvNightSummary,
             let lastNight = summary.lastNightAverage else
         {
             return nil
@@ -452,7 +458,7 @@ struct DashboardCardContent {
     /// is hidden rather than filled with a generic sentence (section 6).
     var hrvTakeaway: String? {
         guard
-            let summary = myDayStats.hrv.summary,
+            let summary = hrvNightSummary,
             let lastNight = summary.lastNightAverage,
             let lower = summary.baselineBalancedLower,
             let upper = summary.baselineBalancedUpper,

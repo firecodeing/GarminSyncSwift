@@ -27,6 +27,10 @@ public protocol MyDayStatsRepository: Sendable {
     func activityMarkers(deviceId: String, from: Date, to: Date) async -> [MyDayStatsSnapshot.ActivityMarker]
     /// The most recent HRV summary entry, or nil when none is persisted.
     func latestHrvSummary(deviceId: String) async -> MyDayStatsSnapshot.HrvSummary?
+    /// The HRV summary entry dated within the calendar day containing `day`
+    /// (latest first), or nil when the watch reported no summary for that
+    /// night.
+    func hrvSummary(deviceId: String, forDay day: Date) async -> MyDayStatsSnapshot.HrvSummary?
     /// HRV samples at or after `since`, ascending by timestamp.
     func hrvSamples(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.HrvPoint]
     /// The user's daily goals synced by the watch in its GOALS file, or

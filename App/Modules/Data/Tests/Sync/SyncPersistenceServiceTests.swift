@@ -208,6 +208,66 @@ struct SyncPersistenceServiceTests {
         #expect(hrvSamples == [55.5])
     }
 
+    // MARK: - HRV summary per-day fetch (AC-4)
+
+    @Test
+    func hrvSummaryForDayReturnsEntryDatedWithinTheDay() async throws {
+        let service = try makeService()
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 4_000_000))
+        let entryDate = calendar.date(byAdding: .hour, value: 8, to: day) ?? day
+        try await service.persist(hrvResult(date: entryDate), deviceId: deviceId, deviceName: deviceName)
+
+        let summary = await service.hrvSummary(deviceId: deviceId, forDay: day)
+
+        #expect(summary?.lastNightAverage == 55)
+        #expect(summary?.weeklyAverage == 50)
+        #expect(summary?.baselineBalancedLower == 45)
+    }
+
+    @Test
+    func hrvSummaryForDayReturnsNilForADifferentDay() async throws {
+        let service = try makeService()
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 4_000_000))
+        let entryDate = calendar.date(byAdding: .hour, value: 8, to: day) ?? day
+        try await service.persist(hrvResult(date: entryDate), deviceId: deviceId, deviceName: deviceName)
+
+        let otherDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day
+        let summary = await service.hrvSummary(deviceId: deviceId, forDay: otherDay)
+
+        #expect(summary == nil)
+    }
+
+    @Test
+    func hrvSummaryForDayReturnsNilWithoutPersistedSummaries() async throws {
+        let service = try makeService()
+        try await service.persist(activityResult(), deviceId: deviceId, deviceName: deviceName)
+
+        let summary = await service.hrvSummary(deviceId: deviceId, forDay: Date())
+
+        #expect(summary == nil)
+    }
+
+    @Test
+    func hrvSummaryForDayReturnsTheLatestEntryWithinTheDay() async throws {
+        let service = try makeService()
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 4_000_000))
+        let morning = calendar.date(byAdding: .hour, value: 7, to: day) ?? day
+        let evening = calendar.date(byAdding: .hour, value: 19, to: day) ?? day
+        try await service.persist(hrvResult(date: morning), deviceId: deviceId, deviceName: deviceName)
+        try await service.persist(
+            hrvResult(date: evening, lastNightAverage: 61),
+            deviceId: deviceId,
+            deviceName: deviceName
+        )
+
+        let summary = await service.hrvSummary(deviceId: deviceId, forDay: day)
+
+        #expect(summary?.lastNightAverage == 61)
+    }
+
     @Test
     func persistsVitalsResult() async throws {
         let service = try makeService()
@@ -865,13 +925,15 @@ struct SyncPersistenceServiceTests {
         ))
     }
 
-    private func hrvResult() -> FitParseResult {
-        let date = Date(timeIntervalSince1970: 4_000_000)
-        return .hrv(FitHrvData(
+    private func hrvResult(
+        date: Date = Date(timeIntervalSince1970: 4_000_000),
+        lastNightAverage: Double = 55
+    ) -> FitParseResult {
+        .hrv(FitHrvData(
             summaries: [FitHrvSummary(
                 date: date,
                 weeklyAverage: 50,
-                lastNightAverage: 55,
+                lastNightAverage: lastNightAverage,
                 baselineLowUpper: 40,
                 baselineBalancedLower: 45,
                 baselineBalancedUpper: 60

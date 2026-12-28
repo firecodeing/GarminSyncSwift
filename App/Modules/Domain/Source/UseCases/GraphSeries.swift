@@ -15,7 +15,7 @@ public protocol GraphSeriesUseCaseProtocol: Sendable {
 /// Composes the existing range-capable repositories into per-range graph
 /// series: windowing, bucketing and aggregation live here so the detail
 /// views only render. Bucketing rules: the day range keeps raw samples
-/// (aggregated into hourly buckets past the raw threshold), the week range
+/// (aggregated into ten-minute buckets past the raw threshold), the week range
 /// uses hourly buckets, the month range uses daily buckets, and the year
 /// range uses daily buckets for line metrics and monthly aggregates for
 /// bar metrics. Activity metrics (steps, calories, active calories,
@@ -85,8 +85,9 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
     // MARK: - Line metrics (heart rate, body battery, HRV)
 
     /// Line series snapshot: raw samples for the day range below the raw
-    /// threshold, hourly buckets for the day (past the threshold) and week,
-    /// daily buckets for the month and year. Values are bucket averages.
+    /// threshold, ten-minute buckets for the day (past the threshold),
+    /// hourly buckets for the week, daily buckets for the month and year.
+    /// Values are bucket averages.
     private func lineSnapshot(
         metric: GraphSeriesSnapshot.Metric,
         range: GraphRange,
@@ -108,7 +109,7 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
 
     /// True sample statistics of the window, independent of the plotted
     /// series' bucketing: min/average/max of the raw samples plus the dates
-    /// of the extremes, so a heavy day that plots hourly buckets still
+    /// of the extremes, so a heavy day that plots ten-minute buckets still
     /// reports its real peak and low. Nil without samples.
     private static func rawStats(of samples: [GraphSample]) -> GraphSeriesSnapshot.RawStats? {
         guard !samples.isEmpty else { return nil }
@@ -127,7 +128,7 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
     private func lineUnit(for range: GraphRange, rawCount: Int) -> BucketUnit {
         switch range {
         case .day:
-            return rawCount > Self.rawPointThreshold ? .hour : .raw
+            return rawCount > Self.rawPointThreshold ? .tenMinutes : .raw
         case .week:
             return .hour
         case .month, .year:
@@ -348,6 +349,7 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
     /// Bucket granularity; `.raw` keeps the samples unchanged.
     private enum BucketUnit {
         case raw
+        case tenMinutes
         case hour
         case day
         case month
@@ -393,6 +395,10 @@ public struct GraphSeries: GraphSeriesUseCaseProtocol {
         switch unit {
         case .raw:
             return date
+        case .tenMinutes:
+            var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+            components.minute = (components.minute ?? 0) / 10 * 10
+            return calendar.date(from: components) ?? date
         case .hour:
             let components = calendar.dateComponents([.year, .month, .day, .hour], from: date)
             return calendar.date(from: components) ?? date

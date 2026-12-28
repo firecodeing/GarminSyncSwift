@@ -290,6 +290,55 @@ struct DashboardScreenViewModelTests {
     }
 
     @Test
+    func gaugesExposeSyncedValuesAfterReloadWithFreshSnapshots() async {
+        let fixture = await makeViewModel()
+        let deviceId = UUID().uuidString
+        fixture.dataDeviceId.yield(deviceId)
+        #expect(
+            await waitUntil {
+                fixture.healthStatsUseCase
+                    .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 1
+            }
+        )
+        #expect(fixture.sut.todaysSteps == nil)
+
+        // A reload delivers fresh snapshots with today's synced totals,
+        // goals and body battery samples (mocks only).
+        let dayStart = Calendar.current.startOfDay(for: Date())
+        fixture.healthStatsUseCase
+            .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue = DashboardHealthStatsSnapshot(
+                lastHeartRate: nil,
+                heartRateHistory: [],
+                dailyActivity: [
+                    DailyActivityTotal(
+                        date: Date(), steps: 8_432, calories: 900, activeCalories: 612,
+                        moderateMinutes: 35, vigorousMinutes: 7, distance: 6_100, ascent: 120
+                    ),
+                ]
+            )
+        fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = MyDayStatsSnapshot(
+            bodyBattery: MyDayStatsSnapshot.BodyBatteryStats(
+                currentLevel: 70,
+                samples: [
+                    MyDayStatsSnapshot.BodyBatteryPoint(
+                        timestamp: dayStart.addingTimeInterval(3_600), level: 90
+                    ),
+                    MyDayStatsSnapshot.BodyBatteryPoint(timestamp: dayStart.addingTimeInterval(7_200), level: 70),
+                ]
+            ),
+            goals: MyDayStatsSnapshot.Goals(stepsGoal: 10_000, activeEnergyGoal: 700)
+        )
+        fixture.sut.loadHealthStats()
+
+        #expect(await waitUntil { fixture.sut.dailyActivity.count == 1 })
+        #expect(fixture.sut.todaysSteps == 8_432)
+        #expect(fixture.sut.todaysActiveEnergy == 612)
+        #expect(fixture.sut.stepsGoalPercent == 84)
+        #expect(fixture.sut.activeEnergyGoalPercent == 87)
+        #expect(fixture.sut.todaysBodyBatteryPoints.map(\.value) == [90, 70])
+    }
+
+    @Test
     func readinessLoadsFromInsightsPipeline() async {
         let fixture = await makeViewModel()
         let score = ReadinessScore(

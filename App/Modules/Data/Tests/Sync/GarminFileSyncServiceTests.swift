@@ -1,5 +1,7 @@
 import Foundation
 import GarminProtobuf
+import Persistence
+import SQLiteData
 import Testing
 @testable import Data
 @testable import Domain
@@ -349,7 +351,16 @@ struct GarminFileSyncServiceTests {
     func persistSuccessEmitsPersistedLocallyAndCompletesFile() async throws {
         let fixture = await makeFixture()
         let persistence = GarminSyncPersistenceRepositoryMock()
+        // The connected-device stream reloads the persisted stats through
+        // the mock; the generated mock's tuple return value is an
+        // implicitly-unwrapped optional, so it must be stubbed.
+        persistence.persistedStatsDeviceIdString_BatteryLevelIntLastSyncDateDateReturnValue = (nil, nil)
         fixture.service.syncPersistenceService = persistence
+        // The import persists under the connected device's identity.
+        let device = GarminDevice(id: UUID(), name: "Test Watch")
+        await onBLEQueue(fixture.repository) {
+            fixture.repository.connectionEstablished(device: device, communicator: fixture.communicator)
+        }
         let handle: UInt32 = 42
         let item = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
         try await pairTransfer(fixture, handle: handle, item: item)
@@ -367,6 +378,9 @@ struct GarminFileSyncServiceTests {
             }
         )
         #expect(persistence.persistResultFitParseResultDeviceIdStringDeviceNameStringVoidCallsCount == 1)
+        let persistCalls = persistence
+            .persistResultFitParseResultDeviceIdStringDeviceNameStringVoidReceivedInvocations
+        #expect(persistCalls.map(\.deviceId) == [device.id.uuidString])
         #expect(collector.values.contains { event in
             if case .persistedLocally = event { return true }
             return false
@@ -378,8 +392,18 @@ struct GarminFileSyncServiceTests {
     func persistFailureEmitsTransientAlertAndLeavesItemUnsynced() async throws {
         let fixture = await makeFixture()
         let persistence = GarminSyncPersistenceRepositoryMock()
+        // The connected-device stream reloads the persisted stats through
+        // the mock; the generated mock's tuple return value is an
+        // implicitly-unwrapped optional, so it must be stubbed.
+        persistence.persistedStatsDeviceIdString_BatteryLevelIntLastSyncDateDateReturnValue = (nil, nil)
         persistence.persistResultFitParseResultDeviceIdStringDeviceNameStringVoidThrowableError = TestError.testError
         fixture.service.syncPersistenceService = persistence
+        // The import persists under the connected device's identity, so
+        // the failure comes from the persist call itself.
+        let device = GarminDevice(id: UUID(), name: "Test Watch")
+        await onBLEQueue(fixture.repository) {
+            fixture.repository.connectionEstablished(device: device, communicator: fixture.communicator)
+        }
         let handle: UInt32 = 42
         let item = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
         try await pairTransfer(fixture, handle: handle, item: item)
@@ -408,6 +432,84 @@ struct GarminFileSyncServiceTests {
             if case .persistedLocally = event { return true }
             return false
         })
+    }
+
+    @Test
+    func importAfterConnectionDropPersistsUnderSessionDeviceIdentity() async throws {
+        let fixture = await makeFixture()
+        let persistence = try SyncPersistenceService(database: PersistenceDatabase.makeQueue())
+        fixture.service.syncPersistenceService = persistence
+        let device = GarminDevice(id: UUID(), name: "Test Watch")
+        // The watch is connected when the sync session starts, so the
+        // session captures its identity...
+        await onBLEQueue(fixture.repository) {
+            fixture.repository.connectionEstablished(device: device, communicator: fixture.communicator)
+        }
+        await fixture.service.requestFileList()
+        // ...and the link drops before the import phase runs.
+        await onBLEQueue(fixture.repository) { fixture.repository.handleDidDisconnectOnQueue() }
+        await onBLEQueue(fixture.repository) { fixture.repository.communicator = fixture.communicator }
+
+        let handle: UInt32 = 42
+        let item = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
+        try await pairTransfer(fixture, handle: handle, item: item)
+        await fixture.service.completeTransferForTest(
+            handle: handle, item: item, data: Self.monitoringFitFile, success: true
+        )
+
+        // The imported rows land under the session-captured identity —
+        // never under a placeholder — and are queryable through the
+        // read path's device id.
+        #expect(
+            await waitUntil {
+                let totals = await persistence.dailyActivityTotals(
+                    deviceId: device.id.uuidString,
+                    since: Date(timeIntervalSince1970: 0)
+                )
+                return totals.count == 1
+            }
+        )
+        let deviceIds = try await persistence.withDatabase { db in
+            try Device.all.fetchAll(db).map(\.deviceId)
+        }
+        #expect(deviceIds == [device.id.uuidString])
+    }
+
+    @Test
+    func importWithoutResolvableIdentityLeavesItemUnsyncedAndWritesNoRows() async throws {
+        let fixture = await makeFixture()
+        let persistence = try SyncPersistenceService(database: PersistenceDatabase.makeQueue())
+        fixture.service.syncPersistenceService = persistence
+        // No connected device and no sync session start: no device identity
+        // is resolvable at all.
+        let alerts = StreamCollector<TransientAlert>()
+        _ = startCollecting(fixture.service.transientAlerts, into: alerts)
+        await settleCollector()
+        let handle: UInt32 = 42
+        let item = itemWithUidAndType(uidMost: 101, typeName: "fit_type_32")
+        try await pairTransfer(fixture, handle: handle, item: item)
+
+        await fixture.service.completeTransferForTest(
+            handle: handle, item: item, data: Self.monitoringFitFile, success: true
+        )
+
+        // FLAG-9 semantics: the transient alert fires and the item is not
+        // marked synced, so it is pulled again on the next sync.
+        #expect(await waitUntil { alerts.count == 1 })
+        #expect(alerts.values.first == .persistFailed(fileType: .monitor))
+        #expect(await onBLEQueue(fixture.repository) { modifyFlagsRequests(fixture.transport).isEmpty })
+        // No device-scoped rows are written — not even under a placeholder
+        // device id.
+        let counts = try await persistence.withDatabase { db -> (Int, Int, Int) in
+            (
+                try Device.all.fetchAll(db).count,
+                try ActivitySample.all.fetchAll(db).count,
+                try BodyBatterySample.all.fetchAll(db).count
+            )
+        }
+        #expect(counts.0 == 0)
+        #expect(counts.1 == 0)
+        #expect(counts.2 == 0)
     }
 
     @Test

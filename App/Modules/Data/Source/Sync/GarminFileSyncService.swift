@@ -1,6 +1,7 @@
 import Domain
 import Foundation
 import GarminCore
+import GarminEntities
 import GarminProtobuf
 import Synchronization
 import UIKit
@@ -138,6 +139,13 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
     /// Bumped on every sync session start: the import phase stops importing
     /// the previous session's files when a new session is requested.
     private var syncSessionGeneration = 0
+    /// The device identity captured at the sync session start, while the
+    /// watch is connected. The import phase may run after the BLE link
+    /// dropped (`currentConnectedDevice` then nil); the session-captured
+    /// identity is the fallback that keeps imported rows under the device
+    /// every read path resolves. Queue-confined like the rest of the
+    /// session state.
+    private var sessionDevice: GarminDevice?
     /// True once the user requested a stop of the current sync session: no
     /// new pull requests go out, newly listed items are not queued, and the
     /// session ends idle at the drain instead of completing. Cleared when a
@@ -381,6 +389,7 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         downloadedFiles = []
         importPhaseStarted = false
         syncSessionGeneration += 1
+        sessionDevice = nil
         sweepDownloadedFileCopies()
         lastSeenPendingDownloadCount = 0
         lastSeenAwaitingHandleCount = 0
@@ -497,6 +506,10 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
     /// legacy sequence is not implemented.
     private func startSyncSession(batteryRequest: Bool) {
         guard let communicator = bleRepository.communicator, communicator.hasGFDIHandle else { return }
+        // Capture the device identity once per session, while the watch is
+        // connected: the import phase may run after the link dropped, and
+        // the session-captured identity is the fallback there.
+        sessionDevice = bleRepository.currentConnectedDevice
         if batteryRequest {
             sendSmart(protobufMessageHandler.requestBatteryStatus())
         }
@@ -994,8 +1007,13 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         let uidString = item.hasUid ? Self.uuidString(item.uid) : nil
         let persistenceService = syncPersistenceService
         let exportRepository = fileExportRepository
-        let device = bleRepository.currentConnectedDevice
-        let deviceId = device?.id.uuidString ?? "unknown"
+        // The connected watch wins; when the link dropped between the
+        // download and the import phase, the session-captured identity
+        // (captured at `startSyncSession` while connected) is the
+        // fallback — mirroring the read path's connected → last-known
+        // chain, so imported rows stay queryable under the right device.
+        let device = bleRepository.currentConnectedDevice ?? sessionDevice
+        let deviceId = device?.id.uuidString
         let deviceName = device?.name ?? "Garmin Watch"
         // The detached task captures only `Sendable` values — the engine is
         // reached through an immutable weak handle, so no engine state crosses
@@ -1035,7 +1053,7 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
         uidString: String?,
         persistenceService: (any GarminSyncPersistenceRepository)?,
         exportRepository: (any GarminFileExportRepository)?,
-        deviceId: String,
+        deviceId: String?,
         deviceName: String
     ) async -> ImportOutcome {
         let sniffedExtension = ExportFileNaming.guessFileExtension(data)
@@ -1077,6 +1095,13 @@ public final class GarminFileSyncService: GarminFileSyncRepository, @unchecked S
             }
             var persistedLocally = false
             if let persistenceService {
+                guard let deviceId else {
+                    // No resolvable device identity at all: never persist
+                    // device-scoped rows under a placeholder id — leave the
+                    // item unsynced (FLAG-9 persist-failure semantics), so
+                    // it is pulled again next session.
+                    return .persistFailed(fileType: fileType)
+                }
                 do {
                     try await persistenceService.persist(
                         parsed,

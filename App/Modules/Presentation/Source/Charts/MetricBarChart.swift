@@ -2,7 +2,7 @@ import Charts
 import Domain
 import SwiftUI
 
-/// Plain accent bar chart with day or month x-axis labels — the activity
+/// Plain accent bar chart with month-day x-axis labels — the activity
 /// and insights series shape. Bar heights come straight from the series;
 /// the bar width is the framework's automatic band width, so adjacent
 /// bars always keep their gaps no matter how many points the series
@@ -26,6 +26,7 @@ struct MetricBarChart: View {
             emptyPlaceholder
         } else {
             chart
+                .frame(maxWidth: .infinity)
                 .chartInspection(
                     points: points,
                     label: { point in
@@ -66,27 +67,11 @@ struct MetricBarChart: View {
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 7)) { _ in
-                AxisValueLabel(format: xLabelFormat)
+                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
                     .font(VitalType.caption)
                     .foregroundStyle(VitalPalette.ink3)
             }
         }
-    }
-
-    /// X-axis label format inferred from the visible span: day letters
-    /// for a week, month-and-day for longer ranges.
-    private var xLabelFormat: Date.FormatStyle {
-        guard
-            let first = points.first?.date,
-            let last = points.last?.date else
-        {
-            return .dateTime.weekday(.narrow)
-        }
-        let span = last.timeIntervalSince(first)
-        if span <= 8 * 24 * 60 * 60 {
-            return .dateTime.weekday(.narrow)
-        }
-        return .dateTime.month(.abbreviated).day()
     }
 
     private var emptyPlaceholder: some View {

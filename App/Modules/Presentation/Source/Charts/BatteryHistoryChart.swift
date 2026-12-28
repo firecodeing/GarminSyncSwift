@@ -46,11 +46,12 @@ struct BatteryHistoryChart: View {
             .foregroundStyle(VitalPalette.battery)
             .lineStyle(StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round))
         }
+        .frame(maxWidth: .infinity)
         .chartXScale(domain: domain)
         .chartYScale(domain: 0...100)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel(format: .dateTime.weekday(.narrow))
+                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
                     .font(VitalType.chartTick)
                     .foregroundStyle(VitalPalette.ink3)
             }

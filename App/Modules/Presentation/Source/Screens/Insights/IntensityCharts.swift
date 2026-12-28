@@ -24,6 +24,7 @@ struct IntensityCharts: View {
             emptyPlaceholder
         } else {
             chart
+                .frame(maxWidth: .infinity)
                 .chartInspection(
                     points: inspectionPoints,
                     label: { point in
@@ -71,12 +72,12 @@ struct IntensityCharts: View {
             .foregroundStyle(Self.vigorousColor)
         }
         // The week always shows in full: days without data render as
-        // empty day cells with their letter.
+        // empty day cells with their date label.
         .chartXScale(domain: ChartWindows.weekDomain())
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 7)) { _ in
-                AxisValueLabel(format: .dateTime.weekday(.narrow))
+                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
                     .font(VitalType.caption)
                     .foregroundStyle(VitalPalette.ink3)
             }

@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Weekly sleep as stacked stage bars — awake, REM, light and deep
 /// segments per night with 2 pt rounded corners, a dashed average rule
-/// across the nights, and day letters under the bars. Built over the
+/// across the nights, and month-day date labels under the bars. Built over the
 /// persisted `SleepSession` stage durations; sessions with no sleep
 /// produce no bar (values are never fabricated).
 struct StackedStageBars: View {
@@ -20,7 +20,7 @@ struct StackedStageBars: View {
     /// The stacked bar width (the HTML `#week-sleep` `colW = 26`).
     static let barWidth: CGFloat = 26
 
-    /// The bar plot height and the day-letter label zone beneath it
+    /// The bar plot height and the date-label zone beneath it
     /// (the HTML `#week-sleep` mounts `120 + 18` px).
     static let plotHeight: CGFloat = 120
     static let labelZoneHeight: CGFloat = 18
@@ -39,7 +39,11 @@ struct StackedStageBars: View {
             emptyPlaceholder
         } else {
             chart
-                .frame(height: Self.plotHeight + Self.labelZoneHeight)
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: Self.plotHeight + Self.labelZoneHeight,
+                    maxHeight: Self.plotHeight + Self.labelZoneHeight
+                )
                 .chartInspection(
                     points: sortedInspectionPoints,
                     label: { point in
@@ -107,7 +111,7 @@ struct StackedStageBars: View {
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks { _ in
-                AxisValueLabel(format: .dateTime.weekday(.narrow))
+                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
                     .font(VitalType.chartTick)
                     .foregroundStyle(VitalPalette.ink3)
             }

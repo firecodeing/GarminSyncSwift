@@ -76,6 +76,13 @@ public final class InsightsScreenViewModel: ObservableObject {
             || snapshot.consistency != nil || snapshot.weeklyStructure != nil
     }
 
+    /// Which placeholder the no-insights slot renders. When the trailing
+    /// week lacks minute data the computers had no input, so "no insight
+    /// fired" means insufficient data rather than balanced trends.
+    func placeholderKind(for snapshot: InsightsSnapshot) -> InsightsPlaceholderKind {
+        snapshot.activityMinutesSufficient ? .balanced : .insufficientData
+    }
+
     /// Baseline progress under the header, e.g. "20 of 14 days".
     func baselineProgressText(days: Int, target: Int) -> String {
         String(
@@ -166,4 +173,12 @@ public final class InsightsScreenViewModel: ObservableObject {
         result.suggestions.map { WeeklySuggestionMapper.label(for: $0) }
             .joined(separator: ", ")
     }
+}
+
+/// Which placeholder the no-insights slot renders: `balanced` asserts
+/// trends are consistent with the baseline; `insufficientData` honestly
+/// reports that the activity-minute input is missing.
+enum InsightsPlaceholderKind {
+    case balanced
+    case insufficientData
 }

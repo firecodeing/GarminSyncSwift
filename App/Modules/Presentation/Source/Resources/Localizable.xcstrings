@@ -876,6 +876,9 @@
     "Insights" : {
 
     },
+    "Insights need daily activity minutes to compare your trends." : {
+
+    },
     "Insights need daily activity minutes, which aren't in your synced data." : {
 
     },
@@ -1074,6 +1077,12 @@
           }
         }
       }
+    },
+    "No activity minutes recorded in the last 7 days, so activity trends can't be compared." : {
+
+    },
+    "No activity recorded" : {
+
     },
     "No device" : {
 

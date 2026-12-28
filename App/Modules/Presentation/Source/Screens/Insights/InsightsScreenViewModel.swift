@@ -78,9 +78,34 @@ public final class InsightsScreenViewModel: ObservableObject {
 
     /// Which placeholder the no-insights slot renders. When the trailing
     /// week lacks minute data the computers had no input, so "no insight
-    /// fired" means insufficient data rather than balanced trends.
+    /// fired" means insufficient data rather than balanced trends. When the
+    /// week was recorded but every day is a rest day (all recorded minutes
+    /// are zero) the week-scale computers bail on a zero total, so the
+    /// balanced claim is unverifiable and a distinct rest-week placeholder
+    /// renders instead.
     func placeholderKind(for snapshot: InsightsSnapshot) -> InsightsPlaceholderKind {
-        snapshot.activityMinutesSufficient ? .balanced : .insufficientData
+        guard snapshot.activityMinutesSufficient else { return .insufficientData }
+        return totalRecordedActivityMinutes(for: snapshot) > 0 ? .balanced : .noRecordedActivity
+    }
+
+    /// Total moderate plus vigorous minutes recorded across the snapshot's
+    /// intensity days. Zero means the trailing week was recorded but contains
+    /// only rest days — reusable by the activity cards, which also bail on a
+    /// zero total.
+    func totalRecordedActivityMinutes(for snapshot: InsightsSnapshot) -> Double {
+        snapshot.intensityDays.reduce(0) { $0 + $1.moderateMinutes + $1.vigorousMinutes }
+    }
+
+    /// Whether the Activity section is absent for lack of input rather than
+    /// a genuinely empty result: no activity insight fired and the snapshot
+    /// records no positive activity minutes (missing minute fields or an
+    /// all-zero week). The section then needs an explanatory note. When
+    /// positive minutes exist but no threshold crossed, the absence needs
+    /// none. recoveryGap is HRV-driven and can fire without any minutes, so
+    /// the decision keys on section absence plus a zero minute total, not
+    /// on minutes alone.
+    func shouldExplainMissingActivitySection(for snapshot: InsightsSnapshot) -> Bool {
+        !hasActivityInsights(for: snapshot) && totalRecordedActivityMinutes(for: snapshot) == 0
     }
 
     /// Baseline progress under the header, e.g. "20 of 14 days".
@@ -177,8 +202,11 @@ public final class InsightsScreenViewModel: ObservableObject {
 
 /// Which placeholder the no-insights slot renders: `balanced` asserts
 /// trends are consistent with the baseline; `insufficientData` honestly
-/// reports that the activity-minute input is missing.
+/// reports that the activity-minute input is missing; `noRecordedActivity`
+/// reports that the recorded week contains only rest days, so no activity
+/// trend can be verified.
 enum InsightsPlaceholderKind {
     case balanced
     case insufficientData
+    case noRecordedActivity
 }

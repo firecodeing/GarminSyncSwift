@@ -210,7 +210,103 @@ struct InsightsScreenViewModelTests {
         #expect(sut.placeholderKind(for: makeSnapshot(intensityDayCount: 3)) == .insufficientData)
     }
 
-    private func makeSnapshot(intensityDayCount: Int = 0) -> InsightsSnapshot {
+    @Test
+    func placeholderKindIsNoRecordedActivityWhenRecordedWeekIsAllZero() async {
+        let (sut, _, _) = await makeViewModel()
+
+        // Four or more intensity days, but every recorded minute is zero:
+        // the week-scale computers bail on a zero total, so the balanced
+        // claim is unverifiable and the rest-week placeholder renders.
+        #expect(
+            sut.placeholderKind(for: makeSnapshot(intensityDayCount: 4, moderateMinutes: 0))
+                == .noRecordedActivity
+        )
+        #expect(
+            sut.placeholderKind(for: makeSnapshot(intensityDayCount: 7, moderateMinutes: 0))
+                == .noRecordedActivity
+        )
+
+        // A single active day in an otherwise zero week is recorded
+        // activity, so the balanced placeholder stays — for moderate and
+        // for vigorous minutes alike.
+        let oneModerateDay = makeSnapshot(intensityDays: [
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 12, vigorousMinutes: 0),
+        ])
+        #expect(sut.placeholderKind(for: oneModerateDay) == .balanced)
+        let oneVigorousDay = makeSnapshot(intensityDays: [
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 5),
+        ])
+        #expect(sut.placeholderKind(for: oneVigorousDay) == .balanced)
+    }
+
+    @Test
+    func explainMissingActivitySectionWhenNoInsightAndNoRecordedMinutes() async {
+        let (sut, _, _) = await makeViewModel()
+
+        // No activity insight fired and the trailing week carries no minute
+        // input at all: the absent Activity section is explained.
+        #expect(sut.shouldExplainMissingActivitySection(for: makeSnapshot(intensityDayCount: 0)) == true)
+
+        // A recorded but all-zero week is the same lack of input.
+        #expect(
+            sut.shouldExplainMissingActivitySection(for: makeSnapshot(intensityDayCount: 4, moderateMinutes: 0))
+                == true
+        )
+    }
+
+    @Test
+    func noExplanationWhenPositiveMinutesExistButNoActivityInsightFired() async {
+        let (sut, _, _) = await makeViewModel()
+
+        // Recorded activity exists and no threshold crossed: the section
+        // absence is genuine and needs no explanation.
+        #expect(sut.shouldExplainMissingActivitySection(for: makeSnapshot(intensityDayCount: 4)) == false)
+        #expect(sut.shouldExplainMissingActivitySection(for: makeSnapshot(intensityDayCount: 7)) == false)
+    }
+
+    @Test
+    func noExplanationWhenActivityInsightFiredWithoutMinutes() async {
+        let (sut, _, _) = await makeViewModel()
+
+        // recoveryGap is HRV-driven and can fire with an empty intensity
+        // week: the Activity section renders, so no note appears.
+        let snapshot = InsightsSnapshot(
+            readiness: nil,
+            baselineDays: 20,
+            baselineTargetDays: 14,
+            baselineComplete: true,
+            deepSleepDebt: nil,
+            sleepPerformance: nil,
+            remTrend: nil,
+            sleepRegularity: nil,
+            trainingLoad: nil,
+            intensityDistribution: nil,
+            recoveryGap: RecoveryGapResult(suppressedNights: 3, baselineHrv: 45),
+            consistency: nil,
+            weeklyStructure: nil,
+            deepSleepNights: [],
+            remNights: [],
+            workloadDays: [],
+            intensityDays: [],
+            nocturnalHrv: []
+        )
+        #expect(sut.hasActivityInsights(for: snapshot) == true)
+        #expect(sut.shouldExplainMissingActivitySection(for: snapshot) == false)
+    }
+
+    private func makeSnapshot(intensityDayCount: Int = 0, moderateMinutes: Double = 30) -> InsightsSnapshot {
+        makeSnapshot(intensityDays: (0..<intensityDayCount).map { _ in
+            DailyIntensity(day: Date(), moderateMinutes: moderateMinutes, vigorousMinutes: 0)
+        })
+    }
+
+    private func makeSnapshot(intensityDays: [DailyIntensity]) -> InsightsSnapshot {
         InsightsSnapshot(
             readiness: ReadinessScore(
                 score: 86,
@@ -235,9 +331,7 @@ struct InsightsScreenViewModelTests {
             deepSleepNights: [],
             remNights: [],
             workloadDays: [],
-            intensityDays: (0..<intensityDayCount).map { _ in
-                DailyIntensity(day: Date(), moderateMinutes: 30, vigorousMinutes: 0)
-            },
+            intensityDays: intensityDays,
             nocturnalHrv: []
         )
     }

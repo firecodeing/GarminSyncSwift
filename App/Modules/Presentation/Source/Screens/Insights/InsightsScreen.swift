@@ -56,6 +56,8 @@ struct InsightsScreen: View {
                             balancedPlaceholder
                         case .insufficientData:
                             insufficientDataPlaceholder
+                        case .noRecordedActivity:
+                            noRecordedActivityPlaceholder
                         }
                     } else {
                         InsightsCards(snapshot: snapshot, viewModel: viewModel)
@@ -198,6 +200,24 @@ struct InsightsScreen: View {
                 .foregroundStyle(VitalPalette.ink)
             Text(
                 String(localized: "Insights need daily activity minutes, which aren't in your synced data.")
+            )
+            .font(VitalType.bodyText)
+            .foregroundStyle(VitalPalette.ink2)
+        }
+    }
+
+    /// Empty state shown when the trailing week was recorded but every day
+    /// is a rest day: no activity minutes exist, so no trend can be
+    /// verified and the balanced claim stays hidden.
+    private var noRecordedActivityPlaceholder: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(String(localized: "No activity recorded"))
+                .font(VitalType.cardValue)
+                .foregroundStyle(VitalPalette.ink)
+            Text(
+                String(
+                    localized: "No activity minutes recorded in the last 7 days, so activity trends can't be compared."
+                )
             )
             .font(VitalType.bodyText)
             .foregroundStyle(VitalPalette.ink2)

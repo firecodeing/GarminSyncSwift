@@ -21,6 +21,15 @@ struct InsightsCards: View {
             if viewModel.hasActivityInsights(for: snapshot) {
                 sectionHeader(String(localized: "Activity"))
                 activityCards
+            } else if viewModel.shouldExplainMissingActivitySection(for: snapshot) {
+                // No activity insight fired and the week records no positive
+                // minutes: the section is absent for lack of input, so an
+                // explanatory note takes its place instead of a silent gap.
+                InsightCard(
+                    accent: VitalPalette.ink3,
+                    leadIn: String(localized: "Activity"),
+                    message: String(localized: "Insights need daily activity minutes to compare your trends.")
+                )
             }
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import GarminEntities
 import Persistence
 import SQLiteData
 import Testing
@@ -84,6 +85,28 @@ struct HealthStatsRepositoryTests {
     ) throws {
         try HrvSample.insert { HrvSample(timestamp: timestamp, value: value, deviceID: device.id) }
             .execute(db)
+    }
+
+    private func insertGoal(
+        _ db: Database,
+        device: Device,
+        type: GoalEntry.GoalType,
+        value: Double? = nil,
+        targetValue: Double? = nil,
+        recurrence: Int? = nil,
+        enabled: Bool? = nil
+    ) throws {
+        try GoalEntry.insert {
+            GoalEntry(
+                type: type,
+                value: value,
+                targetValue: targetValue,
+                recurrence: recurrence,
+                enabled: enabled,
+                deviceID: device.id
+            )
+        }
+        .execute(db)
     }
 
     @Test
@@ -488,6 +511,121 @@ struct HealthStatsRepositoryTests {
         )])
         #expect(sleep == [SleepSessionTotal(startDate: timestamp, deepMinutes: 10)])
         #expect(hrv == [HrvPoint(timestamp: timestamp, value: 45)])
+    }
+
+    // MARK: - latestGoals (synced watch goals drive the daily gauges)
+
+    @Test
+    func latestGoalsReadsGoalAmountFromValue() async throws {
+        let service = try makeService()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertGoal(
+                db, device: device, type: .steps, value: 10_000,
+                recurrence: GoalEntry.dailyRecurrenceRawValue, enabled: true
+            )
+        }
+
+        let goals = await service.latestGoals(deviceId: "device-1")
+
+        #expect(goals == MyDayStatsSnapshot.Goals(stepsGoal: 10_000))
+    }
+
+    @Test
+    func latestGoalsReadsGoalAmountFromTargetValue() async throws {
+        let service = try makeService()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertGoal(
+                db, device: device, type: .steps, targetValue: 12_000,
+                recurrence: GoalEntry.dailyRecurrenceRawValue, enabled: true
+            )
+        }
+
+        let goals = await service.latestGoals(deviceId: "device-1")
+
+        #expect(goals == MyDayStatsSnapshot.Goals(stepsGoal: 12_000))
+    }
+
+    @Test
+    func latestGoalsReadsStepsAndCaloriesGoalsTogether() async throws {
+        let service = try makeService()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertGoal(
+                db, device: device, type: .steps, targetValue: 12_000,
+                recurrence: GoalEntry.dailyRecurrenceRawValue, enabled: true
+            )
+            try insertGoal(
+                db, device: device, type: .calories, value: 650,
+                recurrence: GoalEntry.dailyRecurrenceRawValue, enabled: true
+            )
+        }
+
+        let goals = await service.latestGoals(deviceId: "device-1")
+
+        #expect(goals == MyDayStatsSnapshot.Goals(stepsGoal: 12_000, activeEnergyGoal: 650))
+    }
+
+    @Test
+    func latestGoalsIncludesGoalWhenEnabledFieldIsAbsent() async throws {
+        let service = try makeService()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertGoal(
+                db, device: device, type: .steps, value: 8_000,
+                recurrence: GoalEntry.dailyRecurrenceRawValue
+            )
+        }
+
+        let goals = await service.latestGoals(deviceId: "device-1")
+
+        #expect(goals == MyDayStatsSnapshot.Goals(stepsGoal: 8_000))
+    }
+
+    @Test
+    func latestGoalsIncludesGoalWhenRecurrenceFieldIsAbsent() async throws {
+        let service = try makeService()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertGoal(db, device: device, type: .steps, value: 8_000, enabled: true)
+        }
+
+        let goals = await service.latestGoals(deviceId: "device-1")
+
+        #expect(goals == MyDayStatsSnapshot.Goals(stepsGoal: 8_000))
+    }
+
+    @Test
+    func latestGoalsExcludesExplicitlyDisabledGoal() async throws {
+        let service = try makeService()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertGoal(
+                db, device: device, type: .steps, value: 8_000,
+                recurrence: GoalEntry.dailyRecurrenceRawValue, enabled: false
+            )
+        }
+
+        let goals = await service.latestGoals(deviceId: "device-1")
+
+        #expect(goals == nil)
+    }
+
+    @Test
+    func latestGoalsExcludesWeeklyRecurrenceGoal() async throws {
+        let service = try makeService()
+        try await service.withDatabase { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertGoal(
+                db, device: device, type: .steps, value: 8_000,
+                recurrence: Int(FitGoalRecurrence.weekly.rawValue), enabled: true
+            )
+        }
+
+        let goals = await service.latestGoals(deviceId: "device-1")
+
+        #expect(goals == nil)
     }
 
     @Test

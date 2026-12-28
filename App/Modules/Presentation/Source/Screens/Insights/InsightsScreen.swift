@@ -57,6 +57,7 @@ struct InsightsScreen: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity)
             .padding(VitalLayout.pageInsets)
         }
         .refreshable {

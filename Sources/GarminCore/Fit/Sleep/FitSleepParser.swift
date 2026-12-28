@@ -85,54 +85,28 @@ public final class FitSleepParser {
         guard let start = inBedStartDate, let end = inBedEndDate else { return }
         guard !sleepLevelMessages.isEmpty else { return }
 
+        // Upper-bound stage semantics (Gadgetbridge's
+        // `GarminSleepSessionProvider`): each sleep_level message ends the
+        // span its stage labels, and the first span starts at the in-bed
+        // start event. An unmeasurable or invalid message advances the
+        // boundary without emitting an event, so that period stays
+        // uncovered (Gadgetbridge labels it SLEEP_ANY, which the stage
+        // enum cannot represent; the span boundaries are identical). The
+        // final span ends at the last message's timestamp, NOT extended to
+        // the wake event — the tail after the last message is uncovered,
+        // matching Gadgetbridge. Only messages inside the in-bed window
+        // count.
         var events: [FitSleepEvent] = []
-        // The current stage block: it opens at the FIRST message of the
-        // stage and closes at the next message that changes the picture —
-        // a different stage, an unmeasurable message, or the wake event.
-        // Keeping the block start separate from the previous message
-        // date means consecutive same-stage messages extend the block
-        // instead of restarting it (the whole block span stays counted).
-        var blockStart: Date?
-        var blockStage: SleepStage?
-
-        func closeBlock(at date: Date) {
-            if let blockStart, let blockStage {
-                events.append(FitSleepEvent(startDate: blockStart, endDate: date, stage: blockStage))
-            }
-        }
-
-        for (date, level) in sleepLevelMessages {
+        var previous = start
+        for (date, level) in sleepLevelMessages where date >= start && date <= end {
             guard let stage = Self.sleepStage(from: level) else {
-                // An unmeasurable message closes the running block here:
-                // without this close, the block before the unmeasurable
-                // period would be dropped entirely once the next stage
-                // opens, silently undercounting the night's stages.
-                closeBlock(at: date)
-                blockStart = nil
-                blockStage = nil
+                previous = date
                 continue
             }
-            if let openStage = blockStage {
-                if stage != openStage {
-                    closeBlock(at: date)
-                    blockStart = date
-                    blockStage = stage
-                } else if openStage == .awake {
-                    // Consecutive awake messages each close their own
-                    // block, so awake periods stay message-by-message.
-                    closeBlock(at: date)
-                    blockStart = date
-                }
-            } else {
-                blockStart = date
-                blockStage = stage
+            if previous < date {
+                events.append(FitSleepEvent(startDate: previous, endDate: date, stage: stage))
             }
-        }
-        // The final stage block has no successor message to close it: close
-        // it at the wake event, so the bedtime-to-wake window is fully
-        // covered by the stage events.
-        if let blockStart, let blockStage, blockStart < end {
-            events.append(FitSleepEvent(startDate: blockStart, endDate: end, stage: blockStage))
+            previous = date
         }
 
         session = FitSleepSession(inBedStartDate: start, inBedEndDate: end, events: events)

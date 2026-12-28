@@ -108,13 +108,24 @@ extension SyncPersistenceService: MyDayStatsRepository {
             let entry = fetchRows(
                 HrvSummaryEntry.where { $0.deviceID.eq(uuid) }.order { $0.date.desc() }.limit(1)
             ).first else { return nil }
-        return MyDayStatsSnapshot.HrvSummary(
-            weeklyAverage: entry.weeklyAverage,
-            lastNightAverage: entry.lastNightAverage,
-            baselineLowUpper: entry.baselineLowUpper,
-            baselineBalancedLower: entry.baselineBalancedLower,
-            baselineBalancedUpper: entry.baselineBalancedUpper
-        )
+        return Self.mapHrvSummary(entry)
+    }
+
+    public func hrvSummary(deviceId: String, forDay day: Date) async -> MyDayStatsSnapshot.HrvSummary? {
+        guard let uuid = await deviceUUID(deviceId: deviceId) else { return nil }
+        // The summary belongs to the calendar day of its FIT timestamp; the
+        // day arithmetic goes through Calendar so DST transitions stay safe.
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: day)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
+        guard
+            let entry = fetchRows(
+                HrvSummaryEntry
+                    .where { $0.deviceID.eq(uuid) && $0.date >= start && $0.date < end }
+                    .order { $0.date.desc() }
+                    .limit(1)
+            ).first else { return nil }
+        return Self.mapHrvSummary(entry)
     }
 
     public func hrvSamples(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.HrvPoint] {
@@ -124,6 +135,24 @@ extension SyncPersistenceService: MyDayStatsRepository {
                 .order { $0.timestamp.asc() }
         ).map {
             MyDayStatsSnapshot.HrvPoint(timestamp: $0.timestamp, value: $0.value)
+        }
+    }
+
+    public func restingHeartRateEntries(
+        deviceId: String,
+        since: Date
+    ) async -> [MyDayStatsSnapshot.RestingHeartRateEntry] {
+        guard let uuid = await deviceUUID(deviceId: deviceId) else { return [] }
+        return fetchRows(
+            RestingHeartRateEntry
+                .where { $0.deviceID.eq(uuid) && $0.date >= since }
+                .order { $0.date.asc() }
+        ).map {
+            MyDayStatsSnapshot.RestingHeartRateEntry(
+                date: $0.date,
+                restingHeartRate: $0.restingHeartRate,
+                currentDayRestingHeartRate: $0.currentDayRestingHeartRate
+            )
         }
     }
 
@@ -143,6 +172,41 @@ extension SyncPersistenceService: MyDayStatsRepository {
             .first { $0.type == .calories }.flatMap { ($0.value ?? $0.targetValue).map { Int($0) } }
         guard stepsGoal != nil || activeEnergyGoal != nil else { return nil }
         return MyDayStatsSnapshot.Goals(stepsGoal: stepsGoal, activeEnergyGoal: activeEnergyGoal)
+    }
+
+    public func latestVo2Max(deviceId: String) async -> MyDayStatsSnapshot.Vo2MaxEntry? {
+        guard let uuid = await deviceUUID(deviceId: deviceId) else { return nil }
+        // Newest first; records without a value carry no estimate, so
+        // they are skipped rather than allowed to hide an older value.
+        let entries = fetchRows(
+            Vo2MaxSample.where { $0.deviceID.eq(uuid) }.order { $0.timestamp.desc() }
+        ).compactMap { sample -> MyDayStatsSnapshot.Vo2MaxEntry? in
+            guard let value = sample.vo2Max else { return nil }
+            return MyDayStatsSnapshot.Vo2MaxEntry(
+                value: value,
+                category: sample.category.flatMap { Self.mapVo2MaxCategory($0) }
+            )
+        }
+        return entries.first
+    }
+
+    private static func mapVo2MaxCategory(_ category: Vo2MaxSample.Category) -> MyDayStatsSnapshot.Vo2MaxCategory {
+        switch category {
+        case .generic:
+            return .generic
+        case .cycling:
+            return .cycling
+        }
+    }
+
+    private static func mapHrvSummary(_ entry: HrvSummaryEntry) -> MyDayStatsSnapshot.HrvSummary {
+        MyDayStatsSnapshot.HrvSummary(
+            weeklyAverage: entry.weeklyAverage,
+            lastNightAverage: entry.lastNightAverage,
+            baselineLowUpper: entry.baselineLowUpper,
+            baselineBalancedLower: entry.baselineBalancedLower,
+            baselineBalancedUpper: entry.baselineBalancedUpper
+        )
     }
 
     private static func mapSleepSession(_ session: SleepSession) -> MyDayStatsSnapshot.SleepSession {

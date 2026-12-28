@@ -62,29 +62,29 @@ struct HrvBalanceGaugeTests {
 
     @Test
     func valuesBelowTheRangeLandInTheRedZone() {
-        #expect(HrvBalanceGauge.Zone.containing(38, baseline: baseline) == .below)
-        #expect(HrvBalanceGauge.Zone.containing(44.9, baseline: baseline) == .below)
+        #expect(HrvBalanceZone.containing(38, baseline: baseline) == .below)
+        #expect(HrvBalanceZone.containing(44.9, baseline: baseline) == .below)
     }
 
     @Test
     func valuesInsideTheRangeLandInTheGreenZone() {
-        #expect(HrvBalanceGauge.Zone.containing(45, baseline: baseline) == .balanced)
-        #expect(HrvBalanceGauge.Zone.containing(48, baseline: baseline) == .balanced)
-        #expect(HrvBalanceGauge.Zone.containing(51, baseline: baseline) == .balanced)
+        #expect(HrvBalanceZone.containing(45, baseline: baseline) == .balanced)
+        #expect(HrvBalanceZone.containing(48, baseline: baseline) == .balanced)
+        #expect(HrvBalanceZone.containing(51, baseline: baseline) == .balanced)
     }
 
     @Test
     func valuesAboveTheRangeLandInTheYellowZone() {
-        #expect(HrvBalanceGauge.Zone.containing(51.1, baseline: baseline) == .above)
-        #expect(HrvBalanceGauge.Zone.containing(60, baseline: baseline) == .above)
+        #expect(HrvBalanceZone.containing(51.1, baseline: baseline) == .above)
+        #expect(HrvBalanceZone.containing(60, baseline: baseline) == .above)
     }
 
     @Test
     func zoneColorsComeFromTheStressBandTokens() throws {
         for style in [UIUserInterfaceStyle.light, .dark] {
-            let below = try #require(rgba(HrvBalanceGauge.Zone.below.color, style: style))
-            let balanced = try #require(rgba(HrvBalanceGauge.Zone.balanced.color, style: style))
-            let above = try #require(rgba(HrvBalanceGauge.Zone.above.color, style: style))
+            let below = try #require(rgba(HrvBalanceGauge.zoneColor(.below), style: style))
+            let balanced = try #require(rgba(HrvBalanceGauge.zoneColor(.balanced), style: style))
+            let above = try #require(rgba(HrvBalanceGauge.zoneColor(.above), style: style))
             let band4 = try #require(rgba(VitalPalette.stressBand4, style: style))
             let band2 = try #require(rgba(VitalPalette.stressBand2, style: style))
             let band3 = try #require(rgba(VitalPalette.stressBand3, style: style))

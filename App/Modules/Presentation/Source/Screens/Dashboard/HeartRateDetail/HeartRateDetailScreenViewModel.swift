@@ -11,7 +11,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     /// at the end of the selected day so the day range covers exactly
     /// that calendar day.
     @Published var series: GraphSeriesSnapshot?
-    /// The derived 30-day resting heart rate series shown by the trend
+    /// The watch-reported 30-day resting heart rate series shown by the trend
     /// chart, anchored at `trendWindowEnd` (paging re-anchors it).
     @Published var restingSnapshot: RestingHeartRateSnapshot?
     /// The resting series the hero's selected-day lookups read: anchored
@@ -186,10 +186,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     /// the published series empty so the screen renders its empty states
     /// — never a fabricated value.
     func load(for date: Date) async {
-        let calendar = Calendar.current
-        let day = calendar.startOfDay(for: date)
-        let today = calendar.startOfDay(for: Date())
-        selectedDate = min(max(day, navigationWindowStart), today)
+        selectedDate = navigationWindow.clamp(date)
         await load()
     }
 
@@ -244,20 +241,24 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
 
     // MARK: - Day navigation
 
-    /// The start of the 30-day navigation window.
+    /// The shared day-navigation window of the screen.
+    private var navigationWindow: DayNavigationWindow {
+        DayNavigationWindow(daysBack: Self.navigationWindowDays)
+    }
+
+    /// The start of the navigation window.
     var navigationWindowStart: Date {
-        let today = Calendar.current.startOfDay(for: Date())
-        return Calendar.current.date(byAdding: .day, value: -Self.navigationWindowDays, to: today) ?? today
+        navigationWindow.start
     }
 
     /// Next-day is disabled at today.
     var canGoNext: Bool {
-        Calendar.current.startOfDay(for: selectedDate) < Calendar.current.startOfDay(for: Date())
+        navigationWindow.canGoNext(from: selectedDate)
     }
 
     /// Previous-day is disabled at the window start.
     var canGoPrevious: Bool {
-        Calendar.current.startOfDay(for: selectedDate) > navigationWindowStart
+        navigationWindow.canGoPrevious(from: selectedDate)
     }
 
     // MARK: - Day view derivations
@@ -337,47 +338,35 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         date: Date?,
         boundaries: HeartRateZone.Boundaries
     ) -> String {
-        String(
+        let zone = HeartRateTrendComputer.peakZone(value: value, boundaries: boundaries)
+        return String(
             format: NSLocalizedString(
                 "Peak of %d bpm around %@ (%@).",
                 comment: "Heart rate detail: day peak takeaway with zone"
             ),
             Int(value.rounded()),
             date.map { DateFormatters.timeOfDay($0) } ?? "—",
-            HeartRateZone.name(forBpm: value, boundaries: boundaries)
+            HeartRateZoneMapper.localizedName(for: zone)
         )
     }
 
     /// The resting value of the selected date from the 30-day resting
-    /// series, or nil when the day has no derived resting point.
+    /// series, or nil when the day has no watch-reported resting point. The
+    /// lookup rule lives in the domain computer.
     var restingValueForSelectedDate: Int? {
-        restingValue(on: selectedDate)
-    }
-
-    private func restingValue(on date: Date) -> Int? {
-        let calendar = Calendar.current
-        guard
-            let point = heroRestingSnapshot?.days.first(where: {
-                calendar.isDate($0.date, inSameDayAs: date)
-            }) else
-        {
-            return nil
-        }
-        return Int(point.value.rounded())
+        guard let snapshot = heroRestingSnapshot else { return nil }
+        return HeartRateTrendComputer.restingValue(snapshot: snapshot, on: selectedDate)
     }
 
     /// The resting card's delta badge vs the previous day ("Down 3"/"Up
     /// 2"/"—"); nil when either day has no resting point.
     var restingDeltaBadge: StatusBadge? {
-        let calendar = Calendar.current
-        let previousDate = calendar.date(byAdding: .day, value: -1, to: selectedDate) ?? selectedDate
         guard
-            let current = restingValueForSelectedDate,
-            let previous = restingValue(on: previousDate) else
+            let snapshot = heroRestingSnapshot,
+            let delta = HeartRateTrendComputer.restingDelta(snapshot: snapshot, on: selectedDate) else
         {
             return nil
         }
-        let delta = current - previous
         if delta < 0 {
             return StatusBadge(
                 text: String(format: NSLocalizedString("Down %d", comment: "Resting delta badge: down"), -delta),
@@ -402,8 +391,9 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         {
             return nil
         }
-        let delta = value - average
-        if delta <= -2 {
+        // The ±2 bpm threshold rule lives in the domain computer.
+        switch HeartRateTrendComputer.averageDirection(value: value, average: average) {
+        case .lower:
             return String(
                 format: NSLocalizedString(
                     "Lower than your 30-day average of %d.",
@@ -411,8 +401,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
                 ),
                 average
             )
-        }
-        if delta >= 2 {
+        case .higher:
             return String(
                 format: NSLocalizedString(
                     "Higher than your 30-day average of %d.",
@@ -420,11 +409,15 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
                 ),
                 average
             )
+        case .inLine:
+            return String(
+                format: NSLocalizedString(
+                    "In line with your 30-day average of %d.",
+                    comment: "Resting takeaway: in line"
+                ),
+                average
+            )
         }
-        return String(
-            format: NSLocalizedString("In line with your 30-day average of %d.", comment: "Resting takeaway: in line"),
-            average
-        )
     }
 
     // MARK: - Resting trend derivations
@@ -443,34 +436,35 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
     /// The trend card's takeaway: the direction of the resting trend over
     /// the loaded window, only when one exists (section 6).
     var trendTakeaway: String? {
-        let points = restingTrendPoints
-        guard points.count >= 2 else { return nil }
-        let slope = points[points.count - 1].value - points[0].value
-        if slope <= -2 {
+        // The ±2 bpm slope threshold lives in the domain computer.
+        switch HeartRateTrendComputer.slopeDirection(points: restingTrendPoints) {
+        case .down:
             return String(localized: "Trending down over this 30-day window.")
-        }
-        if slope >= 2 {
+        case .up:
             return String(localized: "Trending up over this 30-day window.")
+        case .flat, nil:
+            return nil
         }
-        return nil
     }
 
     /// The insight card message: the resting trend direction with its
     /// readiness link, hidden when the series is too short (< 7 days) or
     /// the slope is negligible (section 6).
     var insightMessage: String? {
-        let points = restingTrendPoints
-        guard points.count >= 7 else { return nil }
-        let slope = points[points.count - 1].value - points[0].value
-        guard abs(slope) >= 2 else { return nil }
-        if slope < 0 {
+        // The insight gate (7 days, ±2 bpm slope) lives in the domain
+        // computer.
+        switch HeartRateTrendComputer.insightSlopeDirection(points: restingTrendPoints) {
+        case .down:
             return String(
                 localized: "Your resting heart rate is trending down over this 30-day window — a sign your recovery is improving, which supports your readiness score."
             )
+        case .up:
+            return String(
+                localized: "Your resting heart rate is trending up over this 30-day window — recovery may be lagging."
+            )
+        case .flat, nil:
+            return nil
         }
-        return String(
-            localized: "Your resting heart rate is trending up over this 30-day window — recovery may be lagging."
-        )
     }
 
     // MARK: - Minute card title

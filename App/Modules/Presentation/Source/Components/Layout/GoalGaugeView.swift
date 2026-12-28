@@ -3,7 +3,9 @@ import SwiftUI
 /// The dashboard's merged concentric goal gauge (Q15/Q16: "make the 2
 /// guages merge them to 1.", "You should use the guage that is in the
 /// ios project."), restyled to the PR #53 presentation: the 118 pt
-/// concentric rings on the left and a per-ring legend on the right.
+/// concentric rings with a per-ring legend either beside them (the
+/// default, used by the widget faces) or below them (`detailsBelow`,
+/// the dashboard/summary screen).
 ///
 /// Built on the SAME ring technique and documented geometry as
 /// `GaugeRingView`: a hairline track circle plus arcs drawn via
@@ -35,6 +37,9 @@ public struct GoalGaugeView: View {
     let steps: Int?
     let stepsGoal: Int
     let showsLegend: Bool
+    /// False (default): the legend sits beside the rings; true: the
+    /// legend details stack below the rings (dashboard/summary screen).
+    let detailsBelow: Bool
     let animatesAppear: Bool
 
     /// One legend ring: the localized label, the value against the goal,
@@ -70,14 +75,17 @@ public struct GoalGaugeView: View {
     /// Public so the widget extension reuses the app's gauge (the medium
     /// readiness widget renders it in place of the score, the small
     /// activity widget in rings-only mode). `showsLegend` hides the
-    /// per-ring legend column (the small face keeps its own compact
-    /// legend rows); `animatesAppear` skips the appear fill animation.
+    /// per-ring legend rows (the small face keeps its own compact
+    /// legend rows); `detailsBelow` stacks the legend below the rings
+    /// instead of beside them; `animatesAppear` skips the appear fill
+    /// animation.
     public init(
         activeEnergy: Int?,
         activeEnergyGoal: Int,
         steps: Int?,
         stepsGoal: Int,
         showsLegend: Bool = true,
+        detailsBelow: Bool = false,
         animatesAppear: Bool = true
     ) {
         self.activeEnergy = activeEnergy
@@ -85,6 +93,7 @@ public struct GoalGaugeView: View {
         self.steps = steps
         self.stepsGoal = stepsGoal
         self.showsLegend = showsLegend
+        self.detailsBelow = detailsBelow
         self.animatesAppear = animatesAppear
     }
 
@@ -186,13 +195,18 @@ public struct GoalGaugeView: View {
             stepsGoal: stepsGoal
         )
         return VStack(spacing: 10) {
-            if showsLegend {
-                HStack(spacing: 22) {
+            if !showsLegend {
+                ringsView(rings)
+            } else if detailsBelow {
+                VStack(spacing: 10) {
                     ringsView(rings)
                     legendView(rings)
                 }
             } else {
-                ringsView(rings)
+                HStack(spacing: 22) {
+                    ringsView(rings)
+                    legendView(rings)
+                }
             }
             if showsLegend && rings.allSatisfy({ $0.value == nil }) {
                 Text(String(localized: "No synced data yet"))
@@ -272,7 +286,7 @@ public struct GoalGaugeView: View {
         }
     }
 
-    /// The per-ring legend column: each ring's uppercased tracked label
+    /// The per-ring legend rows: each ring's uppercased tracked label
     /// in the ring's text-safe tint above a "value/goal" readout with
     /// its unit caption.
     @ViewBuilder

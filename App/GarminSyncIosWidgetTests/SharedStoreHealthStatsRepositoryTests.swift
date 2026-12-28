@@ -19,9 +19,18 @@ struct SharedStoreHealthStatsRepositoryTests {
     private func withSeededQueue(
         _ seed: (Database) throws -> Void
     ) throws -> SharedStoreHealthStatsRepository {
+        SharedStoreHealthStatsRepository(queue: try makeSeededQueue(seed))
+    }
+
+    /// Creates an in-memory store, seeds it with the queue's synchronous
+    /// `write` (so async test contexts never resolve GRDB's async
+    /// `write` overload), and returns the queue.
+    private func makeSeededQueue(
+        _ seed: (Database) throws -> Void
+    ) throws -> DatabaseQueue {
         let queue = try PersistenceDatabase.makeQueue()
         try queue.write(seed)
-        return SharedStoreHealthStatsRepository(queue: queue)
+        return queue
     }
 
     private func insertDevice(_ db: Database, deviceId: String, lastSyncDate: Date? = nil) throws -> Device {
@@ -62,6 +71,18 @@ struct SharedStoreHealthStatsRepositoryTests {
         .execute(db)
     }
 
+    private func insertRecord(
+        _ db: Database,
+        device: Device?,
+        timestamp: Date,
+        heartRate: Int? = nil
+    ) throws {
+        try ActivityRecord.insert {
+            ActivityRecord(timestamp: timestamp, heartRate: heartRate, deviceID: device?.id)
+        }
+        .execute(db)
+    }
+
     private func insertSleepSession(
         _ db: Database,
         device: Device,
@@ -94,6 +115,36 @@ struct SharedStoreHealthStatsRepositoryTests {
     ) throws {
         try HrvSample.insert { HrvSample(timestamp: timestamp, value: value, deviceID: device.id) }
             .execute(db)
+    }
+
+    private func insertHrvSummary(
+        _ db: Database,
+        device: Device,
+        date: Date,
+        lastNightAverage: Double? = nil
+    ) throws {
+        try HrvSummaryEntry.insert {
+            HrvSummaryEntry(date: date, lastNightAverage: lastNightAverage, deviceID: device.id)
+        }
+        .execute(db)
+    }
+
+    private func insertRestingHeartRate(
+        _ db: Database,
+        device: Device,
+        date: Date,
+        restingHeartRate: Int? = nil,
+        currentDayRestingHeartRate: Int? = nil
+    ) throws {
+        try RestingHeartRateEntry.insert {
+            RestingHeartRateEntry(
+                date: date,
+                restingHeartRate: restingHeartRate,
+                currentDayRestingHeartRate: currentDayRestingHeartRate,
+                deviceID: device.id
+            )
+        }
+        .execute(db)
     }
 
     @Test
@@ -179,6 +230,137 @@ struct SharedStoreHealthStatsRepositoryTests {
             HeartRatePoint(timestamp: base.addingTimeInterval(60), heartRate: 120),
             HeartRatePoint(timestamp: base.addingTimeInterval(120), heartRate: 130),
         ])
+    }
+
+    // MARK: - Unified heart-rate reads (monitoring samples + workout records)
+
+    @Test
+    func heartRateHistoryReturnsWorkoutRecordPointsForWorkoutOnlyDay() async throws {
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        let repo = try withSeededQueue { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            // A workout-only day: per-second HR records up to 140 bpm and
+            // zero monitoring samples.
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(60), heartRate: 130)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(120), heartRate: 140)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(180))
+        }
+
+        let history = await repo.heartRateHistory(deviceId: "device-1", since: base)
+
+        #expect(history == [
+            HeartRatePoint(timestamp: base.addingTimeInterval(60), heartRate: 130),
+            HeartRatePoint(timestamp: base.addingTimeInterval(120), heartRate: 140),
+        ])
+    }
+
+    @Test
+    func heartRateHistoryMaxReflectsWorkoutEffortOnMixedDay() async throws {
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        let repo = try withSeededQueue { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            // Monitoring samples top out at 101 bpm; the workout records
+            // reach 140 bpm. The merged history is sorted ascending across
+            // both sources and its max is the workout's 140.
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(60), heartRate: 101)
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(90), heartRate: 98)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(120), heartRate: 140)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(150), heartRate: 135)
+        }
+
+        let history = await repo.heartRateHistory(deviceId: "device-1", since: base)
+
+        #expect(history == [
+            HeartRatePoint(timestamp: base.addingTimeInterval(60), heartRate: 101),
+            HeartRatePoint(timestamp: base.addingTimeInterval(90), heartRate: 98),
+            HeartRatePoint(timestamp: base.addingTimeInterval(120), heartRate: 140),
+            HeartRatePoint(timestamp: base.addingTimeInterval(150), heartRate: 135),
+        ])
+        #expect(history.map(\.heartRate).max() == 140)
+    }
+
+    @Test
+    func latestHeartRateReturnsNewerWorkoutRecord() async throws {
+        let older = Date(timeIntervalSince1970: 1_000_000)
+        let newer = older.addingTimeInterval(60)
+        let repo = try withSeededQueue { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(db, device: device, timestamp: older, heartRate: 100)
+            try insertRecord(db, device: device, timestamp: newer, heartRate: 140)
+        }
+
+        let point = await repo.latestHeartRate(deviceId: "device-1")
+
+        #expect(point == HeartRatePoint(timestamp: newer, heartRate: 140))
+    }
+
+    @Test
+    func latestHeartRateReturnsNewerMonitoringSample() async throws {
+        let older = Date(timeIntervalSince1970: 1_000_000)
+        let newer = older.addingTimeInterval(60)
+        let repo = try withSeededQueue { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertRecord(db, device: device, timestamp: older, heartRate: 140)
+            try insertSample(db, device: device, timestamp: newer, heartRate: 100)
+        }
+
+        let point = await repo.latestHeartRate(deviceId: "device-1")
+
+        #expect(point == HeartRatePoint(timestamp: newer, heartRate: 100))
+    }
+
+    @Test
+    func heartRateHistoryAppliesSincePerSourceAndExcludesStandaloneRows() async throws {
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        let repo = try withSeededQueue { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            // Before the window in both sources: excluded.
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(-60), heartRate: 90)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(-30), heartRate: 130)
+            // Inside the window in both sources: included.
+            try insertSample(db, device: device, timestamp: base, heartRate: 100)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(30), heartRate: 140)
+            // Standalone (deviceID NULL) rows stay excluded from both sources.
+            try ActivitySample.insert {
+                ActivitySample(timestamp: base.addingTimeInterval(60), heartRate: 150)
+            }
+            .execute(db)
+            try ActivityRecord.insert {
+                ActivityRecord(timestamp: base.addingTimeInterval(90), heartRate: 150)
+            }
+            .execute(db)
+        }
+
+        let history = await repo.heartRateHistory(deviceId: "device-1", since: base)
+
+        #expect(history == [
+            HeartRatePoint(timestamp: base, heartRate: 100),
+            HeartRatePoint(timestamp: base.addingTimeInterval(30), heartRate: 140),
+        ])
+    }
+
+    @Test
+    func widgetAndAppAgreeOnUnifiedHeartRateReads() async throws {
+        // R4: for identical fixtures, the widget repository and the app
+        // repository return the same unified HR points from both sources.
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        let queue = try makeSeededQueue { db in
+            let device = try insertDevice(db, deviceId: "device-1")
+            try insertSample(db, device: device, timestamp: base.addingTimeInterval(60), heartRate: 101)
+            try insertRecord(db, device: device, timestamp: base.addingTimeInterval(120), heartRate: 140)
+        }
+        let widgetRepo = SharedStoreHealthStatsRepository(queue: queue)
+        let appRepo = try SyncPersistenceService(database: queue)
+
+        let widgetHistory = await widgetRepo.heartRateHistory(deviceId: "device-1", since: base)
+        let appHistory = await appRepo.heartRateHistory(deviceId: "device-1", since: base)
+        #expect(widgetHistory == appHistory)
+        #expect(appHistory.map(\.heartRate).max() == 140)
+
+        let widgetLatest = await widgetRepo.latestHeartRate(deviceId: "device-1")
+        let appLatest = await appRepo.latestHeartRate(deviceId: "device-1")
+        #expect(widgetLatest == appLatest)
+        #expect(appLatest == HeartRatePoint(timestamp: base.addingTimeInterval(120), heartRate: 140))
     }
 
     @Test
@@ -382,6 +564,64 @@ struct SharedStoreHealthStatsRepositoryTests {
         #expect(hrv == [HrvPoint(timestamp: timestamp, value: 45)])
     }
 
+    // MARK: - Watch-reported nightly entries (insights pipeline inputs)
+
+    @Test
+    func hrvSummaryEntriesAreAscendingSinceFilteredAndDeviceScoped() async throws {
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        let repo = try withSeededQueue { db in
+            let deviceOne = try insertDevice(db, deviceId: "device-1")
+            let deviceTwo = try insertDevice(db, deviceId: "device-2")
+            try insertHrvSummary(db, device: deviceOne, date: base.addingTimeInterval(-60), lastNightAverage: 40)
+            try insertHrvSummary(db, device: deviceOne, date: base.addingTimeInterval(120), lastNightAverage: 55)
+            try insertHrvSummary(db, device: deviceOne, date: base.addingTimeInterval(60), lastNightAverage: 48)
+            try insertHrvSummary(db, device: deviceOne, date: base.addingTimeInterval(180))
+            try insertHrvSummary(db, device: deviceTwo, date: base.addingTimeInterval(60), lastNightAverage: 60)
+        }
+
+        let entries = await repo.hrvSummaryEntries(deviceId: "device-1", since: base)
+
+        #expect(entries == [
+            HrvSummaryPoint(date: base.addingTimeInterval(60), lastNightAverage: 48),
+            HrvSummaryPoint(date: base.addingTimeInterval(120), lastNightAverage: 55),
+            HrvSummaryPoint(date: base.addingTimeInterval(180), lastNightAverage: nil),
+        ])
+    }
+
+    @Test
+    func restingHeartRateEntriesAreAscendingSinceFilteredAndDeviceScoped() async throws {
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        let repo = try withSeededQueue { db in
+            let deviceOne = try insertDevice(db, deviceId: "device-1")
+            let deviceTwo = try insertDevice(db, deviceId: "device-2")
+            try insertRestingHeartRate(
+                db, device: deviceOne, date: base.addingTimeInterval(-60), restingHeartRate: 44
+            )
+            try insertRestingHeartRate(
+                db, device: deviceOne, date: base.addingTimeInterval(120), restingHeartRate: 52
+            )
+            try insertRestingHeartRate(
+                db, device: deviceOne, date: base.addingTimeInterval(60),
+                restingHeartRate: 48, currentDayRestingHeartRate: 60
+            )
+            try insertRestingHeartRate(db, device: deviceTwo, date: base.addingTimeInterval(60), restingHeartRate: 70)
+        }
+
+        let entries = await repo.restingHeartRateEntries(deviceId: "device-1", since: base)
+
+        #expect(entries == [
+            MyDayStatsSnapshot.RestingHeartRateEntry(
+                date: base.addingTimeInterval(60),
+                restingHeartRate: 48,
+                currentDayRestingHeartRate: 60
+            ),
+            MyDayStatsSnapshot.RestingHeartRateEntry(
+                date: base.addingTimeInterval(120),
+                restingHeartRate: 52
+            ),
+        ])
+    }
+
     @Test
     func unknownDeviceReturnsEmptyResults() async throws {
         let repo = try makeRepository()
@@ -392,6 +632,8 @@ struct SharedStoreHealthStatsRepositoryTests {
         let samples = await repo.activitySampleHistory(deviceId: "unknown", since: Date())
         let sleep = await repo.sleepSessionTotals(deviceId: "unknown", since: Date())
         let hrv = await repo.hrvPoints(deviceId: "unknown", since: Date())
+        let summaries = await repo.hrvSummaryEntries(deviceId: "unknown", since: Date())
+        let restingRates = await repo.restingHeartRateEntries(deviceId: "unknown", since: Date())
 
         #expect(point == nil)
         #expect(history.isEmpty)
@@ -399,6 +641,8 @@ struct SharedStoreHealthStatsRepositoryTests {
         #expect(samples.isEmpty)
         #expect(sleep.isEmpty)
         #expect(hrv.isEmpty)
+        #expect(summaries.isEmpty)
+        #expect(restingRates.isEmpty)
     }
 
     @Test

@@ -13,7 +13,13 @@ import Testing
 struct DebugDataTests {
     private let deviceId = "debug-device-1"
     private let deviceName = "Debug Watch"
-    private let fixedNow = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// Fixed "now": local noon on an arbitrary day, so all day windows and
+    /// the morning-dated watch entries are deterministic.
+    private var fixedNow: Date {
+        let day = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000))
+        return Calendar.current.date(byAdding: .hour, value: 12, to: day) ?? day
+    }
 
     private func makeService() throws -> SyncPersistenceService {
         try SyncPersistenceService(database: PersistenceDatabase.makeQueue())
@@ -109,6 +115,7 @@ struct DebugDataTests {
         #expect(try await rowCount(StressSample.self, in: service) > 0)
         #expect(try await rowCount(HrvSample.self, in: service) > 0)
         #expect(try await rowCount(HrvSummaryEntry.self, in: service) > 0)
+        #expect(try await rowCount(RestingHeartRateEntry.self, in: service) == 36)
     }
 
     /// The activity totals cover the full insight fetch window: at least 14
@@ -199,29 +206,39 @@ struct DebugDataTests {
         }
     }
 
-    /// Every seeded night has at least two heart-rate samples inside the
-    /// 22:00–06:00 nocturnal window, so the nightly resting heart rate is
-    /// computable.
+    /// Every seeded night has an attributable watch entry: the insights
+    /// pipeline reads nightly HRV and RHR from the watch-reported entries,
+    /// so each seeded night must map to a value through day-level
+    /// attribution (the entries are dated the following morning).
     @Test
-    func seededNightsHaveNocturnalHeartRateSamples() async throws {
+    func seededNightsHaveAttributableWatchEntries() async throws {
         let service = try makeService()
         await seed(service)
 
-        let samples = try await service.withDatabase { db in
-            try ActivitySample.all.fetchAll(db).compactMap { sample -> (Date, Int)? in
-                guard let heartRate = sample.heartRate else { return nil }
-                return (sample.timestamp, heartRate)
-            }
-        }
         let calendar = Calendar.current
+        let today = calendar.startOfDay(for: fixedNow)
+        let since = calendar.date(byAdding: .day, value: -InsightData.fetchDaysBack, to: today) ?? today
+        let sessions = await service.sleepSessionTotals(deviceId: deviceId, since: since)
+        let summaries = await service.hrvSummaryEntries(deviceId: deviceId, since: since)
+        let restingRates = await service.restingHeartRateEntries(deviceId: deviceId, since: since)
+        let data = InsightData(
+            calendar: calendar,
+            today: today,
+            sessions: sessions,
+            watchHrvSummaries: summaries,
+            watchRestingHeartRates: restingRates,
+            activity: []
+        )
+
         for nightOffset in stride(from: InsightData.fetchDaysBack - 1, through: 0, by: -1) {
             guard
-                let evening = calendar.date(byAdding: .day, value: -(nightOffset + 1), to: fixedNow),
-                let morning = calendar.date(byAdding: .day, value: -nightOffset, to: fixedNow) else { continue }
-            let windowStart = calendar.startOfDay(for: evening).addingTimeInterval(22 * 3_600)
-            let windowEnd = calendar.startOfDay(for: morning).addingTimeInterval(6 * 3_600)
-            let count = samples.filter { $0.0 >= windowStart && $0.0 < windowEnd }.count
-            #expect(count >= 2, "night starting \(evening) has \(count) nocturnal heart-rate samples")
+                let evening = calendar.date(byAdding: .day, value: -(nightOffset + 1), to: fixedNow) else
+            {
+                continue
+            }
+            let night = calendar.startOfDay(for: evening)
+            #expect(data.nightlyHrv[night] != nil, "night starting \(evening) has no watch HRV value")
+            #expect(data.nightlyRhr[night] != nil, "night starting \(evening) has no watch RHR value")
         }
     }
 
@@ -313,6 +330,12 @@ struct DebugDataTests {
                 debugString(entry.date), debugString(entry.weeklyAverage), debugString(entry.lastNightAverage),
                 debugString(entry.baselineLowUpper), debugString(entry.baselineBalancedLower),
                 debugString(entry.baselineBalancedUpper),
+            ].joined(separator: "|")
+        })
+        #expect(try await seededRows(RestingHeartRateEntry.self, first: first, second: second) { entry in
+            [
+                debugString(entry.date), debugString(entry.restingHeartRate),
+                debugString(entry.currentDayRestingHeartRate),
             ].joined(separator: "|")
         })
     }

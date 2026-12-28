@@ -32,4 +32,14 @@ extension SyncPersistenceService {
             HrvPoint(timestamp: sample.timestamp, value: sample.value)
         }
     }
+
+    public func hrvSummaryEntries(deviceId: String, since: Date) async -> [HrvSummaryPoint] {
+        guard let uuid = await deviceUUID(deviceId: deviceId) else { return [] }
+        return fetchRows(
+            HrvSummaryEntry.where { $0.deviceID.eq(uuid) && $0.date >= since }
+                .order { $0.date.asc() }
+        ).map { entry in
+            HrvSummaryPoint(date: entry.date, lastNightAverage: entry.lastNightAverage)
+        }
+    }
 }

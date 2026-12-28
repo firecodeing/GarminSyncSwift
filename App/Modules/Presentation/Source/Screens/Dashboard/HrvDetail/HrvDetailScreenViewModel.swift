@@ -13,6 +13,10 @@ public final class HrvDetailScreenViewModel: ObservableObject {
     @Published var series: GraphSeriesSnapshot?
     /// The persisted HRV summary (baseline, weekly average).
     @Published var hrvSummary: MyDayStatsSnapshot.HrvSummary?
+    /// The selected night's persisted HRV summary (the watch-reported night
+    /// average), or nil when the watch reported no summary for that night —
+    /// the hero then renders its em-dash state.
+    @Published var selectedNightSummary: MyDayStatsSnapshot.HrvSummary?
     /// The 30-day trend series, ending at `trendWindowEnd` (paging
     /// re-anchors it).
     @Published var trendSeries: GraphSeriesSnapshot?
@@ -25,6 +29,7 @@ public final class HrvDetailScreenViewModel: ObservableObject {
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let myDayStatsUseCase: MyDayStatsUseCaseProtocol
     private let graphSeriesUseCase: any GraphSeriesUseCaseProtocol
+    private let hrvNightSummaryUseCase: HrvNightSummaryUseCaseProtocol
     /// Structured subscription to the data-device stream; cancelled with
     /// the view model.
     private var stateTask: Task<Void, Never>?
@@ -41,11 +46,13 @@ public final class HrvDetailScreenViewModel: ObservableObject {
     public init(
         stateUseCase: DashboardStateUseCaseProtocol,
         myDayStatsUseCase: MyDayStatsUseCaseProtocol,
-        graphSeriesUseCase: any GraphSeriesUseCaseProtocol
+        graphSeriesUseCase: any GraphSeriesUseCaseProtocol,
+        hrvNightSummaryUseCase: HrvNightSummaryUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.myDayStatsUseCase = myDayStatsUseCase
         self.graphSeriesUseCase = graphSeriesUseCase
+        self.hrvNightSummaryUseCase = hrvNightSummaryUseCase
         let state = stateUseCase.execute()
         stateTask = Task { [weak self] in
             for await value in state.dataDeviceId {
@@ -71,6 +78,7 @@ public final class HrvDetailScreenViewModel: ObservableObject {
         trendHitHistoryEdge = false
         guard let deviceId = dataDeviceId else {
             hrvSummary = nil
+            selectedNightSummary = nil
             series = nil
             trendSeries = nil
             return
@@ -80,8 +88,9 @@ public final class HrvDetailScreenViewModel: ObservableObject {
         let dayEnd = calendar.date(byAdding: .day, value: 1, to: day) ?? Date()
         let myDayStats = myDayStatsUseCase
         let graphSeries = graphSeriesUseCase
+        let hrvNightSummary = hrvNightSummaryUseCase
         let windowEnd = trendWindowEnd
-        let (snapshot, dayLoaded, trendLoaded) = await Task { @concurrent in
+        let (snapshot, dayLoaded, trendLoaded, nightSummary) = await Task { @concurrent in
             let snapshot = await myDayStats.execute(deviceId: deviceId, now: Date())
             let dayLoaded = await graphSeries.execute(
                 deviceId: deviceId,
@@ -95,10 +104,12 @@ public final class HrvDetailScreenViewModel: ObservableObject {
                 range: .month,
                 now: windowEnd
             )
-            return (snapshot, dayLoaded, trendLoaded)
+            let nightSummary = await hrvNightSummary.forDay(deviceId: deviceId, day: day)
+            return (snapshot, dayLoaded, trendLoaded, nightSummary)
         }.value
         guard !Task.isCancelled else { return }
         hrvSummary = snapshot.hrv.summary
+        selectedNightSummary = nightSummary
         series = dayLoaded
         trendSeries = trendLoaded
     }
@@ -109,10 +120,7 @@ public final class HrvDetailScreenViewModel: ObservableObject {
     /// the published series empty so the screen renders its em-dash
     /// states — never a fabricated value.
     func load(for date: Date) async {
-        let calendar = Calendar.current
-        let day = calendar.startOfDay(for: date)
-        let today = calendar.startOfDay(for: Date())
-        selectedDate = min(max(day, navigationWindowStart), today)
+        selectedDate = navigationWindow.clamp(date)
         await load()
     }
 
@@ -170,20 +178,24 @@ public final class HrvDetailScreenViewModel: ObservableObject {
 
     // MARK: - Day navigation
 
-    /// The start of the 30-day navigation window.
+    /// The shared day-navigation window of the screen.
+    private var navigationWindow: DayNavigationWindow {
+        DayNavigationWindow(daysBack: Self.navigationWindowDays)
+    }
+
+    /// The start of the navigation window.
     var navigationWindowStart: Date {
-        let today = Calendar.current.startOfDay(for: Date())
-        return Calendar.current.date(byAdding: .day, value: -Self.navigationWindowDays, to: today) ?? today
+        navigationWindow.start
     }
 
     /// Next-day is disabled at today.
     var canGoNext: Bool {
-        Calendar.current.startOfDay(for: selectedDate) < Calendar.current.startOfDay(for: Date())
+        navigationWindow.canGoNext(from: selectedDate)
     }
 
     /// Previous-day is disabled at the window start.
     var canGoPrevious: Bool {
-        Calendar.current.startOfDay(for: selectedDate) > navigationWindowStart
+        navigationWindow.canGoPrevious(from: selectedDate)
     }
 
     // MARK: - Day view derivations
@@ -193,16 +205,11 @@ public final class HrvDetailScreenViewModel: ObservableObject {
         (series?.points ?? []).map { ChartPoint(date: $0.date, value: $0.value) }
     }
 
-    /// The selected night's average ms — the true mean of the selected
-    /// day's raw samples, independent of the plotted series' bucketing —
-    /// or nil without samples.
+    /// The selected night's watch-reported average ms from the persisted
+    /// summary entry dated within the selected day, or nil when the watch
+    /// reported no summary for that night — never computed from raw samples.
     var selectedNightAverage: Double? {
-        if let average = series?.rawStats?.average {
-            return average
-        }
-        let values = dayPoints.map(\.value)
-        guard !values.isEmpty else { return nil }
-        return values.reduce(0, +) / Double(values.count)
+        selectedNightSummary?.lastNightAverage
     }
 
     /// The hero value, or an em dash.
@@ -237,7 +244,7 @@ public final class HrvDetailScreenViewModel: ObservableObject {
         {
             return StatusBadge(text: text, tint: .info)
         }
-        let zone = HrvBalanceGauge.Zone.containing(average, baseline: (lower, upper))
+        let zone = HrvBalanceZone.containing(average, baseline: (lower, upper))
         return StatusBadge(text: text, tint: zone == .balanced ? .good : .warn)
     }
 
@@ -266,7 +273,7 @@ public final class HrvDetailScreenViewModel: ObservableObject {
         {
             return nil
         }
-        switch HrvBalanceGauge.Zone.containing(average, baseline: (lower, upper)) {
+        switch HrvBalanceZone.containing(average, baseline: (lower, upper)) {
         case .below:
             return String(
                 localized: "Last night's average sits below your baseline — recovery may be lagging."
@@ -336,7 +343,7 @@ public final class HrvDetailScreenViewModel: ObservableObject {
         {
             return nil
         }
-        switch HrvBalanceGauge.Zone.containing(average, baseline: (lower, upper)) {
+        switch HrvBalanceZone.containing(average, baseline: (lower, upper)) {
         case .below:
             return String(
                 localized: "Your HRV is below your baseline band — recovery may be lagging."

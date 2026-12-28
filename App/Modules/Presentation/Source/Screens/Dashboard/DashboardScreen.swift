@@ -24,6 +24,7 @@ struct DashboardScreen: View {
                 stressCard
                 hrvCard
                 bodyBatteryCard
+                vo2MaxCard
                 heartRateEntryRow
                 liveMetricsEntryRow
             }
@@ -37,14 +38,14 @@ struct DashboardScreen: View {
         // title"); the date is its native navigation subtitle on iOS 26
         // and an in-content line on older systems. The sync toolbar
         // button is retained functionality.
-        .navigationTitle(viewModel.greeting)
-        .modifier(DateNavigationSubtitle(text: viewModel.todayTitle))
+        .navigationTitle(viewModel.cardContent.greeting)
+        .modifier(DateNavigationSubtitle(text: viewModel.cardContent.todayTitle))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Sync", systemImage: "arrow.triangle.2.circlepath") {
                     viewModel.sync()
                 }
-                .disabled(viewModel.syncDisabled)
+                .disabled(viewModel.cardContent.syncDisabled)
                 .prominentGlassButtonStyle()
             }
         }
@@ -60,7 +61,7 @@ struct DashboardScreen: View {
     private var greetingBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !Self.showsNativeDateSubtitle {
-                Text(viewModel.todayTitle)
+                Text(viewModel.cardContent.todayTitle)
                     .font(VitalType.bodyText)
                     .foregroundStyle(VitalPalette.ink2)
                     .padding(.top, 2)
@@ -85,7 +86,7 @@ struct DashboardScreen: View {
     /// renders, connected or not. Behavior unchanged.
     @ViewBuilder
     private var connectionWarningContent: some View {
-        if let warning = viewModel.connectionWarning {
+        if let warning = viewModel.cardContent.connectionWarning {
             VStack(spacing: VitalLayout.cardGap) {
                 Image(systemName: warning.systemImage)
                     .font(VitalType.screenTitle)
@@ -116,7 +117,7 @@ struct DashboardScreen: View {
 
     /// The merged concentric goal gauge (Q15/Q16): outer arc active
     /// energy vs goal in battery gold, inner arc steps vs goal in energy
-    /// green, with the per-ring legend rendered inside the gauge.
+    /// green, with the per-ring legend details below the rings.
     /// Tapping the section pushes the activity detail — the gauge renders
     /// today's activity totals. The quick-stat grid is removed.
     private var goalGaugeSection: some View {
@@ -124,10 +125,11 @@ struct DashboardScreen: View {
             ActivityDetailScreen(viewModel: activityDetailViewModel)
         } label: {
             GoalGaugeView(
-                activeEnergy: viewModel.todaysActiveEnergy,
-                activeEnergyGoal: viewModel.activeEnergyGoal,
-                steps: viewModel.todaysSteps,
-                stepsGoal: viewModel.stepsGoal
+                activeEnergy: viewModel.cardContent.todaysActiveEnergy,
+                activeEnergyGoal: viewModel.cardContent.activeEnergyGoal,
+                steps: viewModel.cardContent.todaysSteps,
+                stepsGoal: viewModel.cardContent.stepsGoal,
+                detailsBelow: true
             )
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -150,8 +152,8 @@ struct DashboardScreen: View {
             } label: {
                 ReadinessBanner(
                     score: readiness.score,
-                    bandWord: viewModel.readinessBandLabel,
-                    takeaway: viewModel.readinessTakeaway
+                    bandWord: viewModel.cardContent.readinessBandLabel,
+                    takeaway: viewModel.cardContent.readinessTakeaway
                 )
                 .contentShape(Rectangle())
             }
@@ -168,17 +170,17 @@ struct DashboardScreen: View {
     private var sleepCard: some View {
         MetricCard(
             label: String(localized: "Sleep"),
-            value: viewModel.sleepValueParts == nil ? viewModel.sleepValue : nil,
-            valueParts: viewModel.sleepValueParts,
-            secondaryLine: viewModel.deepSleepLine,
-            badge: viewModel.sleepBadge,
+            value: viewModel.cardContent.sleepValueParts == nil ? viewModel.cardContent.sleepValue : nil,
+            valueParts: viewModel.cardContent.sleepValueParts,
+            secondaryLine: viewModel.cardContent.deepSleepLine,
+            badge: viewModel.cardContent.sleepBadge,
             chart: {
                 SleepStageStripView(
-                    segments: viewModel.sleepStripSegments,
+                    segments: viewModel.cardContent.sleepStripSegments,
                     showsTimeTicks: false
                 )
             },
-            takeaway: viewModel.sleepTakeaway,
+            takeaway: viewModel.cardContent.sleepTakeaway,
             destination: SleepDetailScreen(viewModel: sleepDetailViewModel)
         )
     }
@@ -189,17 +191,17 @@ struct DashboardScreen: View {
     private var stressCard: some View {
         MetricCard(
             label: String(localized: "Stress"),
-            value: viewModel.stressValue,
+            value: viewModel.cardContent.stressValue,
             unit: String(localized: "avg"),
-            badge: viewModel.stressBadge,
+            badge: viewModel.cardContent.stressBadge,
             chart: {
                 StressLevelBarChart(
                     title: String(localized: "Stress"),
-                    points: viewModel.todaysStressPoints,
+                    points: viewModel.cardContent.todaysStressPoints,
                     isCompact: true
                 )
             },
-            takeaway: viewModel.stressTakeaway,
+            takeaway: viewModel.cardContent.stressTakeaway,
             destination: StressDetailScreen(viewModel: stressDetailViewModel)
         )
     }
@@ -210,20 +212,20 @@ struct DashboardScreen: View {
     private var hrvCard: some View {
         MetricCard(
             label: String(localized: "HRV balance"),
-            value: viewModel.hrvValue,
+            value: viewModel.cardContent.hrvValue,
             unit: String(localized: "ms"),
-            badge: viewModel.hrvBadge,
+            badge: viewModel.cardContent.hrvBadge,
             chart: {
-                if let baseline = viewModel.hrvBaseline {
+                if let baseline = viewModel.cardContent.hrvBaseline {
                     HrvBalanceGauge(
                         baseline: baseline,
-                        lastNightAverage: viewModel.hrvLastNightAverage
+                        lastNightAverage: viewModel.cardContent.hrvLastNightAverage
                     )
                 } else {
                     EmptyView()
                 }
             },
-            takeaway: viewModel.hrvTakeaway,
+            takeaway: viewModel.cardContent.hrvTakeaway,
             destination: HrvDetailScreen(viewModel: hrvDetailViewModel)
         )
     }
@@ -234,21 +236,33 @@ struct DashboardScreen: View {
     private var bodyBatteryCard: some View {
         MetricCard(
             label: String(localized: "Body Battery"),
-            value: viewModel.bodyBatteryValue,
+            value: viewModel.cardContent.bodyBatteryValue,
             unit: String(localized: "%"),
-            badge: viewModel.bodyBatteryBadge,
+            badge: viewModel.cardContent.bodyBatteryBadge,
             chart: {
                 SmoothAreaChart(
                     title: String(localized: "Body Battery"),
                     unit: String(localized: "%"),
                     accent: VitalPalette.battery,
-                    points: viewModel.todaysBodyBatteryPoints,
+                    points: viewModel.cardContent.todaysBodyBatteryPoints,
                     yDomain: 0...100,
                     isCompact: true
                 )
             },
-            takeaway: viewModel.bodyBatteryTakeaway,
+            takeaway: viewModel.cardContent.bodyBatteryTakeaway,
             destination: BodyBatteryDetailScreen(viewModel: bodyBatteryDetailViewModel)
+        )
+    }
+
+    /// VO2 Max card: the latest estimate with its sport-category label
+    /// as the secondary line. No chart and no destination yet — the
+    /// card is informational only.
+    private var vo2MaxCard: some View {
+        MetricCard(
+            label: String(localized: "VO2 Max"),
+            value: viewModel.cardContent.vo2MaxValue,
+            secondaryLine: viewModel.cardContent.vo2MaxCategoryLabel,
+            chart: { EmptyView() }
         )
     }
 

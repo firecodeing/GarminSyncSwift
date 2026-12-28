@@ -51,12 +51,18 @@ struct InsightsScreen: View {
                     let hasSleep = viewModel.hasSleepInsights(for: snapshot)
                     let hasActivity = viewModel.hasActivityInsights(for: snapshot)
                     if !hasSleep && !hasActivity {
-                        balancedPlaceholder
+                        switch viewModel.placeholderKind(for: snapshot) {
+                        case .balanced:
+                            balancedPlaceholder
+                        case .insufficientData:
+                            insufficientDataPlaceholder
+                        }
                     } else {
                         InsightsCards(snapshot: snapshot, viewModel: viewModel)
                     }
                 }
             }
+            .frame(maxWidth: .infinity)
             .padding(VitalLayout.pageInsets)
         }
         .refreshable {
@@ -176,6 +182,22 @@ struct InsightsScreen: View {
                 .foregroundStyle(VitalPalette.ink)
             Text(
                 String(localized: "Sleep and activity trends are consistent with your baseline.")
+            )
+            .font(VitalType.bodyText)
+            .foregroundStyle(VitalPalette.ink2)
+        }
+    }
+
+    /// Empty state shown when the week-scale computers had no activity
+    /// minute input: an honest "not enough data" instead of a balanced
+    /// trends claim.
+    private var insufficientDataPlaceholder: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(String(localized: "Not enough data yet"))
+                .font(VitalType.cardValue)
+                .foregroundStyle(VitalPalette.ink)
+            Text(
+                String(localized: "Insights need daily activity minutes, which aren't in your synced data.")
             )
             .font(VitalType.bodyText)
             .foregroundStyle(VitalPalette.ink2)

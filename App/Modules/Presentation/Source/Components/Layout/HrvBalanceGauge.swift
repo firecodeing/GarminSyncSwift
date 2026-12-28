@@ -66,34 +66,16 @@ struct HrvBalanceGauge: View {
         return (baseline.lower - margin)...(baseline.upper + margin)
     }
 
-    /// The zone of a value relative to the baseline: below (red),
-    /// within (green) or above (yellow).
-    enum Zone: Equatable {
-        case below
-        case balanced
-        case above
-
-        /// The zone containing `value` relative to the balanced range.
-        static func containing(_ value: Double, baseline: (lower: Double, upper: Double)) -> Zone {
-            if value < baseline.lower {
-                return .below
-            }
-            if value > baseline.upper {
-                return .above
-            }
-            return .balanced
-        }
-
-        /// The zone's color from the stress band token family.
-        var color: Color {
-            switch self {
-            case .below:
-                return VitalPalette.stressBand4
-            case .balanced:
-                return VitalPalette.stressBand2
-            case .above:
-                return VitalPalette.stressBand3
-            }
+    /// The zone's color from the stress band token family (the domain
+    /// ``HrvBalanceZone`` classification mapped to the gauge palette).
+    static func zoneColor(_ zone: HrvBalanceZone) -> Color {
+        switch zone {
+        case .below:
+            return VitalPalette.stressBand4
+        case .balanced:
+            return VitalPalette.stressBand2
+        case .above:
+            return VitalPalette.stressBand3
         }
     }
 
@@ -142,13 +124,13 @@ struct HrvBalanceGauge: View {
         let yellowWidth = width - redWidth - greenWidth
         return HStack(spacing: 0) {
             RoundedRectangle(cornerRadius: Self.bandCornerRadius)
-                .fill(Self.Zone.below.color)
+                .fill(Self.zoneColor(.below))
                 .frame(width: redWidth)
             RoundedRectangle(cornerRadius: Self.bandCornerRadius)
-                .fill(Self.Zone.balanced.color)
+                .fill(Self.zoneColor(.balanced))
                 .frame(width: greenWidth)
             RoundedRectangle(cornerRadius: Self.bandCornerRadius)
-                .fill(Self.Zone.above.color)
+                .fill(Self.zoneColor(.above))
                 .frame(width: yellowWidth)
         }
     }
@@ -179,7 +161,7 @@ struct HrvBalanceGauge: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Circle()
-                    .fill(Self.Zone.balanced.color)
+                    .fill(Self.zoneColor(.balanced))
                     .frame(width: 7, height: 7)
                 Text(
                     String(

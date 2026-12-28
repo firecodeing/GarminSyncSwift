@@ -190,7 +190,27 @@ struct InsightsScreenViewModelTests {
         #expect(sut.hasActivityInsights(for: withRecoveryGap) == true)
     }
 
-    private func makeSnapshot() -> InsightsSnapshot {
+    @Test
+    func placeholderKindIsBalancedWhenMinutesSufficient() async {
+        let (sut, _, _) = await makeViewModel()
+
+        // At least four intensity days: the week-scale computers had
+        // input, so "no insight fired" reads as genuinely balanced.
+        #expect(sut.placeholderKind(for: makeSnapshot(intensityDayCount: 4)) == .balanced)
+        #expect(sut.placeholderKind(for: makeSnapshot(intensityDayCount: 7)) == .balanced)
+    }
+
+    @Test
+    func placeholderKindIsInsufficientDataWhenMinutesMissing() async {
+        let (sut, _, _) = await makeViewModel()
+
+        // Fewer than four intensity days, including empty: the computers
+        // had no input, so the placeholder must not claim balanced trends.
+        #expect(sut.placeholderKind(for: makeSnapshot(intensityDayCount: 0)) == .insufficientData)
+        #expect(sut.placeholderKind(for: makeSnapshot(intensityDayCount: 3)) == .insufficientData)
+    }
+
+    private func makeSnapshot(intensityDayCount: Int = 0) -> InsightsSnapshot {
         InsightsSnapshot(
             readiness: ReadinessScore(
                 score: 86,
@@ -215,7 +235,9 @@ struct InsightsScreenViewModelTests {
             deepSleepNights: [],
             remNights: [],
             workloadDays: [],
-            intensityDays: [],
+            intensityDays: (0..<intensityDayCount).map { _ in
+                DailyIntensity(day: Date(), moderateMinutes: 30, vigorousMinutes: 0)
+            },
             nocturnalHrv: []
         )
     }

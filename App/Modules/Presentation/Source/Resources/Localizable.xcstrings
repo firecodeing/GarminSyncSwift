@@ -28,7 +28,7 @@
       }
     },
     "%@ is your strongest component." : {
-      "comment" : "Dashboard readiness banner takeaway: strongest sub-score\nReadiness takeaway: strongest sub-score"
+      "comment" : "Readiness takeaway: strongest sub-score"
     },
     "%@ of your %@ step goal — %@ to go." : {
       "comment" : "Activity detail: steps vs goal",
@@ -876,6 +876,9 @@
     "Insights" : {
 
     },
+    "Insights need daily activity minutes, which aren't in your synced data." : {
+
+    },
     "Intensity Distribution" : {
 
     },
@@ -1088,6 +1091,9 @@
 
     },
     "Not available" : {
+
+    },
+    "Not enough data yet" : {
 
     },
     "Note" : {

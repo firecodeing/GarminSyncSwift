@@ -32,6 +32,17 @@ public struct InsightsSnapshot: Equatable, Sendable {
     /// Nocturnal HRV nightly medians of the trailing 30 nights.
     public let nocturnalHrv: [ChartPoint]
 
+    /// Minimum trailing days carrying minute data the week-scale insight
+    /// computers require to run.
+    public static let minDaysWithMinutes = 4
+
+    /// True when the trailing week carries enough minute data for the
+    /// week-scale computers to have run. False means "no insight fired"
+    /// reflects missing input, not balanced trends.
+    public var activityMinutesSufficient: Bool {
+        intensityDays.count >= Self.minDaysWithMinutes
+    }
+
     /// True when no insight data exists at all.
     public var isEmpty: Bool {
         readiness == nil && deepSleepDebt == nil && sleepPerformance == nil

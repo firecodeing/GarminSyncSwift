@@ -14,8 +14,13 @@ The protocol core, BLE transport, communicator v2, file sync, FIT parsing
 models are implemented and unit-tested. Synced sleep
 stages are persisted too, so sleep history renders in the app. The SwiftUI app
 shell with scan, a My Day–style summary dashboard, live metrics, insights, and
-settings screens exists. Still
-to come: background sync and a real-watch smoke test.
+settings screens exists. The dashboard and the HRV detail screen both show the
+same night's HRV average as reported by the watch; nights the watch did not
+report show no value. The dashboard also shows a VO2 Max card with the latest
+watch-reported estimate (ml/kg/min) and its sport category; when the watch has
+not reported one, the card shows a placeholder. Still to come: background sync
+and a real-watch smoke test.
+
 
 - [x] COBS codec (Garmin framing variant) — `Sources/GarminCore/CobsCoDec.swift`
 - [x] GFDI/FIT CRC-16 — `Sources/GarminCore/ChecksumCalculator.swift`
@@ -27,8 +32,8 @@ to come: background sync and a real-watch smoke test.
       following the Gadetbridge flow — see [Sync flow](#sync-flow)), FIT
       parsing (activities, monitoring, sleep, HRV, vitals)
 - [x] SQLite persistence models (`Persistence`, via SQLiteData)
-- [~] App UI: SwiftUI shell with scan, summary dashboard, live metrics,
-      insights, and settings screens
+- [x] App UI: SwiftUI shell with scan, summary dashboard (including a VO2 Max
+      estimate card), live metrics, insights, and settings screens
 - [x] Live metrics: on-demand realtime streams from the watch during
       user-started sessions (heart rate, steps, calories, floors, body
       battery; display-only). Metrics the watch does not support are
@@ -57,7 +62,10 @@ midnight, not a per-interval value. The app stores the raw records exactly
 as the watch sends them and derives everything at read time — a derived
 value of zero means no data (charts show gaps, never zero bars), and a
 day's total is the day's latest cumulative value, never a sum of the day's
-records. Heart rate remains a per-interval metric.
+records. Heart rate remains a per-interval metric. Its history combines
+monitoring samples with per-second workout records, so the heart-rate
+chart and the latest reading include workout efforts alongside routine
+monitoring readings.
 
 ## Sync flow
 

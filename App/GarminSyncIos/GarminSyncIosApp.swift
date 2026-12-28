@@ -117,6 +117,9 @@ struct GarminSyncIosApp: App {
             repository: myDayStatsRepository,
             cache: SnapshotCache(version: dataVersion)
         )
+        // The shared source of the watch-reported HRV night average: both
+        // the dashboard summary and the HRV detail screen read it.
+        let hrvNightSummary = HrvNightSummary(repository: myDayStatsRepository)
         let healthInsights = HealthInsights(
             repository: healthStatsRepository,
             cache: SnapshotCache(version: dataVersion)
@@ -126,7 +129,6 @@ struct GarminSyncIosApp: App {
             myDayStatsRepository: myDayStatsRepository
         )
         let restingHeartRateStats = RestingHeartRateStats(
-            healthStatsRepository: healthStatsRepository,
             myDayStatsRepository: myDayStatsRepository
         )
         let liveMetricsUseCase = LiveMetricsUseCase(repository: liveMetricsService)
@@ -153,7 +155,8 @@ struct GarminSyncIosApp: App {
             syncPipeline: syncPipeline,
             healthStatsUseCase: dashboardHealthStats,
             myDayStatsUseCase: myDayStats,
-            insightsUseCase: healthInsights
+            insightsUseCase: healthInsights,
+            hrvNightSummaryUseCase: hrvNightSummary
         )
         dashboardScreenViewModel = dashboardViewModel
         syncSettingsScreenViewModel = SyncSettingsScreenViewModel(
@@ -227,7 +230,8 @@ struct GarminSyncIosApp: App {
         hrvDetailScreenViewModel = HrvDetailScreenViewModel(
             stateUseCase: dashboardStateUseCase,
             myDayStatsUseCase: myDayStats,
-            graphSeriesUseCase: graphSeries
+            graphSeriesUseCase: graphSeries,
+            hrvNightSummaryUseCase: hrvNightSummary
         )
         insightsScreenViewModel = insightsViewModel
         backgroundSyncManager = BackgroundSyncManager(

@@ -26,4 +26,10 @@ public protocol HealthStatsRepository: Sendable {
     func sleepSessionTotals(deviceId: String, since: Date) async -> [SleepSessionTotal]
     /// HRV samples at or after `since`, ascending by timestamp.
     func hrvPoints(deviceId: String, since: Date) async -> [HrvPoint]
+    /// Watch-reported HRV summary entries at or after `since`, ascending by
+    /// date: the nightly values the insights pipeline reads.
+    func hrvSummaryEntries(deviceId: String, since: Date) async -> [HrvSummaryPoint]
+    /// Watch-reported resting heart-rate entries at or after `since`,
+    /// ascending by date: the nightly values the insights pipeline reads.
+    func restingHeartRateEntries(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.RestingHeartRateEntry]
 }

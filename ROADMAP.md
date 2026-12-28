@@ -39,19 +39,26 @@ calendar, watchapps, HTTP proxying) are out of scope.
       `Tools/generate-protobuf.sh`)
 - [x] GFDI frame builder/parser tests against captured traffic
       (Instinct 2S device-information packet + phone reply, CRC-verified)
-- [ ] Protobuf chunked message reassembly (port of
+- [x] Protobuf chunked message reassembly (port of
       `ProtocolBufferHandler.ProtobufFragment`): incoming `ProtobufMessage`
       fragments keyed by `requestId` with `dataOffset`/`totalLength`, merged
       until complete — required for paginated `ItemListResponse` and other
       multi-chunk sync responses; outgoing chunking with
       `maxChunkSize = maxPacketSize - 20`
+      (implemented in `ProtobufMessage`/`ProtobufMessageHandler`:
+      `reassembleProtobuf`, `wrapBytes`)
 - [ ] Remaining GFDI messages used in the sync flow (from Gadgetbridge's
-      `service/devices/garmin/messages/`): `FileAvailableMessage`,
-      `FilterMessage` (legacy sync filtering), `SupportedFileTypesMessage`,
-      `CurrentTimeRequestMessage`, `BatteryStatusMessage`,
-      `FitDefinitionMessage`/`FitDataMessage` (streaming FIT definitions for
-      files pushed by the watch), plus their status messages in
-      `messages/status/`
+      `service/devices/garmin/messages/`): partially done —
+      `FileAvailableMessage` and the transfer/status messages
+      (`FilterStatusMessage`, `SupportedFileTypesStatusMessage`,
+      `DownloadRequestStatusMessage`, `UploadRequestStatusMessage`,
+      `CreateFileStatusMessage`, `SetFileFlagsStatusMessage`,
+      `FileTransferDataStatusMessage`) are implemented. Still missing:
+      `FilterMessage`, `SupportedFileTypesMessage` (request side),
+      `CurrentTimeRequestMessage`, `BatteryStatusMessage` (battery is handled
+      via the protobuf DeviceStatus service instead), and the streaming
+      `FitDefinitionMessage`/`FitDataMessage` (FIT payloads flow via file
+      download + the FIT parsers instead)
 - [ ] Additional protobuf bindings only where sync needs them:
       `gdi_explore_sync` (historical activity catalog sync) and `gdi_ecg`
       (ECG file reception); add the `.proto` files and regenerate
@@ -91,9 +98,10 @@ calendar, watchapps, HTTP proxying) are out of scope.
       `AuthNegotiationStatusMessage` GUESS_OK/GUESS_KO with the flag bitset).
       Note: the GFDI auth handshake carries no key material — Android relies
       on OS-level BLE bonding for keys
-- [ ] Keychain storage for pairing secrets if a future flow negotiates key
-      material (the GFDI auth handshake carries no keys; iOS BLE bonding
-      keys are stored by the system automatically)
+- [x] Keychain storage for pairing secrets — N/A: the GFDI auth handshake
+      carries no key material (flag bitfields only) and iOS BLE bonding keys
+      are stored by the system automatically; there are no pairing secrets to
+      store (verified: no Keychain usage anywhere in the app)
 - [x] File transfer: directory listing (legacy GFDI directory download +
       parsing), create-file, chunked download/upload, flags, sync-complete
       (port of `FileTransferHandler` + its message layer)
@@ -125,57 +133,78 @@ calendar, watchapps, HTTP proxying) are out of scope.
       over the already-received bytes, `dataOffset` = received byte count);
       failed download statuses keep the partial data resumable and
       `discardResumableDownload()` abandons it
-- [ ] FileType system (port of `FileType.java`): the enum of all Garmin
-      file types (`ACTIVITY`, `SETTINGS`, `WORKOUTS`, `MONITORING`, `SLEEP`,
-      `ECG`, `DEVICE_XML`, …) with `pull`/`push` flags and `typeName`
-      mapping, used by both the legacy directory sync and the protobuf file
-      sync to decide which downloaded files to process
-- [ ] Supported file types negotiation: `SupportedFileTypesMessage` sent
-      during initialization; the watch replies with the file types it can
-      serve. Gates the legacy sync path
+- [ ] FileType system (port of `FileType.java`): partially done —
+      `GarminFileType` is a full enum (~120 cases) with `dataType`/`subType`
+      mapping, a `pull` flag and `typeName` mapping, used by the protobuf
+      file sync. Still missing: a `push` flag, and a consumer in the legacy
+      directory sync (the sync always starts with the direct V2 file list;
+      the legacy sequence is not implemented)
+- [x] Supported file types negotiation — superseded: the watch-reply status
+      message is parsed, but the request is never sent and the Android
+      `completeInitialization` burst is deliberately omitted — with it the
+      watch never answers the V2 file list request. There is no legacy sync
+      path left to gate; the V2 file-list flow replaced this negotiation
 - [ ] Download queue management (port of
-      `GarminSupport.processDownloadQueue`): queue of `FileToDownload`
-      items, sequential processing with progress reporting,
-      `alreadyDownloaded` dedup check (current + two legacy filename
-      formats), archive-on-download (`SetFileFlagsMessage.ARCHIVE`) unless
-      the keep-activity-data-on-device option is set
-- [ ] Pending file processing pipeline: downloaded FIT/ZIP files are queued
-      as pending files, then processed asynchronously after the download
-      queue drains (port of `FitAsyncProcessor` + `FitImporter`), including
-      ZIP handling for ECG and error-report files
-- [ ] Sync lifecycle events: `SystemEventMessage` sync-ready / sync-complete,
-      time sync on `CurrentTimeRequestMessage` (respecting the time-sync
-      preference), battery status request on sync (`RemoteDeviceBatteryStatusRequest`
-      via `DeviceStatusService`)
-- [ ] RFCOMM fallback file transfer (`GarminRfcommListener`): some devices
-      (e.g. Edge 520 Plus) list no files over BLE and only serve them over a
-      Classic Bluetooth RFCOMM link. Not portable to iOS (no Classic
-      Bluetooth RFCOMM API) — document as a platform limitation
+      `GarminSupport.processDownloadQueue`): partially done — the V2 queue
+      (`pendingPullItems`) processes sequentially with throttled progress
+      reporting. Deviations from the Android original: the queue holds
+      protobuf `ItemReference`s (no `FileToDownload` type); dedup is done
+      watch-side via synced flags (`excludeAllFlags`) instead of a local
+      `alreadyDownloaded` check; archive-on-download
+      (`SetFileFlagsMessage.ARCHIVE`) is not implemented and there is no
+      keep-activity-data-on-device option
+- [ ] Pending file processing pipeline: partially done — downloaded files
+      are queued and processed asynchronously after the download queue
+      drains (`finishDownloadPhaseIfDrained` → `startImportPhase` →
+      per-file `processImportFile` in detached tasks). Still missing: ZIP
+      handling for ECG and error-report files (non-FIT downloads are
+      exported raw and marked synced; the FIT parser registry has no ECG
+      case)
+- [ ] Sync lifecycle events: partially done — `SystemEventMessage` types
+      exist and sync-complete is sent; sync-ready is defined but never
+      emitted. Time sync is not implemented (`CurrentTimeRequestMessage`
+      is an enum case only; the protobuf `TimeSyncRequest` exists but is
+      unused; no time-sync preference). Battery status on sync is done via
+      the protobuf DeviceStatus service, but only for phone-button sync —
+      watch-button sync deliberately skips it
+- [x] RFCOMM fallback file transfer — N/A (platform limitation): some
+      devices (e.g. Edge 520 Plus) list no files over BLE and only serve
+      them over a Classic Bluetooth RFCOMM link. Not portable to iOS (no
+      Classic Bluetooth RFCOMM API) — no `GarminRfcommListener` exists and
+      none is planned
 
 ## Phase 4 — Persistence
 
-- [x] SwiftData models: device, activity samples, workouts, sleep sessions,
-      PAI — the `Persistence` module (`@Model` classes `Device`,
-      `ActivitySample`, `Workout`, `SleepSession`, `PaiScore`, with
-      device relationships and unique `deviceId`/PAI date attributes);
-      sources are `#if canImport(SwiftData)`-guarded and `@available(iOS 17, *)`,
-      so the module compiles empty on older deployment targets
+- [x] Persistence layer: the `Persistence` module (`SQLiteData` `@Table`
+      structs — `Device`, `ActivitySample`, `Workout`, `SleepSession`,
+      `PaiScore`, … — with device relationships and unique
+      `deviceId`/PAI date attributes). The schema is defined in
+      `PersistenceDatabase.swift` with GRDB's Swift DDL API (38 STRICT
+      tables, WAL queue, additive `migrateSchema`); dependencies are
+      `sqlite-data`, `GRDB.swift` and `swift-structured-queries`, declared
+      in `App/project.yml`. (The earlier SwiftData `@Model` sketch was
+      superseded by this SQLiteData/GRDB store.)
 - [x] Background sync: `bluetooth-central` background mode +
       `BGTaskScheduler`
 - [ ] Extended FIT parsing of synced files (beyond monitoring, from
-      Gadgetbridge's `fit/messages/`): `FitRecord` (activity points with
-      heart rate, GPS, power, cadence, temperature, running dynamics —
-      vertical oscillation, stance time, vertical ratio),
-      `FitSession`/`FitLap` (activity summaries with start/end positions),
-      `FitSleepDataRaw` (raw sleep stages as half-precision floats),
-      `FitStressLevel` (stress with custom timestamp), and the
-      `AbstractFit*` generated message classes
+      Gadgetbridge's `fit/messages/`): partially done via the
+      `garmin/fit-swift-sdk` messages — activity records
+      (`FitActivityRecord`: heart rate, GPS, power, cadence, temperature),
+      workout sessions/laps (`FitWorkoutSession`/`FitWorkoutLap`, persisted
+      to `workouts`/`workout_laps`), raw sleep minutes
+      (`FitSleepDataRaw` → `raw_sleep_minutes`) and stress with custom
+      timestamps are parsed. Still missing: running dynamics (vertical
+      oscillation, stance time, vertical ratio) and session start/end
+      positions. (`AbstractFit*` generated message classes are N/A — the
+      messages come from the fit-swift-sdk dependency)
 - [ ] Sample extraction from synced files (port of Gadgetbridge's sample
-      providers): heart rate, stress, SpO2, respiration rate, HRV (summary +
-      values), sleep stages, naps, restless moments, body energy (body
-      battery), solar charge, training load (acute/chronic), intensity
-      minutes, battery level, ECG data, PAI, events, workout parsing
-      (`GarminWorkoutParser`)
+      providers): partially done — parsed AND persisted: heart rate,
+      stress, SpO2, respiration rate, HRV (summary + values), sleep stages,
+      restless moments, body energy (body battery), intensity minutes,
+      battery level, workout parsing (activity sessions/laps). Still
+      missing: naps, solar charge, training load (acute/chronic), ECG data,
+      PAI (the `pai_scores` table exists but nothing inserts yet), and
+      events (parsed but not persisted)
 - [ ] Historical activity catalog sync (`ExploreSyncHandler`, gated by the
       `explore_sync` protobuf binding from Phase 1): walks the watch's
       `LINE_TYPE_ACTIVITY` catalog, fetches each entry as a polyline, and
@@ -190,14 +219,26 @@ calendar, watchapps, HTTP proxying) are out of scope.
       repositories)
 - [x] Settings screen (connect-automatically and sync-on-connect toggles,
       about/version)
-- [x] Dashboard screen: device identity, connection state, sync status, and
-      discovered file list are wired; the battery and last-sync rows are
-      connected to persistence data (battery level via the DeviceStatus
-      service protobuf request/response, last sync via the
-      `Device.lastSyncDate` attribute)
+- [x] Dashboard screen: a full health dashboard — greeting + date with a
+      sync chip (last-sync timestamp wired to persistence), connection
+      warning card, goal gauges (active energy, steps), readiness banner,
+      sleep card (duration, deep sleep, score, stage strip), stress card
+      (today's average + category), HRV balance card (last-night ms +
+      balance gauge against the persisted baseline), body-battery card,
+      VO2 max card, and heart-rate / live-metrics entry rows — each linking
+      to a detail screen (activity, body battery, heart rate, HRV, sleep,
+      stress, readiness). Plus an Insights tab (readiness, recovery, sleep
+      trends, training load, intensity) and a home-screen widget
+      (readiness + activity gauges over an app-group shared store)
 - Pairing relies on iOS BLE bonding — no dedicated pair screen
-- [ ] Sync progress and history UI: download progress during sync, list of
-      synced/pending files, and last-sync timestamp wired to persistence
+- [ ] Sync progress and history UI: partially done — download progress
+      during sync is wired in Settings → Sync (pipeline stepper, progress
+      percentage, per-file status text) and the last-sync timestamp is
+      wired to persistence (dashboard sync chip, Settings row,
+      `devices.lastSyncDate`). Still missing: a per-file synced/pending
+      status list (the Settings screen lists file type names only; a
+      "Mark All as Not Synced" action exists but no UI shows which files
+      are synced vs pending)
 
 ## Phase 6 — Advanced (backlog, pick per need)
 

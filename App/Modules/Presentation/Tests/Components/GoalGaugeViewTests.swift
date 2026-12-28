@@ -99,6 +99,35 @@ struct GoalGaugeViewTests {
     }
 
     @Test
+    func detailsBelowStacksTheLegendUnderTheRings() throws {
+        let beside = try #require(
+            ImageRenderer(
+                content: GoalGaugeView(
+                    activeEnergy: 612,
+                    activeEnergyGoal: 700,
+                    steps: 8_432,
+                    stepsGoal: 10_000
+                )
+            ).uiImage
+        )
+        let below = try #require(
+            ImageRenderer(
+                content: GoalGaugeView(
+                    activeEnergy: 612,
+                    activeEnergyGoal: 700,
+                    steps: 8_432,
+                    stepsGoal: 10_000,
+                    detailsBelow: true
+                )
+            ).uiImage
+        )
+        // Stacking the legend beneath the rings makes the gauge taller
+        // and narrower than the beside layout the widget faces keep.
+        #expect(below.size.height > beside.size.height)
+        #expect(below.size.width < beside.size.width)
+    }
+
+    @Test
     func geometryMatchesTheDocumentedConstants() {
         #expect(VitalLayout.gaugeSize == 118)
         #expect(VitalLayout.gaugeStroke == 10)

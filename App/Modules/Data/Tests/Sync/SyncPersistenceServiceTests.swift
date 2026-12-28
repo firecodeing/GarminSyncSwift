@@ -130,6 +130,96 @@ struct SyncPersistenceServiceTests {
         #expect(hrvSamples == [55.5])
     }
 
+    // MARK: - resting heart rate entries query
+
+    @Test
+    func restingHeartRateEntriesAreDeviceScopedSinceFilteredAndAscending() async throws {
+        let service = try makeService()
+        let day1 = Date(timeIntervalSince1970: 2_000_000)
+        let day2 = day1.addingTimeInterval(86_400)
+        let day3 = day2.addingTimeInterval(86_400)
+        try await service.persist(
+            restingHeartRatesResult([
+                FitRestingHeartRateSample(date: day1, restingHeartRate: 52, currentDayRestingHeartRate: 53),
+                FitRestingHeartRateSample(date: day2, restingHeartRate: 55, currentDayRestingHeartRate: nil),
+                FitRestingHeartRateSample(date: day3, restingHeartRate: nil, currentDayRestingHeartRate: 57),
+            ]),
+            deviceId: "device-1", deviceName: deviceName
+        )
+        try await service.persist(
+            restingHeartRatesResult([
+                FitRestingHeartRateSample(date: day2, restingHeartRate: 70, currentDayRestingHeartRate: 71),
+            ]),
+            deviceId: "device-2", deviceName: "Other Watch"
+        )
+
+        let sinceDay2 = await service.restingHeartRateEntries(deviceId: "device-1", since: day2)
+
+        #expect(sinceDay2.map(\.date) == [day2, day3])
+        let second = try #require(sinceDay2.first { $0.date == day2 })
+        #expect(second.restingHeartRate == 55)
+        #expect(second.currentDayRestingHeartRate == nil)
+        let third = try #require(sinceDay2.first { $0.date == day3 })
+        #expect(third.restingHeartRate == nil)
+        #expect(third.currentDayRestingHeartRate == 57)
+
+        let all = await service.restingHeartRateEntries(deviceId: "device-1", since: day1)
+        #expect(all.map(\.date) == [day1, day2, day3])
+    }
+
+    @Test
+    func restingHeartRateEntriesUnknownDeviceReturnsEmpty() async throws {
+        let service = try makeService()
+
+        let entries = await service.restingHeartRateEntries(
+            deviceId: "unknown-device",
+            since: Date(timeIntervalSince1970: 0)
+        )
+
+        #expect(entries.isEmpty)
+    }
+
+    // MARK: - latest VO2 Max query
+
+    @Test
+    func latestVo2MaxReturnsNewestValuedEstimateWithItsCategory() async throws {
+        let service = try makeService()
+        let older = Date(timeIntervalSince1970: 6_000_000)
+        let newer = older.addingTimeInterval(86_400)
+        try await service.persist(
+            monitoringResultWithVo2Max([
+                FitVo2MaxSample(timestamp: older, vo2Max: 48, category: .generic),
+                FitVo2MaxSample(timestamp: newer, vo2Max: 52.5, category: .cycling),
+                // Newer than both but without a value: it carries no
+                // estimate and must not hide the newest real one.
+                FitVo2MaxSample(timestamp: newer.addingTimeInterval(3_600), vo2Max: nil, category: .generic),
+            ]),
+            deviceId: deviceId, deviceName: deviceName
+        )
+        // A newer estimate of another device must not leak in.
+        try await service.persist(
+            monitoringResultWithVo2Max([
+                FitVo2MaxSample(timestamp: newer.addingTimeInterval(172_800), vo2Max: 60, category: .cycling),
+            ]),
+            deviceId: "device-2", deviceName: "Other Watch"
+        )
+
+        let latest = await service.latestVo2Max(deviceId: deviceId)
+
+        let entry = try #require(latest)
+        #expect(entry.value == 52.5)
+        #expect(entry.category == .cycling)
+    }
+
+    @Test
+    func latestVo2MaxUnknownDeviceReturnsNil() async throws {
+        let service = try makeService()
+
+        let entry = await service.latestVo2Max(deviceId: "unknown-device")
+
+        #expect(entry == nil)
+    }
+
     @Test
     func persistsSleepResult() async throws {
         let service = try makeService()
@@ -206,6 +296,66 @@ struct SyncPersistenceServiceTests {
             try HrvSample.all.fetchAll(db).map(\.value)
         }
         #expect(hrvSamples == [55.5])
+    }
+
+    // MARK: - HRV summary per-day fetch (AC-4)
+
+    @Test
+    func hrvSummaryForDayReturnsEntryDatedWithinTheDay() async throws {
+        let service = try makeService()
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 4_000_000))
+        let entryDate = calendar.date(byAdding: .hour, value: 8, to: day) ?? day
+        try await service.persist(hrvResult(date: entryDate), deviceId: deviceId, deviceName: deviceName)
+
+        let summary = await service.hrvSummary(deviceId: deviceId, forDay: day)
+
+        #expect(summary?.lastNightAverage == 55)
+        #expect(summary?.weeklyAverage == 50)
+        #expect(summary?.baselineBalancedLower == 45)
+    }
+
+    @Test
+    func hrvSummaryForDayReturnsNilForADifferentDay() async throws {
+        let service = try makeService()
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 4_000_000))
+        let entryDate = calendar.date(byAdding: .hour, value: 8, to: day) ?? day
+        try await service.persist(hrvResult(date: entryDate), deviceId: deviceId, deviceName: deviceName)
+
+        let otherDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day
+        let summary = await service.hrvSummary(deviceId: deviceId, forDay: otherDay)
+
+        #expect(summary == nil)
+    }
+
+    @Test
+    func hrvSummaryForDayReturnsNilWithoutPersistedSummaries() async throws {
+        let service = try makeService()
+        try await service.persist(activityResult(), deviceId: deviceId, deviceName: deviceName)
+
+        let summary = await service.hrvSummary(deviceId: deviceId, forDay: Date())
+
+        #expect(summary == nil)
+    }
+
+    @Test
+    func hrvSummaryForDayReturnsTheLatestEntryWithinTheDay() async throws {
+        let service = try makeService()
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 4_000_000))
+        let morning = calendar.date(byAdding: .hour, value: 7, to: day) ?? day
+        let evening = calendar.date(byAdding: .hour, value: 19, to: day) ?? day
+        try await service.persist(hrvResult(date: morning), deviceId: deviceId, deviceName: deviceName)
+        try await service.persist(
+            hrvResult(date: evening, lastNightAverage: 61),
+            deviceId: deviceId,
+            deviceName: deviceName
+        )
+
+        let summary = await service.hrvSummary(deviceId: deviceId, forDay: day)
+
+        #expect(summary?.lastNightAverage == 61)
     }
 
     @Test
@@ -785,6 +935,20 @@ struct SyncPersistenceServiceTests {
         ))
     }
 
+    private func restingHeartRatesResult(_ samples: [FitRestingHeartRateSample]) -> FitParseResult {
+        .monitoring(FitMonitoringData(
+            samples: [],
+            restingHeartRates: samples,
+            restingMetabolicRates: [],
+            stresses: [],
+            bodyBatterySamples: [],
+            spo2Samples: [],
+            respirationRateSamples: [],
+            hrvSamples: [],
+            batterySamples: []
+        ))
+    }
+
     private func monitoringResult() -> FitParseResult {
         let date = Date(timeIntervalSince1970: 2_000_000)
         return .monitoring(FitMonitoringData(
@@ -865,13 +1029,15 @@ struct SyncPersistenceServiceTests {
         ))
     }
 
-    private func hrvResult() -> FitParseResult {
-        let date = Date(timeIntervalSince1970: 4_000_000)
-        return .hrv(FitHrvData(
+    private func hrvResult(
+        date: Date = Date(timeIntervalSince1970: 4_000_000),
+        lastNightAverage: Double = 55
+    ) -> FitParseResult {
+        .hrv(FitHrvData(
             summaries: [FitHrvSummary(
                 date: date,
                 weeklyAverage: 50,
-                lastNightAverage: 55,
+                lastNightAverage: lastNightAverage,
                 baselineLowUpper: 40,
                 baselineBalancedLower: 45,
                 baselineBalancedUpper: 60
@@ -898,6 +1064,21 @@ struct SyncPersistenceServiceTests {
                 meanArterialPressure: 93,
                 heartRate: 70
             )]
+        ))
+    }
+
+    private func monitoringResultWithVo2Max(_ vo2MaxSamples: [FitVo2MaxSample]) -> FitParseResult {
+        .monitoring(FitMonitoringData(
+            samples: [],
+            restingHeartRates: [],
+            restingMetabolicRates: [],
+            stresses: [],
+            bodyBatterySamples: [],
+            spo2Samples: [],
+            respirationRateSamples: [],
+            hrvSamples: [],
+            batterySamples: [],
+            vo2MaxSamples: vo2MaxSamples
         ))
     }
 

@@ -54,11 +54,15 @@ analyzer_rules:
 included:
   - Sources
   - Tests
+  - App
 
 excluded:
   - .build
   - Sources/GarminProtobuf/Generated
   - Tests/GarminCoreTests/Generated
+  - App/Modules/Domain/Tests/Generated
+  - App/Modules/Data/Tests/Generated
+  - App/Modules/Presentation/Tests/Generated
 
 colon:
   apply_to_dictionaries: false

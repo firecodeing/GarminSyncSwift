@@ -40,6 +40,7 @@ struct SleepDetailScreenViewModelTests {
                 awakeScore: nil
             )
         useCase
+            // swiftlint:disable:next line_length generated mock identifier
             .sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventReturnValue =
             [
                 makeStageEvent(startDate: nightStart, endDate: nightStart.addingTimeInterval(3_600), stage: "deep"),
@@ -73,6 +74,7 @@ struct SleepDetailScreenViewModelTests {
 
         // The permanent "This week" card loads together with the night.
         let requests = graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         #expect(requests.count == 1)
         #expect(requests[0].metric == .sleep)
@@ -112,6 +114,7 @@ struct SleepDetailScreenViewModelTests {
             navigatedNight,
         ]
         useCase
+            // swiftlint:disable:next line_length generated mock identifier
             .sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventReturnValue =
             []
 
@@ -678,6 +681,7 @@ struct SleepDetailScreenViewModelTests {
         useCase.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = []
         useCase.latestSleepAssessmentDeviceIdStringMyDayStatsSnapshotSleepAssessmentReturnValue = nil
         useCase
+            // swiftlint:disable:next line_length generated mock identifier
             .sleepStageEventsDeviceIdStringSessionMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepStageEventReturnValue =
             []
         let sut = SleepDetailScreenViewModel(

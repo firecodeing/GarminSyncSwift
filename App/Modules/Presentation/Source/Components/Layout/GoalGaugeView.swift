@@ -160,7 +160,7 @@ public struct GoalGaugeView: View {
     /// "Active energy 612 of 700 kcal; steps 8,432 of 10,000". Nonisolated:
     /// a pure string builder, also called from non-UI contexts such as the
     /// widget's view model.
-    public nonisolated static func accessibilityValue(
+    nonisolated public static func accessibilityValue(
         activeEnergy: Int?,
         activeEnergyGoal: Int,
         steps: Int?,

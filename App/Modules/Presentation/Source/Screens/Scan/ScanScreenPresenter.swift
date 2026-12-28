@@ -86,6 +86,7 @@ struct ScanScreenPresenter {
             return PairingPresentation(
                 title: String(localized: "Pair with your watch?"),
                 subtitle: String(
+                    // swiftlint:disable:next line_length long localized string
                     localized: "Pairing is required to sync with this watch. iOS shows a system pair request on your iPhone when the connection is secured."
                 ),
                 stepText: String(localized: "Waiting for pairing confirmation"),
@@ -155,6 +156,7 @@ struct ScanScreenPresenter {
                     title: String(localized: "Pairing failed"),
                     subtitle: message
                         ?? String(
+                            // swiftlint:disable:next line_length long localized string
                             localized: "The pair request was not confirmed on your iPhone or the watch. Try selecting the watch again."
                         ),
                     stepText: nil,

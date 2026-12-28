@@ -492,7 +492,9 @@ struct DashboardCardContent {
     /// samples or is not draining (section 6). The drop rule lives in
     /// the domain computer.
     var bodyBatteryTakeaway: String? {
-        guard let drop = DashboardMetricComputer.bodyBatteryOvernightDrop(samples: myDayStats.bodyBattery.samples) else { return nil }
+        guard let drop = DashboardMetricComputer.bodyBatteryOvernightDrop(
+            samples: myDayStats.bodyBattery.samples
+        ) else { return nil }
         return String(
             format: NSLocalizedString(
                 "Down from your overnight high of %d%% so far today.",

@@ -22,6 +22,7 @@ struct BodyBatteryDetailScreenViewModelTests {
 
         #expect(sut.series == series)
         let requests = graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         #expect(requests.map { $0.deviceId } == [deviceId])
         #expect(requests[0].metric == .bodyBattery)
@@ -52,6 +53,7 @@ struct BodyBatteryDetailScreenViewModelTests {
 
         #expect(sut.selectedDate == calendar.startOfDay(for: selected))
         let requests = graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         let last = try #require(requests.last)
         let expectedEnd = calendar.date(

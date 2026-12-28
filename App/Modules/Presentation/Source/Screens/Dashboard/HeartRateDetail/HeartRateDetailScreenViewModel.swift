@@ -456,6 +456,7 @@ public final class HeartRateDetailScreenViewModel: ObservableObject {
         switch HeartRateTrendComputer.insightSlopeDirection(points: restingTrendPoints) {
         case .down:
             return String(
+                // swiftlint:disable:next line_length long localized string
                 localized: "Your resting heart rate is trending down over this 30-day window — a sign your recovery is improving, which supports your readiness score."
             )
         case .up:

@@ -95,6 +95,7 @@ struct StressDetailScreenViewModelTests {
             to: calendar.startOfDay(for: selectedDay)
         ))
         let requests = graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         #expect(requests.count == 1)
         #expect(requests[0].deviceId == deviceId)
@@ -123,6 +124,7 @@ struct StressDetailScreenViewModelTests {
         #expect(sut.stressSamples == samples)
         #expect(sut.series == series)
         let requests = graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         #expect(requests.map { $0.deviceId } == [deviceId])
     }

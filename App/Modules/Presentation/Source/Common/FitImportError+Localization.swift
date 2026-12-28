@@ -12,6 +12,7 @@ extension FitImportError {
             return String(localized: "The selected file is larger than the 100 MB import limit.")
         case .unsupportedType:
             return String(
+                // swiftlint:disable:next line_length long localized string
                 localized: "This file type isn't supported for import. Supported kinds: activity, monitoring, sleep, heart rate variability, weight and blood pressure."
             )
         case .parseFailed:

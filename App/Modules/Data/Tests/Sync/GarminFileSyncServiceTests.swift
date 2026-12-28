@@ -31,7 +31,7 @@ struct GarminFileSyncServiceTests {
         await fixture.service.reset()
 
         #expect(await currentValue(of: fixture.service.syncState) == .idle)
-        #expect(await currentValue(of: fixture.service.discoveredFiles) == [])
+        #expect(await currentValue(of: fixture.service.discoveredFiles)?.isEmpty ?? false)
         // The helper wraps the replayed element in an outer optional, so a
         // nil current value arrives as .some(nil).
         #expect(await currentValue(of: fixture.service.downloadProgress) == .some(nil))

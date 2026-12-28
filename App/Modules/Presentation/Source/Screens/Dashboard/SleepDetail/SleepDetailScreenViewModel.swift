@@ -341,6 +341,7 @@ public final class SleepDetailScreenViewModel: ObservableObject {
     var sleepInsight: String? {
         guard SleepNightInsightComputer.hasDeepEarlyRemLatePattern(events: nightStageEvents) else { return nil }
         return String(
+            // swiftlint:disable:next line_length long localized string
             localized: "Deep sleep came early in the night and REM came late — the pattern behind your best-rated mornings."
         )
     }

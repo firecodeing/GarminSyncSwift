@@ -129,17 +129,18 @@ extension SyncPersistenceService: MyDayStatsRepository {
 
     public func latestGoals(deviceId: String) async -> MyDayStatsSnapshot.Goals? {
         guard let uuid = await deviceUUID(deviceId: deviceId) else { return nil }
-        // Enabled daily goals only: a disabled or weekly goal never drives
-        // the dashboard's daily gauges.
+        // Daily goals only: an explicitly disabled or non-daily goal never
+        // drives the dashboard's daily gauges. Watch records often omit
+        // `enabled` and `recurrence`; both default to enabled and daily.
         let goals = fetchRows(GoalEntry.where { $0.deviceID.eq(uuid) })
             .filter {
-                ($0.enabled ?? false) && ($0.recurrence ?? GoalEntry.dailyRecurrenceRawValue) == GoalEntry
+                ($0.enabled ?? true) && ($0.recurrence ?? GoalEntry.dailyRecurrenceRawValue) == GoalEntry
                     .dailyRecurrenceRawValue
             }
         let stepsGoal = goals
-            .first { $0.type == .steps }?.value.map { Int($0) }
+            .first { $0.type == .steps }.flatMap { ($0.value ?? $0.targetValue).map { Int($0) } }
         let activeEnergyGoal = goals
-            .first { $0.type == .calories }?.value.map { Int($0) }
+            .first { $0.type == .calories }.flatMap { ($0.value ?? $0.targetValue).map { Int($0) } }
         guard stepsGoal != nil || activeEnergyGoal != nil else { return nil }
         return MyDayStatsSnapshot.Goals(stepsGoal: stepsGoal, activeEnergyGoal: activeEnergyGoal)
     }

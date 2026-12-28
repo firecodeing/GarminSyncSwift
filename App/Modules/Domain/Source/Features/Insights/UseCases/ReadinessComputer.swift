@@ -33,7 +33,7 @@ public struct ReadinessComputer {
         )
     }
 
-    /// HRV component: last night's nocturnal HRV median against the 30-night
+    /// HRV component: last night's watch-reported HRV against the 30-night
     /// baseline median, mapped around 50.
     private func hrvComponent() -> Double? {
         guard
@@ -47,7 +47,7 @@ public struct ReadinessComputer {
         return InsightStatistics.ratioSubScore(nightly / baseline)
     }
 
-    /// RHR component: last night's lowest 30-minute overnight average against
+    /// RHR component: last night's watch-reported resting heart rate against
     /// the 30-night baseline median, inverted so lower is better.
     private func rhrComponent() -> Double? {
         guard

@@ -5,8 +5,9 @@ import Persistence
 import SQLiteData
 
 /// Actor-isolated health-stats queries; the remaining `HealthStatsRepository`
-/// requirements (`sleepSessionTotals`, `hrvPoints`) are provided by the
-/// `+Insights` extension.
+/// requirements (`sleepSessionTotals`, `hrvPoints`, `hrvSummaryEntries`) are
+/// provided by the `+Insights` extension and `restingHeartRateEntries` by the
+/// `+MyDayStats` extension.
 extension SyncPersistenceService: HealthStatsRepository {
     public func latestHeartRate(deviceId: String) async -> HeartRatePoint? {
         guard let uuid = await deviceUUID(deviceId: deviceId) else { return nil }

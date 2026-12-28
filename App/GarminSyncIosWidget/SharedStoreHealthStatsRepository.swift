@@ -111,6 +111,31 @@ struct SharedStoreHealthStatsRepository: HealthStatsRepository {
         }
     }
 
+    func hrvSummaryEntries(deviceId: String, since: Date) async -> [HrvSummaryPoint] {
+        guard let uuid = deviceUUID(deviceId: deviceId) else { return [] }
+        return fetchRows(
+            HrvSummaryEntry.where { $0.deviceID.eq(uuid) && $0.date >= since }
+                .order { $0.date.asc() }
+        ).map { entry in
+            HrvSummaryPoint(date: entry.date, lastNightAverage: entry.lastNightAverage)
+        }
+    }
+
+    func restingHeartRateEntries(deviceId: String, since: Date) async -> [MyDayStatsSnapshot.RestingHeartRateEntry] {
+        guard let uuid = deviceUUID(deviceId: deviceId) else { return [] }
+        return fetchRows(
+            RestingHeartRateEntry
+                .where { $0.deviceID.eq(uuid) && $0.date >= since }
+                .order { $0.date.asc() }
+        ).map {
+            MyDayStatsSnapshot.RestingHeartRateEntry(
+                date: $0.date,
+                restingHeartRate: $0.restingHeartRate,
+                currentDayRestingHeartRate: $0.currentDayRestingHeartRate
+            )
+        }
+    }
+
     /// The user's synced daily goals from the watch's goals file, or nil
     /// when none are persisted (mirrors the app's MyDayStatsRepository).
     func latestGoals(deviceId: String) async -> MyDayStatsSnapshot.Goals? {

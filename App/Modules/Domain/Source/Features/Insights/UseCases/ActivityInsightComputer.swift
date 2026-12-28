@@ -176,17 +176,15 @@ public struct ActivityInsightComputer {
         }
     }
 
-    /// Nocturnal HRV nightly medians of the trailing 30 nights,
-    /// timestamped at the night's actual time-to-bed (the session start,
-    /// falling back to 22:00 of the night's day when the session start
-    /// is unknown).
+    /// Nocturnal HRV nightly watch values of the trailing 30 nights,
+    /// timestamped at the night's actual time-to-bed (the session start).
+    /// Nights without an attributable watch summary carry no chart point.
     public var nocturnalHrv: [ChartPoint] {
         data.trailingDays(30).compactMap { day in
-            guard let value = data.nightlyHrv[day] else { return nil }
-            let timestamp = data.nights[day]?.startDate
-                ?? data.calendar.date(byAdding: .hour, value: 22, to: day)
-                ?? day
-            return ChartPoint(date: timestamp, value: value)
+            guard let value = data.nightlyHrv[day], let start = data.nights[day]?.startDate else {
+                return nil
+            }
+            return ChartPoint(date: start, value: value)
         }
     }
 }

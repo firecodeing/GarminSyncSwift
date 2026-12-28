@@ -109,10 +109,7 @@ public final class HrvDetailScreenViewModel: ObservableObject {
     /// the published series empty so the screen renders its em-dash
     /// states — never a fabricated value.
     func load(for date: Date) async {
-        let calendar = Calendar.current
-        let day = calendar.startOfDay(for: date)
-        let today = calendar.startOfDay(for: Date())
-        selectedDate = min(max(day, navigationWindowStart), today)
+        selectedDate = navigationWindow.clamp(date)
         await load()
     }
 
@@ -170,20 +167,24 @@ public final class HrvDetailScreenViewModel: ObservableObject {
 
     // MARK: - Day navigation
 
-    /// The start of the 30-day navigation window.
+    /// The shared day-navigation window of the screen.
+    private var navigationWindow: DayNavigationWindow {
+        DayNavigationWindow(daysBack: Self.navigationWindowDays)
+    }
+
+    /// The start of the navigation window.
     var navigationWindowStart: Date {
-        let today = Calendar.current.startOfDay(for: Date())
-        return Calendar.current.date(byAdding: .day, value: -Self.navigationWindowDays, to: today) ?? today
+        navigationWindow.start
     }
 
     /// Next-day is disabled at today.
     var canGoNext: Bool {
-        Calendar.current.startOfDay(for: selectedDate) < Calendar.current.startOfDay(for: Date())
+        navigationWindow.canGoNext(from: selectedDate)
     }
 
     /// Previous-day is disabled at the window start.
     var canGoPrevious: Bool {
-        Calendar.current.startOfDay(for: selectedDate) > navigationWindowStart
+        navigationWindow.canGoPrevious(from: selectedDate)
     }
 
     // MARK: - Day view derivations
@@ -237,7 +238,7 @@ public final class HrvDetailScreenViewModel: ObservableObject {
         {
             return StatusBadge(text: text, tint: .info)
         }
-        let zone = HrvBalanceGauge.Zone.containing(average, baseline: (lower, upper))
+        let zone = HrvBalanceZone.containing(average, baseline: (lower, upper))
         return StatusBadge(text: text, tint: zone == .balanced ? .good : .warn)
     }
 
@@ -266,7 +267,7 @@ public final class HrvDetailScreenViewModel: ObservableObject {
         {
             return nil
         }
-        switch HrvBalanceGauge.Zone.containing(average, baseline: (lower, upper)) {
+        switch HrvBalanceZone.containing(average, baseline: (lower, upper)) {
         case .below:
             return String(
                 localized: "Last night's average sits below your baseline — recovery may be lagging."
@@ -336,7 +337,7 @@ public final class HrvDetailScreenViewModel: ObservableObject {
         {
             return nil
         }
-        switch HrvBalanceGauge.Zone.containing(average, baseline: (lower, upper)) {
+        switch HrvBalanceZone.containing(average, baseline: (lower, upper)) {
         case .below:
             return String(
                 localized: "Your HRV is below your baseline band — recovery may be lagging."

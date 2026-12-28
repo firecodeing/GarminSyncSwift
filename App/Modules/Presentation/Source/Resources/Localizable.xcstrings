@@ -28,7 +28,7 @@
       }
     },
     "%@ is your strongest component." : {
-      "comment" : "Dashboard readiness banner takeaway: strongest sub-score\nReadiness takeaway: strongest sub-score"
+      "comment" : "Readiness takeaway: strongest sub-score"
     },
     "%@ of %@ kcal" : {
       "comment" : "Goal gauge legend: active energy of the goal",

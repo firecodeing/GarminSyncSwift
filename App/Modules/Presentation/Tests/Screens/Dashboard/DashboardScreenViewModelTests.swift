@@ -114,14 +114,14 @@ struct DashboardScreenViewModelTests {
 
         fixture.progress.yield(progress)
 
-        #expect(await waitUntil { fixture.sut.isSyncBusy == true })
+        #expect(await waitUntil { fixture.sut.cardContent.isSyncBusy == true })
     }
 
     @Test
     func isSyncBusyReturnsFalseWhenPipelineIdle() async {
         let fixture = await makeViewModel()
 
-        #expect(fixture.sut.isSyncBusy == false)
+        #expect(fixture.sut.cardContent.isSyncBusy == false)
     }
 
     @Test
@@ -130,18 +130,18 @@ struct DashboardScreenViewModelTests {
 
         fixture.connectionState.yield(.disconnected)
         fixture.progress.yield(PipelineProgress(stage: .idle, stageFraction: 0, overallFraction: 0))
-        #expect(await waitUntil { fixture.sut.syncDisabled })
+        #expect(await waitUntil { fixture.sut.cardContent.syncDisabled })
 
         fixture.connectionState.yield(.connected)
         fixture.progress.yield(PipelineProgress(stage: .idle, stageFraction: 0, overallFraction: 0))
-        #expect(await waitUntil { !fixture.sut.syncDisabled })
+        #expect(await waitUntil { !fixture.sut.cardContent.syncDisabled })
 
         fixture.progress.yield(PipelineProgress(
             stage: .downloadingFiles(total: 5, current: nil, completed: 0),
             stageFraction: 0.5,
             overallFraction: 0.4
         ))
-        #expect(await waitUntil { fixture.sut.syncDisabled })
+        #expect(await waitUntil { fixture.sut.cardContent.syncDisabled })
     }
 
     @Test
@@ -300,7 +300,7 @@ struct DashboardScreenViewModelTests {
                     .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotCallsCount == 1
             }
         )
-        #expect(fixture.sut.todaysSteps == nil)
+        #expect(fixture.sut.cardContent.todaysSteps == nil)
 
         // A reload delivers fresh snapshots with today's synced totals,
         // goals and body battery samples (mocks only).
@@ -331,11 +331,11 @@ struct DashboardScreenViewModelTests {
         fixture.sut.loadHealthStats()
 
         #expect(await waitUntil { fixture.sut.dailyActivity.count == 1 })
-        #expect(fixture.sut.todaysSteps == 8_432)
-        #expect(fixture.sut.todaysActiveEnergy == 612)
-        #expect(fixture.sut.stepsGoalPercent == 84)
-        #expect(fixture.sut.activeEnergyGoalPercent == 87)
-        #expect(fixture.sut.todaysBodyBatteryPoints.map(\.value) == [90, 70])
+        #expect(fixture.sut.cardContent.todaysSteps == 8_432)
+        #expect(fixture.sut.cardContent.todaysActiveEnergy == 612)
+        #expect(fixture.sut.cardContent.stepsGoalPercent == 84)
+        #expect(fixture.sut.cardContent.activeEnergyGoalPercent == 87)
+        #expect(fixture.sut.cardContent.todaysBodyBatteryPoints.map(\.value) == [90, 70])
     }
 
     @Test
@@ -402,8 +402,8 @@ struct DashboardScreenViewModelTests {
 
         fixture.sut.dailyActivity = [today]
 
-        #expect(fixture.sut.latestActivityTotal == today)
-        #expect(fixture.sut.stepsValue == "100")
+        #expect(fixture.sut.cardContent.latestActivityTotal == today)
+        #expect(fixture.sut.cardContent.stepsValue == "100")
     }
 
     @Test
@@ -416,37 +416,37 @@ struct DashboardScreenViewModelTests {
 
         fixture.sut.dailyActivity = [older, todayEmpty]
 
-        #expect(fixture.sut.latestActivityTotal == nil)
-        #expect(fixture.sut.stepsValue == "—")
-        #expect(fixture.sut.activeCaloriesValue == "—")
+        #expect(fixture.sut.cardContent.latestActivityTotal == nil)
+        #expect(fixture.sut.cardContent.stepsValue == "—")
+        #expect(fixture.sut.cardContent.activeCaloriesValue == "—")
     }
 
     @Test
     func latestActivityTotalIsNilWithoutSyncedData() async {
         let fixture = await makeViewModel()
 
-        #expect(fixture.sut.latestActivityTotal == nil)
+        #expect(fixture.sut.cardContent.latestActivityTotal == nil)
     }
 
     @Test
     func greetingReturnsTimeOfDayGreeting() async {
         let fixture = await makeViewModel()
 
-        #expect(["Good morning", "Good afternoon", "Good evening"].contains(fixture.sut.greeting))
+        #expect(["Good morning", "Good afternoon", "Good evening"].contains(fixture.sut.cardContent.greeting))
     }
 
     @Test
     func todayTitleFormatsToday() async {
         let fixture = await makeViewModel()
 
-        #expect(fixture.sut.todayTitle == DateFormatters.dayTitle(Date()))
+        #expect(fixture.sut.cardContent.todayTitle == DateFormatters.dayTitle(Date()))
     }
 
     @Test
     func syncSubtitleIsNilWithoutLastSync() async {
         let fixture = await makeViewModel()
 
-        #expect(fixture.sut.syncSubtitle == nil)
+        #expect(fixture.sut.cardContent.syncSubtitle == nil)
     }
 
     @Test
@@ -455,7 +455,7 @@ struct DashboardScreenViewModelTests {
         let date = Date(timeIntervalSince1970: 1_772_000_000)
         fixture.sut.myDayStats = MyDayStatsSnapshot(lastSyncDate: date)
 
-        #expect(fixture.sut.syncSubtitle == "Synced \(DateFormatters.headerDate(date))")
+        #expect(fixture.sut.cardContent.syncSubtitle == "Synced \(DateFormatters.headerDate(date))")
     }
 
     @Test
@@ -465,7 +465,7 @@ struct DashboardScreenViewModelTests {
         fixture.connectionState.yield(.connected)
         #expect(await waitUntil { fixture.sut.connectionState == .connected })
 
-        #expect(fixture.sut.connectionWarning == nil)
+        #expect(fixture.sut.cardContent.connectionWarning == nil)
     }
 
     @Test
@@ -476,7 +476,7 @@ struct DashboardScreenViewModelTests {
         fixture.bluetoothState.yield(.poweredOff)
         #expect(await waitUntil { fixture.sut.bluetoothState == .poweredOff })
 
-        let warning = fixture.sut.connectionWarning
+        let warning = fixture.sut.cardContent.connectionWarning
         #expect(warning?.systemImage == "antenna.radiowaves.left.and.right")
         #expect(warning?.title == "Bluetooth Is Off")
         #expect(warning?.message == "Turn on Bluetooth to reconnect your watch and sync new data.")
@@ -490,7 +490,7 @@ struct DashboardScreenViewModelTests {
         fixture.bluetoothState.yield(.poweredOn)
         #expect(await waitUntil { fixture.sut.bluetoothState == .poweredOn })
 
-        let warning = fixture.sut.connectionWarning
+        let warning = fixture.sut.cardContent.connectionWarning
         #expect(warning?.systemImage == "figure.run.circle")
         #expect(warning?.title == "Watch Not Connected")
         #expect(warning?.message == "Open Settings to reconnect your watch or sync your data.")
@@ -500,38 +500,38 @@ struct DashboardScreenViewModelTests {
     func readinessBandLabelFollowsScoreBand() async {
         let fixture = await makeViewModel()
 
-        #expect(fixture.sut.readinessBandLabel == nil)
+        #expect(fixture.sut.cardContent.readinessBandLabel == nil)
 
         fixture.sut.readiness = ReadinessScore(
             score: 86, hrvSubScore: 90, rhrSubScore: 70,
             sleepSubScore: 80, loadSubScore: 100, recoverySubScore: 100
         )
-        #expect(fixture.sut.readinessBandLabel == "Ready")
+        #expect(fixture.sut.cardContent.readinessBandLabel == "Ready")
 
         fixture.sut.readiness = ReadinessScore(
             score: 70, hrvSubScore: 70, rhrSubScore: 70,
             sleepSubScore: 70, loadSubScore: 70, recoverySubScore: 70
         )
-        #expect(fixture.sut.readinessBandLabel == "Moderate")
+        #expect(fixture.sut.cardContent.readinessBandLabel == "Moderate")
 
         fixture.sut.readiness = ReadinessScore(
             score: 50, hrvSubScore: 50, rhrSubScore: 50,
             sleepSubScore: 50, loadSubScore: 50, recoverySubScore: 50
         )
-        #expect(fixture.sut.readinessBandLabel == "Recover")
+        #expect(fixture.sut.cardContent.readinessBandLabel == "Recover")
     }
 
     @Test
     func metricValuesRenderEmDashWithoutData() async {
         let fixture = await makeViewModel()
 
-        #expect(fixture.sut.stepsValue == "—")
-        #expect(fixture.sut.activeCaloriesValue == "—")
-        #expect(fixture.sut.bodyBatteryValue == "—")
-        #expect(fixture.sut.bodyBatterySymbol == nil)
-        #expect(fixture.sut.sleepRowValue == "—")
-        #expect(fixture.sut.stressRowValue == "—")
-        #expect(fixture.sut.hrvRowValue == "—")
+        #expect(fixture.sut.cardContent.stepsValue == "—")
+        #expect(fixture.sut.cardContent.activeCaloriesValue == "—")
+        #expect(fixture.sut.cardContent.bodyBatteryValue == "—")
+        #expect(fixture.sut.cardContent.bodyBatterySymbol == nil)
+        #expect(fixture.sut.cardContent.sleepRowValue == "—")
+        #expect(fixture.sut.cardContent.stressRowValue == "—")
+        #expect(fixture.sut.cardContent.hrvRowValue == "—")
     }
 
     @Test
@@ -563,13 +563,13 @@ struct DashboardScreenViewModelTests {
             )
         )
 
-        #expect(fixture.sut.stepsValue == "100")
-        #expect(fixture.sut.activeCaloriesValue == NumberFormatters.decimal1(30.5))
-        #expect(fixture.sut.bodyBatteryValue == "80")
-        #expect(fixture.sut.bodyBatterySymbol == "battery.100")
-        #expect(fixture.sut.sleepRowValue == "Score 85")
-        #expect(fixture.sut.stressRowValue == "30 · low")
-        #expect(fixture.sut.hrvRowValue == "45 ms · balanced")
+        #expect(fixture.sut.cardContent.stepsValue == "100")
+        #expect(fixture.sut.cardContent.activeCaloriesValue == NumberFormatters.decimal1(30.5))
+        #expect(fixture.sut.cardContent.bodyBatteryValue == "80")
+        #expect(fixture.sut.cardContent.bodyBatterySymbol == "battery.100")
+        #expect(fixture.sut.cardContent.sleepRowValue == "Score 85")
+        #expect(fixture.sut.cardContent.stressRowValue == "30 · low")
+        #expect(fixture.sut.cardContent.hrvRowValue == "45 ms · balanced")
     }
 
     @Test
@@ -587,27 +587,27 @@ struct DashboardScreenViewModelTests {
             )
         )
 
-        #expect(fixture.sut.sleepRowValue == "Score 70")
+        #expect(fixture.sut.cardContent.sleepRowValue == "Score 70")
     }
 
     // MARK: - Dashboard redesign (AC-R1a/AC-R1b/AC-R1c, plan section 5.1)
 
     @Test
     func goalPercentDerivesExpectedValues() {
-        #expect(DashboardScreenViewModel.goalPercent(value: 612, goal: 700) == 87)
-        #expect(DashboardScreenViewModel.goalPercent(value: 8_432, goal: 10_000) == 84)
+        #expect(DashboardCardContent.goalPercent(value: 612, goal: 700) == 87)
+        #expect(DashboardCardContent.goalPercent(value: 8_432, goal: 10_000) == 84)
     }
 
     @Test
     func goalPercentCapsAtOneHundred() {
-        #expect(DashboardScreenViewModel.goalPercent(value: 1_400, goal: 700) == 100)
-        #expect(DashboardScreenViewModel.goalPercent(value: 20_000, goal: 10_000) == 100)
+        #expect(DashboardCardContent.goalPercent(value: 1_400, goal: 700) == 100)
+        #expect(DashboardCardContent.goalPercent(value: 20_000, goal: 10_000) == 100)
     }
 
     @Test
     func goalPercentIsNilForNilValueOrZeroGoal() {
-        #expect(DashboardScreenViewModel.goalPercent(value: nil, goal: 700) == nil)
-        #expect(DashboardScreenViewModel.goalPercent(value: 612, goal: 0) == nil)
+        #expect(DashboardCardContent.goalPercent(value: nil, goal: 700) == nil)
+        #expect(DashboardCardContent.goalPercent(value: 612, goal: 0) == nil)
     }
 
     @Test
@@ -620,12 +620,12 @@ struct DashboardScreenViewModelTests {
             DailyActivityTotal(date: Date(), steps: 8_432, calories: 900, activeCalories: 612),
         ]
 
-        #expect(fixture.sut.todaysSteps == 8_432)
-        #expect(fixture.sut.todaysActiveEnergy == 612)
-        #expect(fixture.sut.stepsGoalPercent == 84)
-        #expect(fixture.sut.activeEnergyGoalPercent == 87)
+        #expect(fixture.sut.cardContent.todaysSteps == 8_432)
+        #expect(fixture.sut.cardContent.todaysActiveEnergy == 612)
+        #expect(fixture.sut.cardContent.stepsGoalPercent == 84)
+        #expect(fixture.sut.cardContent.activeEnergyGoalPercent == 87)
         #expect(
-            fixture.sut.stepsLegend
+            fixture.sut.cardContent.stepsLegend
                 == String(
                     format: "%@ of %@ steps",
                     NumberFormatters.integer(8_432),
@@ -633,7 +633,7 @@ struct DashboardScreenViewModelTests {
                 )
         )
         #expect(
-            fixture.sut.activeEnergyLegend
+            fixture.sut.cardContent.activeEnergyLegend
                 == String(
                     format: "%@ of %@ kcal",
                     NumberFormatters.integer(612),
@@ -649,10 +649,10 @@ struct DashboardScreenViewModelTests {
         let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) ?? Date()
         fixture.sut.dailyActivity = [DailyActivityTotal(date: yesterday, steps: 5_000, calories: 100)]
 
-        #expect(fixture.sut.todaysSteps == nil)
-        #expect(fixture.sut.stepsGoalPercent == nil)
+        #expect(fixture.sut.cardContent.todaysSteps == nil)
+        #expect(fixture.sut.cardContent.stepsGoalPercent == nil)
         #expect(
-            fixture.sut.stepsLegend
+            fixture.sut.cardContent.stepsLegend
                 == String(format: "%@ of %@ steps", "—", NumberFormatters.integer(10_000))
         )
     }
@@ -675,14 +675,14 @@ struct DashboardScreenViewModelTests {
         )
 
         // Asleep = deep + light + REM (awake excluded) = 25,800 s.
-        #expect(fixture.sut.sleepValue == DurationFormatters.compact(25_800))
+        #expect(fixture.sut.cardContent.sleepValue == DurationFormatters.compact(25_800))
     }
 
     @Test
     func sleepValueIsEmDashWithoutSession() async {
         let fixture = await makeViewModel()
 
-        #expect(fixture.sut.sleepValue == "—")
+        #expect(fixture.sut.cardContent.sleepValue == "—")
     }
 
     @Test
@@ -716,9 +716,9 @@ struct DashboardScreenViewModelTests {
             )
         )
 
-        #expect(fixture.sut.deepSleepDuration == 7_200)
+        #expect(fixture.sut.cardContent.deepSleepDuration == 7_200)
         #expect(
-            fixture.sut.deepSleepLine
+            fixture.sut.cardContent.deepSleepLine
                 == String(format: "Deep sleep %@", DurationFormatters.compact(7_200))
         )
     }
@@ -739,8 +739,8 @@ struct DashboardScreenViewModelTests {
             )
         )
 
-        #expect(fixture.sut.deepSleepDuration == nil)
-        #expect(fixture.sut.deepSleepLine == "Deep sleep —")
+        #expect(fixture.sut.cardContent.deepSleepDuration == nil)
+        #expect(fixture.sut.cardContent.deepSleepLine == "Deep sleep —")
     }
 
     @Test
@@ -765,8 +765,8 @@ struct DashboardScreenViewModelTests {
         )
 
         // AC-R1b: no dashboard-exposed series contains non-today data.
-        #expect(fixture.sut.todaysBodyBatteryPoints.map(\.value) == [70])
-        #expect(fixture.sut.todaysStressPoints.map(\.value) == [30])
+        #expect(fixture.sut.cardContent.todaysBodyBatteryPoints.map(\.value) == [70])
+        #expect(fixture.sut.cardContent.todaysStressPoints.map(\.value) == [30])
     }
 
     @Test
@@ -793,7 +793,7 @@ struct DashboardScreenViewModelTests {
         )
 
         #expect(
-            fixture.sut.stressTakeaway
+            fixture.sut.cardContent.stressTakeaway
                 == String(format: "Stress peaked around %@.", DateFormatters.timeOfDay(peakDate))
         )
     }
@@ -802,7 +802,7 @@ struct DashboardScreenViewModelTests {
     func stressTakeawayIsNilWithoutSamples() async {
         let fixture = await makeViewModel()
 
-        #expect(fixture.sut.stressTakeaway == nil)
+        #expect(fixture.sut.cardContent.stressTakeaway == nil)
     }
 
     @Test
@@ -821,7 +821,7 @@ struct DashboardScreenViewModelTests {
         // Every variant ends with the HTML's static trend-pointer
         // sentence.
         #expect(
-            fixture.sut.hrvTakeaway
+            fixture.sut.cardContent.hrvTakeaway
                 == "Last night's average sits inside your baseline zone — recovery is on track. "
                 + "The 30-day trend lives on the HRV page."
         )
@@ -836,7 +836,7 @@ struct DashboardScreenViewModelTests {
             )
         )
         #expect(
-            fixture.sut.hrvTakeaway
+            fixture.sut.cardContent.hrvTakeaway
                 == "Last night's average sits below your baseline — recovery may be lagging. "
                 + "The 30-day trend lives on the HRV page."
         )
@@ -851,7 +851,7 @@ struct DashboardScreenViewModelTests {
             )
         )
         #expect(
-            fixture.sut.hrvTakeaway
+            fixture.sut.cardContent.hrvTakeaway
                 == "Last night's average sits above your baseline. The 30-day trend lives on the HRV page."
         )
 
@@ -859,7 +859,7 @@ struct DashboardScreenViewModelTests {
         fixture.sut.myDayStats = MyDayStatsSnapshot(
             hrv: .init(summary: .init(lastNightAverage: 48))
         )
-        #expect(fixture.sut.hrvTakeaway == nil)
+        #expect(fixture.sut.cardContent.hrvTakeaway == nil)
     }
 
     @Test
@@ -882,9 +882,9 @@ struct DashboardScreenViewModelTests {
                 ]
             )
         )
-        #expect(fixture.sut.bodyBatteryTakeaway == "Down from your overnight high of 85% so far today.")
-        #expect(fixture.sut.bodyBatteryBadge?.text == "Draining")
-        #expect(fixture.sut.bodyBatteryBadge?.tint == .warn)
+        #expect(fixture.sut.cardContent.bodyBatteryTakeaway == "Down from your overnight high of 85% so far today.")
+        #expect(fixture.sut.cardContent.bodyBatteryBadge?.text == "Draining")
+        #expect(fixture.sut.cardContent.bodyBatteryBadge?.tint == .warn)
 
         // A charging day hides the takeaway and flips the badge.
         fixture.sut.myDayStats = MyDayStatsSnapshot(
@@ -901,9 +901,9 @@ struct DashboardScreenViewModelTests {
                 ]
             )
         )
-        #expect(fixture.sut.bodyBatteryTakeaway == nil)
-        #expect(fixture.sut.bodyBatteryBadge?.text == "Charging")
-        #expect(fixture.sut.bodyBatteryBadge?.tint == .good)
+        #expect(fixture.sut.cardContent.bodyBatteryTakeaway == nil)
+        #expect(fixture.sut.cardContent.bodyBatteryBadge?.text == "Charging")
+        #expect(fixture.sut.cardContent.bodyBatteryBadge?.tint == .good)
     }
 
     @Test
@@ -930,7 +930,7 @@ struct DashboardScreenViewModelTests {
             )
         )
         #expect(
-            fixture.sut.sleepTakeaway
+            fixture.sut.cardContent.sleepTakeaway
                 == "Most of your deep sleep came in the first half of the night."
         )
 
@@ -952,7 +952,7 @@ struct DashboardScreenViewModelTests {
             )
         )
         #expect(
-            fixture.sut.sleepTakeaway
+            fixture.sut.cardContent.sleepTakeaway
                 == "Most of your deep sleep came in the second half of the night."
         )
 
@@ -968,7 +968,7 @@ struct DashboardScreenViewModelTests {
                 ]
             )
         )
-        #expect(fixture.sut.sleepTakeaway == nil)
+        #expect(fixture.sut.cardContent.sleepTakeaway == nil)
     }
 
     @Test
@@ -986,7 +986,7 @@ struct DashboardScreenViewModelTests {
 
         // The strongest sub-score is training load (100); recovery ties
         // at 100 but the fixed component order keeps the first maximum.
-        #expect(fixture.sut.readinessTakeaway == "Training load is your strongest component.")
+        #expect(fixture.sut.cardContent.readinessTakeaway == "Training load is your strongest component.")
     }
 
     @Test
@@ -996,8 +996,8 @@ struct DashboardScreenViewModelTests {
         // AC-R1c: no score → no band word, no takeaway, no fabricated
         // score; the banner renders its collecting-baseline state.
         #expect(fixture.sut.readiness == nil)
-        #expect(fixture.sut.readinessBandLabel == nil)
-        #expect(fixture.sut.readinessTakeaway == nil)
+        #expect(fixture.sut.cardContent.readinessBandLabel == nil)
+        #expect(fixture.sut.cardContent.readinessTakeaway == nil)
     }
 
     @Test
@@ -1030,19 +1030,19 @@ struct DashboardScreenViewModelTests {
         // "84 good" pill grammar), tinted by the band: the stress "Low"
         // pill and the HRV "Steady" pill carry the HTML good and info
         // tints.
-        #expect(fixture.sut.sleepBadge?.text == "85 good")
-        #expect(fixture.sut.sleepBadge?.tint == .good)
-        #expect(fixture.sut.stressBadge?.text == "low")
-        #expect(fixture.sut.stressBadge?.tint == .good)
-        #expect(fixture.sut.hrvBadge?.text == "balanced")
-        #expect(fixture.sut.hrvBadge?.tint == .info)
+        #expect(fixture.sut.cardContent.sleepBadge?.text == "85 good")
+        #expect(fixture.sut.cardContent.sleepBadge?.tint == .good)
+        #expect(fixture.sut.cardContent.stressBadge?.text == "low")
+        #expect(fixture.sut.cardContent.stressBadge?.tint == .good)
+        #expect(fixture.sut.cardContent.hrvBadge?.text == "balanced")
+        #expect(fixture.sut.cardContent.hrvBadge?.tint == .info)
 
         // Nil paths: no badges render without their data.
         fixture.sut.myDayStats = MyDayStatsSnapshot()
-        #expect(fixture.sut.sleepBadge == nil)
-        #expect(fixture.sut.stressBadge == nil)
-        #expect(fixture.sut.hrvBadge == nil)
-        #expect(fixture.sut.bodyBatteryBadge == nil)
+        #expect(fixture.sut.cardContent.sleepBadge == nil)
+        #expect(fixture.sut.cardContent.stressBadge == nil)
+        #expect(fixture.sut.cardContent.hrvBadge == nil)
+        #expect(fixture.sut.cardContent.bodyBatteryBadge == nil)
     }
 
     private func makeInsightsSnapshot(readiness: ReadinessScore?) -> InsightsSnapshot {

@@ -292,7 +292,7 @@ struct HeartRateDetailScreenViewModelTests {
                     format: "Peak of %d bpm around %@ (%@).",
                     142,
                     DateFormatters.timeOfDay(peakDate),
-                    HeartRateZone.name(forBpm: 142)
+                    HeartRateZoneMapper.name(forBpm: 142)
                 )
         )
         #expect(sut.peakTakeaway?.contains("High") == true)

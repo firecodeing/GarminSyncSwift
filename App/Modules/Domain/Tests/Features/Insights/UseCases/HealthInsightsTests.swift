@@ -946,6 +946,51 @@ struct HealthInsightsTests {
         #expect(readiness.band == .moderate)
     }
 
+    // MARK: - Activity-minute sufficiency
+
+    @Test
+    func minuteLessActivityTotalsYieldInsufficientMinutes() async throws {
+        // The post-workout-import shape: sleep sessions plus activity
+        // totals without moderate/vigorous minutes. The baseline
+        // completes, but no minute-dependent computer had input, so every
+        // insight result is nil and the snapshot reports insufficient
+        // minutes — not balanced trends.
+        let offsets = stride(from: -29, through: 0, by: 1)
+        let sessions = offsets.map { session($0, deep: 100, light: 300, rem: 100) }
+        let activity = offsets.map { activityDay($0, steps: 5000) }
+
+        let snapshot = await execute(sessions: sessions, activity: activity)
+
+        #expect(snapshot.baselineComplete == true)
+        #expect(snapshot.intensityDays.isEmpty)
+        #expect(snapshot.activityMinutesSufficient == false)
+        #expect(snapshot.readiness == nil)
+        #expect(snapshot.trainingLoad == nil)
+        #expect(snapshot.intensityDistribution == nil)
+        #expect(snapshot.recoveryGap == nil)
+        #expect(snapshot.consistency == nil)
+        #expect(snapshot.weeklyStructure == nil)
+        #expect(snapshot.deepSleepDebt == nil)
+        #expect(snapshot.sleepPerformance == nil)
+        #expect(snapshot.remTrend == nil)
+        #expect(snapshot.sleepRegularity == nil)
+    }
+
+    @Test
+    func minutePopulatedTrailingWeekYieldsSufficientMinutes() async throws {
+        // Four of the trailing seven days carry recorded (zero) minutes:
+        // the week-scale computers had input, so the snapshot reports
+        // sufficient minutes.
+        let activity = stride(from: -6, through: -3, by: 1).map {
+            activityDay($0, moderate: 0, vigorous: 0)
+        }
+
+        let snapshot = await execute(activity: activity)
+
+        #expect(snapshot.intensityDays.count == 4)
+        #expect(snapshot.activityMinutesSufficient == true)
+    }
+
     // MARK: - Nocturnal chart and missing data
 
     @Test

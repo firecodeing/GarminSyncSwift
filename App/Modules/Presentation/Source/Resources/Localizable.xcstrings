@@ -895,6 +895,9 @@
     "Insights" : {
 
     },
+    "Insights need daily activity minutes, which aren't in your synced data." : {
+
+    },
     "Intensity Distribution" : {
 
     },
@@ -1107,6 +1110,9 @@
 
     },
     "Not available" : {
+
+    },
+    "Not enough data yet" : {
 
     },
     "Note" : {

@@ -48,6 +48,20 @@ public struct MyDayStatsSnapshot: Equatable, Sendable {
             self.awakeDuration = awakeDuration
             self.overallScore = overallScore
         }
+
+        /// The asleep duration (deep + light + REM, awake excluded).
+        public var asleepDuration: TimeInterval {
+            deepDuration + lightDuration + remDuration
+        }
+
+        /// The in-bed duration: end − start when the session has an
+        /// end date, else the sum of all stage durations.
+        public var inBedDuration: TimeInterval {
+            if let endDate {
+                return endDate.timeIntervalSince(startDate)
+            }
+            return deepDuration + lightDuration + remDuration + awakeDuration
+        }
     }
 
     /// Per-stage scores of the latest sleep assessment, when present.

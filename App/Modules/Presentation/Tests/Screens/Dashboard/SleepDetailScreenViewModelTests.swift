@@ -596,11 +596,30 @@ struct SleepDetailScreenViewModelTests {
             batteryLevel: AsyncStream { _ in },
             lastSyncDate: AsyncStream { _ in }
         )
+        let useCase = SleepDetailUseCaseProtocolMock()
+        wireRealSleepRules(into: useCase)
         return SleepDetailScreenViewModel(
             stateUseCase: stateUseCase,
             graphSeriesUseCase: GraphSeriesUseCaseProtocolMock(),
-            sleepDetailUseCase: SleepDetailUseCaseProtocolMock()
+            sleepDetailUseCase: useCase
         )
+    }
+
+    /// Wires the mock's pure rules (night selection, regularity) to the
+    /// real use case so the view model tests exercise the actual domain
+    /// rules instead of stubbed nil values.
+    private func wireRealSleepRules(into useCase: SleepDetailUseCaseProtocolMock) {
+        let realUseCase = SleepDetailUseCase(repository: MyDayStatsRepositoryMock())
+        useCase
+            .selectNightAtDayDateInSessionsMyDayStatsSnapshotSleepSessionMyDayStatsSnapshotSleepSessionClosure = {
+                day, sessions in
+                realUseCase.selectNight(at: day, in: sessions)
+            }
+        useCase
+            .sleepRegularitySessionStartDatesDateCalendarCalendarTodayDateSleepRegularityResultClosure = {
+                dates, calendar, today in
+                realUseCase.sleepRegularity(sessionStartDates: dates, calendar: calendar, today: today)
+            }
     }
 
     private func makeStageEvent(
@@ -655,6 +674,7 @@ struct SleepDetailScreenViewModelTests {
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReturnValue =
             GraphSeriesSnapshot(metric: .sleep, range: .day)
         let useCase = SleepDetailUseCaseProtocolMock()
+        wireRealSleepRules(into: useCase)
         useCase.recentSleepSessionsDeviceIdStringSinceDateMyDayStatsSnapshotSleepSessionReturnValue = []
         useCase.latestSleepAssessmentDeviceIdStringMyDayStatsSnapshotSleepAssessmentReturnValue = nil
         useCase

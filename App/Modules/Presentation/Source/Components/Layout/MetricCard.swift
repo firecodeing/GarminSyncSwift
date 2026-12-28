@@ -20,6 +20,23 @@ struct MetricCardValuePart: Equatable {
         self.value = value
         self.unit = unit
     }
+
+    /// A duration split into hour/minute value parts, e.g.
+    /// [("7", "h"), ("42", "m")]; sub-hour durations render a single
+    /// minutes part. Shared by the dashboard sleep card and the sleep
+    /// detail hero.
+    static func durationParts(_ interval: TimeInterval) -> [MetricCardValuePart] {
+        let totalMinutes = Int((interval / 60).rounded())
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if hours > 0 {
+            return [
+                MetricCardValuePart(value: "\(hours)", unit: String(localized: "h")),
+                MetricCardValuePart(value: String(format: "%02d", minutes), unit: String(localized: "m")),
+            ]
+        }
+        return [MetricCardValuePart(value: "\(minutes)", unit: String(localized: "m"))]
+    }
 }
 
 struct MetricCard<Chart: View, Destination: View>: View {

@@ -37,14 +37,14 @@ struct DashboardScreen: View {
         // title"); the date is its native navigation subtitle on iOS 26
         // and an in-content line on older systems. The sync toolbar
         // button is retained functionality.
-        .navigationTitle(viewModel.greeting)
-        .modifier(DateNavigationSubtitle(text: viewModel.todayTitle))
+        .navigationTitle(viewModel.cardContent.greeting)
+        .modifier(DateNavigationSubtitle(text: viewModel.cardContent.todayTitle))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Sync", systemImage: "arrow.triangle.2.circlepath") {
                     viewModel.sync()
                 }
-                .disabled(viewModel.syncDisabled)
+                .disabled(viewModel.cardContent.syncDisabled)
                 .prominentGlassButtonStyle()
             }
         }
@@ -60,7 +60,7 @@ struct DashboardScreen: View {
     private var greetingBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !Self.showsNativeDateSubtitle {
-                Text(viewModel.todayTitle)
+                Text(viewModel.cardContent.todayTitle)
                     .font(VitalType.bodyText)
                     .foregroundStyle(VitalPalette.ink2)
                     .padding(.top, 2)
@@ -85,7 +85,7 @@ struct DashboardScreen: View {
     /// renders, connected or not. Behavior unchanged.
     @ViewBuilder
     private var connectionWarningContent: some View {
-        if let warning = viewModel.connectionWarning {
+        if let warning = viewModel.cardContent.connectionWarning {
             VStack(spacing: VitalLayout.cardGap) {
                 Image(systemName: warning.systemImage)
                     .font(VitalType.screenTitle)
@@ -125,14 +125,14 @@ struct DashboardScreen: View {
         } label: {
             VStack(spacing: 10) {
                 GoalGaugeView(
-                    activeEnergy: viewModel.todaysActiveEnergy,
-                    activeEnergyGoal: viewModel.activeEnergyGoal,
-                    steps: viewModel.todaysSteps,
-                    stepsGoal: viewModel.stepsGoal
+                    activeEnergy: viewModel.cardContent.todaysActiveEnergy,
+                    activeEnergyGoal: viewModel.cardContent.activeEnergyGoal,
+                    steps: viewModel.cardContent.todaysSteps,
+                    stepsGoal: viewModel.cardContent.stepsGoal
                 )
                 HStack(spacing: 16) {
-                    legendItem(dot: VitalPalette.battery, text: viewModel.activeEnergyLegend)
-                    legendItem(dot: VitalPalette.energy, text: viewModel.stepsLegend)
+                    legendItem(dot: VitalPalette.battery, text: viewModel.cardContent.activeEnergyLegend)
+                    legendItem(dot: VitalPalette.energy, text: viewModel.cardContent.stepsLegend)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -170,8 +170,8 @@ struct DashboardScreen: View {
             } label: {
                 ReadinessBanner(
                     score: readiness.score,
-                    bandWord: viewModel.readinessBandLabel,
-                    takeaway: viewModel.readinessTakeaway
+                    bandWord: viewModel.cardContent.readinessBandLabel,
+                    takeaway: viewModel.cardContent.readinessTakeaway
                 )
                 .contentShape(Rectangle())
             }
@@ -188,17 +188,17 @@ struct DashboardScreen: View {
     private var sleepCard: some View {
         MetricCard(
             label: String(localized: "Sleep"),
-            value: viewModel.sleepValueParts == nil ? viewModel.sleepValue : nil,
-            valueParts: viewModel.sleepValueParts,
-            secondaryLine: viewModel.deepSleepLine,
-            badge: viewModel.sleepBadge,
+            value: viewModel.cardContent.sleepValueParts == nil ? viewModel.cardContent.sleepValue : nil,
+            valueParts: viewModel.cardContent.sleepValueParts,
+            secondaryLine: viewModel.cardContent.deepSleepLine,
+            badge: viewModel.cardContent.sleepBadge,
             chart: {
                 SleepStageStripView(
-                    segments: viewModel.sleepStripSegments,
+                    segments: viewModel.cardContent.sleepStripSegments,
                     showsTimeTicks: false
                 )
             },
-            takeaway: viewModel.sleepTakeaway,
+            takeaway: viewModel.cardContent.sleepTakeaway,
             destination: SleepDetailScreen(viewModel: sleepDetailViewModel)
         )
     }
@@ -209,17 +209,17 @@ struct DashboardScreen: View {
     private var stressCard: some View {
         MetricCard(
             label: String(localized: "Stress"),
-            value: viewModel.stressValue,
+            value: viewModel.cardContent.stressValue,
             unit: String(localized: "avg"),
-            badge: viewModel.stressBadge,
+            badge: viewModel.cardContent.stressBadge,
             chart: {
                 StressLevelBarChart(
                     title: String(localized: "Stress"),
-                    points: viewModel.todaysStressPoints,
+                    points: viewModel.cardContent.todaysStressPoints,
                     isCompact: true
                 )
             },
-            takeaway: viewModel.stressTakeaway,
+            takeaway: viewModel.cardContent.stressTakeaway,
             destination: StressDetailScreen(viewModel: stressDetailViewModel)
         )
     }
@@ -230,20 +230,20 @@ struct DashboardScreen: View {
     private var hrvCard: some View {
         MetricCard(
             label: String(localized: "HRV balance"),
-            value: viewModel.hrvValue,
+            value: viewModel.cardContent.hrvValue,
             unit: String(localized: "ms"),
-            badge: viewModel.hrvBadge,
+            badge: viewModel.cardContent.hrvBadge,
             chart: {
-                if let baseline = viewModel.hrvBaseline {
+                if let baseline = viewModel.cardContent.hrvBaseline {
                     HrvBalanceGauge(
                         baseline: baseline,
-                        lastNightAverage: viewModel.hrvLastNightAverage
+                        lastNightAverage: viewModel.cardContent.hrvLastNightAverage
                     )
                 } else {
                     EmptyView()
                 }
             },
-            takeaway: viewModel.hrvTakeaway,
+            takeaway: viewModel.cardContent.hrvTakeaway,
             destination: HrvDetailScreen(viewModel: hrvDetailViewModel)
         )
     }
@@ -254,20 +254,20 @@ struct DashboardScreen: View {
     private var bodyBatteryCard: some View {
         MetricCard(
             label: String(localized: "Body Battery"),
-            value: viewModel.bodyBatteryValue,
+            value: viewModel.cardContent.bodyBatteryValue,
             unit: String(localized: "%"),
-            badge: viewModel.bodyBatteryBadge,
+            badge: viewModel.cardContent.bodyBatteryBadge,
             chart: {
                 SmoothAreaChart(
                     title: String(localized: "Body Battery"),
                     unit: String(localized: "%"),
                     accent: VitalPalette.battery,
-                    points: viewModel.todaysBodyBatteryPoints,
+                    points: viewModel.cardContent.todaysBodyBatteryPoints,
                     yDomain: 0...100,
                     isCompact: true
                 )
             },
-            takeaway: viewModel.bodyBatteryTakeaway,
+            takeaway: viewModel.cardContent.bodyBatteryTakeaway,
             destination: BodyBatteryDetailScreen(viewModel: bodyBatteryDetailViewModel)
         )
     }

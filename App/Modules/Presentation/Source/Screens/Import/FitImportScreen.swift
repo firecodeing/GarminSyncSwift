@@ -123,7 +123,7 @@ struct FitImportScreen: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if case .failed(let error) = status.progress {
-                        Text(FitImportViewModel.message(for: error))
+                        Text(error.localizedMessage)
                             .font(.caption)
                             .foregroundStyle(.red)
                     }

@@ -113,8 +113,7 @@ public final class BackgroundSyncManager {
 /// is only ever touched inside a `DispatchWorkItem` enqueued on `queue` —
 /// the one queue it is confined to — and `DispatchWorkItem` keeps the hop
 /// out of `@Sendable` closure-capture checking. A latch guarantees
-/// `setTaskCompleted` runs exactly once. Removal plan: once BackgroundTasks
-/// marks `BGTask` `Sendable`, the handle is replaced by a direct capture.
+/// `setTaskCompleted` runs exactly once.
 private final class BackgroundTaskHandle: @unchecked Sendable {
     private let queue: DispatchQueue
     private var task: BGAppRefreshTask?

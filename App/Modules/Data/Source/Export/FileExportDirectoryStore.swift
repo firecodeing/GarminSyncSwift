@@ -10,18 +10,18 @@ import Foundation
 /// background serial queue — no `Data.write` or directory creation on the
 /// Main actor. The continuation is resumed exactly once on every path.
 ///
-/// `@unchecked Sendable` with a documented safety invariant: `FileManager`
-/// is documented thread-safe, and every access is serialized on
-/// `writeQueue`; the remaining stored properties are `Sendable` values.
-/// Removal plan: once Foundation marks `FileManager` `Sendable`, the
-/// annotation can be dropped.
-public final class FileExportDirectoryStore: GarminFileExportRepository, @unchecked Sendable {
-    private let fileManager: FileManager
+/// Checked `Sendable`: every stored property is a `let` of a `Sendable`
+/// type — the injected `SendableFileManager` wrapper declares `Sendable`
+/// conformance over Apple's documented thread-safe `FileManager`, and
+/// `exportRoot`/`writeQueue` are `Sendable` values. Every `FileManager`
+/// access is additionally serialized on `writeQueue`.
+public final class FileExportDirectoryStore: GarminFileExportRepository, Sendable {
+    private let fileManager: SendableFileManager
     private let exportRoot: URL
     /// Serial executor for file writes; FIFO keeps each write atomic.
     private let writeQueue = DispatchQueue(label: "com.garminsync.fileexport")
 
-    public init(fileManager: FileManager = .default, exportRoot: URL? = nil) {
+    public init(fileManager: SendableFileManager = SendableFileManager(), exportRoot: URL? = nil) {
         self.fileManager = fileManager
         self.exportRoot = exportRoot ?? Self.defaultExportRoot(fileManager)
     }
@@ -55,7 +55,7 @@ public final class FileExportDirectoryStore: GarminFileExportRepository, @unchec
         }
     }
 
-    private static func defaultExportRoot(_ fileManager: FileManager) -> URL {
+    private static func defaultExportRoot(_ fileManager: SendableFileManager) -> URL {
         let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
         return documents?.appendingPathComponent("Garmin") ?? URL(fileURLWithPath: NSTemporaryDirectory())
     }

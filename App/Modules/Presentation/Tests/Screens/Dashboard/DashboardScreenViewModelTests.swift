@@ -11,6 +11,7 @@ struct DashboardScreenViewModelTests {
         let healthStatsUseCase: DashboardHealthStatsUseCaseProtocolMock
         let myDayStatsUseCase: MyDayStatsUseCaseProtocolMock
         let insightsUseCase: HealthInsightsUseCaseProtocolMock
+        let hrvNightSummaryUseCase: HrvNightSummaryUseCaseProtocolMock
         let connectionState: TestStreamSource<GarminConnectionState>
         let connectedDevice: TestStreamSource<GarminDevice?>
         let error: TestStreamSource<GarminSyncError?>
@@ -161,20 +162,27 @@ struct DashboardScreenViewModelTests {
             .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReturnValue = snapshot
         let myDaySnapshot = MyDayStatsSnapshot(lastSyncDate: Date())
         fixture.myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = myDaySnapshot
+        let hrvSummary = MyDayStatsSnapshot.HrvSummary(lastNightAverage: 48)
+        fixture.hrvNightSummaryUseCase.latestDeviceIdStringMyDayStatsSnapshotHrvSummaryReturnValue = hrvSummary
 
         // No device is ever connected: the fallback data device id drives
         // the load and populates the persisted stats.
         fixture.dataDeviceId.yield(deviceId)
         #expect(await waitUntil { fixture.sut.myDayStats == myDaySnapshot })
+        #expect(await waitUntil { fixture.sut.hrvNightSummary == hrvSummary })
 
         #expect(fixture.sut.dailyActivity.count == 1)
         #expect(fixture.sut.myDayStats == myDaySnapshot)
+        #expect(fixture.sut.hrvNightSummary == hrvSummary)
         let calls = fixture.healthStatsUseCase
             .executeDeviceIdStringNowDateDashboardHealthStatsSnapshotReceivedInvocations
         #expect(calls.map { $0.deviceId } == [deviceId])
         let myDayCalls = fixture.myDayStatsUseCase
             .executeDeviceIdStringNowDateMyDayStatsSnapshotReceivedInvocations
         #expect(myDayCalls.map { $0.deviceId } == [deviceId])
+        let hrvCalls = fixture.hrvNightSummaryUseCase
+            .latestDeviceIdStringMyDayStatsSnapshotHrvSummaryReceivedInvocations
+        #expect(hrvCalls == [deviceId])
     }
 
     @Test
@@ -233,6 +241,7 @@ struct DashboardScreenViewModelTests {
 
         #expect(await waitUntil { fixture.sut.myDayStats == MyDayStatsSnapshot() })
         #expect(fixture.sut.dailyActivity.isEmpty)
+        #expect(fixture.sut.hrvNightSummary == nil)
     }
 
     @Test
@@ -553,14 +562,14 @@ struct DashboardScreenViewModelTests {
                 )
             ),
             bodyBattery: MyDayStatsSnapshot.BodyBatteryStats(currentLevel: 80),
-            stress: MyDayStatsSnapshot.StressStats(averageScore: 30),
-            hrv: MyDayStatsSnapshot.HrvStats(
-                summary: MyDayStatsSnapshot.HrvSummary(
-                    lastNightAverage: 45,
-                    baselineBalancedLower: 40,
-                    baselineBalancedUpper: 50
-                )
-            )
+            stress: MyDayStatsSnapshot.StressStats(averageScore: 30)
+        )
+        // The HRV row reads the shared use case's published summary, not
+        // the My Day snapshot.
+        fixture.sut.hrvNightSummary = MyDayStatsSnapshot.HrvSummary(
+            lastNightAverage: 45,
+            baselineBalancedLower: 40,
+            baselineBalancedUpper: 50
         )
 
         #expect(fixture.sut.cardContent.stepsValue == "100")
@@ -809,14 +818,10 @@ struct DashboardScreenViewModelTests {
     func hrvTakeawayFollowsTheBaselinePosition() async {
         let fixture = await makeViewModel()
 
-        fixture.sut.myDayStats = MyDayStatsSnapshot(
-            hrv: .init(
-                summary: .init(
-                    lastNightAverage: 48,
-                    baselineBalancedLower: 45,
-                    baselineBalancedUpper: 60
-                )
-            )
+        fixture.sut.hrvNightSummary = .init(
+            lastNightAverage: 48,
+            baselineBalancedLower: 45,
+            baselineBalancedUpper: 60
         )
         // Every variant ends with the HTML's static trend-pointer
         // sentence.
@@ -826,14 +831,10 @@ struct DashboardScreenViewModelTests {
                 + "The 30-day trend lives on the HRV page."
         )
 
-        fixture.sut.myDayStats = MyDayStatsSnapshot(
-            hrv: .init(
-                summary: .init(
-                    lastNightAverage: 30,
-                    baselineBalancedLower: 45,
-                    baselineBalancedUpper: 60
-                )
-            )
+        fixture.sut.hrvNightSummary = .init(
+            lastNightAverage: 30,
+            baselineBalancedLower: 45,
+            baselineBalancedUpper: 60
         )
         #expect(
             fixture.sut.cardContent.hrvTakeaway
@@ -841,14 +842,10 @@ struct DashboardScreenViewModelTests {
                 + "The 30-day trend lives on the HRV page."
         )
 
-        fixture.sut.myDayStats = MyDayStatsSnapshot(
-            hrv: .init(
-                summary: .init(
-                    lastNightAverage: 90,
-                    baselineBalancedLower: 45,
-                    baselineBalancedUpper: 60
-                )
-            )
+        fixture.sut.hrvNightSummary = .init(
+            lastNightAverage: 90,
+            baselineBalancedLower: 45,
+            baselineBalancedUpper: 60
         )
         #expect(
             fixture.sut.cardContent.hrvTakeaway
@@ -856,9 +853,7 @@ struct DashboardScreenViewModelTests {
         )
 
         // No baseline → the line is hidden, never a generic sentence.
-        fixture.sut.myDayStats = MyDayStatsSnapshot(
-            hrv: .init(summary: .init(lastNightAverage: 48))
-        )
+        fixture.sut.hrvNightSummary = .init(lastNightAverage: 48)
         #expect(fixture.sut.cardContent.hrvTakeaway == nil)
     }
 
@@ -1016,14 +1011,12 @@ struct DashboardScreenViewModelTests {
                     overallScore: 85
                 )
             ),
-            stress: .init(averageScore: 30),
-            hrv: .init(
-                summary: .init(
-                    lastNightAverage: 48,
-                    baselineBalancedLower: 45,
-                    baselineBalancedUpper: 60
-                )
-            )
+            stress: .init(averageScore: 30)
+        )
+        fixture.sut.hrvNightSummary = .init(
+            lastNightAverage: 48,
+            baselineBalancedLower: 45,
+            baselineBalancedUpper: 60
         )
 
         // The badge text carries the score plus its band word (the HTML
@@ -1039,6 +1032,7 @@ struct DashboardScreenViewModelTests {
 
         // Nil paths: no badges render without their data.
         fixture.sut.myDayStats = MyDayStatsSnapshot()
+        fixture.sut.hrvNightSummary = nil
         #expect(fixture.sut.cardContent.sleepBadge == nil)
         #expect(fixture.sut.cardContent.stressBadge == nil)
         #expect(fixture.sut.cardContent.hrvBadge == nil)
@@ -1101,12 +1095,14 @@ struct DashboardScreenViewModelTests {
         myDayStatsUseCase.executeDeviceIdStringNowDateMyDayStatsSnapshotReturnValue = MyDayStatsSnapshot()
         let insightsUseCase = HealthInsightsUseCaseProtocolMock()
         insightsUseCase.executeDeviceIdStringNowDateInsightsSnapshotReturnValue = makeInsightsSnapshot(readiness: nil)
+        let hrvNightSummaryUseCase = HrvNightSummaryUseCaseProtocolMock()
         let sut = DashboardScreenViewModel(
             stateUseCase: stateUseCase,
             syncPipeline: syncPipeline,
             healthStatsUseCase: healthStatsUseCase,
             myDayStatsUseCase: myDayStatsUseCase,
-            insightsUseCase: insightsUseCase
+            insightsUseCase: insightsUseCase,
+            hrvNightSummaryUseCase: hrvNightSummaryUseCase
         )
         // The view model subscribes to the state streams in its init tasks;
         // await the handshakes so no driven value is lost.
@@ -1122,6 +1118,7 @@ struct DashboardScreenViewModelTests {
             healthStatsUseCase: healthStatsUseCase,
             myDayStatsUseCase: myDayStatsUseCase,
             insightsUseCase: insightsUseCase,
+            hrvNightSummaryUseCase: hrvNightSummaryUseCase,
             connectionState: connectionState,
             connectedDevice: connectedDevice,
             error: error,

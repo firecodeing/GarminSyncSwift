@@ -14,9 +14,9 @@ The protocol core, BLE transport, communicator v2, file sync, FIT parsing
 models are implemented and unit-tested. Synced sleep
 stages are persisted too, so sleep history renders in the app. The SwiftUI app
 shell with scan, a My Day–style summary dashboard, live metrics, insights, and
-settings screens exists. The Heart Rate detail screen shows the resting heart
-rate reported by the watch; days the watch did not report show no value. Still
-to come: background sync and a real-watch smoke test.
+settings screens exists. The dashboard and the HRV detail screen both show the
+same night's HRV average as reported by the watch; nights the watch did not
+report show no value. Still to come: background sync and a real-watch smoke test.
 
 - [x] COBS codec (Garmin framing variant) — `Sources/GarminCore/CobsCoDec.swift`
 - [x] GFDI/FIT CRC-16 — `Sources/GarminCore/ChecksumCalculator.swift`
@@ -28,7 +28,7 @@ to come: background sync and a real-watch smoke test.
       following the Gadetbridge flow — see [Sync flow](#sync-flow)), FIT
       parsing (activities, monitoring, sleep, HRV, vitals)
 - [x] SQLite persistence models (`Persistence`, via SQLiteData)
-- [~] App UI: SwiftUI shell with scan, summary dashboard, live metrics,
+- [x] App UI: SwiftUI shell with scan, summary dashboard, live metrics,
       insights, and settings screens
 - [x] Live metrics: on-demand realtime streams from the watch during
       user-started sessions (heart rate, steps, calories, floors, body

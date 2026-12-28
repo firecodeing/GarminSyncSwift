@@ -17,6 +17,10 @@ public final class DashboardScreenViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var dailyActivity: [DailyActivityTotal] = []
     @Published var myDayStats = MyDayStatsSnapshot()
+    /// The latest watch-reported HRV summary, loaded through the shared
+    /// HrvNightSummary use case so the dashboard and the HRV detail screen
+    /// show the same night average.
+    @Published var hrvNightSummary: MyDayStatsSnapshot.HrvSummary?
     /// The Training Readiness Score for the data device, computed by the
     /// shared Insights pipeline. Nil while the baseline is incomplete or
     /// the components are missing — the dashboard shows "Collecting
@@ -28,6 +32,7 @@ public final class DashboardScreenViewModel: ObservableObject {
     private let healthStatsUseCase: DashboardHealthStatsUseCaseProtocol
     private let myDayStatsUseCase: MyDayStatsUseCaseProtocol
     private let insightsUseCase: HealthInsightsUseCaseProtocol
+    private let hrvNightSummaryUseCase: HrvNightSummaryUseCaseProtocol
     /// Structured subscriptions to the state streams; cancelled with the
     /// view model. Each loop body writes `@Published` state, so the tasks
     /// keep the inherited Main-actor entry.
@@ -39,13 +44,15 @@ public final class DashboardScreenViewModel: ObservableObject {
         syncPipeline: SyncPipelineUseCaseProtocol,
         healthStatsUseCase: DashboardHealthStatsUseCaseProtocol,
         myDayStatsUseCase: MyDayStatsUseCaseProtocol,
-        insightsUseCase: HealthInsightsUseCaseProtocol
+        insightsUseCase: HealthInsightsUseCaseProtocol,
+        hrvNightSummaryUseCase: HrvNightSummaryUseCaseProtocol
     ) {
         self.stateUseCase = stateUseCase
         self.syncPipeline = syncPipeline
         self.healthStatsUseCase = healthStatsUseCase
         self.myDayStatsUseCase = myDayStatsUseCase
         self.insightsUseCase = insightsUseCase
+        self.hrvNightSummaryUseCase = hrvNightSummaryUseCase
         let state = stateUseCase.execute()
         stateTasks.append(Task { [weak self] in
             for await value in state.connectionState {
@@ -96,6 +103,7 @@ public final class DashboardScreenViewModel: ObservableObject {
     var cardContent: DashboardCardContent {
         DashboardCardContent(
             myDayStats: myDayStats,
+            hrvNightSummary: hrvNightSummary,
             readiness: readiness,
             dailyActivity: dailyActivity,
             pipelineProgress: pipelineProgress,
@@ -116,20 +124,24 @@ public final class DashboardScreenViewModel: ObservableObject {
         guard let deviceId = dataDeviceId else {
             dailyActivity = []
             myDayStats = MyDayStatsSnapshot()
+            hrvNightSummary = nil
             readiness = nil
             return
         }
         let healthStats = healthStatsUseCase
         let myDayStats = myDayStatsUseCase
         let insights = insightsUseCase
+        let hrvNightSummary = hrvNightSummaryUseCase
         healthStatsTask = Task { @concurrent in
             let snapshot = await healthStats.execute(deviceId: deviceId, now: Date())
             let myDaySnapshot = await myDayStats.execute(deviceId: deviceId, now: Date())
             let insightsSnapshot = await insights.execute(deviceId: deviceId, now: Date())
+            let latestHrvSummary = await hrvNightSummary.latest(deviceId: deviceId)
             await MainActor.run { [weak self] in
                 guard let self, !Task.isCancelled else { return }
                 self.dailyActivity = snapshot.dailyActivity
                 self.myDayStats = myDaySnapshot
+                self.hrvNightSummary = latestHrvSummary
                 self.readiness = insightsSnapshot.readiness
             }
         }

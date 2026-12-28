@@ -210,7 +210,48 @@ struct InsightsScreenViewModelTests {
         #expect(sut.placeholderKind(for: makeSnapshot(intensityDayCount: 3)) == .insufficientData)
     }
 
-    private func makeSnapshot(intensityDayCount: Int = 0) -> InsightsSnapshot {
+    @Test
+    func placeholderKindIsNoRecordedActivityWhenRecordedWeekIsAllZero() async {
+        let (sut, _, _) = await makeViewModel()
+
+        // Four or more intensity days, but every recorded minute is zero:
+        // the week-scale computers bail on a zero total, so the balanced
+        // claim is unverifiable and the rest-week placeholder renders.
+        #expect(
+            sut.placeholderKind(for: makeSnapshot(intensityDayCount: 4, moderateMinutes: 0))
+                == .noRecordedActivity
+        )
+        #expect(
+            sut.placeholderKind(for: makeSnapshot(intensityDayCount: 7, moderateMinutes: 0))
+                == .noRecordedActivity
+        )
+
+        // A single active day in an otherwise zero week is recorded
+        // activity, so the balanced placeholder stays — for moderate and
+        // for vigorous minutes alike.
+        let oneModerateDay = makeSnapshot(intensityDays: [
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 12, vigorousMinutes: 0),
+        ])
+        #expect(sut.placeholderKind(for: oneModerateDay) == .balanced)
+        let oneVigorousDay = makeSnapshot(intensityDays: [
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 0),
+            DailyIntensity(day: Date(), moderateMinutes: 0, vigorousMinutes: 5),
+        ])
+        #expect(sut.placeholderKind(for: oneVigorousDay) == .balanced)
+    }
+
+    private func makeSnapshot(intensityDayCount: Int = 0, moderateMinutes: Double = 30) -> InsightsSnapshot {
+        makeSnapshot(intensityDays: (0..<intensityDayCount).map { _ in
+            DailyIntensity(day: Date(), moderateMinutes: moderateMinutes, vigorousMinutes: 0)
+        })
+    }
+
+    private func makeSnapshot(intensityDays: [DailyIntensity]) -> InsightsSnapshot {
         InsightsSnapshot(
             readiness: ReadinessScore(
                 score: 86,
@@ -235,9 +276,7 @@ struct InsightsScreenViewModelTests {
             deepSleepNights: [],
             remNights: [],
             workloadDays: [],
-            intensityDays: (0..<intensityDayCount).map { _ in
-                DailyIntensity(day: Date(), moderateMinutes: 30, vigorousMinutes: 0)
-            },
+            intensityDays: intensityDays,
             nocturnalHrv: []
         )
     }

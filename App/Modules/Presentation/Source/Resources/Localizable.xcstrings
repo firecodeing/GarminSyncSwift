@@ -1094,6 +1094,12 @@
         }
       }
     },
+    "No activity minutes recorded in the last 7 days, so activity trends can't be compared." : {
+
+    },
+    "No activity recorded" : {
+
+    },
     "No device" : {
 
     },

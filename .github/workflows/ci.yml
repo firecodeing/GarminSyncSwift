@@ -36,4 +36,4 @@ jobs:
           fi
           echo "UDID=$UDID" >> "$GITHUB_ENV"
       - name: Test
-        run: xcodebuild test -project App/GarminSyncIos.xcodeproj -scheme GarminSyncIos -destination "platform=iOS Simulator,id=$UDID"
+        run: xcodebuild test -skipMacroValidation -project App/GarminSyncIos.xcodeproj -scheme GarminSyncIos -destination "platform=iOS Simulator,id=$UDID"

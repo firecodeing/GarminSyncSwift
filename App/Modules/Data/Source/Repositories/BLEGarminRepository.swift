@@ -335,6 +335,7 @@ public final class BLEGarminRepository: GarminDeviceRepository, @unchecked Senda
         for device in connectedDevices {
             guard !devices.contains(where: { $0.id == device.identifier }) else { continue }
             logger.log(
+                // swiftlint:disable:next line_length long log string literal
                 "mergeConnectedDevices: adding OS-connected device id=\(device.identifier.shortLogHash) name=\(device.name ?? "nil")"
             )
             devices.append(GarminDevice(id: device.identifier, name: device.name, rssi: device.rssi))

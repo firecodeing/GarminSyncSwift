@@ -59,8 +59,8 @@ struct FitImportViewModelTests {
         var lastImportArguments:
             (data: [UInt8], fileType: GarminSyncFileType, device: DeviceInfo?)?
         {
-            repository
-                .importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoResultVoidFitImportErrorReceivedArguments
+            repository.
+                importFileDataUInt8FileTypeGarminSyncFileTypeToDeviceDeviceInfoResultVoidFitImportErrorReceivedArguments
         }
     }
 

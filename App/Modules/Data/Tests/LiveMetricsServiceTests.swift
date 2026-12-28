@@ -297,6 +297,6 @@ struct LiveMetricsServiceTests {
 
         await fixture.service.stop()
 
-        #expect(await currentValue(of: fixture.service.unsupportedMetrics) == [])
+        #expect(await currentValue(of: fixture.service.unsupportedMetrics)?.isEmpty ?? false)
     }
 }

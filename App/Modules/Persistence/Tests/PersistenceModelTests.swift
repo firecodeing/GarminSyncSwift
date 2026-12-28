@@ -928,6 +928,7 @@ struct PersistenceModelTests {
                 """
             )
             try db.execute(
+                // swiftlint:disable:next line_length long SQL string
                 sql: "INSERT INTO activity_samples (id, timestamp) VALUES ('3F2504E0-4F89-41D3-9A0C-0305E82C3301', '2025-01-01 00:00:00.000')"
             )
         }

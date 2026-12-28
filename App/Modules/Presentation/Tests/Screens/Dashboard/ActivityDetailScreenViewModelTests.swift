@@ -32,6 +32,7 @@ struct ActivityDetailScreenViewModelTests {
         #expect(fixture.sut.dailyActivity == [total])
         #expect(fixture.sut.series.count == 4)
         let requests = fixture.graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         #expect(requests.count == 4)
         #expect(requests.map { $0.deviceId } == Array(repeating: deviceId, count: 4))
@@ -64,6 +65,7 @@ struct ActivityDetailScreenViewModelTests {
 
         #expect(fixture.sut.selectedDate == calendar.startOfDay(for: selected))
         let requests = fixture.graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         // The Day range is anchored at the end of the selected day so its
         // rolling 24 h window is exactly that calendar day.

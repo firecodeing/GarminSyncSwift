@@ -33,6 +33,7 @@ struct HrvDetailScreenViewModelTests {
         #expect(sut.selectedNightAverage == 47)
         #expect(sut.series == series)
         let requests = graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         // The load fetches the day series (hero chart) and the 30-day
         // trend series.
@@ -74,6 +75,7 @@ struct HrvDetailScreenViewModelTests {
 
         #expect(sut.selectedDate == calendar.startOfDay(for: selected))
         let requests = graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         let dayRequest = try #require(requests.first { $0.range == .day })
         let expectedEnd = calendar.date(
@@ -222,6 +224,7 @@ struct HrvDetailScreenViewModelTests {
         #expect(sut.trendWindowEnd == expectedEnd)
         #expect(sut.trendWindowLabel != "Last 30 days")
         let requests = graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         let trendRequest = try #require(requests.last { $0.range == .month })
         #expect(trendRequest.now == expectedEnd)

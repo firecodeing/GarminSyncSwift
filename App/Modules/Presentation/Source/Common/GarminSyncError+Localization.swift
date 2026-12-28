@@ -22,6 +22,7 @@ extension GarminSyncError {
             )
         case .pairingConfirmationFailed:
             return String(
+                // swiftlint:disable:next line_length long localized string
                 localized: "The pair request was not confirmed on your iPhone or the watch. Try selecting the watch again."
             )
         }

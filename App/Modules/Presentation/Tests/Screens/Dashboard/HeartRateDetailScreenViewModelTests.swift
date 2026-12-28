@@ -27,6 +27,7 @@ struct HeartRateDetailScreenViewModelTests {
         #expect(sut.latestHeartRate == 132)
         #expect(sut.series == series)
         let requests = graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         #expect(requests.map { $0.deviceId } == [deviceId])
         #expect(requests[0].metric == .heartRate)
@@ -228,6 +229,7 @@ struct HeartRateDetailScreenViewModelTests {
 
         #expect(sut.selectedDate == calendar.startOfDay(for: selected))
         let requests = graphSeriesUseCase
+            // swiftlint:disable:next line_length generated mock identifier
             .executeDeviceIdStringMetricGraphSeriesSnapshotMetricRangeGraphRangeNowDateGraphSeriesSnapshotReceivedInvocations
         let last = try #require(requests.last)
         // The day range is anchored at the end of the selected day so it

@@ -63,10 +63,9 @@ struct RestingHeartRateStatsTests {
         _ = await useCase.execute(deviceId: "device-1", now: now)
 
         let expectedStart = calendar.date(byAdding: .day, value: -29, to: today) ?? today
-        #expect(
-            mock
-                .restingHeartRateEntriesDeviceIdStringSinceDateMyDayStatsSnapshotRestingHeartRateEntryReceivedInvocations
-                .map(\.since) == [expectedStart]
+        #expect(mock
+            .restingHeartRateEntriesDeviceIdStringSinceDateMyDayStatsSnapshotRestingHeartRateEntryReceivedInvocations
+            .map(\.since) == [expectedStart]
         )
     }
 
@@ -199,10 +198,9 @@ struct RestingHeartRateStatsTests {
         #expect(snapshot.latest?.bpm == 61)
         #expect(snapshot.days.count == 2)
         let expectedStart = calendar.date(byAdding: .day, value: -29, to: anchorToday) ?? anchorToday
-        #expect(
-            mock
-                .restingHeartRateEntriesDeviceIdStringSinceDateMyDayStatsSnapshotRestingHeartRateEntryReceivedInvocations
-                .map(\.since) == [expectedStart]
+        #expect(mock
+            .restingHeartRateEntriesDeviceIdStringSinceDateMyDayStatsSnapshotRestingHeartRateEntryReceivedInvocations
+            .map(\.since) == [expectedStart]
         )
         // A point of the real today is outside the paged window.
         #expect(

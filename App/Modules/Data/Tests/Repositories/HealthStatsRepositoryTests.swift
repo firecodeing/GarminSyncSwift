@@ -5,7 +5,6 @@ import SQLiteData
 import Testing
 @testable import Data
 @testable import Domain
-@testable import GarminCore
 
 /// The persistence owner is an actor: the tests seed rows through
 /// `withDatabase`, which runs the inserts in a transaction on the actor and

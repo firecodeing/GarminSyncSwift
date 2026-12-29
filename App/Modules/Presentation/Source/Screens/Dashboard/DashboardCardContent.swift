@@ -19,6 +19,11 @@ struct DashboardCardContent {
     let pipelineProgress: PipelineProgress
     let connectionState: GarminConnectionState
     let bluetoothState: BluetoothState
+    /// The latest live-metrics snapshot while a live session is active.
+    /// The goal gauge prefers its realtime values over the synced
+    /// file-derived totals, per metric; nil falls back to the synced
+    /// behavior (em dash / empty track, never a fabricated value).
+    let liveSnapshot: LiveMetricsSnapshot?
 
     init(
         myDayStats: MyDayStatsSnapshot,
@@ -27,7 +32,8 @@ struct DashboardCardContent {
         dailyActivity: [DailyActivityTotal],
         pipelineProgress: PipelineProgress,
         connectionState: GarminConnectionState,
-        bluetoothState: BluetoothState
+        bluetoothState: BluetoothState,
+        liveSnapshot: LiveMetricsSnapshot?
     ) {
         self.myDayStats = myDayStats
         self.hrvNightSummary = hrvNightSummary
@@ -36,6 +42,7 @@ struct DashboardCardContent {
         self.pipelineProgress = pipelineProgress
         self.connectionState = connectionState
         self.bluetoothState = bluetoothState
+        self.liveSnapshot = liveSnapshot
     }
 
     // MARK: - Sync state
@@ -191,14 +198,19 @@ struct DashboardCardContent {
     // MARK: - Goal gauge
 
     /// Today's steps, or nil when today has no synced activity total.
+    /// While a live session is active the watch's realtime steps replace
+    /// the synced total; a snapshot without a steps value falls back to
+    /// the synced total for this ring only.
     var todaysSteps: Int? {
-        latestActivityTotal?.steps
+        liveSnapshot?.steps ?? latestActivityTotal?.steps
     }
 
-    /// Today's active energy in whole kilocalories, or nil.
+    /// Today's active energy in whole kilocalories, or nil. The live
+    /// snapshot's realtime active calories replace the synced total; a
+    /// snapshot without a value falls back to the synced rounded value.
     var todaysActiveEnergy: Int? {
-        guard let activeCalories = latestActivityTotal?.activeCalories else { return nil }
-        return Int(activeCalories.rounded())
+        liveSnapshot?.activeCalories
+            ?? latestActivityTotal?.activeCalories.map { Int($0.rounded()) }
     }
 
     /// The goal percent of a value against a goal: rounded and capped at

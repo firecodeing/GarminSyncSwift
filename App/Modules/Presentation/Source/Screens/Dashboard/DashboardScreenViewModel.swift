@@ -26,6 +26,10 @@ public final class DashboardScreenViewModel: ObservableObject {
     /// the components are missing — the dashboard shows "Collecting
     /// baseline" instead of a fabricated score.
     @Published var readiness: ReadinessScore?
+    /// The latest live-metrics snapshot while a live session is active;
+    /// nil when no session is active. The dashboard goal gauge prefers
+    /// these realtime values over the synced file-derived totals.
+    @Published var liveSnapshot: LiveMetricsSnapshot?
 
     private let stateUseCase: DashboardStateUseCaseProtocol
     private let syncPipeline: SyncPipelineUseCaseProtocol
@@ -45,7 +49,8 @@ public final class DashboardScreenViewModel: ObservableObject {
         healthStatsUseCase: DashboardHealthStatsUseCaseProtocol,
         myDayStatsUseCase: MyDayStatsUseCaseProtocol,
         insightsUseCase: HealthInsightsUseCaseProtocol,
-        hrvNightSummaryUseCase: HrvNightSummaryUseCaseProtocol
+        hrvNightSummaryUseCase: HrvNightSummaryUseCaseProtocol,
+        liveMetricsUseCase: (any LiveMetricsUseCaseProtocol)? = nil
     ) {
         self.stateUseCase = stateUseCase
         self.syncPipeline = syncPipeline
@@ -94,6 +99,18 @@ public final class DashboardScreenViewModel: ObservableObject {
                 }
             }
         })
+        if let liveMetricsUseCase {
+            // The shared live session (HeartRateDetailScreenViewModel
+            // precedent): while a session is active the gauge shows the
+            // watch's realtime values; the service publishes nil when it
+            // ends, restoring the synced totals.
+            let liveState = liveMetricsUseCase.execute()
+            stateTasks.append(Task { [weak self] in
+                for await snapshot in liveState.snapshot {
+                    self?.liveSnapshot = snapshot
+                }
+            })
+        }
     }
 
     /// The pure display content of the dashboard screen, derived from the
@@ -108,7 +125,8 @@ public final class DashboardScreenViewModel: ObservableObject {
             dailyActivity: dailyActivity,
             pipelineProgress: pipelineProgress,
             connectionState: connectionState,
-            bluetoothState: bluetoothState
+            bluetoothState: bluetoothState,
+            liveSnapshot: liveSnapshot
         )
     }
 

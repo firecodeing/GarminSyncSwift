@@ -18,8 +18,11 @@ settings screens exists. The dashboard and the HRV detail screen both show the
 same night's HRV average as reported by the watch; nights the watch did not
 report show no value. The dashboard also shows a VO2 Max card with the latest
 watch-reported estimate (ml/kg/min) and its sport category; when the watch has
-not reported one, the card shows a placeholder. Still to come: background sync
-and a real-watch smoke test.
+not reported one, the card shows a placeholder. While a live metrics session
+is active, the dashboard's goal gauges show the watch's realtime steps and
+active-energy values, falling back to the last synced values per metric when
+live data is unavailable. Still to come: background sync and a real-watch
+smoke test.
 
 
 - [x] COBS codec (Garmin framing variant) — `Sources/GarminCore/CobsCoDec.swift`

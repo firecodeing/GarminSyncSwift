@@ -18,6 +18,8 @@ struct DashboardScreenViewModelTests {
         let progress: TestStreamSource<PipelineProgress>
         let bluetoothState: TestStreamSource<BluetoothState>
         let dataDeviceId: TestStreamSource<String?>
+        let liveMetricsUseCase: LiveMetricsUseCaseProtocolMock?
+        let liveSnapshot: TestStreamSource<LiveMetricsSnapshot?>?
     }
 
     @Test
@@ -345,6 +347,107 @@ struct DashboardScreenViewModelTests {
         #expect(fixture.sut.cardContent.stepsGoalPercent == 84)
         #expect(fixture.sut.cardContent.activeEnergyGoalPercent == 87)
         #expect(fixture.sut.cardContent.todaysBodyBatteryPoints.map(\.value) == [90, 70])
+    }
+
+    // MARK: - Live metrics on the goal gauge (R1/R2, AC1-AC5)
+
+    @Test
+    func liveSnapshotOverridesSyncedGaugeValues() async {
+        let fixture = await makeViewModel(liveMetrics: true)
+        fixture.sut.dailyActivity = [
+            DailyActivityTotal(date: Date(), steps: 8_432, calories: 900, activeCalories: 612),
+        ]
+        fixture.sut.myDayStats = MyDayStatsSnapshot(
+            goals: MyDayStatsSnapshot.Goals(stepsGoal: 10_000, activeEnergyGoal: 700)
+        )
+        #expect(fixture.sut.cardContent.todaysSteps == 8_432)
+        #expect(fixture.sut.cardContent.todaysActiveEnergy == 612)
+
+        // AC1: while a live session provides values, the gauge shows the
+        // live values and the goal percents derive from them.
+        fixture.liveSnapshot?.yield(LiveMetricsSnapshot(steps: 5_000, activeCalories: 300))
+
+        #expect(await waitUntil { fixture.sut.cardContent.todaysSteps == 5_000 })
+        #expect(fixture.sut.cardContent.todaysActiveEnergy == 300)
+        #expect(fixture.sut.cardContent.stepsGoalPercent == 50)
+        #expect(fixture.sut.cardContent.activeEnergyGoalPercent == 43)
+    }
+
+    @Test
+    func nilLiveSnapshotFallsBackToSynced() async {
+        let fixture = await makeViewModel(liveMetrics: true)
+        fixture.sut.dailyActivity = [
+            DailyActivityTotal(date: Date(), steps: 8_432, calories: 900, activeCalories: 612),
+        ]
+
+        // AC2: a nil live snapshot keeps the current synced behavior.
+        fixture.liveSnapshot?.yield(nil)
+
+        #expect(fixture.sut.cardContent.todaysSteps == 8_432)
+        #expect(fixture.sut.cardContent.todaysActiveEnergy == 612)
+
+        // Without synced data a nil snapshot leaves the gauge empty —
+        // em dash / empty track, never a fabricated value.
+        let emptyFixture = await makeViewModel(liveMetrics: true)
+        emptyFixture.liveSnapshot?.yield(LiveMetricsSnapshot(steps: 5_000, activeCalories: 300))
+        #expect(await waitUntil { emptyFixture.sut.cardContent.todaysSteps == 5_000 })
+        emptyFixture.liveSnapshot?.yield(nil)
+        #expect(await waitUntil { emptyFixture.sut.cardContent.todaysSteps == nil })
+        #expect(emptyFixture.sut.cardContent.todaysActiveEnergy == nil)
+    }
+
+    @Test
+    func missingLiveMetricFallsBackPerRing() async {
+        let fixture = await makeViewModel(liveMetrics: true)
+        fixture.sut.dailyActivity = [
+            DailyActivityTotal(date: Date(), steps: 8_432, calories: 900, activeCalories: 612),
+        ]
+
+        // AC3: the snapshot provides steps but no active calories — the
+        // steps ring shows live, the active-energy ring keeps synced.
+        fixture.liveSnapshot?.yield(LiveMetricsSnapshot(steps: 5_000, activeCalories: nil))
+
+        #expect(await waitUntil { fixture.sut.cardContent.todaysSteps == 5_000 })
+        #expect(fixture.sut.cardContent.todaysActiveEnergy == 612)
+
+        // The reverse: live active calories, steps falls back to synced.
+        fixture.liveSnapshot?.yield(LiveMetricsSnapshot(steps: nil, activeCalories: 300))
+
+        #expect(await waitUntil { fixture.sut.cardContent.todaysActiveEnergy == 300 })
+        #expect(fixture.sut.cardContent.todaysSteps == 8_432)
+    }
+
+    @Test
+    func liveSnapshotClearingRestoresSyncedValues() async {
+        let fixture = await makeViewModel(liveMetrics: true)
+        fixture.sut.dailyActivity = [
+            DailyActivityTotal(date: Date(), steps: 8_432, calories: 900, activeCalories: 612),
+        ]
+
+        fixture.liveSnapshot?.yield(LiveMetricsSnapshot(steps: 5_000, activeCalories: 300))
+        #expect(await waitUntil { fixture.sut.cardContent.todaysSteps == 5_000 })
+        #expect(fixture.sut.cardContent.todaysActiveEnergy == 300)
+
+        // AC4: the session ends and the service publishes nil — the gauge
+        // returns to the synced values with no reload.
+        fixture.liveSnapshot?.yield(nil)
+
+        #expect(await waitUntil { fixture.sut.cardContent.todaysSteps == 8_432 })
+        #expect(fixture.sut.cardContent.todaysActiveEnergy == 612)
+    }
+
+    @Test
+    func snapshotThroughInjectedUseCaseUpdatesCardContent() async {
+        let fixture = await makeViewModel(liveMetrics: true)
+
+        // AC5: the injected use case supplied the state snapshot whose
+        // stream drives the card content.
+        #expect(fixture.liveMetricsUseCase?.executeLiveMetricsStateSnapshotCalled == true)
+
+        fixture.liveSnapshot?.yield(LiveMetricsSnapshot(steps: 5_000, activeCalories: 300))
+
+        #expect(await waitUntil { fixture.sut.cardContent.todaysSteps == 5_000 })
+        #expect(fixture.sut.cardContent.todaysActiveEnergy == 300)
     }
 
     @Test
@@ -1038,7 +1141,7 @@ struct DashboardScreenViewModelTests {
         )
     }
 
-    private func makeViewModel() async -> Fixture {
+    private func makeViewModel(liveMetrics: Bool = false) async -> Fixture {
         let connectionState = TestStreamSource<GarminConnectionState>()
         let connectedDevice = TestStreamSource<GarminDevice?>()
         let bluetoothState = TestStreamSource<BluetoothState>()
@@ -1072,13 +1175,30 @@ struct DashboardScreenViewModelTests {
         let insightsUseCase = HealthInsightsUseCaseProtocolMock()
         insightsUseCase.executeDeviceIdStringNowDateInsightsSnapshotReturnValue = makeInsightsSnapshot(readiness: nil)
         let hrvNightSummaryUseCase = HrvNightSummaryUseCaseProtocolMock()
+        // Optional live-metrics use case: when requested, the view model
+        // subscribes to its snapshot stream (replay: true mimics the
+        // app's StreamState, so the current value replays to subscribers).
+        var liveMetricsUseCase: LiveMetricsUseCaseProtocolMock?
+        var liveSnapshotSource: TestStreamSource<LiveMetricsSnapshot?>?
+        if liveMetrics {
+            let useCase = LiveMetricsUseCaseProtocolMock()
+            let source = TestStreamSource<LiveMetricsSnapshot?>(replay: true)
+            useCase.executeLiveMetricsStateSnapshotReturnValue = LiveMetricsStateSnapshot(
+                snapshot: source.stream,
+                isActive: AsyncStream { _ in },
+                unsupportedMetrics: AsyncStream { _ in }
+            )
+            liveMetricsUseCase = useCase
+            liveSnapshotSource = source
+        }
         let sut = DashboardScreenViewModel(
             stateUseCase: stateUseCase,
             syncPipeline: syncPipeline,
             healthStatsUseCase: healthStatsUseCase,
             myDayStatsUseCase: myDayStatsUseCase,
             insightsUseCase: insightsUseCase,
-            hrvNightSummaryUseCase: hrvNightSummaryUseCase
+            hrvNightSummaryUseCase: hrvNightSummaryUseCase,
+            liveMetricsUseCase: liveMetricsUseCase
         )
         // The view model subscribes to the state streams in its init tasks;
         // await the handshakes so no driven value is lost.
@@ -1088,6 +1208,9 @@ struct DashboardScreenViewModelTests {
         #expect(await dataDeviceId.waitForSubscription())
         #expect(await error.waitForSubscription())
         #expect(await progress.waitForSubscription())
+        if let liveSnapshotSource {
+            #expect(await liveSnapshotSource.waitForSubscription())
+        }
         return Fixture(
             sut: sut,
             syncPipeline: syncPipeline,
@@ -1100,7 +1223,9 @@ struct DashboardScreenViewModelTests {
             error: error,
             progress: progress,
             bluetoothState: bluetoothState,
-            dataDeviceId: dataDeviceId
+            dataDeviceId: dataDeviceId,
+            liveMetricsUseCase: liveMetricsUseCase,
+            liveSnapshot: liveSnapshotSource
         )
     }
 }

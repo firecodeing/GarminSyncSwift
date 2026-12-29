@@ -1,6 +1,5 @@
 import Domain
 import Foundation
-import GarminCore
 import GarminEntities
 import Persistence
 import SQLiteData

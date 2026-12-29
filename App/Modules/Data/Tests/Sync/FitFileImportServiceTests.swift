@@ -5,7 +5,6 @@ import SQLiteData
 import Testing
 @testable import Data
 @testable import Domain
-@testable import GarminCore
 
 struct FitFileImportServiceTests {
     /// Minimal FIT files (a `file_id` message only), produced with the FIT

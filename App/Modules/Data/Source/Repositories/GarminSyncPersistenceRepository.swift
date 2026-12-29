@@ -1,6 +1,5 @@
 import Domain
 import Foundation
-import GarminCore
 import GarminEntities
 
 // sourcery: AutoMockable
